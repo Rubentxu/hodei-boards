@@ -190,6 +190,78 @@ pub fn local_principal(actor: &str) -> Result<VerifiedPrincipal, ClaimError> {
     )
 }
 
+/// The minimal claim authority that `explain_task` and `claim_next`
+/// consume (HDB-113 / R2-DT-12).
+///
+/// This is deliberately not a universal claim port: it carries only
+/// what the explain and next-claim paths actually read or attempt —
+/// the current record of one scope, one claim attempt, and the
+/// declared provider identity and scope visibility. Renew, release,
+/// mutation confirmation and quarantine reconciliation are not part
+/// of it; they stay where they already live (the file store through
+/// [`ConfirmedReservation`], and the hosted journal service), so no
+/// second reservation mechanism or operation identity appears here.
+///
+/// Authority does not change behind this seam: the same holder wins,
+/// the same monotonic generation fences older tokens, and the same
+/// pure core decisions (`decide_claim` and friends) decide outcomes
+/// in every implementation. What differs between implementations is
+/// only the reach of the authority, declared by
+/// [`Self::scope_visibility`]: the local file authority is `local`
+/// (this checkout only) or `shared-clone` (sibling worktrees of one
+/// clone contend for one reservation, DT-11/QA2), while the hosted
+/// SQL authority (`HostedClaimService`) is `shared-service` (one
+/// journal authority for every connected clone). The contract suite
+/// in `tests/claim_authority_contract.rs` runs the same contention,
+/// expiry and stale-generation scenario over the compatible
+/// providers and asserts that declared reach per provider.
+///
+/// Fail-closed contract: [`Self::current`] returns `Err` for any
+/// unreadable or corrupt record — an error is never `Ok(None)`, so a
+/// read failure can never be read as a free scope. Callers select
+/// exactly one authority per operation and propagate its errors;
+/// when the selected authority is unavailable (for example the
+/// hosted service is down) they never fall back to inventing a
+/// local exclusive reservation under a different authority.
+pub trait ClaimAuthority {
+    /// Current record of `scope`, when one exists.
+    ///
+    /// An unreadable or corrupt record is an `Err`, never an absent
+    /// record: the caller must not treat a failed read as free.
+    fn current(&self, scope: &str) -> Result<Option<ClaimRecord>, ClaimStoreError>;
+
+    /// Attempts to acquire or renew-by-reclaim the claim described
+    /// by `request` under this authority's provider.
+    fn claim(&self, request: ClaimRequest) -> Result<ClaimRecord, ClaimStoreError>;
+
+    /// Declared visibility of this authority (`local`,
+    /// `shared-clone` or `shared-service`): how far its reservations
+    /// reach. Never widened beyond what the backing store enforces.
+    fn scope_visibility(&self) -> &'static str;
+
+    /// Provider identifier recorded on claims this authority grants
+    /// (`compatible-file` for the local file store).
+    fn provider(&self) -> &'static str;
+}
+
+impl ClaimAuthority for FileClaimStore {
+    fn current(&self, scope: &str) -> Result<Option<ClaimRecord>, ClaimStoreError> {
+        FileClaimStore::current(self, scope)
+    }
+
+    fn claim(&self, request: ClaimRequest) -> Result<ClaimRecord, ClaimStoreError> {
+        FileClaimStore::claim(self, request)
+    }
+
+    fn scope_visibility(&self) -> &'static str {
+        FileClaimStore::scope_visibility(self)
+    }
+
+    fn provider(&self) -> &'static str {
+        PROVIDER_COMPATIBLE_FILE
+    }
+}
+
 /// Maximum length of a visible task identifier at the claim frontier,
 /// mirroring the core claim scope cap (`MAX_SCOPE_LEN`).
 const MAX_TASK_ID_LEN: usize = 512;
@@ -680,9 +752,24 @@ pub fn claim_task(
     now_unix: i64,
 ) -> Result<ClaimRecord, ClaimStoreError> {
     let store = FileClaimStore::for_project(project);
-    store.claim(ClaimRequest {
+    claim_task_with_authority(&store, task, actor, lease_ttl_secs, now_unix)
+}
+
+/// [`claim_task`] issued against the selected [`ClaimAuthority`]:
+/// the request names the authority's own provider, so a claim can
+/// never be minted under a provider the selected authority does not
+/// grant. Selection is the caller's; a failed attempt propagates
+/// and is never retried against a different authority.
+pub fn claim_task_with_authority(
+    authority: &dyn ClaimAuthority,
+    task: &Task,
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+) -> Result<ClaimRecord, ClaimStoreError> {
+    authority.claim(ClaimRequest {
         scope: task.id.clone(),
-        provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+        provider: authority.provider().to_string(),
         principal: local_principal(actor)?,
         lease_ttl_secs,
         now_unix,
@@ -741,7 +828,32 @@ pub fn explain_task(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<EligibilityReport, ClaimStoreError> {
-    explain_task_core(project, task, visible_tasks, actor, now_unix, None)
+    let store = FileClaimStore::for_project(project);
+    explain_task_with_authority(project, task, visible_tasks, actor, now_unix, &store)
+}
+
+/// [`explain_task`] against the selected [`ClaimAuthority`] instead
+/// of the project's local file store. The provider and scope
+/// visibility in the report are the selected authority's own, and a
+/// failed read propagates as an error — never as a free scope and
+/// never as a silent retry against the local store.
+pub fn explain_task_with_authority(
+    project: &ProjectContext,
+    task: &Task,
+    visible_tasks: &[Task],
+    actor: Option<&str>,
+    now_unix: i64,
+    authority: &dyn ClaimAuthority,
+) -> Result<EligibilityReport, ClaimStoreError> {
+    explain_task_core(
+        project,
+        task,
+        visible_tasks,
+        actor,
+        now_unix,
+        None,
+        authority,
+    )
 }
 
 /// [`explain_task`] accumulating cost counters and phase timings
@@ -755,6 +867,7 @@ pub fn explain_task_with_instrumentation(
     now_unix: i64,
     instrumentation: &mut NextInstrumentation,
 ) -> Result<EligibilityReport, ClaimStoreError> {
+    let store = FileClaimStore::for_project(project);
     explain_task_core(
         project,
         task,
@@ -762,6 +875,7 @@ pub fn explain_task_with_instrumentation(
         actor,
         now_unix,
         Some(instrumentation),
+        &store,
     )
 }
 
@@ -772,17 +886,17 @@ fn explain_task_core(
     actor: Option<&str>,
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
+    authority: &dyn ClaimAuthority,
 ) -> Result<EligibilityReport, ClaimStoreError> {
     let total_started = measure_start(instrumentation.is_some());
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.explain_calls += 1;
     }
-    let store = FileClaimStore::for_project(project);
     let read_started = measure_start(instrumentation.is_some());
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.claim_reads += 1;
     }
-    let claim_result = store.current(&task.id);
+    let claim_result = authority.current(&task.id);
     if let Some(instr) = instrumentation.as_deref_mut() {
         add_elapsed(&mut instr.claim_read_duration, read_started);
     }
@@ -805,8 +919,8 @@ fn explain_task_core(
         visible_tasks,
         config: &project.config,
         claim: ClaimLookup::Known(claim),
-        provider: PROVIDER_COMPATIBLE_FILE.to_string(),
-        claim_scope_visibility: store.scope_visibility().to_string(),
+        provider: authority.provider().to_string(),
+        claim_scope_visibility: authority.scope_visibility().to_string(),
         authorization: AuthorizationVerdict::LocalUnverified,
         requesting_principal: principal,
         now_unix,
@@ -1236,7 +1350,8 @@ pub fn collect_local_candidates(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
-    collect_local_candidates_core(project, authority_tasks, actor, now_unix, None)
+    let store = FileClaimStore::for_project(project);
+    collect_local_candidates_core(project, authority_tasks, actor, now_unix, None, &store)
 }
 
 /// [`collect_local_candidates`] accumulating explain-path reads,
@@ -1250,12 +1365,14 @@ pub fn collect_local_candidates_with_instrumentation(
     now_unix: i64,
     instrumentation: &mut NextInstrumentation,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
+    let store = FileClaimStore::for_project(project);
     collect_local_candidates_core(
         project,
         authority_tasks,
         actor,
         now_unix,
         Some(instrumentation),
+        &store,
     )
 }
 
@@ -1265,6 +1382,7 @@ fn collect_local_candidates_core(
     actor: Option<&str>,
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
+    authority: &dyn ClaimAuthority,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
     let started = measure_start(instrumentation.is_some());
     let mut reports = Vec::with_capacity(authority_tasks.len());
@@ -1276,6 +1394,7 @@ fn collect_local_candidates_core(
             actor,
             now_unix,
             instrumentation.as_deref_mut(),
+            authority,
         )?);
     }
     let candidates = build_next_candidates_core(
@@ -1334,7 +1453,8 @@ pub fn preview_next(
     actor: Option<&str>,
     now_unix: i64,
 ) -> Result<NextSelection, ClaimStoreError> {
-    preview_next_core(project, authority_tasks, actor, now_unix, None)
+    let store = FileClaimStore::for_project(project);
+    preview_next_core(project, authority_tasks, actor, now_unix, None, &store)
 }
 
 /// [`preview_next`] accumulating every sub-phase count and timing
@@ -1347,12 +1467,14 @@ pub fn preview_next_with_instrumentation(
     now_unix: i64,
     instrumentation: &mut NextInstrumentation,
 ) -> Result<NextSelection, ClaimStoreError> {
+    let store = FileClaimStore::for_project(project);
     preview_next_core(
         project,
         authority_tasks,
         actor,
         now_unix,
         Some(instrumentation),
+        &store,
     )
 }
 
@@ -1362,6 +1484,7 @@ fn preview_next_core(
     actor: Option<&str>,
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
+    authority: &dyn ClaimAuthority,
 ) -> Result<NextSelection, ClaimStoreError> {
     let candidates = collect_local_candidates_core(
         project,
@@ -1369,6 +1492,7 @@ fn preview_next_core(
         actor,
         now_unix,
         instrumentation.as_deref_mut(),
+        authority,
     )?;
     let ranked_eligible =
         rank_next_candidates_core(candidates.clone(), instrumentation.as_deref_mut());
@@ -1488,7 +1612,7 @@ fn find_authority_task<'a>(
 }
 
 fn claim_task_counted(
-    project: &ProjectContext,
+    authority: &dyn ClaimAuthority,
     task: &Task,
     actor: &str,
     lease_ttl_secs: i64,
@@ -1499,7 +1623,7 @@ fn claim_task_counted(
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.claim_attempts += 1;
     }
-    let result = claim_task(project, task, actor, lease_ttl_secs, now_unix);
+    let result = claim_task_with_authority(authority, task, actor, lease_ttl_secs, now_unix);
     if let Some(instr) = instrumentation.as_deref_mut() {
         add_elapsed(&mut instr.claim_attempt_duration, started);
     }
@@ -1550,6 +1674,34 @@ pub fn claim_next(
     now_unix: i64,
     capsule_budget: u32,
 ) -> Result<NextClaimOutcome, ClaimStoreError> {
+    let store = FileClaimStore::for_project(project);
+    claim_next_with_authority(
+        project,
+        authority_tasks,
+        actor,
+        lease_ttl_secs,
+        now_unix,
+        capsule_budget,
+        &store,
+    )
+}
+
+/// [`claim_next`] reserving through the selected [`ClaimAuthority`]
+/// instead of the project's local file store: the own-reservation
+/// scan, every eligibility read and every claim attempt go to that
+/// one authority. A read or claim failure from it propagates (a
+/// contended candidate is still skipped with its reason); the call
+/// never falls back to a local file reservation when the selected
+/// authority is unavailable.
+pub fn claim_next_with_authority(
+    project: &ProjectContext,
+    authority_tasks: &[Task],
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+    capsule_budget: u32,
+    authority: &dyn ClaimAuthority,
+) -> Result<NextClaimOutcome, ClaimStoreError> {
     claim_next_core(
         project,
         authority_tasks,
@@ -1558,6 +1710,7 @@ pub fn claim_next(
         now_unix,
         capsule_budget,
         None,
+        authority,
     )
 }
 
@@ -1574,6 +1727,7 @@ pub fn claim_next_with_instrumentation(
     capsule_budget: u32,
     instrumentation: &mut NextInstrumentation,
 ) -> Result<NextClaimOutcome, ClaimStoreError> {
+    let store = FileClaimStore::for_project(project);
     claim_next_core(
         project,
         authority_tasks,
@@ -1582,6 +1736,7 @@ pub fn claim_next_with_instrumentation(
         now_unix,
         capsule_budget,
         Some(instrumentation),
+        &store,
     )
 }
 
@@ -1593,6 +1748,7 @@ fn claim_next_core(
     now_unix: i64,
     capsule_budget: u32,
     mut instrumentation: Option<&mut NextInstrumentation>,
+    authority: &dyn ClaimAuthority,
 ) -> Result<NextClaimOutcome, ClaimStoreError> {
     let principal = local_principal(actor)?;
     let prefix = project
@@ -1605,14 +1761,13 @@ fn claim_next_core(
     // it, so the outcome can never act in another source. Pure
     // binding from the opened project; no store read is added.
     let source = SourceScope::from_project(project);
-    let store = FileClaimStore::for_project(project);
     let own_scan_started = measure_start(instrumentation.is_some());
     let mut own_held: Option<ClaimRecord> = None;
     for task in authority_tasks {
         if let Some(instr) = instrumentation.as_deref_mut() {
             instr.own_claim_reads += 1;
         }
-        if let Some(record) = store.current(&task.id)? {
+        if let Some(record) = authority.current(&task.id)? {
             if record.holder_matches(&principal)
                 && record.status == "active"
                 && now_unix < record.lease_expires_at_unix
@@ -1631,6 +1786,7 @@ fn claim_next_core(
         Some(actor),
         now_unix,
         instrumentation.as_deref_mut(),
+        authority,
     )?;
     if let Some(record) = own_held {
         let mut matched_candidate: Option<&NextCandidate> = None;
@@ -1653,7 +1809,7 @@ fn claim_next_core(
                 )
                 .ok_or_else(|| ClaimStoreError::Claim(ClaimError::InvalidInput("task")))?;
                 let confirmed = claim_task_counted(
-                    project,
+                    authority,
                     task,
                     actor,
                     lease_ttl_secs,
@@ -1710,7 +1866,7 @@ fn claim_next_core(
             continue;
         };
         match claim_task_counted(
-            project,
+            authority,
             task,
             actor,
             lease_ttl_secs,
@@ -1753,6 +1909,7 @@ fn claim_next_core(
         Some(actor),
         now_unix,
         instrumentation.as_deref_mut(),
+        authority,
     )?;
     Ok(NextClaimOutcome::NoWork {
         explanations: build_why_reports_core(refreshed, instrumentation.as_deref_mut()),
