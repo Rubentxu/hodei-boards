@@ -1,0 +1,64 @@
+{
+  "task": "HDB-147",
+  "title": "[R3-19] Medir reutilizacion entre worktrees sin compartir evidencias incompatibles",
+  "baseRevision": "a7bd53f",
+  "branch": "hdb-147/work",
+  "runner": "pipeline.kts (PipelineK local). validate: pipelinek validate pipeline.kts -> VALIDATION SUCCESSFUL (rc=0). New stage line in impact-selection: sh(\"python3 scripts/test_impact_bench.py\") beside test_impact_select.py.",
+  "design": {
+    "profiles": {
+      "isolated": "one bench-owned CARGO_TARGET_DIR per invocation (HDB-126 behaviour, --target-dir or mkdtemp prefix hdb126-bench-)",
+      "shared": "one explicit bench-owned directory via --shared-target-dir shared across runs/worktrees; never the machine-global configured target (declared bench dirs only, e.g. /tmp/hdb147-shared-target); stored key mismatch falls back to the fingerprint namespace",
+      "cache-compatible": "artifacts under <base>/<fingerprint[:16]>; a mismatched key can never land on another key's artifacts; stored key in <base>/.hdb147-compat-key.json",
+      "absent": "fresh bench-owned directory per run under the named base, removed after measuring (targetDirRemoved=true); record declares cacheAbsent=true; sccache cacheHits stays NOT_RUN (wrapper disabled)"
+    },
+    "compatibilityRule": "scripts/impact_bench.py compatibility_key/assess_compatibility: axes toolchain, target (CARGO_BUILD_TARGET|host), flags (RUSTFLAGS normalized), features (sorted), lockfile (sha256|missing). Any mismatch -> compatible=false, action=reject-reuse, mismatchedAxes named. Missing stored key rejects all axes.",
+    "metricsPerRun": "wallS and cpuS (RUSAGE_CHILDREN delta) as in HDB-126, plus lockWaitS/lockContended (flock probe on <target>/.cargo-lock at entry), lockBlockingLines (cargo 'Blocking waiting for file lock' lines), diskBeforeBytes/diskAfterBytes/diskDeltaBytes, compilingHodeiBoards, compilingTotal, compilationHits, reusedCompilation, profile, worktree, cacheAbsent, cacheHitsStatus, compatibilityKey, compatibilityFingerprint, compatibilityAssessment.",
+    "profileSelection": "select_profile(summaries, incumbent=isolated): a challenger is selected only if the incumbent ran, all compared profiles share one compatibility fingerprint, all exit codes are [0], and the challenger median wall is strictly below the incumbent. Otherwise selected=None with a named reason (incumbent-not-run|environment-mismatch|exit-codes-differ|no-challenger-run|no-improvement-over-incumbent).",
+    "comparison": "build_comparison(records): per profile/variant rows carrying command, runs, median wall/cpu/lock-wait/disk-delta, reuseRate, exitCodes, fingerprint, cacheAbsent; sameEnvironment only when all records share one fingerprint; profiles with no records listed under notRun as NOT_RUN/no-records. --aggregate prints the HDB-126 summary plus this comparison.",
+    "backwardCompatibility": "run_once positional signature and VARIANTS unchanged (hdb141_bench_pairs.py calls bench.run_once positionally and unpacks 2-tuples); new --profile/--shared-target-dir/--worktree/--command/--features/--target flags are additive; old JSONL records aggregate with None medians for new fields."
+  },
+  "ac1FourEquivalentWorktrees": {
+    "procedure": "tiny no-dependency fixture crate copied to /tmp/hdb147-fixture-wt{1,2,3,4} (identical Cargo.toml/src); bench --variant selected --command 'cargo test --offline' per profile/worktree, outputs appended to /tmp/hdb147-bench.jsonl. Reduced real run (runs<5 warning printed by the bench itself); no global Cargo config touched, no machine-shared target used.",
+    "runs": [
+      {"profile": "isolated", "worktree": "/tmp/hdb147-fixture-wt1", "runs": 2, "medianWallS": 0.295, "medianCpuS": 0.337, "medianLockWaitS": 0.0, "medianDiskDeltaBytes": 3616097.5, "compilingTotal": [1, 0], "exitCodes": [0], "cacheAbsent": false},
+      {"profile": "shared", "worktree": "/tmp/hdb147-fixture-wt2+wt3", "runs": 2, "medianWallS": 0.298, "medianCpuS": 0.339, "medianLockWaitS": 0.0, "medianDiskDeltaBytes": 3616092.5, "compilingTotal": [1, 0], "exitCodes": [0], "cacheAbsent": false, "note": "wt3 run reused wt2 artifacts across worktrees: wall 0.225s, diskDeltaBytes 0, compilingTotal 0"},
+      {"profile": "cache-compatible", "worktree": "/tmp/hdb147-fixture-wt4", "runs": 2, "medianWallS": 0.281, "medianCpuS": 0.319, "medianLockWaitS": 0.0, "medianDiskDeltaBytes": 3616130.0, "compilingTotal": [1, 0], "exitCodes": [0], "cacheAbsent": false},
+      {"profile": "absent", "worktree": "/tmp/hdb147-fixture-wt1", "runs": 2, "medianWallS": 0.698, "medianCpuS": 0.625, "medianLockWaitS": 0.0, "medianDiskDeltaBytes": 7232310.0, "compilingTotal": [1, 1], "exitCodes": [0], "cacheAbsent": true, "note": "fresh dir per run, removed after measuring; compiled on every run"}
+    ],
+    "lockWaitDemo": "holder process flocked /tmp/hdb147-lock-target/.cargo-lock for 3.0s (/tmp/hdb147-lock-demo.py); isolated bench run recorded lockWaitS=2.974, lockContended=true, exit 0. Solitary runs record lockWaitS=0.0 (real, uncontended).",
+    "realHitsNote": "reusedCompilation keeps the HDB-126 definition (no 'Compiling hodei-boards' line); for the fixture crate the honest hit signal is compilingTotal (1 cold, 0 warm; absent always 1).",
+    "commands": [
+      "python3 scripts/impact_bench.py --variant selected --command \"cargo test --offline\" --runs 2 --profile isolated --worktree /tmp/hdb147-fixture-wt1 --target-dir /tmp/hdb147-isolated-target --out /tmp/hdb147-bench.jsonl",
+      "python3 scripts/impact_bench.py --variant selected --command \"cargo test --offline\" --runs 1 --profile shared --worktree /tmp/hdb147-fixture-wt2 --shared-target-dir /tmp/hdb147-shared-target --out /tmp/hdb147-bench.jsonl (repeated for wt3)",
+      "python3 scripts/impact_bench.py --variant selected --command \"cargo test --offline\" --runs 2 --profile cache-compatible --worktree /tmp/hdb147-fixture-wt4 --target-dir /tmp/hdb147-compat-base --out /tmp/hdb147-bench.jsonl",
+      "python3 scripts/impact_bench.py --variant selected --command \"cargo test --offline\" --runs 2 --profile absent --worktree /tmp/hdb147-fixture-wt1 --target-dir /tmp/hdb147-absent-base --out /tmp/hdb147-bench.jsonl",
+      "python3 scripts/impact_bench.py --aggregate /tmp/hdb147-bench.jsonl"
+    ]
+  },
+  "ac2InvalidationAndSelection": {
+    "unitRule": "python3 scripts/test_impact_bench.py -> Ran 21 tests OK. CompatibilityKeyTest covers identical reuse plus one rejection per axis (toolchain, target, flags, features, lockfile) asserting mismatchedAxes exactly [axis]; ResolveTargetDirTest covers fingerprint namespacing and shared fallback; SelectProfileTest covers faster-with-identical-results selection and blocking by exit codes, fingerprint mismatch, no improvement and missing incumbent.",
+    "realIncompatibleRun": "second cache-compatible invocation on wt4 with RUSTFLAGS='-Cforce-frame-pointers=yes' (base /tmp/hdb147-compat-base): fingerprint changed, assessment {compatible:false, mismatchedAxes:[flags, lockfile], action:reject-reuse}, effective dir /tmp/hdb147-compat-base/a9f676b0ffbec587 (not the stored namespace), wallS 0.367, diskDeltaBytes 7233850 (cold rebuild into the new namespace). lockfile also mismatched because cargo created the fixture Cargo.lock during the first runs (fixture starts without one; the real repo lockfile is committed).",
+    "aggregateSelection": "aggregate over the 8 fixture records reports same_environment=False and selected_profile=None reason=environment-mismatch (absent runs carry the post-creation lockfile digest 5958c0e7... vs c0a64780... for the pre-creation runs): selection correctly refuses to pick across different keys. Within the first 6 records (one fingerprint) the aggregate selected cache-compatible as faster-with-identical-results (median 0.281s vs isolated 0.295s, all exit [0]) - reported as the machine's reduced-fixture outcome, not a general claim.",
+    "commands": [
+      "python3 scripts/test_impact_bench.py",
+      "RUSTFLAGS=\"-Cforce-frame-pointers=yes\" python3 scripts/impact_bench.py --variant selected --command \"cargo test --offline\" --runs 1 --profile cache-compatible --worktree /tmp/hdb147-fixture-wt4 --target-dir /tmp/hdb147-compat-base --out /tmp/hdb147-bench-incompat.jsonl"
+    ]
+  },
+  "ac3CandidateBaseComparison": {
+    "candidate": "python3 scripts/test_impact_bench.py -> Ran 21 tests in 0.257s OK; python3 scripts/test_impact_select.py -> Ran 90 tests OK (30.995s, unchanged selector); bench fixture aggregate (above) attaches command per profile row and separates NOT_RUN profiles per invocation.",
+    "base": "bench extracted from a7bd53f (git show HEAD:scripts/impact_bench.py > /tmp/hdb147-base-bench.py) aggregates the candidate JSONL with the old summary only (variant=selected runs=8 median_wall_s=0.36) and its --help has no --profile (grep count 0): same-environment key, lock/disk metrics and profile selection are candidate additions. Base test_impact_select.py also passed 90 tests pre-change in this workspace.",
+    "sameEnvironment": "build_comparison requires one identical compatibility fingerprint across all compared records; the fixture aggregate demonstrates both outcomes (True within same-key invocations, False across the lockfile-creation boundary)."
+  },
+  "cleanup": "bench-owned dirs under /tmp declared in records: /tmp/hdb147-isolated-target, /tmp/hdb147-shared-target, /tmp/hdb147-compat-base, /tmp/hdb147-lock-target, fixture worktrees /tmp/hdb147-fixture-wt{1..4}; absent run dirs removed per run (base /tmp/hdb147-absent-base empty after runs, verified by ls). All /tmp/hdb147-* scratch removed after evidence capture except this file; nothing was written to ~/.cargo or the machine-shared target.",
+  "notRun": [
+    "sccache hit counts: NOT_RUN by design (rustc wrapper disabled for honest reuse signal; cacheHits=null, cacheHitsStatus='NOT_RUN wrapper-disabled' in every record)",
+    "full-matrix bench on the real workspace (5+ runs x 4 profiles on hodei-boards itself): NOT_RUN in this change; reduced fixture runs above are the measured evidence, per task proportionality",
+    "parallel four-worktree contention run (four cargos at once): NOT_RUN; lock wait is proven by the held-flock demo and the unit test instead",
+    "scripts/test_debt_warn.py: FAILED (2 failures, unhandled-capability task.other) both on this candidate and on the untouched a7bd53f checkout - pre-existing, unrelated to HDB-147 files; left as-is for its owner lane"
+  ],
+  "limits": [
+    "lockWaitS is the entry flock probe on <target>/.cargo-lock plus cargo's own Blocking line count; cargo-internal waiting after start is represented by lockBlockingLines, not separately timed.",
+    "disk_bytes walks the target dir before/after each run; on the real workspace target this adds seconds - acceptable for a bench, declared here.",
+    "fixture crates have no Cargo.lock initially, so the first cargo run creates it and later keys differ on the lockfile axis; committed-lockfile repos (this one) do not have that boundary."
+  ]
+}
