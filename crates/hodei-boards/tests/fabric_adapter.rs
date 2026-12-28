@@ -10,21 +10,22 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards::fabric_adapter::{
-    build_fabric_repeat_view, build_fabric_trace, FabricService, FabricServiceError,
-    FabricTraceContext, JsonFixtureFabricDriver,
+    build_fabric_repeat_view, build_fabric_trace, validation_equivalence_key, FabricService,
+    FabricServiceError, FabricTraceContext, JsonFixtureFabricDriver, FABRIC_SHARE_KIND,
 };
 use hodei_boards::task_execution::ExecutionService;
 use hodei_boards_core::extension::TaskIdentity;
 use hodei_boards_core::{
     context_hrn, criterion_identity, evidence_rewrite_status, CriterionBinding, DelegationGrant,
     ExecutionLimits, ExecutionRequest, ExecutionRoute, FabricAvailability, FabricError,
-    FabricFactIdentity, FabricIdentity, FabricIdentityKind, FabricMemberRef, FabricPublicationRef,
-    FabricReexecution, FabricReportOutcome, FabricRunStatusSnapshot, FabricStartAuthorization,
-    FabricStartSpec, FabricStatusCoverage, PushPublication, PushRefPublication, PushRefState,
+    FabricFactIdentity, FabricIdentity, FabricIdentityKind, FabricMapping, FabricMemberRef,
+    FabricParameterValue, FabricPublicationRef, FabricReexecution, FabricReportOutcome,
+    FabricRunParameter, FabricRunStatusSnapshot, FabricStartAuthorization, FabricStartSpec,
+    FabricStatusCoverage, PushPublication, PushRefPublication, PushRefState, ReferenceExecutor,
     RewritePair, VerifiedPrincipal, WorkOrderRef, EXECUTION_ACTION, EXECUTION_SCHEMA_VERSION,
     PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
 };
-use hodei_boards_store::{OperationStore, SqliteOperationStore};
+use hodei_boards_store::{payload_hash, OperationStore, SqliteOperationStore};
 
 const NOW: i64 = 1_900_000_000;
 const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -1495,4 +1496,450 @@ async fn non_identical_snapshots_of_same_run_are_never_collapsed() {
         .any(|reason| reason == "execution-failed:failed"));
     assert!(!view.history[0].speaks_for_current_revision);
     assert!(view.repeat_needed.is_empty());
+}
+
+/// HDB-148 pilot setup: owner issued, registered, linked to
+/// run-1 and fully observed through the fixture driver, plus
+/// two equivalent observers issued and registered.
+async fn shared_run_setup() -> (
+    Arc<ExecutionService>,
+    Arc<SqliteOperationStore>,
+    FabricService,
+    JsonFixtureFabricDriver,
+) {
+    let (executions, store, fabric) = services();
+    for id in ["exec-owner", "exec-observer", "exec-observer2"] {
+        issued(
+            &executions,
+            &sample_request(id, ExecutionRoute::ExternalRunner),
+        )
+        .await;
+        fabric.register(id).await.expect("register");
+    }
+    fabric
+        .link_run("exec-owner", "run-1", "observed")
+        .await
+        .expect("link owner");
+    let driver = JsonFixtureFabricDriver::from_json(&fixture_value(None)).expect("driver");
+    fabric
+        .observe_all("exec-owner", &driver, 10, 10)
+        .await
+        .expect("observe owner");
+    (executions, store, fabric, driver)
+}
+
+#[tokio::test]
+async fn equivalent_observers_share_one_fabric_run_with_valid_receipt() {
+    let (_executions, store, fabric, driver) = shared_run_setup().await;
+    let spec = start_spec();
+    let owner_key = fabric
+        .validation_key("exec-owner", &spec)
+        .await
+        .expect("owner key");
+    let observer_key = fabric
+        .validation_key("exec-observer", &spec)
+        .await
+        .expect("observer key");
+    assert_eq!(owner_key, observer_key);
+    let calls_before = driver.calls().await;
+
+    let report = fabric
+        .share_run("exec-observer", "exec-owner", &spec)
+        .await
+        .expect("share");
+    assert_eq!(report.mode, "fabric");
+    assert_eq!(report.fabric_run_id, "run-1");
+    assert_eq!(report.equivalence_key, owner_key);
+    assert_eq!(report.executions_avoided, 1);
+    assert!(!report.replayed);
+
+    // The binding is a current journal receipt, payload-bound.
+    let stored = store
+        .operational_receipt("fabric-share:exec-observer:1")
+        .await
+        .expect("store")
+        .expect("share receipt");
+    assert_eq!(stored.kind, FABRIC_SHARE_KIND);
+    assert_eq!(stored.payload_hash, payload_hash(stored.detail.as_bytes()));
+
+    let owner_projection = fabric.projection("exec-owner").await.expect("owner");
+    let observer_projection = fabric.projection("exec-observer").await.expect("observer");
+    assert_eq!(observer_projection.mapping.request_id, "exec-observer");
+    assert_eq!(observer_projection.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(observer_projection.run_link_via.as_deref(), Some("shared"));
+    assert_eq!(observer_projection.facts.len(), 5);
+    assert_eq!(
+        observer_projection.facts.len(),
+        owner_projection.facts.len()
+    );
+    assert_eq!(observer_projection.publications.len(), 1);
+    assert_eq!(observer_projection.publications[0].name, "summary");
+    // The observer drove nothing: no new driver calls, no start ever.
+    assert_eq!(driver.calls().await, calls_before);
+    assert!(calls_before
+        .iter()
+        .all(|call| !call.starts_with("StartRun") && !call.starts_with("StartReexecutableRun")));
+
+    let trace = fabric
+        .trace(
+            "exec-observer",
+            &trace_context(REVISION, COMMIT_A, COMMIT_A, Vec::new()),
+        )
+        .await
+        .expect("trace");
+    assert_eq!(trace.request_id, "exec-observer");
+    assert_eq!(trace.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(trace.publications.len(), 1);
+    assert!(trace.speaks_for_current_revision);
+    assert!(!trace.task_accepted);
+    assert!(!trace.accredits_criterion);
+
+    let replay = fabric
+        .share_run("exec-observer", "exec-owner", &spec)
+        .await
+        .expect("replay");
+    assert!(replay.replayed);
+    assert_eq!(replay.executions_avoided, 1);
+    assert!(store
+        .operational_receipt("fabric-share:exec-observer:2")
+        .await
+        .expect("store")
+        .is_none());
+}
+
+#[tokio::test]
+async fn non_equivalent_requests_never_share() {
+    let (executions, store, fabric) = services();
+    let spec = start_spec();
+    let owner = sample_request("exec-owner", ExecutionRoute::ExternalRunner);
+    issued(&executions, &owner).await;
+    fabric.register("exec-owner").await.expect("register owner");
+    let owner_key = fabric
+        .validation_key("exec-owner", &spec)
+        .await
+        .expect("owner key");
+
+    // Pure key legs: revision, source (identity and service
+    // source key), authorized identity and policy all move the key.
+    let source = fabric.source_key().to_string();
+    let base_mapping = FabricMapping::for_request(&owner, source.clone());
+    let base_key = validation_equivalence_key(&base_mapping, &owner, Some(&spec));
+    assert_eq!(base_key, owner_key);
+    let mut by_revision = owner.clone();
+    by_revision.task_revision = SHA_B.to_string();
+    assert_ne!(
+        validation_equivalence_key(
+            &FabricMapping::for_request(&by_revision, source.clone()),
+            &by_revision,
+            Some(&spec)
+        ),
+        base_key
+    );
+    let mut by_source = owner.clone();
+    by_source.identity.source_id = "other-repo".to_string();
+    assert_ne!(
+        validation_equivalence_key(
+            &FabricMapping::for_request(&by_source, source.clone()),
+            &by_source,
+            Some(&spec)
+        ),
+        base_key
+    );
+    let other_source_mapping = FabricMapping::for_request(&owner, format!("{source}-other"));
+    assert_ne!(
+        validation_equivalence_key(&other_source_mapping, &owner, Some(&spec)),
+        base_key
+    );
+    let mut by_requester = owner.clone();
+    by_requester.requester.subject = "hrn:hodei:iam:global:acme:User/bob".to_string();
+    assert_ne!(
+        validation_equivalence_key(
+            &FabricMapping::for_request(&by_requester, source.clone()),
+            &by_requester,
+            Some(&spec)
+        ),
+        base_key
+    );
+    let mut by_actor = owner.clone();
+    by_actor.effective_actor.subject =
+        "hrn:hodei:iam:global:acme:ServiceAccount/other-runner".to_string();
+    assert_ne!(
+        validation_equivalence_key(
+            &FabricMapping::for_request(&by_actor, source.clone()),
+            &by_actor,
+            Some(&spec)
+        ),
+        base_key
+    );
+    let mut other_pipeline = start_spec();
+    other_pipeline.pipeline_key = "pipe-2".to_string();
+    assert_ne!(
+        validation_equivalence_key(&base_mapping, &owner, Some(&other_pipeline)),
+        base_key
+    );
+    let mut other_params = start_spec();
+    other_params.parameters = vec![FabricRunParameter {
+        name: "mode".to_string(),
+        value: FabricParameterValue::Text {
+            value: "strict".to_string(),
+        },
+    }];
+    assert_ne!(
+        validation_equivalence_key(&base_mapping, &owner, Some(&other_params)),
+        base_key
+    );
+
+    // Service gate: revision, policy (destination) and authorized
+    // identity differences refuse before any binding is written.
+    let mut bad_revision = sample_request("exec-bad-revision", ExecutionRoute::ExternalRunner);
+    bad_revision.task_revision = SHA_B.to_string();
+    issued(&executions, &bad_revision).await;
+    fabric
+        .register("exec-bad-revision")
+        .await
+        .expect("register");
+    assert_eq!(
+        fabric
+            .share_run("exec-bad-revision", "exec-owner", &spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-bad-revision".to_string(),
+            owner_request_id: "exec-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-bad-revision:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric
+            .projection("exec-bad-revision")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
+
+    let mut bad_policy = sample_request("exec-bad-policy", ExecutionRoute::ExternalRunner);
+    bad_policy.destination = "dest-2".to_string();
+    issued(&executions, &bad_policy).await;
+    fabric.register("exec-bad-policy").await.expect("register");
+    assert_eq!(
+        fabric
+            .share_run("exec-bad-policy", "exec-owner", &spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-bad-policy".to_string(),
+            owner_request_id: "exec-owner".to_string(),
+        })
+    );
+
+    let mut bad_identity = sample_request("exec-bad-identity", ExecutionRoute::ExternalRunner);
+    bad_identity.requester.subject = "hrn:hodei:iam:global:acme:User/bob".to_string();
+    issued(&executions, &bad_identity).await;
+    fabric
+        .register("exec-bad-identity")
+        .await
+        .expect("register");
+    assert_eq!(
+        fabric
+            .share_run("exec-bad-identity", "exec-owner", &spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-bad-identity".to_string(),
+            owner_request_id: "exec-owner".to_string(),
+        })
+    );
+
+    // Self-sharing is refused as a conflict, never a binding.
+    assert_eq!(
+        fabric.share_run("exec-owner", "exec-owner", &spec).await,
+        Err(FabricServiceError::ShareConflict {
+            request_id: "exec-owner".to_string(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn detaching_one_observer_leaves_the_other_and_the_run_intact() {
+    let (_executions, _store, fabric, _driver) = shared_run_setup().await;
+    let spec = start_spec();
+    fabric
+        .share_run("exec-observer", "exec-owner", &spec)
+        .await
+        .expect("share observer");
+    fabric
+        .share_run("exec-observer2", "exec-owner", &spec)
+        .await
+        .expect("share observer2");
+
+    let detached = fabric.detach_share("exec-observer").await.expect("detach");
+    assert_eq!(detached.state, "detached");
+    assert_eq!(detached.owner_request_id, "exec-owner");
+    assert_eq!(detached.fabric_run_id, "run-1");
+
+    let cancelled = fabric.projection("exec-observer").await.expect("cancelled");
+    assert_eq!(cancelled.fabric_run_id, None);
+    assert!(cancelled.facts.is_empty());
+
+    let surviving = fabric
+        .projection("exec-observer2")
+        .await
+        .expect("surviving");
+    assert_eq!(surviving.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(surviving.facts.len(), 5);
+
+    let owner = fabric.projection("exec-owner").await.expect("owner");
+    assert_eq!(owner.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(owner.facts.len(), 5);
+
+    // Detaching again replays the detached binding; unknown has none.
+    let again = fabric
+        .detach_share("exec-observer")
+        .await
+        .expect("detach again");
+    assert_eq!(again, detached);
+    assert_eq!(
+        fabric.detach_share("exec-unknown").await,
+        Err(FabricServiceError::NotFound)
+    );
+
+    // A detached observer may attach again as a new version.
+    let reshared = fabric
+        .share_run("exec-observer", "exec-owner", &spec)
+        .await
+        .expect("reshare");
+    assert!(!reshared.replayed);
+    let restored = fabric.projection("exec-observer").await.expect("restored");
+    assert_eq!(restored.fabric_run_id.as_deref(), Some("run-1"));
+    assert_eq!(restored.facts.len(), 5);
+}
+
+#[tokio::test]
+async fn local_shared_mode_executes_once_and_measures_avoided_work() {
+    let (executions, _store, fabric) = services();
+    issued(
+        &executions,
+        &sample_request("exec-local-owner", ExecutionRoute::ReferenceHarness),
+    )
+    .await;
+    issued(
+        &executions,
+        &sample_request("exec-local-observer", ExecutionRoute::ReferenceHarness),
+    )
+    .await;
+    issued(
+        &executions,
+        &sample_request("exec-local-observer2", ExecutionRoute::ReferenceHarness),
+    )
+    .await;
+    let mut bad_revision = sample_request("exec-local-bad", ExecutionRoute::ReferenceHarness);
+    bad_revision.task_revision = SHA_B.to_string();
+    issued(&executions, &bad_revision).await;
+    fabric.register("exec-local-owner").await.expect("register");
+    fabric
+        .register("exec-local-observer")
+        .await
+        .expect("register");
+    fabric.register("exec-local-bad").await.expect("register");
+
+    let mut executor = ReferenceExecutor::new();
+    // A mismatch executes nothing at all.
+    assert_eq!(
+        fabric
+            .run_local_shared(
+                "exec-local-bad",
+                "exec-local-owner",
+                &mut executor,
+                true,
+                NOW
+            )
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-local-bad".to_string(),
+            owner_request_id: "exec-local-owner".to_string(),
+        })
+    );
+    assert_eq!(executor.delivery_count("exec-local-owner"), 0);
+    assert_eq!(executor.effect_count("exec-local-owner"), 0);
+    // Self-sharing is refused before any execution.
+    assert_eq!(
+        fabric
+            .run_local_shared(
+                "exec-local-owner",
+                "exec-local-owner",
+                &mut executor,
+                true,
+                NOW
+            )
+            .await,
+        Err(FabricServiceError::ShareConflict {
+            request_id: "exec-local-owner".to_string(),
+        })
+    );
+    assert_eq!(executor.delivery_count("exec-local-owner"), 0);
+
+    let report = fabric
+        .run_local_shared(
+            "exec-local-observer",
+            "exec-local-owner",
+            &mut executor,
+            true,
+            NOW,
+        )
+        .await
+        .expect("local share");
+    assert_eq!(report.mode, "local");
+    assert_eq!(report.executions_avoided, 1);
+    assert!(!report.replayed);
+    assert!(report.fabric_run_id.starts_with("run:reference:"));
+    // Real counters: one execution in total; the observer was
+    // never delivered, so two independent executions (one effect
+    // each) collapse to one and the avoided work is exactly 1.
+    assert_eq!(executor.effect_count("exec-local-owner"), 1);
+    assert_eq!(executor.delivery_count("exec-local-owner"), 1);
+    assert_eq!(executor.effect_count("exec-local-observer"), 0);
+    assert_eq!(executor.delivery_count("exec-local-observer"), 0);
+
+    let second = fabric
+        .run_local_shared(
+            "exec-local-observer2",
+            "exec-local-owner",
+            &mut executor,
+            true,
+            NOW,
+        )
+        .await
+        .expect("second observer");
+    assert_eq!(second.fabric_run_id, report.fabric_run_id);
+    assert_eq!(second.executions_avoided, 1);
+    assert_eq!(executor.effect_count("exec-local-owner"), 1);
+    assert_eq!(executor.delivery_count("exec-local-owner"), 1);
+
+    let replay = fabric
+        .run_local_shared(
+            "exec-local-observer",
+            "exec-local-owner",
+            &mut executor,
+            true,
+            NOW,
+        )
+        .await
+        .expect("replay");
+    assert!(replay.replayed);
+    assert_eq!(executor.delivery_count("exec-local-owner"), 1);
+    assert_eq!(executor.delivery_count("exec-local-observer"), 0);
+
+    let projection = fabric
+        .projection("exec-local-observer")
+        .await
+        .expect("observer projection");
+    assert_eq!(
+        projection.fabric_run_id.as_deref(),
+        Some(report.fabric_run_id.as_str())
+    );
+    assert_eq!(projection.run_link_via.as_deref(), Some("shared"));
+    assert!(projection.facts.is_empty());
+    assert_eq!(projection.live_fabric_interop, "not-run");
 }

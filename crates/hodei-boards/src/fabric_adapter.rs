@@ -43,6 +43,21 @@
 //! supersede that revision leg exactly like evidence freshness
 //! does, and the repeat view names, by reference only, what
 //! must be re-run after a change.
+//!
+//! Shared-validation pilot (HDB-148): two issued requests whose
+//! source, policy, revision and authorized identity match
+//! ([`validation_equivalence_key`]) may observe one execution:
+//! the owner starts or locally runs it once and journals a
+//! `fabric-share` binding, and each equivalent observer reads
+//! the owner's stored projection through its own binding
+//! instead of starting or executing again. Any leg differing
+//! refuses sharing before any work runs. Detaching one observer
+//! journals a new share version and touches neither the owner
+//! nor other observers. Without a Fabric endpoint the same
+//! sharing runs locally through the reference executor and the
+//! report states the executions avoided; no network service is
+//! invented, and live Fabric interoperability stays `not-run`
+//! in builds without a configured endpoint.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -51,11 +66,12 @@ use async_trait::async_trait;
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_core::{
     assess_publication, build_start_run_request, rewrite_terminal, sha256_hex, EvidenceRecord,
-    FabricCommandReply, FabricCoverageReport, FabricCursorLedger, FabricCustodySnapshot,
-    FabricError, FabricFactIdentity, FabricFactPage, FabricIdentity, FabricMapping,
-    FabricObserveReply, FabricProjectionFact, FabricPublicationRef, FabricRunStatusReply,
-    FabricRunStatusSnapshot, FabricStartAuthorization, FabricStartRunRequest, FabricStartSpec,
-    PushPublication, PushRefState, RewritePair, FABRIC_PROTO_REVISION,
+    ExecutionRequest, FabricCommandReply, FabricCoverageReport, FabricCursorLedger,
+    FabricCustodySnapshot, FabricError, FabricFactIdentity, FabricFactPage, FabricIdentity,
+    FabricMapping, FabricObserveReply, FabricProjectionFact, FabricPublicationRef,
+    FabricReexecution, FabricRunStatusReply, FabricRunStatusSnapshot, FabricStartAuthorization,
+    FabricStartRunRequest, FabricStartSpec, PushPublication, PushRefState, ReferenceExecutor,
+    RewritePair, FABRIC_PROTO_REVISION,
 };
 use hodei_boards_store::{payload_hash, OpStoreError, OperationStore, OperationalReceiptInput};
 use serde::{Deserialize, Serialize};
@@ -78,6 +94,9 @@ pub const FABRIC_STATUS_KIND: &str = "fabric-status";
 pub const FABRIC_CUSTODY_KIND: &str = "fabric-custody";
 /// Operational receipt kind holding one start attempt.
 pub const FABRIC_START_KIND: &str = "fabric-start";
+/// Operational receipt kind holding one shared-validation
+/// binding version (HDB-148 pilot).
+pub const FABRIC_SHARE_KIND: &str = "fabric-share";
 
 /// Failure of a Fabric adapter call. Messages carry no values from
 /// another scope beyond the caller's own request/run identities.
@@ -103,6 +122,27 @@ pub enum FabricServiceError {
     },
     /// Observed data named a different run than the linked one.
     ForeignRun,
+    /// Source, policy, revision or authorized identity differ:
+    /// the two requests are not validation-equivalent and must
+    /// never share an execution (HDB-148).
+    NotEquivalent {
+        /// Observer request identity the caller presented.
+        observer_request_id: String,
+        /// Owner request identity the caller presented.
+        owner_request_id: String,
+    },
+    /// A share binding already exists with different content, or
+    /// the owner run was already linked by an incompatible mode.
+    ShareConflict {
+        /// Request identity the caller presented.
+        request_id: String,
+    },
+    /// The local reference execution produced no admitted run to
+    /// share, so there is no execution receipt to observe.
+    LocalRejected {
+        /// Owner request identity that was executed locally.
+        request_id: String,
+    },
     /// The driver transport failed or answered off-contract.
     Transport(String),
     /// The durable journal failed; fail-closed, never treated free.
@@ -126,6 +166,19 @@ impl std::fmt::Display for FabricServiceError {
                 write!(f, "fabric run link {request_id} already names another run")
             }
             Self::ForeignRun => f.write_str("fabric data belongs to a foreign run"),
+            Self::NotEquivalent {
+                observer_request_id,
+                owner_request_id,
+            } => write!(
+                f,
+                "requests {observer_request_id} and {owner_request_id} are not validation-equivalent"
+            ),
+            Self::ShareConflict { request_id } => {
+                write!(f, "fabric share {request_id} exists with different content")
+            }
+            Self::LocalRejected { request_id } => {
+                write!(f, "local execution of {request_id} admitted no run")
+            }
             Self::Transport(reason) => write!(f, "fabric transport: {reason}"),
             Self::Storage(error) => write!(f, "{error}"),
         }
@@ -702,6 +755,163 @@ pub struct FabricRepeatView {
     pub duplicates_collapsed: usize,
 }
 
+/// One journaled shared-validation binding (HDB-148 pilot): an
+/// observer request reading the owner's execution through this
+/// record instead of starting or executing its own. Versions are
+/// append-only like every other adapter ledger: `active` binds,
+/// `detached` (written by cancelling that observer) unbinds only
+/// this observer; the owner's receipts and every other
+/// observer's binding stay untouched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FabricShare {
+    /// Observer request this binding serves.
+    pub request_id: String,
+    /// Owner request whose execution is observed.
+    pub owner_request_id: String,
+    /// Equivalence key both requests matched on.
+    pub equivalence_key: String,
+    /// Shared run identity, verbatim (Fabric-minted or the local
+    /// reference run reference).
+    pub fabric_run_id: String,
+    /// How the shared execution ran: `fabric` or `local`.
+    pub mode: String,
+    /// Binding state: `active` or `detached`.
+    pub state: String,
+}
+
+/// Report of attaching one observer to the owner's execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedRunReport {
+    /// Observer request identity.
+    pub request_id: String,
+    /// Owner request identity whose execution is shared.
+    pub owner_request_id: String,
+    /// Equivalence key both requests matched on.
+    pub equivalence_key: String,
+    /// Shared run identity.
+    pub fabric_run_id: String,
+    /// How the shared execution ran: `fabric` or `local`.
+    pub mode: String,
+    /// Executions this observer avoided by sharing (1 per
+    /// observer: its own start or local execution never ran).
+    pub executions_avoided: u64,
+    /// Whether this call replayed an existing active binding.
+    pub replayed: bool,
+}
+
+/// Canonical equivalence tuple hashed by
+/// [`validation_equivalence_key`]. Field order is the canonical
+/// order; only content legs travel here, never per-request
+/// labels.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EquivalenceTuple {
+    source_key: String,
+    account: String,
+    source_id: String,
+    task_id: String,
+    incarnation: Option<String>,
+    task_revision: String,
+    criterion_hash: String,
+    proto_revision: String,
+    provider: String,
+    route: String,
+    destination: String,
+    work_order_ref: Option<String>,
+    pipeline_key: Option<String>,
+    parameters: Option<Vec<String>>,
+    reexecution: Option<String>,
+    requester_subject: String,
+    requester_kind: String,
+    requester_account: Option<String>,
+    effective_subject: String,
+    effective_kind: String,
+    effective_account: Option<String>,
+    delegation_grant_id: Option<String>,
+}
+
+/// Equivalence key for shared validation (HDB-148): the SHA-256
+/// of the canonical tuple over source (service source key plus
+/// task identity), revision (task revision, criterion identity
+/// and pinned proto revision), policy (claim provider, route,
+/// destination, linked work order and, when a Fabric start spec
+/// is given, pipeline, sorted run parameters and re-execution
+/// tolerance) and authorized identity (requester, effective
+/// actor and delegation grant). Per-request labels deliberately
+/// excluded — request id, issuance instant, delivery limits,
+/// criterion index, display name and job id — so two agents
+/// asking for the same validation derive the same key while any
+/// content leg differing derives a different one. Pure: no
+/// driver, no download, no execution.
+#[must_use]
+pub fn validation_equivalence_key(
+    mapping: &FabricMapping,
+    request: &ExecutionRequest,
+    spec: Option<&FabricStartSpec>,
+) -> String {
+    let (pipeline_key, parameters, reexecution) = match spec {
+        Some(spec) => {
+            let mut rendered: Vec<String> = spec
+                .parameters
+                .iter()
+                .map(|parameter| {
+                    format!(
+                        "{}={}",
+                        parameter.name,
+                        serde_json::to_string(&parameter.value).unwrap_or_default()
+                    )
+                })
+                .collect();
+            rendered.sort();
+            (
+                Some(spec.pipeline_key.clone()),
+                Some(rendered),
+                Some(
+                    match spec.reexecution {
+                        FabricReexecution::NotTolerated => "not_tolerated",
+                        FabricReexecution::Tolerated => "tolerated",
+                    }
+                    .to_string(),
+                ),
+            )
+        }
+        None => (None, None, None),
+    };
+    let tuple = EquivalenceTuple {
+        source_key: mapping.source_key.clone(),
+        account: mapping.identity.account.clone(),
+        source_id: mapping.identity.source_id.clone(),
+        task_id: mapping.identity.task_id.clone(),
+        incarnation: mapping.identity.incarnation.clone(),
+        task_revision: mapping.task_revision.clone(),
+        criterion_hash: mapping.criterion_hash.clone(),
+        proto_revision: mapping.proto_revision.clone(),
+        provider: request.provider.clone(),
+        route: mapping.route.as_str().to_string(),
+        destination: request.destination.clone(),
+        work_order_ref: mapping
+            .work_order_ref
+            .as_ref()
+            .map(|work_order| work_order.ref_id.clone()),
+        pipeline_key,
+        parameters,
+        reexecution,
+        requester_subject: mapping.requester.subject.clone(),
+        requester_kind: mapping.requester.kind.clone(),
+        requester_account: mapping.requester.account.clone(),
+        effective_subject: mapping.effective_actor.subject.clone(),
+        effective_kind: mapping.effective_actor.kind.clone(),
+        effective_account: mapping.effective_actor.account.clone(),
+        delegation_grant_id: mapping
+            .delegation
+            .as_ref()
+            .map(|grant| grant.grant_id.clone()),
+    };
+    sha256_hex(&serde_json::to_vec(&tuple).unwrap_or_default())
+}
+
 fn mapping_key(request_id: &str) -> String {
     format!("fabric-map:{request_id}")
 }
@@ -732,6 +942,10 @@ fn custody_key(request_id: &str, version: u64) -> String {
 
 fn start_key(request_id: &str, version: u64) -> String {
     format!("fabric-start:{request_id}:{version}")
+}
+
+fn share_key(request_id: &str, version: u64) -> String {
+    format!("fabric-share:{request_id}:{version}")
 }
 
 fn adapter_ref(request_id: &str) -> String {
@@ -1308,14 +1522,26 @@ impl FabricService {
             .mapping(request_id)
             .await?
             .ok_or(FabricServiceError::NotFound)?;
-        let link = self.run_link(request_id).await?;
-        let ledger = self.latest_cursor(request_id).await?;
-        let status = self.latest_status(request_id).await?;
-        let custody = self.latest_custody(request_id).await?;
+        // Shared-validation pilot (HDB-148): an active share
+        // resolves the data legs (link, cursor, facts, status,
+        // custody, attempts) to the owner; the mapping stays the
+        // observer's own. No share: every leg is the caller's.
+        let active_share = self
+            .latest_share(request_id)
+            .await?
+            .filter(|share| share.state == "active");
+        let data_id = active_share
+            .as_ref()
+            .map(|share| share.owner_request_id.clone())
+            .unwrap_or_else(|| request_id.to_string());
+        let link = self.run_link(&data_id).await?;
+        let ledger = self.latest_cursor(&data_id).await?;
+        let status = self.latest_status(&data_id).await?;
+        let custody = self.latest_custody(&data_id).await?;
         let mut facts = Vec::new();
         for identity in &ledger.fact_identities {
             let fact: FabricProjectionFact = self
-                .read_json(&fact_key(request_id, identity), FABRIC_FACT_KIND)
+                .read_json(&fact_key(&data_id, identity), FABRIC_FACT_KIND)
                 .await?
                 .ok_or(FabricServiceError::Storage(OpStoreError::Backend(
                     "fabric fact record missing".to_string(),
@@ -1332,10 +1558,13 @@ impl FabricService {
                     right.envelope.identity().origin_key.clone(),
                 ))
         });
-        let fabric_run_id = link
-            .as_ref()
-            .map(|link| link.fabric_run_id.clone())
-            .or_else(|| ledger.fabric_run_id.clone());
+        let fabric_run_id = match &active_share {
+            Some(share) => Some(share.fabric_run_id.clone()),
+            None => link
+                .as_ref()
+                .map(|link| link.fabric_run_id.clone())
+                .or_else(|| ledger.fabric_run_id.clone()),
+        };
         let mut publications = Vec::new();
         let mut publication_evidence = Vec::new();
         if let Some(run_id) = &fabric_run_id {
@@ -1357,12 +1586,12 @@ impl FabricService {
             }
         }
         let attempts_count = self
-            .count_versions(request_id, FABRIC_START_KIND, start_key)
+            .count_versions(&data_id, FABRIC_START_KIND, start_key)
             .await?;
         let mut start_attempts = Vec::new();
         for version in 1..=attempts_count {
             if let Some(attempt) = self
-                .read_json(&start_key(request_id, version), FABRIC_START_KIND)
+                .read_json(&start_key(&data_id, version), FABRIC_START_KIND)
                 .await?
             {
                 start_attempts.push(attempt);
@@ -1374,7 +1603,10 @@ impl FabricService {
             publication_evidence,
             start_attempts,
             fabric_run_id,
-            run_link_via: link.map(|link| link.via),
+            run_link_via: match &active_share {
+                Some(_) => Some("shared".to_string()),
+                None => link.map(|link| link.via),
+            },
             cursor_token: ledger.next_page_token,
             pages_ingested: ledger.pages_ingested,
             facts,
@@ -1397,6 +1629,240 @@ impl FabricService {
         context: &FabricTraceContext,
     ) -> Result<FabricCriterionTrace, FabricServiceError> {
         build_fabric_trace(&self.projection(request_id).await?, context)
+    }
+
+    async fn latest_share(
+        &self,
+        request_id: &str,
+    ) -> Result<Option<FabricShare>, FabricServiceError> {
+        let count = self
+            .count_versions(request_id, FABRIC_SHARE_KIND, share_key)
+            .await?;
+        if count == 0 {
+            return Ok(None);
+        }
+        self.read_json(&share_key(request_id, count), FABRIC_SHARE_KIND)
+            .await
+    }
+
+    /// Equivalence gate for sharing (HDB-148); caller holds the
+    /// lock. Both mappings are ensured and both keys computed
+    /// before any execution is considered, so a mismatch refuses
+    /// with `NotEquivalent` and no work has run.
+    async fn equivalence_pair(
+        &self,
+        observer_request_id: &str,
+        owner_request_id: &str,
+        spec: Option<&FabricStartSpec>,
+    ) -> Result<(String, ExecutionRequest), FabricServiceError> {
+        if observer_request_id == owner_request_id {
+            return Err(FabricServiceError::ShareConflict {
+                request_id: observer_request_id.to_string(),
+            });
+        }
+        let observer_mapping = self.ensure_mapping(observer_request_id).await?;
+        let owner_mapping = self.ensure_mapping(owner_request_id).await?;
+        let observer_request = self
+            .executions
+            .read_request(observer_request_id)
+            .await?
+            .ok_or(FabricServiceError::NotFound)?;
+        let owner_request = self
+            .executions
+            .read_request(owner_request_id)
+            .await?
+            .ok_or(FabricServiceError::NotFound)?;
+        let observer_key = validation_equivalence_key(&observer_mapping, &observer_request, spec);
+        let owner_key = validation_equivalence_key(&owner_mapping, &owner_request, spec);
+        if observer_key != owner_key {
+            return Err(FabricServiceError::NotEquivalent {
+                observer_request_id: observer_request_id.to_string(),
+                owner_request_id: owner_request_id.to_string(),
+            });
+        }
+        Ok((owner_key, owner_request))
+    }
+
+    /// Journals an active share binding, or replays the identical
+    /// active one; caller holds the lock.
+    async fn attach_share(
+        &self,
+        share: FabricShare,
+    ) -> Result<SharedRunReport, FabricServiceError> {
+        let mut replayed = false;
+        if let Some(existing) = self.latest_share(&share.request_id).await? {
+            if existing.state == "active" {
+                if existing == share {
+                    replayed = true;
+                } else {
+                    return Err(FabricServiceError::ShareConflict {
+                        request_id: share.request_id.clone(),
+                    });
+                }
+            }
+        }
+        if !replayed {
+            let version = self
+                .count_versions(&share.request_id, FABRIC_SHARE_KIND, share_key)
+                .await?
+                + 1;
+            self.record(
+                &share.request_id,
+                FABRIC_SHARE_KIND,
+                share_key(&share.request_id, version),
+                &serde_json::to_vec(&share).unwrap_or_default(),
+            )
+            .await?;
+        }
+        Ok(SharedRunReport {
+            request_id: share.request_id,
+            owner_request_id: share.owner_request_id,
+            equivalence_key: share.equivalence_key,
+            fabric_run_id: share.fabric_run_id,
+            mode: share.mode,
+            executions_avoided: 1,
+            replayed,
+        })
+    }
+
+    /// Equivalence key of one issued request under a Fabric start
+    /// spec (HDB-148), for callers to compare before sharing.
+    pub async fn validation_key(
+        &self,
+        request_id: &str,
+        spec: &FabricStartSpec,
+    ) -> Result<String, FabricServiceError> {
+        let _guard = self.lock.lock().await;
+        let mapping = self.ensure_mapping(request_id).await?;
+        let request = self
+            .executions
+            .read_request(request_id)
+            .await?
+            .ok_or(FabricServiceError::NotFound)?;
+        Ok(validation_equivalence_key(&mapping, &request, Some(spec)))
+    }
+
+    /// Attaches an equivalent observer to the owner's already
+    /// linked Fabric run (HDB-148 pilot): one execution, observed
+    /// by both requests through their stored projections. The
+    /// observer starts nothing and observes no page itself; its
+    /// projection and trace read the owner's journaled facts,
+    /// status and custody under its own mapping. A key mismatch
+    /// is `NotEquivalent` before any binding is written, and an
+    /// owner with no linked run is `NoRunLinked`.
+    pub async fn share_run(
+        &self,
+        observer_request_id: &str,
+        owner_request_id: &str,
+        spec: &FabricStartSpec,
+    ) -> Result<SharedRunReport, FabricServiceError> {
+        let _guard = self.lock.lock().await;
+        let (key, _) = self
+            .equivalence_pair(observer_request_id, owner_request_id, Some(spec))
+            .await?;
+        let link = self.require_link(owner_request_id).await?;
+        self.attach_share(FabricShare {
+            request_id: observer_request_id.to_string(),
+            owner_request_id: owner_request_id.to_string(),
+            equivalence_key: key,
+            fabric_run_id: link.fabric_run_id,
+            mode: "fabric".to_string(),
+            state: "active".to_string(),
+        })
+        .await
+    }
+
+    /// Local mode of the shared-validation pilot (HDB-148): with
+    /// no Fabric endpoint, the owner request executes once
+    /// through the in-process reference executor and equivalent
+    /// observers attach to that single local run instead of
+    /// executing again. The first attach consumes the owner
+    /// exactly once; later observers reuse the journaled local
+    /// link (`via="local-shared"`) without touching the executor,
+    /// and each report counts the one execution its observer
+    /// avoided. No network service is involved and local
+    /// autonomy is preserved: without sharing, each request
+    /// still executes on its own.
+    pub async fn run_local_shared(
+        &self,
+        observer_request_id: &str,
+        owner_request_id: &str,
+        executor: &mut ReferenceExecutor,
+        delegator_may: bool,
+        now_unix: i64,
+    ) -> Result<SharedRunReport, FabricServiceError> {
+        let _guard = self.lock.lock().await;
+        let (key, owner_request) = self
+            .equivalence_pair(observer_request_id, owner_request_id, None)
+            .await?;
+        let fabric_run_id = match self.run_link(owner_request_id).await? {
+            Some(link) if link.via == "local-shared" => link.fabric_run_id,
+            Some(_) => {
+                return Err(FabricServiceError::ShareConflict {
+                    request_id: owner_request_id.to_string(),
+                });
+            }
+            None => {
+                let receipts = executor.consume(&owner_request, delegator_may, 1, now_unix);
+                let Some(run_ref) = receipts.iter().find_map(|receipt| receipt.run_ref.clone())
+                else {
+                    return Err(FabricServiceError::LocalRejected {
+                        request_id: owner_request_id.to_string(),
+                    });
+                };
+                FabricIdentity::fabric_run_id(run_ref.run_id.clone())?;
+                let owner_mapping = self.ensure_mapping(owner_request_id).await?;
+                let link = FabricRunLink {
+                    request_id: owner_request_id.to_string(),
+                    fabric_run_id: run_ref.run_id,
+                    via: "local-shared".to_string(),
+                    command_id: owner_mapping.command_id,
+                    correlation: owner_mapping.correlation,
+                };
+                self.write_link_locked(&link).await?;
+                link.fabric_run_id
+            }
+        };
+        self.attach_share(FabricShare {
+            request_id: observer_request_id.to_string(),
+            owner_request_id: owner_request_id.to_string(),
+            equivalence_key: key,
+            fabric_run_id,
+            mode: "local".to_string(),
+            state: "active".to_string(),
+        })
+        .await
+    }
+
+    /// Cancels one observer's share (HDB-148): journals a
+    /// `detached` version of its binding so its projection stops
+    /// resolving to the owner. The journal is insert-only, so
+    /// history is preserved; the owner's run and receipts and
+    /// every other observer's binding are untouched, and
+    /// detaching twice replays the detached binding.
+    pub async fn detach_share(&self, request_id: &str) -> Result<FabricShare, FabricServiceError> {
+        let _guard = self.lock.lock().await;
+        let latest = self
+            .latest_share(request_id)
+            .await?
+            .ok_or(FabricServiceError::NotFound)?;
+        if latest.state == "detached" {
+            return Ok(latest);
+        }
+        let mut detached = latest;
+        detached.state = "detached".to_string();
+        let version = self
+            .count_versions(request_id, FABRIC_SHARE_KIND, share_key)
+            .await?
+            + 1;
+        self.record(
+            request_id,
+            FABRIC_SHARE_KIND,
+            share_key(request_id, version),
+            &serde_json::to_vec(&detached).unwrap_or_default(),
+        )
+        .await?;
+        Ok(detached)
     }
 }
 
