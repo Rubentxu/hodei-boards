@@ -3622,6 +3622,40 @@ mod tests {
         );
     }
 
+    /// Durable round trip (HDB-153): parsing the canonical fixture and
+    /// rendering it back through the preserving writer without touching
+    /// the file reproduces the original bytes, keeps the unknown field,
+    /// and leaves custom-prefix identity and Unicode text intact.
+    #[test]
+    fn round_trip_preserves_bytes_prefixes_unicode_and_unknown_fields() {
+        let content = "---\nid: HDB-7\ntitle: Título con ñ — café\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-02'\nupdated_date: '2026-01-03T10:00:00Z'\nlabels:\n  - café\ndependencies:\n  - HDB-1\npriority: medium\ncustom_field: keepme\n---\n\n## Description\n\nCuerpo con Unicode: ñ, café, ☕ y — guion.\n\n## Acceptance Criteria\n\n- [ ] Primero con ñ\n";
+        let task = parse_task(content, None).expect("parse fixture");
+        assert_eq!(task.id, "HDB-7");
+        assert_eq!(task.title, "Título con ñ — café");
+        assert_eq!(task.labels, vec!["café".to_string()]);
+        assert!(task.description.contains("☕"), "unicode body survives");
+        assert_eq!(
+            task.unknown_fields.get("custom_field").map(String::as_str),
+            Some("keepme")
+        );
+        // Identity traversal: custom prefix, shorthand and zero padding.
+        assert!(task_ids_equal("7", "HDB-7", "hdb"));
+        assert!(task_ids_equal("hdb-7", "HDB-07", "task"));
+        assert_eq!(
+            canonical_task_id("hdb-07", "task"),
+            "HDB-7",
+            "custom prefix wins over the default"
+        );
+        assert_eq!(numeric_body_key("HDB-07.2"), Some("7.2".to_string()));
+        assert_eq!(extract_any_prefix("HDB-7"), Some("hdb".to_string()));
+        let lowered = parse_task(&content.replace("id: HDB-7", "id: hdb-7"), None)
+            .expect("parse lowered id");
+        assert_eq!(lowered.id, "HDB-7", "parse normalizes the id prefix");
+        // Byte-equivalent round trip through the preserving writer.
+        let rendered = crate::mutate::render_task_document(content, &task).expect("render");
+        assert_eq!(rendered, content, "unchanged round trip must not move a byte");
+    }
+
     fn cache_test_content(id: &str, title: &str) -> String {
         format!(
             "---\nid: {id}\ntitle: {title}\nstatus: To Do\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one]\ndependencies: [TASK-1]\ncustom_field: keepme\n---\n\n## Description\n\nBody for {id}\n"
