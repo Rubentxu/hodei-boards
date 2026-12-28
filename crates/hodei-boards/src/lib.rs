@@ -121,6 +121,9 @@ pub mod task_edit_command;
 pub mod task_evidence;
 /// Execution outbox and reference delivery use cases (HDB-35).
 pub mod task_execution;
+/// CLI `task ask` / `task answer` commands extracted from the CLI
+/// dispatcher (HDB-144); `cli` stays the single dispatch point.
+pub mod task_questions;
 /// Honest presentation of sync outcomes (HDB-108 / REV1-CLI1):
 /// prepared, applied locally, pending remote, or confirmed by a
 /// remote receipt; shared by the CLI and MCP surfaces. Conflicts,

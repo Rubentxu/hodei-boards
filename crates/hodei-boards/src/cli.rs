@@ -23,6 +23,9 @@ use std::time::{Duration, Instant};
 use crate::task_edit_command::{
     parse_task_edit_args, parse_task_edit_indexes, validate_task_edit, TaskEditMode,
 };
+use crate::task_questions::{
+    looks_like_negative_number, parse_positive_question_number, task_answer, task_ask,
+};
 use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
@@ -53,9 +56,8 @@ use hodei_boards_backlog::milestones::{
     DueDateChange, MilestoneBucket, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
-    create_task, edit_task, resolve_task_strict, AnswerQuestionInput, CreateTaskInput,
-    EditTaskInput, MutatedTask, MutationError, QuestionInput, TaskResolution,
-    LOCAL_TASK_LOOKUP_HINT,
+    create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutatedTask,
+    MutationError, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -137,7 +139,7 @@ pub(crate) fn print_help(text: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn fail(message: &str) -> ExitCode {
+pub(crate) fn fail(message: &str) -> ExitCode {
     eprintln!("{message}");
     ExitCode::from(1)
 }
@@ -342,7 +344,7 @@ fn task_edit_commit_message(change: Option<&str>, error: impl std::fmt::Display)
 /// Commits one edited record and returns the failure message the oracle would
 /// report for it, so callers can either fail the command or record the task
 /// failure in a batch without stopping the remaining tasks.
-fn commit_task_edit_result(
+pub(crate) fn commit_task_edit_result(
     project: &ProjectContext,
     previous_path: Option<&Path>,
     result: &MutatedTask,
@@ -454,7 +456,7 @@ fn workspace_records_context(file: &Path) -> Result<ProjectContext, ExitCode> {
     })
 }
 
-fn project_context() -> Result<ProjectContext, ExitCode> {
+pub(crate) fn project_context() -> Result<ProjectContext, ExitCode> {
     if let Ok(file) = std::env::var(WORKSPACE_FILE_ENV) {
         if !file.trim().is_empty() {
             return workspace_records_context(Path::new(&file));
@@ -2561,7 +2563,7 @@ fn usage_error(message: &str) -> ExitCode {
     ))
 }
 
-fn task_usage_error(message: &str) -> ExitCode {
+pub(crate) fn task_usage_error(message: &str) -> ExitCode {
     usage_error(message)
 }
 
@@ -10386,191 +10388,7 @@ fn extension_import(args: &[String]) -> ExitCode {
     }
 }
 
-const TASK_ASK_HELP: &str = "Usage: hodei-boards task ask <taskId> <question> [--author <name>]\n\nAdd a numbered question to a task body.\n\nOptions:\n  --author <name>  Name recorded with the question\n  --plain          Plain text output\n  -h, --help       Display this help\n";
-const TASK_ANSWER_HELP: &str = "Usage: hodei-boards task answer <taskId> <number> <answer> [--author <name>]\n\nRecord one answer to an open task question.\n\nOptions:\n  --author <name>  Name recorded with the answer\n  --plain          Plain text output\n  -h, --help       Display this help\n";
 const TASK_PROMOTE_ANSWER_HELP: &str = "Usage: hodei-boards task promote-answer <taskId> <number> [options]\n\nPromote an answered question to a project decision. Repeating the command returns the linked decision.\n\nOptions:\n  -t, --title <title>  Decision title, defaults to the first line of the question\n  --decision <text>    Decision text, defaults to the answer\n  --plain              Plain text output\n  -h, --help           Display this help\n";
-
-/// True when a token is a negative number: a question number, not an option.
-fn looks_like_negative_number(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix('-') else {
-        return false;
-    };
-    !rest.is_empty() && rest.chars().any(|ch| ch.is_ascii_digit()) && rest.parse::<f64>().is_ok()
-}
-
-fn parse_positive_question_number(raw: &str, help_command: &str) -> Result<u32, ExitCode> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('0')
-        || !trimmed.chars().all(|ch| ch.is_ascii_digit())
-    {
-        return Err(fail(&format!(
-            "Question number must be a positive integer (1 or greater). Try '{help_command}' for options."
-        )));
-    }
-    trimmed.parse::<u32>().map_err(|_| {
-        fail(&format!(
-            "Question number must be a positive integer (1 or greater). Try '{help_command}' for options."
-        ))
-    })
-}
-
-fn task_ask(args: &[String]) -> ExitCode {
-    let mut author: Option<String> = None;
-    let mut positionals: Vec<String> = Vec::new();
-    let mut index = 0usize;
-    while index < args.len() {
-        let arg = &args[index];
-        if arg == "--" {
-            positionals.extend(args[index + 1..].iter().cloned());
-            break;
-        }
-        let (name, inline_value) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        let inline = inline_value.as_deref();
-        macro_rules! value {
-            ($label:expr) => {
-                match take_option_value(args, &mut index, inline, $label) {
-                    Ok(value) => value,
-                    Err(message) => return task_usage_error(&message),
-                }
-            };
-        }
-        match name {
-            "-h" | "--help" => return print_help(TASK_ASK_HELP),
-            "--plain" => {}
-            "--author" => author = Some(value!("--author <name>")),
-            other if other.starts_with('-') => {
-                return task_usage_error(&format!("error: unknown option '{other}'"));
-            }
-            positional => positionals.push(positional.to_string()),
-        }
-        index += 1;
-    }
-    if positionals.is_empty() {
-        return task_usage_error("error: missing required argument 'taskId'");
-    }
-    if positionals.len() == 1 {
-        return task_usage_error("error: missing required argument 'question'");
-    }
-    if positionals.len() > 2 {
-        return task_usage_error(&format!(
-            "error: too many arguments for 'ask'. Expected 2 arguments but got {}: {}.",
-            positionals.len(),
-            positionals.join(", ")
-        ));
-    }
-    let project = match project_context() {
-        Ok(project) => project,
-        Err(code) => return code,
-    };
-    let input = EditTaskInput {
-        ask_question: Some(QuestionInput {
-            body: positionals[1].clone(),
-            author,
-        }),
-        ..EditTaskInput::default()
-    };
-    match edit_task(&project, &positionals[0], input) {
-        Ok(result) => {
-            if let Err(message) = commit_task_edit_result(&project, None, &result, false) {
-                return fail(&message);
-            }
-            let number = result
-                .task
-                .questions
-                .last()
-                .map(|question| question.index)
-                .unwrap_or(0);
-            println!("Asked Q{number} on {}.", result.task.id);
-            ExitCode::SUCCESS
-        }
-        Err(MutationError::NotFound { id }) => fail(&format!("Task not found: {id}")),
-        Err(error) => fail(&error.to_string()),
-    }
-}
-
-fn task_answer(args: &[String]) -> ExitCode {
-    let mut author: Option<String> = None;
-    let mut positionals: Vec<String> = Vec::new();
-    let mut index = 0usize;
-    while index < args.len() {
-        let arg = &args[index];
-        if arg == "--" {
-            positionals.extend(args[index + 1..].iter().cloned());
-            break;
-        }
-        let (name, inline_value) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        let inline = inline_value.as_deref();
-        macro_rules! value {
-            ($label:expr) => {
-                match take_option_value(args, &mut index, inline, $label) {
-                    Ok(value) => value,
-                    Err(message) => return task_usage_error(&message),
-                }
-            };
-        }
-        match name {
-            "-h" | "--help" => return print_help(TASK_ANSWER_HELP),
-            "--plain" => {}
-            "--author" => author = Some(value!("--author <name>")),
-            other if other.starts_with('-') && !looks_like_negative_number(other) => {
-                return task_usage_error(&format!("error: unknown option '{other}'"));
-            }
-            positional => positionals.push(positional.to_string()),
-        }
-        index += 1;
-    }
-    if positionals.is_empty() {
-        return task_usage_error("error: missing required argument 'taskId'");
-    }
-    if positionals.len() == 1 {
-        return task_usage_error("error: missing required argument 'number'");
-    }
-    if positionals.len() == 2 {
-        return task_usage_error("error: missing required argument 'answer'");
-    }
-    if positionals.len() > 3 {
-        return task_usage_error(&format!(
-            "error: too many arguments for 'answer'. Expected 3 arguments but got {}: {}.",
-            positionals.len(),
-            positionals.join(", ")
-        ));
-    }
-    let number = match parse_positive_question_number(&positionals[1], "backlog task answer --help")
-    {
-        Ok(number) => number,
-        Err(code) => return code,
-    };
-    let project = match project_context() {
-        Ok(project) => project,
-        Err(code) => return code,
-    };
-    let input = EditTaskInput {
-        answer_question: Some(AnswerQuestionInput {
-            index: number,
-            body: positionals[2].clone(),
-            author,
-        }),
-        ..EditTaskInput::default()
-    };
-    match edit_task(&project, &positionals[0], input) {
-        Ok(result) => {
-            if let Err(message) = commit_task_edit_result(&project, None, &result, false) {
-                return fail(&message);
-            }
-            println!("Answered Q{number} on {}.", result.task.id);
-            ExitCode::SUCCESS
-        }
-        Err(MutationError::NotFound { id }) => fail(&format!("Task not found: {id}")),
-        Err(error) => fail(&error.to_string()),
-    }
-}
 
 fn task_promote_answer(args: &[String]) -> ExitCode {
     let mut title: Option<String> = None;
