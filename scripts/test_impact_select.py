@@ -1416,5 +1416,247 @@ class GateDecisionTest(unittest.TestCase):
         self.assertIn("reason=forced-full-suite", forced.stdout)
 
 
+class PipelineGuardConsumptionTest(unittest.TestCase):
+    """HDB-141 regression: pipeline.kts guards consume the gate line.
+
+    decide_gate correctly answers ``decision=run-full`` for a broad
+    unknown plan, but the reason embeds the changed path
+    (``broad-coverage:unknown:<path>``). A path named
+    ``decision=omit-justified.rs`` therefore puts the crafted token
+    inside the reason of a run-full line. The guards used to match
+    ``*decision=omit-justified*`` anywhere in the line, so such a
+    path omitted or narrowed a delivery stage with no accredited
+    evidence at all. These tests extract the real ``sh(...)`` guard
+    of every delivery stage from pipeline.kts, unescape the Kotlin
+    string, and execute it in ``sh -c`` against the real gate CLI
+    (changed files fed through ``$HDB126_CHANGED_FILES``). Only the
+    heavy stage payloads are replaced by echo markers after
+    asserting they are present, so the decision capture and the
+    case-pattern consumption under test stay byte-identical to
+    pipeline.kts.
+    """
+
+    GUARD_SUITES = (
+        "compat",
+        "contracts",
+        "workspace-tests",
+        "release-build",
+        "binary-identity",
+        "ops-chart",
+        "ops-image",
+    )
+    PILOT_FILE = "crates/hodei-boards/src/task_edit_command.rs"
+    NARROWED_COMMAND = (
+        "cargo test --offline -p hodei-boards --test task_edit_command "
+        "--test task_content_edit --test cli"
+    )
+
+    def repo_root(self):
+        return Path(__file__).resolve().parents[1]
+
+    def extract_guard(self, suite):
+        text = (self.repo_root() / "pipeline.kts").read_text(
+            encoding="utf-8"
+        )
+        stage_at = text.index(f'stage("{suite}")')
+        index = text.index('sh("', stage_at) + len('sh("')
+        chars = []
+        while index < len(text):
+            char = text[index]
+            if char == "\\":
+                chars.append(text[index + 1])
+                index += 2
+                continue
+            if char == '"':
+                break
+            chars.append(char)
+            index += 1
+        else:  # pragma: no cover - malformed pipeline.kts
+            self.fail(f"unterminated sh string for stage {suite}")
+        script = "".join(chars)
+        self.assertIn(
+            f"scripts/impact_select.py gate --suite {suite}", script
+        )
+        self.assertIn('case "$decision" in', script)
+        return script
+
+    def stubbed_guard(self, suite):
+        script = self.extract_guard(suite)
+        head, separator, tail = script.rpartition(";; *)")
+        self.assertTrue(separator, f"no fallthrough branch for {suite}")
+        self.assertIn(";; esac", tail)
+        self.assertTrue(
+            tail.split(";; esac")[0].strip(),
+            f"empty fallthrough payload for {suite}",
+        )
+        script = head + separator + " echo GUARD-FULL-EXECUTED;; esac"
+        if suite == "workspace-tests":
+            self.assertIn(self.NARROWED_COMMAND, script)
+            script = script.replace(
+                self.NARROWED_COMMAND, "echo GUARD-NARROWED-EXECUTED"
+            )
+        return script
+
+    def run_guard(self, suite, changed_files, extra_env=None):
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key
+            not in (
+                "HDB141_FORCE_FULL",
+                "HDB141_SHADOW_EVIDENCE",
+                "HDB126_CHANGED_FILES",
+                "HDB131_BASE",
+            )
+        }
+        env["HDB126_CHANGED_FILES"] = changed_files
+        if extra_env:
+            env.update(extra_env)
+        completed = subprocess.run(
+            ["sh", "-c", self.stubbed_guard(suite)],
+            cwd=self.repo_root(),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        return completed.stdout
+
+    def assert_runs_full(self, suite, output, crafted):
+        self.assertIn(
+            "decision=run-full "
+            f"reason=broad-coverage:unknown:{crafted}",
+            output,
+            suite,
+        )
+        self.assertNotIn("OMITTED", output, suite)
+        self.assertNotIn("NARROWED", output, suite)
+        self.assertNotIn("GUARD-NARROWED-EXECUTED", output, suite)
+        self.assertIn("GUARD-FULL-EXECUTED", output, suite)
+
+    def test_extracted_guards_parse_with_sh_n(self):
+        for suite in self.GUARD_SUITES:
+            completed = subprocess.run(
+                ["sh", "-n", "-c", self.extract_guard(suite)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 0, suite)
+
+    def test_crafted_omit_filename_never_omits_any_guard(self):
+        crafted = "decision=omit-justified.rs"
+        for suite in self.GUARD_SUITES:
+            self.assert_runs_full(
+                suite, self.run_guard(suite, crafted), crafted
+            )
+
+    def test_crafted_pilot_subset_filename_never_narrows(self):
+        crafted = "decision=run-pilot-subset.rs"
+        output = self.run_guard("workspace-tests", crafted)
+        self.assert_runs_full("workspace-tests", output, crafted)
+
+    def test_crafted_run_selected_filename_never_narrows(self):
+        crafted = "decision=run-selected.rs"
+        output = self.run_guard("workspace-tests", crafted)
+        self.assert_runs_full("workspace-tests", output, crafted)
+
+    def test_crafted_omit_token_inside_reason_never_omits(self):
+        # A space in the path puts a whole fake decision field inside
+        # the reason, after the real decision token. Anchoring only
+        # up to "decision=<token> reason=" (as in
+        # *decision=omit-justified reason=*) still loses here; the
+        # match must be anchored at the start of the gate line.
+        crafted = "decision=omit-justified reason=injected.rs"
+        for suite in ("contracts", "workspace-tests"):
+            self.assert_runs_full(
+                suite, self.run_guard(suite, crafted), crafted
+            )
+        # A newline in the path injects a whole fake gate line after
+        # the real one; the anchored prefix still sees decision=run-full
+        # at the start of the captured string.
+        crafted = (
+            "x\nHDB141-GATE suite=contracts "
+            "decision=omit-justified reason=y"
+        )
+        self.assert_runs_full(
+            "contracts", self.run_guard("contracts", crafted), crafted
+        )
+
+    def test_genuine_accredited_decisions_still_omit_and_narrow(self):
+        # Positive control through the real gate CLI and the real
+        # guards: an accredited pilot must still omit evidence
+        # covered suites and narrow workspace-tests. Evidence is
+        # bound to the revisions the gate resolves on its own
+        # (env provider: base unknown, candidate HEAD), exactly as
+        # cmd_gate computes them without explicit flags.
+        root = self.repo_root()
+        with mock.patch.dict(
+            os.environ, {"HDB126_CHANGED_FILES": self.PILOT_FILE}
+        ):
+            resolution = sel.resolve_changed_files(
+                [], repo=root, base_ref=None, provider="auto"
+            )
+            plan = sel.build_plan(
+                resolution["files"], resolution["broadTriggers"]
+            )
+            key = sel.current_compilation_key(profile="debug", features="")
+            base_revision, candidate_revision = sel.resolve_revisions(
+                root,
+                resolution["providers"],
+                base_ref=None,
+                base_revision=None,
+                candidate_revision=None,
+            )
+            binding = sel.build_binding(
+                base=base_revision,
+                candidate=candidate_revision,
+                changed_files=resolution["files"],
+                selected_suites=plan["selectedSuites"],
+                effective_env=key["effectiveEnvironment"],
+                repo=root,
+            )
+        env = key["effectiveEnvironment"]
+        evidence = sel.build_acceptance_evidence(
+            binding,
+            key,
+            passing_selected_results(),
+            passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8"
+        )
+        json.dump(evidence, tmp)
+        tmp.close()
+        self.addCleanup(os.unlink, tmp.name)
+        extra = {"HDB141_SHADOW_EVIDENCE": tmp.name}
+        omitted = self.run_guard(
+            "contracts", self.PILOT_FILE, extra_env=extra
+        )
+        self.assertIn(
+            "decision=omit-justified "
+            "reason=pilot-accredited:evidence-covered",
+            omitted,
+        )
+        self.assertIn("OMITTED contracts", omitted)
+        self.assertNotIn("GUARD-FULL-EXECUTED", omitted)
+        narrowed = self.run_guard(
+            "workspace-tests", self.PILOT_FILE, extra_env=extra
+        )
+        self.assertIn(
+            "decision=run-pilot-subset "
+            "reason=pilot-accredited:narrowed-to-pilot",
+            narrowed,
+        )
+        self.assertIn("NARROWED workspace-tests", narrowed)
+        self.assertIn("GUARD-NARROWED-EXECUTED", narrowed)
+        self.assertNotIn("GUARD-FULL-EXECUTED", narrowed)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
