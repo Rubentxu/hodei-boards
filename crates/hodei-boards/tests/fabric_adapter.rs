@@ -11,7 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use hodei_boards::fabric_adapter::{
     build_fabric_repeat_view, build_fabric_trace, validation_equivalence_key, FabricService,
-    FabricServiceError, FabricTraceContext, JsonFixtureFabricDriver, FABRIC_SHARE_KIND,
+    FabricServiceError, FabricShare, FabricTraceContext, JsonFixtureFabricDriver,
+    FABRIC_SHARE_KIND,
 };
 use hodei_boards::task_execution::ExecutionService;
 use hodei_boards_core::extension::TaskIdentity;
@@ -25,7 +26,9 @@ use hodei_boards_core::{
     RewritePair, VerifiedPrincipal, WorkOrderRef, EXECUTION_ACTION, EXECUTION_SCHEMA_VERSION,
     PRINCIPAL_SERVICE_ACCOUNT, PRINCIPAL_USER, PROVIDER_HOSTED_SQL,
 };
-use hodei_boards_store::{payload_hash, OperationStore, SqliteOperationStore};
+use hodei_boards_store::{
+    payload_hash, OperationStore, OperationalReceiptInput, SqliteOperationStore,
+};
 
 const NOW: i64 = 1_900_000_000;
 const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -1516,11 +1519,18 @@ async fn shared_run_setup() -> (
         .await;
         fabric.register(id).await.expect("register");
     }
-    fabric
-        .link_run("exec-owner", "run-1", "observed")
+    // The owner execution is started by Boards under the
+    // fixture driver (accepted as run-1), so the journaled start
+    // attempt persists the executed spec HDB-148 contrasts on.
+    let mut value = fixture_value(None);
+    value["start_reply"]["accepted_run_id"] = serde_json::json!("run-1");
+    let driver = JsonFixtureFabricDriver::from_json(&value).expect("driver");
+    let started = fabric
+        .start_run("exec-owner", &allowed(), start_spec(), &driver)
         .await
-        .expect("link owner");
-    let driver = JsonFixtureFabricDriver::from_json(&fixture_value(None)).expect("driver");
+        .expect("start owner");
+    assert!(started.linked);
+    assert_eq!(started.accepted_run_id.as_deref(), Some("run-1"));
     fabric
         .observe_all("exec-owner", &driver, 10, 10)
         .await
@@ -1574,11 +1584,14 @@ async fn equivalent_observers_share_one_fabric_run_with_valid_receipt() {
     );
     assert_eq!(observer_projection.publications.len(), 1);
     assert_eq!(observer_projection.publications[0].name, "summary");
-    // The observer drove nothing: no new driver calls, no start ever.
+    // The observer drove nothing: no new driver calls, and the
+    // only start ever was the owner's executed spec (pipe-1).
     assert_eq!(driver.calls().await, calls_before);
-    assert!(calls_before
+    let starts = calls_before
         .iter()
-        .all(|call| !call.starts_with("StartRun") && !call.starts_with("StartReexecutableRun")));
+        .filter(|call| call.starts_with("StartRun") || call.starts_with("StartReexecutableRun"))
+        .count();
+    assert_eq!(starts, 1);
 
     let trace = fabric
         .trace(
@@ -1942,4 +1955,258 @@ async fn local_shared_mode_executes_once_and_measures_avoided_work() {
     assert_eq!(projection.run_link_via.as_deref(), Some("shared"));
     assert!(projection.facts.is_empty());
     assert_eq!(projection.live_fabric_interop, "not-run");
+}
+
+/// B1 regression (HDB-148 review): the equivalence key must hash
+/// the full delegation grant, not only its id. An observer whose
+/// grant names a different delegator (Bob), a different expiry
+/// and extra actions/resources must refuse, with no binding.
+#[tokio::test]
+async fn grant_content_moves_the_key_and_blocks_sharing() {
+    let (executions, store, fabric, _driver) = shared_run_setup().await;
+    let spec = start_spec();
+    let owner = sample_request("exec-owner", ExecutionRoute::ExternalRunner);
+    let source = fabric.source_key().to_string();
+    let base_mapping = FabricMapping::for_request(&owner, source.clone());
+    let base_key = validation_equivalence_key(&base_mapping, &owner, Some(&spec));
+
+    let mutations: Vec<(&str, Box<dyn Fn(&mut DelegationGrant)>)> = vec![
+        (
+            "delegator",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.delegator_subject = "hrn:hodei:iam:global:acme:User/bob".to_string();
+            }),
+        ),
+        (
+            "expiry",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.expires_at_unix = NOW + 7200;
+            }),
+        ),
+        (
+            "actions",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.actions.push("extra-action".to_string());
+            }),
+        ),
+        (
+            "resources",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.resources.push("HDB-2".to_string());
+            }),
+        ),
+        (
+            "account",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.account = "other-acme".to_string();
+                grant.executor_account = Some("other-acme".to_string());
+                grant.delegator_account = Some("other-acme".to_string());
+            }),
+        ),
+        (
+            "executor",
+            Box::new(|grant: &mut DelegationGrant| {
+                grant.executor_subject =
+                    "hrn:hodei:iam:global:acme:ServiceAccount/other-runner".to_string();
+            }),
+        ),
+    ];
+    for (label, mutate) in mutations {
+        let mut changed = owner.clone();
+        let grant = changed.delegation.as_mut().expect("grant");
+        mutate(grant);
+        let changed_key = validation_equivalence_key(
+            &FabricMapping::for_request(&changed, source.clone()),
+            &changed,
+            Some(&spec),
+        );
+        assert_ne!(changed_key, base_key, "grant leg {label} must move the key");
+    }
+
+    // Service reproduction of the review probe: Bob delegator,
+    // other expiry, extra actions/resources. Previously shared.
+    let mut bob = sample_request("exec-bob-grant", ExecutionRoute::ExternalRunner);
+    bob.delegation = bob.delegation.map(|mut grant| {
+        grant.delegator_subject = "hrn:hodei:iam:global:acme:User/bob".to_string();
+        grant.expires_at_unix = NOW + 7200;
+        grant.actions.push("extra-action".to_string());
+        grant.resources.push("HDB-2".to_string());
+        grant
+    });
+    issued(&executions, &bob).await;
+    fabric
+        .register("exec-bob-grant")
+        .await
+        .expect("register bob");
+    assert_eq!(
+        fabric
+            .share_run("exec-bob-grant", "exec-owner", &spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-bob-grant".to_string(),
+            owner_request_id: "exec-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-bob-grant:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric
+            .projection("exec-bob-grant")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
+}
+
+/// B2 regression (HDB-148 review): `share_run` must contrast the
+/// observer spec against the spec persisted on the owner's
+/// accepted start attempt. The probe shared pipe-1 execution
+/// under pipe-999 + strict parameter + Tolerated; now refused.
+#[tokio::test]
+async fn share_run_contrasts_the_executed_spec() {
+    let (_executions, store, fabric, driver) = shared_run_setup().await;
+    let calls_before = driver.calls().await;
+    let mut probe_spec = start_spec();
+    probe_spec.pipeline_key = "pipe-999".to_string();
+    probe_spec.parameters = vec![FabricRunParameter {
+        name: "mode".to_string(),
+        value: FabricParameterValue::Text {
+            value: "strict".to_string(),
+        },
+    }];
+    probe_spec.reexecution = FabricReexecution::Tolerated;
+    assert_eq!(
+        fabric
+            .share_run("exec-observer", "exec-owner", &probe_spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-observer".to_string(),
+            owner_request_id: "exec-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-observer:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric
+            .projection("exec-observer")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
+    // No new execution was started by the refused share.
+    assert_eq!(driver.calls().await, calls_before);
+    // The executed spec (pipe-1 as started) still shares.
+    let report = fabric
+        .share_run("exec-observer", "exec-owner", &start_spec())
+        .await
+        .expect("executed spec shares");
+    assert_eq!(report.fabric_run_id, "run-1");
+    assert_eq!(report.mode, "fabric");
+}
+
+/// M2 regression (HDB-148 review): a locally executed owner link
+/// reached through `share_run` must refuse, never be relabelled
+/// as a fabric binding; the local binding stays intact.
+#[tokio::test]
+async fn share_run_rejects_local_link_instead_of_mislabelling() {
+    let (executions, store, fabric) = services();
+    for id in ["exec-m2-owner", "exec-m2-observer", "exec-m2-late"] {
+        issued(
+            &executions,
+            &sample_request(id, ExecutionRoute::ReferenceHarness),
+        )
+        .await;
+        fabric.register(id).await.expect("register");
+    }
+    let mut executor = ReferenceExecutor::new();
+    let local = fabric
+        .run_local_shared(
+            "exec-m2-observer",
+            "exec-m2-owner",
+            &mut executor,
+            true,
+            NOW,
+        )
+        .await
+        .expect("local share");
+    assert_eq!(local.mode, "local");
+
+    assert_eq!(
+        fabric
+            .share_run("exec-m2-late", "exec-m2-owner", &start_spec())
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-m2-late".to_string(),
+            owner_request_id: "exec-m2-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-m2-late:1")
+        .await
+        .expect("store")
+        .is_none());
+    let projection = fabric
+        .projection("exec-m2-observer")
+        .await
+        .expect("local projection");
+    assert_eq!(
+        projection.fabric_run_id.as_deref(),
+        Some(local.fabric_run_id.as_str())
+    );
+    assert_eq!(projection.run_link_via.as_deref(), Some("shared"));
+}
+
+/// M1 regression (HDB-148 review): a share receipt whose detail
+/// no longer matches its payload hash is corrupt on read, so
+/// projection refuses instead of resolving a tampered binding.
+#[tokio::test]
+async fn corrupt_share_receipt_is_refused_on_read() {
+    let (_executions, store, fabric, _driver) = shared_run_setup().await;
+    fabric
+        .share_run("exec-observer", "exec-owner", &start_spec())
+        .await
+        .expect("share");
+    // Journal a second version whose payload hash binds the
+    // honest bytes while the detail carries tampered content.
+    let honest = FabricShare {
+        request_id: "exec-observer".to_string(),
+        owner_request_id: "exec-owner".to_string(),
+        equivalence_key: "tampered-key".to_string(),
+        fabric_run_id: "run-1".to_string(),
+        mode: "fabric".to_string(),
+        state: "active".to_string(),
+    };
+    let honest_bytes = serde_json::to_vec(&honest).expect("honest share");
+    let mut tampered = honest.clone();
+    tampered.fabric_run_id = "run-evil".to_string();
+    store
+        .record_operational_receipt(OperationalReceiptInput {
+            idempotency_key: "fabric-share:exec-observer:2".to_string(),
+            source_key: fabric.source_key().to_string(),
+            ref_name: "fabric-adapter:exec-observer".to_string(),
+            kind: FABRIC_SHARE_KIND.to_string(),
+            payload: honest_bytes,
+            detail: serde_json::to_string(&tampered).expect("tampered share"),
+        })
+        .await
+        .expect("record tampered version");
+    let error = fabric
+        .projection("exec-observer")
+        .await
+        .expect_err("corrupt share refused");
+    assert!(matches!(error, FabricServiceError::Storage(_)), "{error:?}");
+    assert!(matches!(
+        fabric
+            .share_run("exec-observer", "exec-owner", &start_spec())
+            .await,
+        Err(FabricServiceError::Storage(_))
+    ));
 }

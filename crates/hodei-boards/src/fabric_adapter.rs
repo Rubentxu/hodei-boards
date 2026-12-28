@@ -69,9 +69,9 @@ use hodei_boards_core::{
     ExecutionRequest, FabricCommandReply, FabricCoverageReport, FabricCursorLedger,
     FabricCustodySnapshot, FabricError, FabricFactIdentity, FabricFactPage, FabricIdentity,
     FabricMapping, FabricObserveReply, FabricProjectionFact, FabricPublicationRef,
-    FabricReexecution, FabricRunStatusReply, FabricRunStatusSnapshot, FabricStartAuthorization,
-    FabricStartRunRequest, FabricStartSpec, PushPublication, PushRefState, ReferenceExecutor,
-    RewritePair, FABRIC_PROTO_REVISION,
+    FabricReexecution, FabricRunParameter, FabricRunStatusReply, FabricRunStatusSnapshot,
+    FabricStartAuthorization, FabricStartRunRequest, FabricStartSpec, PushPublication,
+    PushRefState, ReferenceExecutor, RewritePair, FABRIC_PROTO_REVISION,
 };
 use hodei_boards_store::{payload_hash, OpStoreError, OperationStore, OperationalReceiptInput};
 use serde::{Deserialize, Serialize};
@@ -439,6 +439,12 @@ pub struct FabricStartAttempt {
     pub accepted_run_id: Option<String>,
     /// Refusal arm, when refused in the body.
     pub rejected_kind: Option<String>,
+    /// Digest of the executed start-spec policy leg (pipeline,
+    /// sorted parameters, re-execution tolerance) for HDB-148
+    /// sharing contrast; empty on attempts journaled before the
+    /// pilot recorded it. Labels (display name, job id) excluded.
+    #[serde(default)]
+    pub spec_hash: String,
 }
 
 /// Report of registering a mapping.
@@ -829,7 +835,53 @@ struct EquivalenceTuple {
     effective_subject: String,
     effective_kind: String,
     effective_account: Option<String>,
-    delegation_grant_id: Option<String>,
+    delegation_grant: Option<String>,
+}
+
+fn rendered_parameters(parameters: &[FabricRunParameter]) -> Vec<String> {
+    let mut rendered: Vec<String> = parameters
+        .iter()
+        .map(|parameter| {
+            format!(
+                "{}={}",
+                parameter.name,
+                serde_json::to_string(&parameter.value).unwrap_or_default()
+            )
+        })
+        .collect();
+    rendered.sort();
+    rendered
+}
+
+fn reexecution_wire(reexecution: FabricReexecution) -> &'static str {
+    match reexecution {
+        FabricReexecution::NotTolerated => "not_tolerated",
+        FabricReexecution::Tolerated => "tolerated",
+    }
+}
+
+/// Digest of a start-spec policy leg: pipeline, sorted rendered
+/// parameters and re-execution tolerance (HDB-148). Display name
+/// and job id are labels and never enter the digest. Persisted
+/// on the journaled start attempt so `share_run` can contrast
+/// the observer's spec against the spec actually executed.
+fn executed_spec_digest(
+    pipeline_key: &str,
+    parameters: &[FabricRunParameter],
+    reexecution: FabricReexecution,
+) -> String {
+    sha256_hex(
+        &serde_json::to_vec(&(
+            pipeline_key,
+            rendered_parameters(parameters),
+            reexecution_wire(reexecution),
+        ))
+        .unwrap_or_default(),
+    )
+}
+
+fn start_spec_digest(spec: &FabricStartSpec) -> String {
+    executed_spec_digest(&spec.pipeline_key, &spec.parameters, spec.reexecution)
 }
 
 /// Equivalence key for shared validation (HDB-148): the SHA-256
@@ -839,7 +891,9 @@ struct EquivalenceTuple {
 /// destination, linked work order and, when a Fabric start spec
 /// is given, pipeline, sorted run parameters and re-execution
 /// tolerance) and authorized identity (requester, effective
-/// actor and delegation grant). Per-request labels deliberately
+/// actor and the full canonical delegation grant: delegator,
+/// executor, account, actions, resources and expiry, all
+/// hashed, not only the grant id). Per-request labels deliberately
 /// excluded — request id, issuance instant, delivery limits,
 /// criterion index, display name and job id — so two agents
 /// asking for the same validation derive the same key while any
@@ -852,31 +906,11 @@ pub fn validation_equivalence_key(
     spec: Option<&FabricStartSpec>,
 ) -> String {
     let (pipeline_key, parameters, reexecution) = match spec {
-        Some(spec) => {
-            let mut rendered: Vec<String> = spec
-                .parameters
-                .iter()
-                .map(|parameter| {
-                    format!(
-                        "{}={}",
-                        parameter.name,
-                        serde_json::to_string(&parameter.value).unwrap_or_default()
-                    )
-                })
-                .collect();
-            rendered.sort();
-            (
-                Some(spec.pipeline_key.clone()),
-                Some(rendered),
-                Some(
-                    match spec.reexecution {
-                        FabricReexecution::NotTolerated => "not_tolerated",
-                        FabricReexecution::Tolerated => "tolerated",
-                    }
-                    .to_string(),
-                ),
-            )
-        }
+        Some(spec) => (
+            Some(spec.pipeline_key.clone()),
+            Some(rendered_parameters(&spec.parameters)),
+            Some(reexecution_wire(spec.reexecution).to_string()),
+        ),
         None => (None, None, None),
     };
     let tuple = EquivalenceTuple {
@@ -904,10 +938,12 @@ pub fn validation_equivalence_key(
         effective_subject: mapping.effective_actor.subject.clone(),
         effective_kind: mapping.effective_actor.kind.clone(),
         effective_account: mapping.effective_actor.account.clone(),
-        delegation_grant_id: mapping
-            .delegation
-            .as_ref()
-            .map(|grant| grant.grant_id.clone()),
+        delegation_grant: mapping.delegation.as_ref().map(|grant| {
+            let mut canonical = grant.clone();
+            canonical.actions.sort();
+            canonical.resources.sort();
+            serde_json::to_string(&canonical).unwrap_or_default()
+        }),
     };
     sha256_hex(&serde_json::to_vec(&tuple).unwrap_or_default())
 }
@@ -1014,7 +1050,10 @@ impl FabricService {
         let Some(stored) = self.store.operational_receipt(key).await? else {
             return Ok(None);
         };
-        if stored.kind != kind || stored.source_key != self.source_key {
+        if stored.kind != kind
+            || stored.source_key != self.source_key
+            || stored.payload_hash != payload_hash(stored.detail.as_bytes())
+        {
             return Err(FabricServiceError::Storage(OpStoreError::Backend(
                 "stored fabric record is corrupt".to_string(),
             )));
@@ -1285,6 +1324,11 @@ impl FabricService {
             correlation: built.correlation.clone().unwrap_or_default(),
             accepted_run_id: accepted_run_id.clone(),
             rejected_kind: rejected.as_ref().map(|body| body.kind.clone()),
+            spec_hash: executed_spec_digest(
+                &built.pipeline_key,
+                &built.parameters,
+                built.reexecution,
+            ),
         };
         let version = self
             .count_versions(request_id, FABRIC_START_KIND, start_key)
@@ -1683,6 +1727,34 @@ impl FabricService {
         Ok((owner_key, owner_request))
     }
 
+    /// Digest of the spec actually executed for one linked run:
+    /// the latest accepted start attempt naming that run.
+    /// `None` when no Boards start admitted it (observed link or
+    /// a pre-pilot attempt), so sharing cannot contrast a spec.
+    async fn executed_spec_hash(
+        &self,
+        request_id: &str,
+        fabric_run_id: &str,
+    ) -> Result<Option<String>, FabricServiceError> {
+        let count = self
+            .count_versions(request_id, FABRIC_START_KIND, start_key)
+            .await?;
+        let mut executed: Option<String> = None;
+        for version in 1..=count {
+            if let Some(attempt) = self
+                .read_json::<FabricStartAttempt>(&start_key(request_id, version), FABRIC_START_KIND)
+                .await?
+            {
+                if attempt.accepted_run_id.as_deref() == Some(fabric_run_id)
+                    && !attempt.spec_hash.is_empty()
+                {
+                    executed = Some(attempt.spec_hash);
+                }
+            }
+        }
+        Ok(executed)
+    }
+
     /// Journals an active share binding, or replays the identical
     /// active one; caller holds the lock.
     async fn attach_share(
@@ -1748,8 +1820,15 @@ impl FabricService {
     /// observer starts nothing and observes no page itself; its
     /// projection and trace read the owner's journaled facts,
     /// status and custody under its own mapping. A key mismatch
-    /// is `NotEquivalent` before any binding is written, and an
-    /// owner with no linked run is `NoRunLinked`.
+    /// is `NotEquivalent` before any binding is written, an owner
+    /// with no linked run is `NoRunLinked`, and the observer spec
+    /// must digest-match the spec persisted on the owner's
+    /// accepted start attempt: a run admitted elsewhere (no
+    /// executed spec to contrast) or under a different pipeline,
+    /// parameters or tolerance refuses as `NotEquivalent` too.
+    /// A locally executed owner link (`via="local-shared"`) is
+    /// refused here as well: local sharing goes through
+    /// [`FabricService::run_local_shared`], never relabelled.
     pub async fn share_run(
         &self,
         observer_request_id: &str,
@@ -1761,6 +1840,19 @@ impl FabricService {
             .equivalence_pair(observer_request_id, owner_request_id, Some(spec))
             .await?;
         let link = self.require_link(owner_request_id).await?;
+        let not_equivalent = || FabricServiceError::NotEquivalent {
+            observer_request_id: observer_request_id.to_string(),
+            owner_request_id: owner_request_id.to_string(),
+        };
+        if link.via == "local-shared" {
+            return Err(not_equivalent());
+        }
+        let executed = self
+            .executed_spec_hash(owner_request_id, &link.fabric_run_id)
+            .await?;
+        if executed.as_deref() != Some(start_spec_digest(spec).as_str()) {
+            return Err(not_equivalent());
+        }
         self.attach_share(FabricShare {
             request_id: observer_request_id.to_string(),
             owner_request_id: owner_request_id.to_string(),
