@@ -466,13 +466,17 @@ struct Sample {
     selected: Option<String>,
 }
 
-/// The twelve counters, extracted for equality across repetitions.
+/// The sixteen counters, extracted for equality across repetitions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Counts {
     explain_calls: u64,
     claim_reads: u64,
     own_claim_reads: u64,
     task_revision_calls: u64,
+    reused_claim_reads: u64,
+    reused_task_revision_reads: u64,
+    revalidation_claim_reads: u64,
+    revalidation_task_revision_reads: u64,
     report_cross_comparisons: u64,
     candidates_built: u64,
     rank_comparisons: u64,
@@ -490,6 +494,10 @@ impl From<&NextInstrumentation> for Counts {
             claim_reads: instr.claim_reads,
             own_claim_reads: instr.own_claim_reads,
             task_revision_calls: instr.task_revision_calls,
+            reused_claim_reads: instr.reused_claim_reads,
+            reused_task_revision_reads: instr.reused_task_revision_reads,
+            revalidation_claim_reads: instr.revalidation_claim_reads,
+            revalidation_task_revision_reads: instr.revalidation_task_revision_reads,
             report_cross_comparisons: instr.report_cross_comparisons,
             candidates_built: instr.candidates_built,
             rank_comparisons: instr.rank_comparisons,
@@ -511,7 +519,11 @@ impl Counts {
     }
 
     fn total_reads(&self) -> u64 {
-        self.claim_reads + self.own_claim_reads + self.task_revision_calls
+        self.claim_reads
+            + self.own_claim_reads
+            + self.task_revision_calls
+            + self.revalidation_claim_reads
+            + self.revalidation_task_revision_reads
     }
 }
 
@@ -872,7 +884,7 @@ fn render_text(cli: &Cli, args: &[String], rows: &[Row]) -> String {
     for row in rows {
         let counts = &row.counts;
         out.push_str(&format!(
-            "\nsize={} phase={} repetitions={} selected={}\n  external_p50_ms={:.3} external_p95_ms={:.3}\n  comparisons={} reads={} explain_calls={} claim_reads={} own_claim_reads={} task_revision_calls={}\n  report_cross_comparisons={} candidates_built={} rank_comparisons={} why_sort_comparisons={} why_rank_scan_visits={} authority_lookup_comparisons={}\n  claim_attempts={} capsule_deliveries={}\n",
+            "\nsize={} phase={} repetitions={} selected={}\n  external_p50_ms={:.3} external_p95_ms={:.3}\n  comparisons={} reads={} explain_calls={} claim_reads={} own_claim_reads={} task_revision_calls={} reused_claim_reads={} reused_task_revision_reads={} revalidation_claim_reads={} revalidation_task_revision_reads={}\n  report_cross_comparisons={} candidates_built={} rank_comparisons={} why_sort_comparisons={} why_rank_scan_visits={} authority_lookup_comparisons={}\n  claim_attempts={} capsule_deliveries={}\n",
             row.size,
             row.phase,
             row.repetitions,
@@ -885,6 +897,10 @@ fn render_text(cli: &Cli, args: &[String], rows: &[Row]) -> String {
             counts.claim_reads,
             counts.own_claim_reads,
             counts.task_revision_calls,
+            counts.reused_claim_reads,
+            counts.reused_task_revision_reads,
+            counts.revalidation_claim_reads,
+            counts.revalidation_task_revision_reads,
             counts.report_cross_comparisons,
             counts.candidates_built,
             counts.rank_comparisons,
@@ -938,6 +954,10 @@ fn render_json(cli: &Cli, args: &[String], rows: &[Row]) -> Result<String, Strin
                     "claim_reads": row.counts.claim_reads,
                     "own_claim_reads": row.counts.own_claim_reads,
                     "task_revision_calls": row.counts.task_revision_calls,
+                    "reused_claim_reads": row.counts.reused_claim_reads,
+                    "reused_task_revision_reads": row.counts.reused_task_revision_reads,
+                    "revalidation_claim_reads": row.counts.revalidation_claim_reads,
+                    "revalidation_task_revision_reads": row.counts.revalidation_task_revision_reads,
                     "report_cross_comparisons": row.counts.report_cross_comparisons,
                     "candidates_built": row.counts.candidates_built,
                     "rank_comparisons": row.counts.rank_comparisons,

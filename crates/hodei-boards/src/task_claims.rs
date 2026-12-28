@@ -78,6 +78,21 @@ pub const DEFAULT_CLAIM_TTL_SECS: i64 = 3_600;
 ///
 /// - Counters increment when the counted operation is attempted, so
 ///   a failed claim-store read still counts as a read attempt.
+/// - Since HDB-114 one `claim_next` attempt (and one collection)
+///   reads each identity's claim record and task revision at most
+///   once initially: the opening snapshot serves the own-held scan
+///   and every eligibility explanation of that attempt. Snapshot
+///   hits increment `reused_claim_reads` /
+///   `reused_task_revision_reads` instead of the read counters,
+///   so reuse is visible rather than hidden. The refined no-work
+///   explanation pass after an exhausted claim loop is an
+///   identified revalidation: its reads increment
+///   `revalidation_claim_reads` /
+///   `revalidation_task_revision_reads`, never the initial-read
+///   counters. Confirmation inside `ClaimAuthority::claim` always
+///   revalidates under the authority's own mutex (counted as a
+///   claim attempt, not as an initial read); a reused snapshot
+///   never confirms by itself.
 /// - Durations accumulate when the timed phase completes; a phase
 ///   that fails before completing adds no duration.
 /// - Phase durations nest where the calls nest (`collect_duration`
@@ -93,15 +108,36 @@ pub const DEFAULT_CLAIM_TTL_SECS: i64 = 3_600;
 pub struct NextInstrumentation {
     /// Eligibility explanations attempted through `explain_task`.
     pub explain_calls: u64,
-    /// Claim-store reads (`current`) attempted on the explain path.
+    /// Claim-store reads (`current`) attempted on the explain path
+    /// at collection snapshot build. An explanation served from
+    /// the attempt snapshot performs no read and counts under
+    /// `reused_claim_reads` instead.
     pub claim_reads: u64,
-    /// Claim-store reads attempted by the own-reservation scan that
-    /// opens `claim_next`.
+    /// Claim-store reads attempted by the opening snapshot scan
+    /// of `claim_next`, which both locates the actor's own held
+    /// reservation and feeds that attempt's eligibility
+    /// explanations (HDB-114); each identity is read once there.
     pub own_claim_reads: u64,
-    /// Task-revision computations attempted on the explain path;
-    /// each reads and hashes the task file when the task carries a
-    /// file path.
+    /// Task-revision computations attempted while building an
+    /// attempt snapshot (explain path or opening scan); each
+    /// reads and hashes the task file when the task carries a
+    /// file path. An explanation served from the snapshot counts
+    /// under `reused_task_revision_reads` instead.
     pub task_revision_calls: u64,
+    /// Explanations served from the attempt snapshot without a
+    /// new claim-store read (HDB-114 reuse hits).
+    pub reused_claim_reads: u64,
+    /// Explanations served from the attempt snapshot without a
+    /// new task-revision computation (HDB-114 reuse hits).
+    pub reused_task_revision_reads: u64,
+    /// Claim-store reads attempted by the identified revalidation
+    /// pass that refreshes no-work explanations after the claim
+    /// loop is exhausted (HDB-114). These are deliberate second
+    /// reads, labelled as revalidation rather than initial reads.
+    pub revalidation_claim_reads: u64,
+    /// Task-revision computations attempted by that revalidation
+    /// pass (HDB-114).
+    pub revalidation_task_revision_reads: u64,
     /// Identifier comparisons attempted while crossing tasks with
     /// eligibility reports in `build_next_candidates`. Since HDB-112
     /// the crossing indexes the reports once (see
@@ -133,8 +169,10 @@ pub struct NextInstrumentation {
     pub capsule_deliveries: u64,
     /// Time spent in claim-store reads on the explain path.
     pub claim_read_duration: Duration,
-    /// Time spent in the own-reservation scan loop of `claim_next`,
-    /// including its claim-store reads.
+    /// Time spent in the opening snapshot scan of `claim_next`,
+    /// including its claim-store reads. The snapshot also feeds
+    /// the attempt's explanations, so this duration nests those
+    /// reads (see the counting rules above).
     pub own_scan_duration: Duration,
     /// Time spent computing task revisions on the explain path.
     pub task_revision_duration: Duration,
@@ -170,11 +208,17 @@ impl NextInstrumentation {
             + self.authority_lookup_comparisons
     }
 
-    /// Total reads counted by this module: explain-path claim
-    /// reads, own-scan claim reads and task-revision computations.
+    /// Total physical reads counted by this module: explain-path
+    /// claim reads, own-scan claim reads, task-revision
+    /// computations and identified revalidation reads. Snapshot
+    /// reuse hits (`reused_*`) are not reads and are excluded.
     #[must_use]
     pub const fn total_reads(&self) -> u64 {
-        self.claim_reads + self.own_claim_reads + self.task_revision_calls
+        self.claim_reads
+            + self.own_claim_reads
+            + self.task_revision_calls
+            + self.revalidation_claim_reads
+            + self.revalidation_task_revision_reads
     }
 }
 
@@ -231,6 +275,16 @@ pub fn local_principal(actor: &str) -> Result<VerifiedPrincipal, ClaimError> {
 /// when the selected authority is unavailable (for example the
 /// hosted service is down) they never fall back to inventing a
 /// local exclusive reservation under a different authority.
+///
+/// Within one `claim_next` attempt the selection reads may be
+/// reused from a single snapshot (HDB-114): at most one initial
+/// [`Self::current`] per identity feeds the own-held scan and
+/// every eligibility explanation. Reuse never reaches
+/// confirmation — [`Self::claim`] remains the conditional
+/// decision point that revalidates the live record under the
+/// authority's own synchronization, so a holder change between
+/// the snapshot read and the claim attempt contends instead of
+/// granting a second reservation from stale state.
 pub trait ClaimAuthority {
     /// Current record of `scope`, when one exists.
     ///
@@ -775,13 +829,37 @@ pub fn claim_task_with_authority(
     lease_ttl_secs: i64,
     now_unix: i64,
 ) -> Result<ClaimRecord, ClaimStoreError> {
+    claim_task_with_authority_and_revision(
+        authority,
+        task,
+        actor,
+        lease_ttl_secs,
+        now_unix,
+        task_revision(task),
+    )
+}
+
+/// [`claim_task_with_authority`] recording a caller-observed
+/// revision instead of recomputing one. `claim_next` passes the
+/// revision its attempt snapshot already observed for the task,
+/// so the file is not read a second time inside the same attempt
+/// (HDB-114); the conditional decision inside
+/// [`ClaimAuthority::claim`] is unchanged either way.
+pub fn claim_task_with_authority_and_revision(
+    authority: &dyn ClaimAuthority,
+    task: &Task,
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+    observed_revision: Option<String>,
+) -> Result<ClaimRecord, ClaimStoreError> {
     authority.claim(ClaimRequest {
         scope: task.id.clone(),
         provider: authority.provider().to_string(),
         principal: local_principal(actor)?,
         lease_ttl_secs,
         now_unix,
-        observed_revision: task_revision(task),
+        observed_revision,
         delegation: None,
         delegator_may: false,
     })
@@ -861,6 +939,7 @@ pub fn explain_task_with_authority(
         now_unix,
         None,
         authority,
+        None,
     )
 }
 
@@ -884,7 +963,110 @@ pub fn explain_task_with_instrumentation(
         now_unix,
         Some(instrumentation),
         &store,
+        None,
     )
+}
+
+/// Which counter family a snapshot build charges its physical
+/// reads to (HDB-114). The opening scan of `claim_next` charges
+/// `own_claim_reads`, a collection charges `claim_reads`, and the
+/// refreshed no-work pass charges the identified revalidation
+/// counters; in every case each identity is read once per build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SnapshotReadCount {
+    OwnScan,
+    ExplainPath,
+    Revalidation,
+}
+
+/// Initial claim-record and task-revision reads of one attempt,
+/// keyed by visible task identifier (HDB-114).
+///
+/// Built once per attempt (or once per collection) in corpus
+/// order: the first read error propagates fail-closed, and a
+/// repeated identifier in the corpus reuses its entry instead of
+/// being read again. The snapshot feeds selection only — the
+/// actor's own-held detection and every eligibility explanation
+/// of the attempt — never confirmation, which always revalidates
+/// inside [`ClaimAuthority::claim`].
+struct AttemptSnapshot {
+    claims: HashMap<String, Option<ClaimRecord>>,
+    revisions: HashMap<String, Option<String>>,
+}
+
+impl AttemptSnapshot {
+    fn build(
+        tasks: &[Task],
+        authority: &dyn ClaimAuthority,
+        count_as: SnapshotReadCount,
+        mut instrumentation: Option<&mut NextInstrumentation>,
+    ) -> Result<Self, ClaimStoreError> {
+        let mut snapshot = Self {
+            claims: HashMap::new(),
+            revisions: HashMap::new(),
+        };
+        for task in tasks {
+            if snapshot.claims.contains_key(&task.id) {
+                continue;
+            }
+            let read_started = measure_start(instrumentation.is_some());
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                match count_as {
+                    SnapshotReadCount::OwnScan => instr.own_claim_reads += 1,
+                    SnapshotReadCount::ExplainPath => instr.claim_reads += 1,
+                    SnapshotReadCount::Revalidation => instr.revalidation_claim_reads += 1,
+                }
+            }
+            let claim_result = authority.current(&task.id);
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                add_elapsed(&mut instr.claim_read_duration, read_started);
+            }
+            let claim = claim_result?;
+            let revision_started = measure_start(instrumentation.is_some());
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                match count_as {
+                    SnapshotReadCount::OwnScan | SnapshotReadCount::ExplainPath => {
+                        instr.task_revision_calls += 1;
+                    }
+                    SnapshotReadCount::Revalidation => {
+                        instr.revalidation_task_revision_reads += 1;
+                    }
+                }
+            }
+            let revision = task_revision(task);
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                add_elapsed(&mut instr.task_revision_duration, revision_started);
+            }
+            snapshot.claims.insert(task.id.clone(), claim);
+            snapshot.revisions.insert(task.id.clone(), revision);
+        }
+        Ok(snapshot)
+    }
+
+    /// Snapshot pair (record, revision) of `task`, when the
+    /// snapshot holds this identity.
+    fn entry(&self, task: &Task) -> Option<(Option<ClaimRecord>, Option<String>)> {
+        Some((
+            self.claims.get(&task.id)?.clone(),
+            self.revisions.get(&task.id).cloned().unwrap_or_default(),
+        ))
+    }
+
+    /// Snapshot record lookup by visible identifier.
+    fn record(&self, task_id: &str) -> Option<&Option<ClaimRecord>> {
+        self.claims.get(task_id)
+    }
+
+    /// Snapshot-observed revision of `task` for its claim
+    /// attempt. A task outside the snapshot corpus (impossible
+    /// inside `claim_next`, whose tasks all come from the
+    /// snapshot corpus) falls back to computing it fresh.
+    fn observed_revision(&self, task: &Task) -> Option<String> {
+        self.revisions
+            .get(&task.id)
+            .cloned()
+            .unwrap_or_else(|| task_revision(task))
+    }
 }
 
 fn explain_task_core(
@@ -895,32 +1077,58 @@ fn explain_task_core(
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
     authority: &dyn ClaimAuthority,
+    snapshot: Option<&AttemptSnapshot>,
 ) -> Result<EligibilityReport, ClaimStoreError> {
     let total_started = measure_start(instrumentation.is_some());
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.explain_calls += 1;
     }
-    let read_started = measure_start(instrumentation.is_some());
-    if let Some(instr) = instrumentation.as_deref_mut() {
-        instr.claim_reads += 1;
-    }
-    let claim_result = authority.current(&task.id);
-    if let Some(instr) = instrumentation.as_deref_mut() {
-        add_elapsed(&mut instr.claim_read_duration, read_started);
-    }
-    let claim = claim_result?;
+    // A snapshot entry serves both reads without touching the
+    // store or the task file again (HDB-114); the miss path is
+    // the standalone explain, which reads exactly as before.
+    let snapshot_entry = snapshot.and_then(|snapshot| snapshot.entry(task));
+    let claim = match &snapshot_entry {
+        Some(entry) => {
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.reused_claim_reads += 1;
+            }
+            entry.0.clone()
+        }
+        None => {
+            let read_started = measure_start(instrumentation.is_some());
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.claim_reads += 1;
+            }
+            let claim_result = authority.current(&task.id);
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                add_elapsed(&mut instr.claim_read_duration, read_started);
+            }
+            claim_result?
+        }
+    };
     let principal = match actor {
         Some(actor) => Some(local_principal(actor)?),
         None => None,
     };
-    let revision_started = measure_start(instrumentation.is_some());
-    if let Some(instr) = instrumentation.as_deref_mut() {
-        instr.task_revision_calls += 1;
-    }
-    let current_revision = task_revision(task);
-    if let Some(instr) = instrumentation.as_deref_mut() {
-        add_elapsed(&mut instr.task_revision_duration, revision_started);
-    }
+    let current_revision = match &snapshot_entry {
+        Some(entry) => {
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.reused_task_revision_reads += 1;
+            }
+            entry.1.clone()
+        }
+        None => {
+            let revision_started = measure_start(instrumentation.is_some());
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                instr.task_revision_calls += 1;
+            }
+            let computed = task_revision(task);
+            if let Some(instr) = instrumentation.as_deref_mut() {
+                add_elapsed(&mut instr.task_revision_duration, revision_started);
+            }
+            computed
+        }
+    };
     let eligibility_started = measure_start(instrumentation.is_some());
     let report = explain_eligibility(EligibilityInput {
         task,
@@ -1434,7 +1642,10 @@ pub fn render_why_plain(report: &WhyReport) -> String {
 /// Collects local candidates by explaining every task of the
 /// authoritative corpus against the live claim store. The corpus
 /// must be freshly loaded by the caller; a readiness index or any
-/// other cached projection is never consulted here.
+/// other cached projection is never consulted here. Each
+/// identity's claim record and revision are read once for the
+/// collection and reused by its explanation (HDB-114); the
+/// snapshot is attempt-local and never confirms a claim.
 pub fn collect_local_candidates(
     project: &ProjectContext,
     authority_tasks: &[Task],
@@ -1442,7 +1653,16 @@ pub fn collect_local_candidates(
     now_unix: i64,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
     let store = FileClaimStore::for_project(project);
-    collect_local_candidates_core(project, authority_tasks, actor, now_unix, None, &store)
+    collect_local_candidates_core(
+        project,
+        authority_tasks,
+        actor,
+        now_unix,
+        None,
+        &store,
+        None,
+        SnapshotReadCount::ExplainPath,
+    )
 }
 
 /// [`collect_local_candidates`] accumulating explain-path reads,
@@ -1464,6 +1684,8 @@ pub fn collect_local_candidates_with_instrumentation(
         now_unix,
         Some(instrumentation),
         &store,
+        None,
+        SnapshotReadCount::ExplainPath,
     )
 }
 
@@ -1474,8 +1696,28 @@ fn collect_local_candidates_core(
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
     authority: &dyn ClaimAuthority,
+    snapshot: Option<&AttemptSnapshot>,
+    read_count: SnapshotReadCount,
 ) -> Result<Vec<NextCandidate>, ClaimStoreError> {
     let started = measure_start(instrumentation.is_some());
+    // One initial read per identity for the whole collection
+    // (HDB-114): a caller-supplied attempt snapshot is reused as
+    // is; otherwise this collection builds its own, charging the
+    // reads to `read_count` (explain path, or the identified
+    // revalidation family for the refreshed no-work pass).
+    let owned_snapshot;
+    let snapshot = match snapshot {
+        Some(snapshot) => snapshot,
+        None => {
+            owned_snapshot = AttemptSnapshot::build(
+                authority_tasks,
+                authority,
+                read_count,
+                instrumentation.as_deref_mut(),
+            )?;
+            &owned_snapshot
+        }
+    };
     let mut reports = Vec::with_capacity(authority_tasks.len());
     for task in authority_tasks {
         reports.push(explain_task_core(
@@ -1486,6 +1728,7 @@ fn collect_local_candidates_core(
             now_unix,
             instrumentation.as_deref_mut(),
             authority,
+            Some(snapshot),
         )?);
     }
     let candidates = build_next_candidates_core(
@@ -1584,6 +1827,8 @@ fn preview_next_core(
         now_unix,
         instrumentation.as_deref_mut(),
         authority,
+        None,
+        SnapshotReadCount::ExplainPath,
     )?;
     let ranked_eligible =
         rank_next_candidates_core(candidates.clone(), instrumentation.as_deref_mut());
@@ -1708,13 +1953,21 @@ fn claim_task_counted(
     actor: &str,
     lease_ttl_secs: i64,
     now_unix: i64,
+    observed_revision: Option<String>,
     mut instrumentation: Option<&mut NextInstrumentation>,
 ) -> Result<ClaimRecord, ClaimStoreError> {
     let started = measure_start(instrumentation.is_some());
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.claim_attempts += 1;
     }
-    let result = claim_task_with_authority(authority, task, actor, lease_ttl_secs, now_unix);
+    let result = claim_task_with_authority_and_revision(
+        authority,
+        task,
+        actor,
+        lease_ttl_secs,
+        now_unix,
+        observed_revision,
+    );
     if let Some(instr) = instrumentation.as_deref_mut() {
         add_elapsed(&mut instr.claim_attempt_duration, started);
     }
@@ -1757,6 +2010,16 @@ fn deliver_capsule_counted(
 /// other task is reserved, which is how a failed capsule delivery
 /// is retried. If the held task is no longer eligible, the call
 /// refuses to reserve a second task and explains why.
+///
+/// Selection reads are taken once per identity at the start of
+/// the attempt (HDB-114): one snapshot feeds the own-held scan,
+/// every eligibility explanation and each claim attempt's
+/// observed revision. Confirmation stays conditional — every
+/// claim attempt revalidates the live record inside the
+/// authority, so a holder change after the snapshot read
+/// contends and is skipped instead of granting from stale
+/// state. Only the explained no-work refresh after an exhausted
+/// claim loop reads again, as an identified revalidation.
 pub fn claim_next(
     project: &ProjectContext,
     authority_tasks: &[Task],
@@ -1852,18 +2115,27 @@ fn claim_next_core(
     // it, so the outcome can never act in another source. Pure
     // binding from the opened project; no store read is added.
     let source = SourceScope::from_project(project);
+    // One initial read per identity for the whole attempt
+    // (HDB-114): this snapshot both locates the actor's own held
+    // reservation (first match in corpus order, exactly the
+    // previous scan's predicate) and feeds every eligibility
+    // explanation below. A read failure propagates fail-closed
+    // before any explanation, as the previous scan did.
     let own_scan_started = measure_start(instrumentation.is_some());
+    let snapshot = AttemptSnapshot::build(
+        authority_tasks,
+        authority,
+        SnapshotReadCount::OwnScan,
+        instrumentation.as_deref_mut(),
+    )?;
     let mut own_held: Option<ClaimRecord> = None;
     for task in authority_tasks {
-        if let Some(instr) = instrumentation.as_deref_mut() {
-            instr.own_claim_reads += 1;
-        }
-        if let Some(record) = authority.current(&task.id)? {
+        if let Some(Some(record)) = snapshot.record(&task.id) {
             if record.holder_matches(&principal)
                 && record.status == "active"
                 && now_unix < record.lease_expires_at_unix
             {
-                own_held = Some(record);
+                own_held = Some(record.clone());
                 break;
             }
         }
@@ -1878,6 +2150,8 @@ fn claim_next_core(
         now_unix,
         instrumentation.as_deref_mut(),
         authority,
+        Some(&snapshot),
+        SnapshotReadCount::ExplainPath,
     )?;
     if let Some(record) = own_held {
         let mut matched_candidate: Option<&NextCandidate> = None;
@@ -1905,6 +2179,7 @@ fn claim_next_core(
                     actor,
                     lease_ttl_secs,
                     now_unix,
+                    snapshot.observed_revision(task),
                     instrumentation.as_deref_mut(),
                 )?;
                 let reservation = ConfirmedReservation::from_record(&source, &confirmed)?;
@@ -1962,6 +2237,7 @@ fn claim_next_core(
             actor,
             lease_ttl_secs,
             now_unix,
+            snapshot.observed_revision(task),
             instrumentation.as_deref_mut(),
         ) {
             Ok(record) => {
@@ -1994,6 +2270,12 @@ fn claim_next_core(
             Err(error) => return Err(error),
         }
     }
+    // Identified revalidation (HDB-114): the claim loop is
+    // exhausted, so the no-work explanations are refreshed
+    // against live state — a holder that changed mid-attempt
+    // must show its new contention, not the snapshot's stale
+    // verdict. These second reads charge the revalidation
+    // counters, never the initial-read ones.
     let refreshed = collect_local_candidates_core(
         project,
         authority_tasks,
@@ -2001,6 +2283,8 @@ fn claim_next_core(
         now_unix,
         instrumentation.as_deref_mut(),
         authority,
+        None,
+        SnapshotReadCount::Revalidation,
     )?;
     Ok(NextClaimOutcome::NoWork {
         explanations: build_why_reports_core(refreshed, instrumentation.as_deref_mut()),

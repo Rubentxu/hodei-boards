@@ -260,9 +260,10 @@ fn rank_and_why_preserve_selection_with_counts() {
 
 /// `preview_next` on a live project: identical selection with and
 /// without instrumentation, one claim read and one revision read
-/// per task, and one indexed-crossing confirmation per task (5;
-/// before HDB-112 reported in authority order the linear scan
-/// counted the triangular 15).
+/// per task at snapshot build, one snapshot reuse hit per task
+/// in its explanation (HDB-114), and one indexed-crossing
+/// confirmation per task (5; before HDB-112 reported in authority
+/// order the linear scan counted the triangular 15).
 #[test]
 fn preview_preserves_selection_and_counts_reads() {
     let (_root, project, tasks) = measurement_project("preview");
@@ -291,6 +292,10 @@ fn preview_preserves_selection_and_counts_reads() {
     assert_eq!(instr.explain_calls, 5);
     assert_eq!(instr.claim_reads, 5);
     assert_eq!(instr.task_revision_calls, 5);
+    assert_eq!(instr.reused_claim_reads, 5);
+    assert_eq!(instr.reused_task_revision_reads, 5);
+    assert_eq!(instr.revalidation_claim_reads, 0);
+    assert_eq!(instr.revalidation_task_revision_reads, 0);
     assert_eq!(instr.own_claim_reads, 0);
     assert_eq!(instr.claim_attempts, 0);
     assert_eq!(instr.report_cross_comparisons, 5);
@@ -396,10 +401,18 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
             .expect("instrumented claim");
     assert_eq!(outcome_key(&instrumented), outcome_key(&plain));
     assert_eq!(outcome_key(&plain).0, "TASK-2");
+    // HDB-114: the opening snapshot reads each identity once
+    // (own_claim_reads) and feeds every explanation as a reuse
+    // hit, so the explain path performs no second read.
     assert_eq!(instr.own_claim_reads, 5);
     assert_eq!(instr.explain_calls, 5);
-    assert_eq!(instr.claim_reads, 5);
+    assert_eq!(instr.claim_reads, 0);
     assert_eq!(instr.task_revision_calls, 5);
+    assert_eq!(instr.reused_claim_reads, 5);
+    assert_eq!(instr.reused_task_revision_reads, 5);
+    assert_eq!(instr.revalidation_claim_reads, 0);
+    assert_eq!(instr.revalidation_task_revision_reads, 0);
+    assert_eq!(instr.total_reads(), 10);
     assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
@@ -426,7 +439,9 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
     assert_eq!(outcome_key(&instrumented), outcome_key(&plain));
     assert_eq!(outcome_key(&plain).0, "TASK-3");
     assert_eq!(instr.own_claim_reads, 5);
-    assert_eq!(instr.claim_reads, 5);
+    assert_eq!(instr.claim_reads, 0);
+    assert_eq!(instr.reused_claim_reads, 5);
+    assert_eq!(instr.reused_task_revision_reads, 5);
     assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
@@ -435,9 +450,11 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
         position(&tasks, "TASK-3")
     );
 
-    // Resumption: alice already holds TASK-2; the own-scan stops
-    // at its position, recovery renews the same generation and
-    // both authority lookups (candidate, then task) scan to it.
+    // Resumption: alice already holds TASK-2; the opening
+    // snapshot reads every identity once (HDB-114) and locates
+    // the held reservation in corpus order, recovery renews the
+    // same generation and both authority lookups (candidate,
+    // then task) scan to it.
     reset_claims(&root);
     let held_generation = preclaim(&project, &tasks, "TASK-2", "alice");
     let plain = claim_next(&project, &tasks, "alice", TTL, NOW, 8_192).expect("plain claim");
@@ -453,8 +470,10 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
     assert_eq!(key.0, "TASK-2");
     assert_eq!(key.1, held_generation);
     assert!(key.4, "reservation must be recovered, not newly claimed");
-    assert_eq!(instr.own_claim_reads, position(&tasks, "TASK-2"));
-    assert_eq!(instr.claim_reads, 5);
+    assert_eq!(instr.own_claim_reads, 5);
+    assert_eq!(instr.claim_reads, 0);
+    assert_eq!(instr.reused_claim_reads, 5);
+    assert_eq!(instr.reused_task_revision_reads, 5);
     assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
