@@ -18,9 +18,26 @@
 //! real handlers only; the detector tests in
 //! `tests/capability_discovery.rs` fail on any declaration without a
 //! handler and on any contract change that was not made deliberately.
+//!
+//! The pilot capabilities `task.list` and `task.edit` (HDB-123) go
+//! one step further: each declares its identifier, every surface
+//! alias, title, description, permission, effects, idempotency,
+//! catalog version and input-schema generator exactly once in
+//! [`PILOT_CAPABILITIES`]. The catalog entry and the MCP
+//! announcement (name, description, annotations and schema) are
+//! both derived from that single declaration, so they cannot
+//! diverge. Differences that are real transport differences stay
+//! explicit in the declaration instead of being flattened away:
+//! the WebMCP alias of `task.edit` exposes only the status change,
+//! and the MCP schema gains a `project` property only when the
+//! project configuration declares projects (declared as a
+//! conditional property, never silently added or dropped).
+//! Declaration is description only: it carries no authorization,
+//! and execution always revalidates profile and schema per call.
 
 use std::sync::OnceLock;
 
+use hodei_boards_backlog::config::BacklogConfig;
 use serde_json::{json, Map, Value};
 
 /// Schema version of the discovery and description documents.
@@ -167,6 +184,11 @@ pub struct Capability {
     pub required: Vec<String>,
     /// Known input parameter names on the handling surfaces.
     pub properties: Vec<String>,
+    /// Input properties that exist only under a declared condition
+    /// (pilot capabilities, HDB-123). Empty for every other entry.
+    pub conditional_properties: Vec<String>,
+    /// Why the conditional properties above appear or not.
+    pub conditional_note: Option<String>,
     /// Output summary for callers deciding without calling.
     pub output: String,
 }
@@ -204,7 +226,115 @@ const fn mcp(
     }
 }
 
+/// Single declaration of one pilot capability (HDB-123).
+///
+/// Both the catalog entry and the MCP announcement are derived
+/// from this declaration: identifier, surface aliases, title,
+/// description, permission, effects, idempotency, catalog version
+/// and the input-schema generator are stated here and nowhere
+/// else in live code. Real transport differences are declared
+/// explicitly (`webmcp_note`, `conditional_properties`) instead
+/// of being flattened into a false uniform description. The
+/// pinned asset stays as the compatibility record; a test pins
+/// it to this declaration.
+#[derive(Debug, Clone, Copy)]
+pub struct PilotCapability {
+    /// Stable capability identifier.
+    pub id: &'static str,
+    /// MCP tool alias.
+    pub mcp_tool: &'static str,
+    /// CLI invocation template.
+    pub cli_command: &'static str,
+    /// CLI `--help` probe path.
+    pub cli_help: &'static [&'static str],
+    /// WebMCP tool alias, empty when the surface does not
+    /// implement the capability.
+    pub webmcp_tool: &'static str,
+    /// Catalog version this declaration belongs to.
+    pub version: u32,
+    /// Human-readable title.
+    pub title: &'static str,
+    /// MCP-facing description; the catalog appends
+    /// `webmcp_note` when the WebMCP surface is narrower.
+    pub description: &'static str,
+    /// Extra catalog-only sentence naming the narrower WebMCP
+    /// surface, when the transport really differs.
+    pub webmcp_note: Option<&'static str>,
+    /// Permission the actor must hold.
+    pub permission: Permission,
+    /// Effect class: `read-only`, `write` or `destructive`.
+    pub effects: &'static str,
+    /// Whether repeating the same call is safe.
+    pub idempotent: bool,
+    /// Input-schema generator shared by catalog and MCP. The
+    /// catalog derives required and base property names from it
+    /// with the default (project-less) configuration.
+    pub schema: fn(&BacklogConfig) -> Value,
+    /// Properties the generated schema adds only under a
+    /// configuration condition, declared so the difference is
+    /// explicit rather than silent drift.
+    pub conditional_properties: &'static [&'static str],
+    /// Condition under which the conditional properties appear.
+    pub conditional_note: &'static str,
+}
+
+/// Pilot declarations (HDB-123): `task.list` and `task.edit`, over
+/// the existing handlers. Descriptions and titles match the
+/// pinned MCP asset; effects match its annotations.
+pub const PILOT_CAPABILITIES: &[PilotCapability] = &[
+    PilotCapability {
+        id: "task.list",
+        mcp_tool: "task_list",
+        cli_command: "task list [options]",
+        cli_help: &["task", "list"],
+        webmcp_tool: "",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "List Tasks",
+        description: "List Backlog.md tasks with optional filtering by status, type, project, assignee (or unassigned: true for tasks with no assignee), milestone, labels, search, or unanswered questions (needsFeedback)",
+        webmcp_note: None,
+        permission: Permission::Read,
+        effects: "read-only",
+        idempotent: true,
+        schema: crate::mcp::schemas::task_list_schema,
+        conditional_properties: &["project"],
+        conditional_note: "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set.",
+    },
+    PilotCapability {
+        id: "task.edit",
+        mcp_tool: "task_edit",
+        cli_command: "task edit <id> [options]",
+        cli_help: &["task", "edit"],
+        webmcp_tool: "update_task_status",
+        version: CATALOG_SCHEMA_VERSION,
+        title: "Edit Task",
+        description: "Edit a Backlog.md task, including metadata (status, priority, type, project), implementation plan/notes, dependencies, acceptance criteria, and task-specific Definition of Done items",
+        webmcp_note: Some(" On WebMCP only the status change is exposed."),
+        permission: Permission::Write,
+        effects: "write",
+        idempotent: false,
+        schema: crate::mcp::schemas::task_edit_schema,
+        conditional_properties: &["project"],
+        conditional_note: "The MCP schema adds `project` only when the project configuration declares projects; the catalog publishes the base property set.",
+    },
+];
+
+/// Every pilot declaration, in declaration order.
+#[must_use]
+pub fn pilot_capabilities() -> &'static [PilotCapability] {
+    PILOT_CAPABILITIES
+}
+
+/// Finds the pilot declaration behind one MCP tool alias.
+#[must_use]
+pub fn pilot_by_mcp_tool(tool: &str) -> Option<&'static PilotCapability> {
+    PILOT_CAPABILITIES
+        .iter()
+        .find(|pilot| pilot.mcp_tool == tool)
+}
+
 /// Every MCP tool of the pinned catalog, mapped to its capability.
+/// Pilot tools (`task_list`, `task_edit`) are declared once in
+/// [`PILOT_CAPABILITIES`] and intentionally absent here.
 const MCP_MAPPINGS: &[McpMapping] = &[
     mcp(
         "get_backlog_instructions",
@@ -221,25 +351,11 @@ const MCP_MAPPINGS: &[McpMapping] = &[
         "create_task",
     ),
     mcp(
-        "task_list",
-        "task.list",
-        "task list [options]",
-        &["task", "list"],
-        "",
-    ),
-    mcp(
         "task_search",
         "task.search",
         "search [query] [options]",
         &["search"],
         "search_tasks",
-    ),
-    mcp(
-        "task_edit",
-        "task.edit",
-        "task edit <id> [options]",
-        &["task", "edit"],
-        "update_task_status",
     ),
     mcp(
         "task_view",
@@ -572,10 +688,13 @@ fn classify(entry: &Value) -> (Permission, &'static str, bool) {
     }
 }
 
-/// Input contract overrides for the four tools whose schema is
+/// Input contract overrides for the tools whose schema is
 /// generated from the project configuration at runtime
-/// (`mcp::schemas`), so the pinned asset carries no schema for them.
-/// These mirror the generators; the detector test compares them
+/// (`mcp::schemas`), so the pinned asset carries no schema for
+/// them, except the pilot tools: `task_list` and `task_edit`
+/// derive their input contract from their single declaration in
+/// [`PILOT_CAPABILITIES`] and must not reappear here. These
+/// mirror the generators; the detector test compares them
 /// against the live `tools/list` schemas and fails on any drift.
 /// Property names are configuration-independent (only enum values
 /// follow the configuration).
@@ -607,21 +726,6 @@ fn dynamic_input_override(
                 "type",
             ],
         )),
-        "task_list" => Some((
-            &[],
-            &[
-                "assignee",
-                "labels",
-                "limit",
-                "milestone",
-                "needsFeedback",
-                "ready",
-                "search",
-                "status",
-                "type",
-                "unassigned",
-            ],
-        )),
         "task_search" => Some((
             &[],
             &[
@@ -630,51 +734,6 @@ fn dynamic_input_override(
                 "priority",
                 "query",
                 "status",
-                "type",
-            ],
-        )),
-        "task_edit" => Some((
-            &["id"],
-            &[
-                "acceptanceCriteriaAdd",
-                "acceptanceCriteriaCheck",
-                "acceptanceCriteriaRemove",
-                "acceptanceCriteriaSet",
-                "acceptanceCriteriaUncheck",
-                "addDocumentation",
-                "addReferences",
-                "assignee",
-                "commentAuthor",
-                "commentsAppend",
-                "definitionOfDoneAdd",
-                "definitionOfDoneCheck",
-                "definitionOfDoneRemove",
-                "definitionOfDoneUncheck",
-                "dependencies",
-                "description",
-                "documentation",
-                "dueDate",
-                "finalSummary",
-                "finalSummaryAppend",
-                "finalSummaryClear",
-                "id",
-                "implementationNotes",
-                "labels",
-                "milestone",
-                "modifiedFiles",
-                "notesAppend",
-                "notesClear",
-                "notesSet",
-                "ordinal",
-                "planAppend",
-                "planClear",
-                "planSet",
-                "priority",
-                "references",
-                "removeDocumentation",
-                "removeReferences",
-                "status",
-                "title",
                 "type",
             ],
         )),
@@ -712,10 +771,55 @@ fn schema_strings(schema: &Value, key: &str) -> Vec<String> {
     values
 }
 
+/// Builds one catalog entry from its pilot declaration (HDB-123).
+/// Required and base property names come from the declared schema
+/// generator run with the default configuration, the same
+/// generator the MCP surface announces and validates with.
+fn pilot_capability(pilot: &PilotCapability) -> Capability {
+    let schema = (pilot.schema)(&BacklogConfig::default());
+    let mut description = pilot.description.to_string();
+    if let Some(note) = pilot.webmcp_note {
+        description.push_str(note);
+    }
+    Capability {
+        id: pilot.id,
+        title: pilot.title.to_string(),
+        description,
+        permission: pilot.permission,
+        effects: pilot.effects,
+        offline: true,
+        idempotent: pilot.idempotent,
+        cli: Some(CliHandle {
+            command: pilot.cli_command,
+            help: pilot.cli_help,
+        }),
+        mcp_tool: Some(pilot.mcp_tool),
+        webmcp_tool: (!pilot.webmcp_tool.is_empty()).then_some(pilot.webmcp_tool),
+        required: schema_strings(&schema, "required"),
+        properties: schema
+            .get("properties")
+            .and_then(Value::as_object)
+            .map(|object| {
+                let mut names: Vec<String> = object.keys().cloned().collect();
+                names.sort();
+                names
+            })
+            .unwrap_or_default(),
+        conditional_properties: pilot
+            .conditional_properties
+            .iter()
+            .map(|value| value.to_string())
+            .collect(),
+        conditional_note: Some(pilot.conditional_note.to_string()),
+        output: output_summary(pilot.effects),
+    }
+}
+
 /// Builds the catalog from the pinned MCP metadata plus the CLI-only
 /// capabilities. MCP entries keep the pinned description and schema
 /// requirements; classification comes from the pinned annotations
-/// unless a documented override applies.
+/// unless a documented override applies. Pilot entries come from
+/// their single declaration instead of the pinned asset.
 fn build_catalog() -> Vec<Capability> {
     let parsed: Value = serde_json::from_str(MCP_TOOLS_ASSET).unwrap_or_else(|_| json!({}));
     let tools = parsed
@@ -738,14 +842,11 @@ fn build_catalog() -> Vec<Capability> {
             .and_then(Value::as_str)
             .unwrap_or(mapping.tool)
             .to_string();
-        let mut description = entry
+        let description = entry
             .get("description")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
-        if mapping.webmcp_tool == "update_task_status" {
-            description.push_str(" On WebMCP only the status change is exposed.");
-        }
         let schema = entry.get("schema").cloned().unwrap_or_else(|| json!({}));
         let (required, properties) = match dynamic_input_override(mapping.tool) {
             Some((required, properties)) => (
@@ -781,9 +882,12 @@ fn build_catalog() -> Vec<Capability> {
             webmcp_tool: (!mapping.webmcp_tool.is_empty()).then_some(mapping.webmcp_tool),
             required,
             properties,
+            conditional_properties: Vec::new(),
+            conditional_note: None,
             output: output_summary(effects),
         });
     }
+    catalog.extend(PILOT_CAPABILITIES.iter().map(pilot_capability));
     catalog.extend(cli_only_capabilities());
     catalog.sort_by(|left, right| left.id.cmp(right.id));
     catalog
@@ -809,6 +913,8 @@ fn cli_only_capabilities() -> Vec<Capability> {
             webmcp_tool: None,
             required: Vec::new(),
             properties: vec!["cwd".to_string()],
+            conditional_properties: Vec::new(),
+            conditional_note: None,
             output: output_summary("read-only"),
         },
         Capability {
@@ -827,6 +933,8 @@ fn cli_only_capabilities() -> Vec<Capability> {
             webmcp_tool: None,
             required: Vec::new(),
             properties: vec!["actor".to_string(), "claim".to_string()],
+            conditional_properties: Vec::new(),
+            conditional_note: None,
             output: "The selected task with its selection keys; with --claim, the reservation and its context capsule.".to_string(),
         },
         Capability {
@@ -845,6 +953,8 @@ fn cli_only_capabilities() -> Vec<Capability> {
             webmcp_tool: None,
             required: Vec::new(),
             properties: vec!["actor".to_string()],
+            conditional_properties: Vec::new(),
+            conditional_note: None,
             output: output_summary("read-only"),
         },
         Capability {
@@ -878,6 +988,8 @@ fn cli_only_capabilities() -> Vec<Capability> {
                 "workspaceFile".to_string(),
                 "yes".to_string(),
             ],
+            conditional_properties: Vec::new(),
+            conditional_note: None,
             output: "Per-item sync dispositions (publish, would-publish, preview-only, holds and retained conflicts) with the summary counts and the HDB-108 presentation states (prepared, applied_local, pending_remote, confirmed_by_receipt) under presentation.items[].state; local receipts prove local writes only, so local runs stay pending remote confirmation; a dry run writes nothing.".to_string(),
         },
     ]
@@ -974,6 +1086,16 @@ fn capability_json(capability: &Capability) -> Value {
     if let Some(tool) = capability.webmcp_tool {
         handles.insert("webmcp".to_string(), json!(tool));
     }
+    let mut input = json!({
+        "required": capability.required,
+        "properties": capability.properties,
+    });
+    if !capability.conditional_properties.is_empty() {
+        input["conditionalProperties"] = json!(capability.conditional_properties);
+        if let Some(note) = &capability.conditional_note {
+            input["conditionalNote"] = json!(note);
+        }
+    }
     let mut document = json!({
         "id": capability.id,
         "title": capability.title,
@@ -983,10 +1105,7 @@ fn capability_json(capability: &Capability) -> Value {
         "offline": capability.offline,
         "idempotent": capability.idempotent,
         "handles": Value::Object(handles),
-        "input": {
-            "required": capability.required,
-            "properties": capability.properties,
-        },
+        "input": input,
         "output": capability.output,
     });
     if let Some(cli) = capability.cli {
@@ -1327,5 +1446,172 @@ mod tests {
         let described = describe("task.view", &request);
         assert_eq!(described.status, DescribeStatus::Absent);
         assert_eq!(described.reason, "unsupported-version");
+    }
+
+    #[test]
+    fn pilot_declarations_are_unique_and_collision_free() {
+        let mut ids = std::collections::HashSet::new();
+        let mut tools = std::collections::HashSet::new();
+        let mut webmcp_tools = std::collections::HashSet::new();
+        for pilot in PILOT_CAPABILITIES {
+            assert!(ids.insert(pilot.id), "duplicate pilot id {}", pilot.id);
+            assert!(
+                tools.insert(pilot.mcp_tool),
+                "duplicate pilot alias {}",
+                pilot.mcp_tool
+            );
+            if !pilot.webmcp_tool.is_empty() {
+                assert!(
+                    webmcp_tools.insert(pilot.webmcp_tool),
+                    "duplicate pilot webmcp alias {}",
+                    pilot.webmcp_tool
+                );
+            }
+            assert_eq!(pilot.version, CATALOG_SCHEMA_VERSION, "{}", pilot.id);
+            // A pilot must not also be declared through the old
+            // two-path mapping or the dynamic override list.
+            assert!(
+                !MCP_MAPPINGS
+                    .iter()
+                    .any(|mapping| mapping.id == pilot.id || mapping.tool == pilot.mcp_tool),
+                "{} still declared in MCP_MAPPINGS",
+                pilot.id
+            );
+            assert!(
+                dynamic_input_override(pilot.mcp_tool).is_none(),
+                "{} still declared in dynamic_input_override",
+                pilot.id
+            );
+            // Declared conditional properties are real schema
+            // differences: absent from the base generation and
+            // present once projects are configured.
+            let base = (pilot.schema)(&BacklogConfig::default());
+            let base_properties: std::collections::HashSet<&str> = base["properties"]
+                .as_object()
+                .expect("schema properties")
+                .keys()
+                .map(String::as_str)
+                .collect();
+            for conditional in pilot.conditional_properties {
+                assert!(
+                    !base_properties.contains(conditional),
+                    "{conditional} must not be in the base schema of {}",
+                    pilot.id
+                );
+            }
+            let mut with_projects = BacklogConfig::default();
+            with_projects.projects = Some(vec!["Core".to_string()]);
+            let generated = (pilot.schema)(&with_projects);
+            for conditional in pilot.conditional_properties {
+                assert!(
+                    generated["properties"].get(*conditional).is_some(),
+                    "{conditional} missing from {} schema with projects",
+                    pilot.id
+                );
+            }
+        }
+        assert_eq!(ids.len(), 2, "the pilot is exactly task.list/task.edit");
+    }
+
+    #[test]
+    fn pilot_catalog_entries_match_the_single_declaration() {
+        for pilot in PILOT_CAPABILITIES {
+            let capability = find_capability(pilot.id)
+                .unwrap_or_else(|| panic!("{} missing from catalog", pilot.id));
+            assert_eq!(capability.title, pilot.title, "{}", pilot.id);
+            assert_eq!(capability.permission, pilot.permission, "{}", pilot.id);
+            assert_eq!(capability.effects, pilot.effects, "{}", pilot.id);
+            assert_eq!(capability.idempotent, pilot.idempotent, "{}", pilot.id);
+            assert!(capability.offline, "{}", pilot.id);
+            assert_eq!(capability.mcp_tool, Some(pilot.mcp_tool), "{}", pilot.id);
+            assert_eq!(
+                capability.cli.expect("pilot CLI handle").command,
+                pilot.cli_command,
+                "{}",
+                pilot.id
+            );
+            let schema = (pilot.schema)(&BacklogConfig::default());
+            assert_eq!(
+                capability.required,
+                schema_strings(&schema, "required"),
+                "{}",
+                pilot.id
+            );
+            let mut expected_properties: Vec<String> = schema["properties"]
+                .as_object()
+                .expect("schema properties")
+                .keys()
+                .cloned()
+                .collect();
+            expected_properties.sort();
+            assert_eq!(capability.properties, expected_properties, "{}", pilot.id);
+            assert_eq!(
+                capability.conditional_properties,
+                pilot
+                    .conditional_properties
+                    .iter()
+                    .map(|value| value.to_string())
+                    .collect::<Vec<_>>(),
+                "{}",
+                pilot.id
+            );
+            assert!(capability.conditional_note.is_some(), "{}", pilot.id);
+            if let Some(note) = pilot.webmcp_note {
+                assert!(
+                    capability.description.ends_with(note),
+                    "{} catalog description must keep the WebMCP difference: {}",
+                    pilot.id,
+                    capability.description
+                );
+                assert_eq!(capability.webmcp_tool, Some(pilot.webmcp_tool));
+            } else {
+                assert_eq!(capability.description, pilot.description, "{}", pilot.id);
+                assert_eq!(capability.webmcp_tool, None, "{}", pilot.id);
+            }
+        }
+        // Discovery documents carry the declared conditional
+        // difference instead of hiding it.
+        let document = discover(&local_request());
+        for entry in document["capabilities"].as_array().expect("array") {
+            let id = entry["id"].as_str().unwrap_or_default();
+            if id == "task.list" || id == "task.edit" {
+                assert_eq!(
+                    entry["input"]["conditionalProperties"],
+                    json!(["project"]),
+                    "{entry}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pilot_discovery_is_limited_to_what_the_profile_can_run() {
+        // Hosted profile announces neither pilot.
+        let hosted = discover(&DiscoveryRequest::new(Profile::Hosted));
+        let hosted_ids = listed_ids(&hosted);
+        assert!(!hosted_ids.contains(&"task.list".to_string()));
+        assert!(!hosted_ids.contains(&"task.edit".to_string()));
+
+        // A read-only actor sees task.list but not task.edit.
+        let mut read_request = local_request();
+        read_request.presented = Some(Permission::Read);
+        let read_ids = listed_ids(&discover(&read_request));
+        assert!(read_ids.contains(&"task.list".to_string()));
+        assert!(!read_ids.contains(&"task.edit".to_string()));
+
+        // WebMCP implements task.edit (status only), not task.list.
+        let mut webmcp_request = local_request();
+        webmcp_request.surface = Some(Surface::WebMcp);
+        let webmcp_ids = listed_ids(&discover(&webmcp_request));
+        assert!(webmcp_ids.contains(&"task.edit".to_string()));
+        assert!(!webmcp_ids.contains(&"task.list".to_string()));
+
+        // Absent and denied stay distinct for the pilots.
+        let absent = describe("task.list", &webmcp_request);
+        assert_eq!(absent.status, DescribeStatus::Absent);
+        assert_eq!(absent.reason, "not-on-surface");
+        let denied = describe("task.edit", &read_request);
+        assert_eq!(denied.status, DescribeStatus::Denied);
+        assert_eq!(denied.reason, "permission-denied");
     }
 }

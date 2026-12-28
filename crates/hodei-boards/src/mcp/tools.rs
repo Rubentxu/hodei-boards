@@ -62,7 +62,25 @@ fn catalog() -> &'static Vec<Value> {
     })
 }
 
-/// Lists the project tools of the pinned oracle.
+/// Builds the MCP annotations of one pilot tool from its single
+/// declaration (HDB-123): title plus the hints its declared
+/// effects imply, matching the pinned asset exactly.
+fn pilot_annotations(pilot: &crate::capabilities::PilotCapability) -> Value {
+    let mut annotations = Map::new();
+    annotations.insert("title".to_string(), json!(pilot.title));
+    if pilot.effects == "read-only" {
+        annotations.insert("readOnlyHint".to_string(), json!(true));
+    }
+    if pilot.effects != "destructive" {
+        annotations.insert("destructiveHint".to_string(), json!(false));
+    }
+    Value::Object(annotations)
+}
+
+/// Lists the project tools of the pinned oracle. Pilot tools
+/// (`task_list`, `task_edit`) are announced from their single
+/// declaration in `capabilities::PILOT_CAPABILITIES` (HDB-123);
+/// every other tool keeps the pinned metadata.
 pub(crate) fn list_tools(project: Option<&ProjectContext>) -> Value {
     let Some(project) = project else {
         return json!({"tools": []});
@@ -75,10 +93,16 @@ pub(crate) fn list_tools(project: Option<&ProjectContext>) -> Value {
                 .get("name")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
+            if let Some(pilot) = crate::capabilities::pilot_by_mcp_tool(name) {
+                let mut tool = Map::new();
+                tool.insert("name".to_string(), json!(pilot.mcp_tool));
+                tool.insert("description".to_string(), json!(pilot.description));
+                tool.insert("inputSchema".to_string(), (pilot.schema)(config));
+                tool.insert("annotations".to_string(), pilot_annotations(pilot));
+                return Value::Object(tool);
+            }
             let schema = match name {
                 "task_create" => schemas::task_create_schema(config),
-                "task_edit" => schemas::task_edit_schema(config),
-                "task_list" => schemas::task_list_schema(config),
                 "task_search" => schemas::task_search_schema(config),
                 _ => entry.get("schema").cloned().unwrap_or_else(|| json!({})),
             };
@@ -241,12 +265,17 @@ fn call_tool_inner(
         return Err(ToolFailure::Rpc(-32602, format!("Tool not found: {name}")));
     };
     let config = &project.config;
-    let schema = match name {
-        "task_create" => schemas::task_create_schema(config),
-        "task_edit" => schemas::task_edit_schema(config),
-        "task_list" => schemas::task_list_schema(config),
-        "task_search" => schemas::task_search_schema(config),
-        _ => entry.get("schema").cloned().unwrap_or_else(|| json!({})),
+    // Pilot tools validate against the schema of their single
+    // declaration (HDB-123), regenerated from the fresh project
+    // configuration on every call: discovery never shares a
+    // cached schema or authorization with execution.
+    let schema = match crate::capabilities::pilot_by_mcp_tool(name) {
+        Some(pilot) => (pilot.schema)(config),
+        None => match name {
+            "task_create" => schemas::task_create_schema(config),
+            "task_search" => schemas::task_search_schema(config),
+            _ => entry.get("schema").cloned().unwrap_or_else(|| json!({})),
+        },
     };
     let sanitized = match schemas::validate(&Value::Object(args.clone()), &schema) {
         Ok(sanitized) => sanitized,

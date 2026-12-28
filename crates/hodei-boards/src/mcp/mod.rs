@@ -11,10 +11,12 @@
 //! from the pinned oracle, so clients of the original product keep working
 //! without a protocol change. The four schemas that depend on the project
 //! configuration are generated at runtime from the configuration of the
-//! selected project.
+//! selected project; the pilot tools (`task_list`, `task_edit`) take
+//! name, description, annotations and schema generator from their
+//! single declaration in `capabilities::PILOT_CAPABILITIES` (HDB-123).
 
 mod resources;
-mod schemas;
+pub(crate) mod schemas;
 mod tools;
 
 use std::collections::VecDeque;
