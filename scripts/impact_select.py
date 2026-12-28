@@ -35,9 +35,30 @@ while it remains the CLI aggregator (sync, hooks, worktree, daemon,
 misclassified as an edit.
 
 This module is pure standard library and never downloads anything.
-Changed files come from ``--files``, ``$HDB126_CHANGED_FILES``, or a
-best-effort ``git diff``/untracked listing; when no source yields
-files the selector treats the change as unknown and widens.
+Changed files come from ``--files``, ``$HDB126_CHANGED_FILES``, or the
+git change providers (HDB-131). Three providers are kept separate and
+composable:
+
+- ``local``: staged (index) plus pending (worktree) plus untracked
+  files of the current worktree.
+- ``agent``: commits of the current branch since its merge-base with
+  the base ref (default: first existing of ``origin/main``, ``main``,
+  ``origin/master``, ``master``, ``origin/develop``, ``develop``;
+  override with ``--base``/``$HDB131_BASE``).
+- ``pr``: same merge-base mechanism for a pull-request head.
+
+The committed providers always union with ``local``: a clean agent
+branch still reports its commits, and uncommitted work on top of them
+is never lost. Renames contribute both the original and the final
+path; deletions contribute their path. Providers only read local refs
+and objects -- never the network. When a committed provider cannot
+prove its base (missing base ref, no merge-base, shallow clone) or Git
+itself fails, the resolution carries a traceable broad trigger
+(``provider-base-missing:…``, ``provider-shallow-clone:…``,
+``provider-git-failed:…``) and the plan widens to broad coverage:
+never a silent targeted selection from incomplete evidence. When no
+source yields files the selector treats the change as unknown and
+widens.
 """
 
 from __future__ import annotations
@@ -124,6 +145,25 @@ CONFIG_BASENAMES = {
 
 TEST_FILE_RE = re.compile(r"^crates/(?P<crate>[^/]+)/tests/(?P<name>[^/]+)\.rs$")
 
+# Change-provider modes (HDB-131). "auto" unions the agent committed
+# provider with the local provider; "pr" unions the PR committed
+# provider with local; "agent" names the committed provider for a
+# local agent branch; "local" reports only uncommitted work.
+PROVIDER_MODES = ("auto", "local", "pr", "agent")
+
+# Candidate base refs for the committed providers, in preference
+# order. Only local refs are consulted; nothing is fetched.
+DEFAULT_BASE_CANDIDATES = (
+    "origin/main",
+    "main",
+    "origin/master",
+    "master",
+    "origin/develop",
+    "develop",
+)
+
+GIT_TIMEOUT_S = 30
+
 
 def classify(path: str) -> tuple[str, list[str]]:
     """Map one changed path to (category, selected suite names)."""
@@ -158,11 +198,19 @@ def classify(path: str) -> tuple[str, list[str]]:
     return "unknown", list(PIPELINE_SUITES)
 
 
-def build_plan(changed_files: list[str]) -> dict[str, Any]:
-    """Build the selection plan with one reason per suite decision."""
+def build_plan(
+    changed_files: list[str],
+    extra_broad_triggers: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build the selection plan with one reason per suite decision.
+
+    ``extra_broad_triggers`` carries provider-level failure motives
+    (HDB-131): a missing/unprovable merge-base or a Git failure widens
+    to broad even when some files were recovered from other providers.
+    """
     reasons: dict[str, list[str]] = {}
     categories: dict[str, str] = {}
-    broad_triggers: list[str] = []
+    broad_triggers: list[str] = list(extra_broad_triggers or [])
     for path in changed_files:
         category, suites = classify(path)
         categories[path] = category
@@ -310,38 +358,324 @@ def load_json_file(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def derive_changed_files(explicit: list[str]) -> list[str]:
-    """Resolve changed files from args, environment, then git."""
+def _is_excluded_path(path: str) -> bool:
+    """Paths the selector never treats as change input (build output)."""
+    return path == "target" or path.startswith("target/")
+
+
+def _unique_paths(paths: list[str]) -> list[str]:
+    seen: set[str] = set()
+    unique: list[str] = []
+    for path in paths:
+        if path and path not in seen and not _is_excluded_path(path):
+            seen.add(path)
+            unique.append(path)
+    return unique
+
+
+def _run_git(repo: Path, args: list[str]) -> tuple[int, str, str]:
+    """Run a read-only git command; return (returncode, stdout, stderr).
+
+    Output is decoded with surrogateescape so unusual path bytes
+    survive; ``-z`` parsing downstream splits on NUL, which keeps
+    paths containing spaces (or newlines) intact.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            errors="surrogateescape",
+            timeout=GIT_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 127, "", f"{type(error).__name__}: {error}"
+    return out.returncode, out.stdout, out.stderr
+
+
+def _git_failure_detail(stderr: str) -> str:
+    first = next((line.strip() for line in stderr.splitlines() if line.strip()), "")
+    return first[:200]
+
+
+def _parse_name_status_z(data: str) -> list[str]:
+    """Parse ``git diff --name-status -z`` output.
+
+    Records are NUL-separated: a status token, then one path -- or
+    two (original, final) for renames/copies (``R100``/``C087``).
+    A rename therefore contributes both paths and a deletion its
+    path, so no affected route is lost.
+    """
+    tokens = [token for token in data.split("\0") if token]
+    paths: list[str] = []
+    index = 0
+    while index < len(tokens):
+        status = tokens[index]
+        index += 1
+        if status[0] in ("R", "C"):
+            if index + 1 < len(tokens):
+                paths.extend((tokens[index], tokens[index + 1]))
+                index += 2
+        elif index < len(tokens):
+            paths.append(tokens[index])
+            index += 1
+    return paths
+
+
+def _parse_paths_z(data: str) -> list[str]:
+    return [token for token in data.split("\0") if token]
+
+
+def _provider_result(
+    name: str,
+    status: str,
+    files: list[str] | None = None,
+    reason: str | None = None,
+    base_ref: str | None = None,
+    merge_base: str | None = None,
+    shallow: bool = False,
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "status": status,
+        "files": list(files or []),
+        "reason": reason,
+        "baseRef": base_ref,
+        "mergeBase": merge_base,
+        "shallow": shallow,
+    }
+
+
+def local_changes(repo: Path) -> dict[str, Any]:
+    """Local provider: staged + pending + untracked of one worktree.
+
+    Staged is the index against HEAD; pending is the worktree against
+    the index; untracked honours ignore rules. Renames staged in the
+    index contribute original and final paths. Linked worktrees each
+    report their own index/worktree through ``git -C <worktree>``.
+    """
+    files: list[str] = []
+    for label, args in (
+        ("staged", ["diff", "--cached", "--name-status", "-z", "-M", "-C"]),
+        ("pending", ["diff", "--name-status", "-z", "-M", "-C"]),
+    ):
+        returncode, stdout, stderr = _run_git(repo, args)
+        if returncode != 0:
+            return _provider_result(
+                "local",
+                "failed",
+                reason=f"provider-git-failed:local:{label}:"
+                f"{_git_failure_detail(stderr)}",
+            )
+        files.extend(_parse_name_status_z(stdout))
+    returncode, stdout, stderr = _run_git(
+        repo, ["ls-files", "--others", "--exclude-standard", "--full-name", "-z"]
+    )
+    if returncode != 0:
+        return _provider_result(
+            "local",
+            "failed",
+            reason="provider-git-failed:local:untracked:"
+            f"{_git_failure_detail(stderr)}",
+        )
+    files.extend(_parse_paths_z(stdout))
+    return _provider_result("local", "ok", files=_unique_paths(files))
+
+
+def committed_changes(
+    repo: Path, base_ref: str | None, name: str
+) -> dict[str, Any]:
+    """Committed provider: tree diff from merge-base(base, HEAD)..HEAD.
+
+    Used for the ``agent`` (current branch) and ``pr`` (pull-request
+    head) providers; they differ only in the base ref the caller
+    designates. Only local refs/objects are read -- no network.
+
+    Failure motives (each widens the caller to broad coverage):
+
+    - ``provider-git-failed:<name>:…`` -- Git could not answer.
+    - ``provider-shallow-clone:<name>:…`` -- shallow repositories
+      cannot prove the true merge-base (parent history is grafted),
+      so committed evidence is treated as insufficient.
+    - ``provider-base-missing:<name>:<ref>`` -- the designated base
+      ref does not resolve locally (or no candidate ref exists).
+    - ``provider-base-missing:<name>:no-merge-base-with-<ref>`` --
+      base and HEAD share no ancestor.
+    """
+    returncode, stdout, stderr = _run_git(
+        repo, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]
+    )
+    if returncode != 0:
+        return _provider_result(
+            name,
+            "failed",
+            reason=f"provider-git-failed:{name}:HEAD:"
+            f"{_git_failure_detail(stderr)}",
+        )
+    returncode, stdout, stderr = _run_git(
+        repo, ["rev-parse", "--is-shallow-repository"]
+    )
+    if returncode != 0:
+        return _provider_result(
+            name,
+            "failed",
+            reason=f"provider-git-failed:{name}:shallow-check:"
+            f"{_git_failure_detail(stderr)}",
+        )
+    shallow = stdout.strip() == "true"
+    if shallow:
+        return _provider_result(
+            name,
+            "failed",
+            reason=f"provider-shallow-clone:{name}:merge-base-unprovable",
+            shallow=True,
+        )
+    resolved_base = base_ref
+    if resolved_base is None:
+        resolved_base = next(
+            (
+                candidate
+                for candidate in DEFAULT_BASE_CANDIDATES
+                if _run_git(
+                    repo,
+                    ["rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}"],
+                )[0]
+                == 0
+            ),
+            None,
+        )
+        if resolved_base is None:
+            return _provider_result(
+                name,
+                "failed",
+                reason=f"provider-base-missing:{name}:no-candidate-ref:"
+                + ",".join(DEFAULT_BASE_CANDIDATES),
+            )
+    else:
+        returncode, _stdout, stderr = _run_git(
+            repo, ["rev-parse", "--verify", "--quiet", f"{resolved_base}^{{commit}}"]
+        )
+        if returncode != 0:
+            return _provider_result(
+                name,
+                "failed",
+                reason=f"provider-base-missing:{name}:{resolved_base}",
+                base_ref=resolved_base,
+            )
+    returncode, stdout, stderr = _run_git(repo, ["merge-base", "HEAD", resolved_base])
+    merge_base = stdout.strip()
+    if returncode != 0 or not merge_base:
+        return _provider_result(
+            name,
+            "failed",
+            reason=f"provider-base-missing:{name}:no-merge-base-with-{resolved_base}",
+            base_ref=resolved_base,
+        )
+    returncode, stdout, stderr = _run_git(
+        repo, ["diff", "--name-status", "-z", "-M", "-C", merge_base, "HEAD"]
+    )
+    if returncode != 0:
+        return _provider_result(
+            name,
+            "failed",
+            reason=f"provider-git-failed:{name}:diff:"
+            f"{_git_failure_detail(stderr)}",
+            base_ref=resolved_base,
+            merge_base=merge_base,
+        )
+    return _provider_result(
+        name,
+        "ok",
+        files=_unique_paths(_parse_name_status_z(stdout)),
+        base_ref=resolved_base,
+        merge_base=merge_base,
+    )
+
+
+def agent_changes(repo: Path, base_ref: str | None = None) -> dict[str, Any]:
+    """Agent-branch provider: branch commits since the merge-base."""
+    return committed_changes(repo, base_ref, "agent")
+
+
+def pr_changes(repo: Path, base_ref: str | None = None) -> dict[str, Any]:
+    """PR provider: head commits since the merge-base with the base ref."""
+    return committed_changes(repo, base_ref, "pr")
+
+
+def resolve_changed_files(
+    explicit: list[str],
+    repo: Path | None = None,
+    base_ref: str | None = None,
+    provider: str = "auto",
+) -> dict[str, Any]:
+    """Resolve changed files plus provider evidence and failure motives.
+
+    Precedence: ``--files`` argument, then ``$HDB126_CHANGED_FILES``,
+    then git providers. Git modes union committed (merge-base) files
+    with local files, committed first. Any provider failure adds its
+    motive to ``broadTriggers`` so the caller widens instead of
+    silently selecting from incomplete evidence.
+    """
+    if provider not in PROVIDER_MODES:
+        raise ValueError(f"unknown provider mode: {provider}")
+    target_repo = repo or REPO_ROOT
     if explicit:
         files: list[str] = []
         for item in explicit:
             files.extend(part.strip() for part in item.split(",") if part.strip())
-        return files
+        return {
+            "files": files,
+            "broadTriggers": [],
+            "providers": [_provider_result("explicit", "ok", files=files)],
+            "repo": str(target_repo),
+            "providerMode": provider,
+        }
     env_value = os.environ.get("HDB126_CHANGED_FILES", "")
     if env_value.strip():
-        return [part.strip() for part in env_value.split(",") if part.strip()]
-    files = []
-    for command in (
-        ["git", "-C", str(REPO_ROOT), "diff", "--name-only", "HEAD"],
-        ["git", "-C", str(REPO_ROOT), "ls-files", "--others", "--exclude-standard"],
-    ):
-        try:
-            out = subprocess.run(
-                command, capture_output=True, text=True, timeout=30, check=False
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-        if out.returncode == 0:
-            files.extend(
-                line.strip() for line in out.stdout.splitlines() if line.strip()
-            )
-    seen: set[str] = set()
-    unique: list[str] = []
-    for path in files:
-        if path not in seen and not path.startswith("target/"):
-            seen.add(path)
-            unique.append(path)
-    return unique
+        files = [part.strip() for part in env_value.split(",") if part.strip()]
+        return {
+            "files": files,
+            "broadTriggers": [],
+            "providers": [_provider_result("env", "ok", files=files)],
+            "repo": str(target_repo),
+            "providerMode": provider,
+        }
+    providers: list[dict[str, Any]] = []
+    if provider in ("auto", "agent"):
+        providers.append(agent_changes(target_repo, base_ref))
+    elif provider == "pr":
+        providers.append(pr_changes(target_repo, base_ref))
+    providers.append(local_changes(target_repo))
+    files = _unique_paths(
+        [path for result in providers for path in result["files"]]
+    )
+    return {
+        "files": files,
+        "broadTriggers": [
+            result["reason"]
+            for result in providers
+            if result["status"] == "failed" and result["reason"]
+        ],
+        "providers": providers,
+        "repo": str(target_repo),
+        "providerMode": provider,
+    }
+
+
+def derive_changed_files(
+    explicit: list[str],
+    repo: Path | None = None,
+    base_ref: str | None = None,
+    provider: str = "auto",
+) -> list[str]:
+    """Resolve changed files from args, environment, then git providers.
+
+    Compatibility wrapper over :func:`resolve_changed_files` for
+    callers that only need the file list; failure motives are
+    available from the resolution record.
+    """
+    return resolve_changed_files(explicit, repo, base_ref, provider)["files"]
 
 
 def compare_shadow(
@@ -377,11 +711,31 @@ def compare_shadow(
     }
 
 
-def render_plan_text(plan: dict[str, Any], cache: dict[str, Any], mode: str) -> str:
+def render_plan_text(
+    plan: dict[str, Any],
+    cache: dict[str, Any],
+    mode: str,
+    providers: list[dict[str, Any]] | None = None,
+) -> str:
     lines = [
         f"IMPACT-SELECT mode={mode} selection={plan['mode']}",
         "CHANGED " + (",".join(plan["changedFiles"]) or "(none)"),
     ]
+    for result in providers or []:
+        if result["status"] == "ok":
+            lines.append(
+                f"PROVIDER {result['name']} status=ok "
+                f"files={','.join(result['files']) or '(none)'} "
+                f"base={result['baseRef'] or '-'} "
+                f"merge-base={result['mergeBase'] or '-'} "
+                f"shallow={str(result['shallow']).lower()}"
+            )
+        else:
+            lines.append(
+                f"PROVIDER {result['name']} status=failed "
+                f"reason={result['reason']} "
+                f"shallow={str(result['shallow']).lower()}"
+            )
     for trigger in plan["broadTriggers"]:
         lines.append(f"BROAD-TRIGGER {trigger}")
     for decision in plan["decisions"]:
@@ -438,8 +792,18 @@ def stored_key_from(path: Path | None) -> dict[str, Any] | None:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    changed = derive_changed_files(args.files or [])
-    plan = build_plan(changed)
+    base_ref = (
+        args.base
+        or os.environ.get("HDB131_BASE", "").strip()
+        or None
+    )
+    resolution = resolve_changed_files(
+        args.files or [],
+        repo=args.repo,
+        base_ref=base_ref,
+        provider=args.provider,
+    )
+    plan = build_plan(resolution["files"], resolution["broadTriggers"])
     current_key = current_cache_key(
         profile=args.profile, features=args.features
     )
@@ -452,10 +816,18 @@ def cmd_plan(args: argparse.Namespace) -> int:
             return 3
         print("ENFORCE-OK shadow evidence PASS with matching cache key")
     if args.json:
-        payload = {"plan": plan, "cache": cache, "cacheKey": current_key, "mode": mode}
+        payload = {
+            "plan": plan,
+            "cache": cache,
+            "cacheKey": current_key,
+            "mode": mode,
+            "providers": resolution["providers"],
+            "repo": resolution["repo"],
+            "providerMode": resolution["providerMode"],
+        }
         print(json.dumps(payload, indent=2))
     else:
-        print(render_plan_text(plan, cache, mode))
+        print(render_plan_text(plan, cache, mode, resolution["providers"]))
         print(f"CACHE-KEY {json.dumps(current_key, sort_keys=True)}")
     return 0
 
@@ -503,6 +875,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     plan_parser = sub.add_parser("plan", help="explain the impact selection")
     plan_parser.add_argument("--files", action="append", default=[])
+    plan_parser.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="repository or worktree to inspect (default: this script's repo root)",
+    )
+    plan_parser.add_argument(
+        "--base",
+        default="",
+        help="base ref for the committed providers (merge-base); "
+        "falls back to $HDB131_BASE, then to local candidate refs",
+    )
+    plan_parser.add_argument(
+        "--provider",
+        choices=list(PROVIDER_MODES),
+        default="auto",
+        help="change providers: auto/agent = branch commits since "
+        "merge-base plus local work; pr = PR-head commits since "
+        "merge-base plus local work; local = uncommitted work only",
+    )
     plan_parser.add_argument("--shadow", action="store_true", default=True)
     plan_parser.add_argument("--enforce", action="store_true")
     plan_parser.add_argument("--shadow-evidence", type=Path, default=None)
