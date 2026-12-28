@@ -2452,4 +2452,188 @@ mod tests {
         assert_ne!(occ_1, occ_2, "distinct occurrences keep distinct links");
         assert_eq!(occ_1, occ_1_again, "the same occurrence converges");
     }
+
+    fn characterization_dir(tag: &str) -> PathBuf {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb159-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).expect("create characterization temp dir");
+        root
+    }
+
+    fn characterization_git(project: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .current_dir(project)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .args([
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .expect("run git for characterization");
+        assert!(
+            output.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    /// Characterization of the HDB-159 journey (AC1): a pre-push
+    /// intention reconciled twice converges on one requested
+    /// attempt, an explicit query against a remote still at the
+    /// previous commit proves rejection (never unknown), and a
+    /// captured rebase (`post-rewrite`) conserves its pair and
+    /// marks the superseded commit link. Exercises only the
+    /// public facade: `reconcile_git_events`, `verify_git_pushes`
+    /// and the registry loaders.
+    #[test]
+    fn duplicate_push_rejection_and_rebase_journey_is_stable() {
+        use crate::git_hooks::{HOOKS_STATE_DIR, HOOK_EVENTS_FILE};
+        use hodei_boards_core::PushRefState;
+
+        let root = characterization_dir("journey");
+        let bare = root.join("bare.git");
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).expect("project dir");
+        characterization_git(
+            &root,
+            &[
+                "init",
+                "-q",
+                "--bare",
+                "-b",
+                "main",
+                bare.to_str().expect("bare path is UTF-8"),
+            ],
+        );
+        let bare_url = format!("file://{}", bare.display());
+
+        characterization_git(&project, &["init", "-q", "-b", "main"]);
+        characterization_git(&project, &["config", "user.name", "Hodei Test"]);
+        characterization_git(&project, &["config", "user.email", "test@example.invalid"]);
+        std::fs::write(project.join("f.txt"), "base\n").expect("base file");
+        characterization_git(&project, &["add", "-A"]);
+        characterization_git(
+            &project,
+            &["commit", "-q", "--no-verify", "-m", "chore: baseline"],
+        );
+        let base = characterization_git(&project, &["rev-parse", "HEAD"]);
+        characterization_git(&project, &["remote", "add", "origin", &bare_url]);
+        characterization_git(&project, &["push", "-q", "origin", "main"]);
+
+        std::fs::write(project.join("f.txt"), "v1\n").expect("v1 file");
+        characterization_git(&project, &["add", "f.txt"]);
+        characterization_git(&project, &["commit", "-q", "--no-verify", "-m", "feat: v1"]);
+        let superseded = characterization_git(&project, &["rev-parse", "HEAD"]);
+        std::fs::write(project.join("f.txt"), "v2\n").expect("v2 file");
+        characterization_git(&project, &["add", "f.txt"]);
+        characterization_git(
+            &project,
+            &["commit", "-q", "--no-verify", "--amend", "-m", "feat: v2"],
+        );
+        let rebased = characterization_git(&project, &["rev-parse", "HEAD"]);
+        assert_ne!(superseded, rebased, "the amend must rewrite the commit");
+
+        let captured = HookCheckoutCapture::capture_at(&project);
+        assert_eq!(captured.branch, "main");
+        let fields = format!(
+            "branch={}\troot={}\tgitdir={}\tcommon={}\tdetached=0",
+            captured.branch, captured.worktree_root, captured.git_dir, captured.common_dir
+        );
+        let events = [
+            format!(
+                "v2\tpost-commit\tdigest-commit\targs=\thead={superseded}\tstdin=\t{fields}"
+            ),
+            format!(
+                "v2\tpost-rewrite\tdigest-rewrite\targs=rebase\thead={rebased}\tstdin={superseded} {rebased};\t{fields}"
+            ),
+            format!(
+                "v2\tpre-push\tdigest-push\targs=origin {bare_url}\thead={rebased}\tstdin=refs/heads/main {rebased} refs/heads/main {base};\t{fields}"
+            ),
+        ]
+        .join("\n")
+            + "\n";
+        let state_dir = project.join(".git").join(HOOKS_STATE_DIR);
+        std::fs::create_dir_all(&state_dir).expect("hook state dir");
+        std::fs::write(state_dir.join(HOOK_EVENTS_FILE), &events).expect("hook events log");
+
+        let first = reconcile_git_events(&project).expect("first reconcile");
+        assert_eq!(
+            first.pushes_added, 1,
+            "one push intention: {:?}",
+            first.pushes
+        );
+        assert_eq!(first.pushes.len(), 1);
+        assert_eq!(first.pushes[0].refs[0].state, PushRefState::Requested);
+        // Rebase pairs are conserved verbatim.
+        assert_eq!(first.rewrites.len(), 1);
+        assert_eq!(first.rewrites[0].old_commit, superseded);
+        assert_eq!(first.rewrites[0].new_commit, rebased);
+        assert_eq!(rewrite_pairs_from_links(&first.links), first.rewrites);
+        let commit_link = first
+            .links
+            .iter()
+            .find(|link| {
+                link.commit.as_deref() == Some(superseded.as_str())
+                    && link.kind == GitLinkKind::Commit
+            })
+            .expect("superseded commit link");
+        assert!(
+            commit_link
+                .diagnostics
+                .iter()
+                .any(|line| line.contains("superseded by captured rewrite")),
+            "{:?}",
+            commit_link.diagnostics
+        );
+        let rewrite_link = first
+            .links
+            .iter()
+            .find(|link| link.kind == GitLinkKind::Rewrite)
+            .expect("rewrite link");
+        assert_eq!(rewrite_link.rewrites.len(), 1);
+        assert_eq!(rewrite_link.rewrite_command.as_deref(), Some("rebase"));
+
+        // Duplicate delivery: reconciling the same occurrences
+        // again converges on the same links and the same attempt.
+        let second = reconcile_git_events(&project).expect("second reconcile");
+        assert_eq!(second.pushes_added, 0);
+        assert_eq!(second.links_added, 0);
+        assert_eq!(second.pushes.len(), 1);
+        assert_eq!(second.pushes[0].refs[0].state, PushRefState::Requested);
+
+        // Proven rejection: the remote still advertises the
+        // previous commit, so the attempt was not published.
+        let verified = verify_git_pushes(&project).expect("verify pushes");
+        assert_eq!(verified.queries_run, 1);
+        assert_eq!(verified.transitions, 1);
+        let pushes = load_git_push_registry(&project.join(".git")).expect("load push registry");
+        assert_eq!(pushes.len(), 1);
+        assert_eq!(pushes[0].refs[0].state, PushRefState::Rejected);
+        assert_ne!(pushes[0].refs[0].state, PushRefState::Unknown);
+        let links = load_git_registry(&project.join(".git")).expect("load git registry");
+        assert_eq!(links.len(), first.links.len());
+
+        // Repeating the query converges without new transitions.
+        let verified_again = verify_git_pushes(&project).expect("verify pushes again");
+        assert_eq!(verified_again.transitions, 0);
+        let pushes =
+            load_git_push_registry(&project.join(".git")).expect("load push registry again");
+        assert_eq!(pushes[0].refs[0].state, PushRefState::Rejected);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
