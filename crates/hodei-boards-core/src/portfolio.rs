@@ -2760,4 +2760,199 @@ mod tests {
             )))
         );
     }
+
+    #[test]
+    fn cross_project_blocking_and_tie_breaks_are_deterministic_and_replayable() {
+        // AC1 characterization (HDB-156): a shared blocker in
+        // src-b blocks a chain in src-a through a portable link,
+        // an unknown dependency is never assignable, and the
+        // simulation ranking (dependents-impact, listed unlocks,
+        // canonical key) plus least-loaded worker selection
+        // (caller order breaking ties) reproduce exactly when
+        // the view and the simulation are rebuilt.
+        let a = source(
+            "acme",
+            "src-a",
+            Some("proj-a"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-1",
+                    "Needs shared",
+                    "To Do",
+                    &["boards://acme/src-b/TASK-5@s1"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-2",
+                    "Needs one",
+                    "To Do",
+                    &["TASK-1"],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-3",
+                    "Free",
+                    "To Do",
+                    &[],
+                    None,
+                ),
+                item(
+                    "acme",
+                    "src-a",
+                    Some("proj-a"),
+                    "TASK-4",
+                    "Missing dep",
+                    "To Do",
+                    &["TASK-MISSING"],
+                    None,
+                ),
+            ],
+        );
+        let b = source(
+            "acme",
+            "src-b",
+            Some("proj-b"),
+            PortfolioSourceState::Ok,
+            vec![
+                item(
+                    "acme",
+                    "src-b",
+                    Some("proj-b"),
+                    "TASK-5",
+                    "Shared",
+                    "To Do",
+                    &[],
+                    Some("s1"),
+                ),
+                item(
+                    "acme",
+                    "src-b",
+                    Some("proj-b"),
+                    "TASK-6",
+                    "Done shared",
+                    "Done",
+                    &[],
+                    None,
+                ),
+            ],
+        );
+        let sources = vec![a, b];
+        let view = build_portfolio_view(&sources, &WorkFilter::default(), 1_100, Some(300));
+        assert_eq!(
+            view,
+            build_portfolio_view(&sources, &WorkFilter::default(), 1_100, Some(300)),
+            "rebuilt view must be identical: {view:?}"
+        );
+        let shared_key = "acme/src-b/proj-b/TASK-5@s1";
+        let needs_shared = entry(&view, "acme/src-a/proj-a/TASK-1");
+        assert_eq!(
+            needs_shared.dependencies[0].resolved_key.as_deref(),
+            Some(shared_key)
+        );
+        assert_eq!(needs_shared.dependencies[0].state, DEP_RESOLVED_NOT_COMPLETED);
+        assert_eq!(needs_shared.state, ENTRY_BLOCKED);
+        assert_eq!(
+            needs_shared.transitive_blocker_keys,
+            vec![shared_key.to_string()]
+        );
+        let needs_one = entry(&view, "acme/src-a/proj-a/TASK-2");
+        assert_eq!(
+            needs_one.transitive_blocker_keys,
+            vec![
+                "acme/src-a/proj-a/TASK-1".to_string(),
+                shared_key.to_string()
+            ]
+        );
+        let missing = entry(&view, "acme/src-a/proj-a/TASK-4");
+        assert_eq!(missing.state, ENTRY_UNKNOWN);
+        assert_eq!(missing.dependencies[0].state, DEP_NOT_IN_SLICE);
+        assert_eq!(view.unique_blocker_count, 2, "{view:?}");
+        assert_eq!(
+            view.unlockable,
+            vec![
+                PortfolioUnlock {
+                    blocker_key: "acme/src-a/proj-a/TASK-1".to_string(),
+                    dependent_key: "acme/src-a/proj-a/TASK-2".to_string(),
+                },
+                PortfolioUnlock {
+                    blocker_key: shared_key.to_string(),
+                    dependent_key: "acme/src-a/proj-a/TASK-1".to_string(),
+                },
+            ],
+            "{view:?}"
+        );
+
+        // Caller order is agent-2 before agent-1 on purpose: the
+        // least-loaded tie must follow caller order, never the
+        // alphabetical order of the worker identifiers.
+        let workers = vec!["agent-2".to_string(), "agent-1".to_string()];
+        let simulation =
+            simulate_portfolio_assignment(&view, &workers, &[]).expect("simulation");
+        assert_eq!(
+            simulation,
+            simulate_portfolio_assignment(&view, &workers, &[]).expect("rerun simulation")
+        );
+        assert_eq!(simulation.rounds, 3, "{simulation:?}");
+        assert_eq!(simulation.reservations_acquired, 0);
+        let placements: Vec<(&str, &str, usize, usize)> = simulation
+            .assignments
+            .iter()
+            .map(|assignment| {
+                (
+                    assignment.task_id.as_str(),
+                    assignment.worker.as_str(),
+                    assignment.round,
+                    assignment.rank_in_round,
+                )
+            })
+            .collect();
+        assert_eq!(
+            placements,
+            vec![
+                ("TASK-5", "agent-2", 0, 0),
+                ("TASK-3", "agent-1", 0, 1),
+                ("TASK-1", "agent-2", 1, 0),
+                ("TASK-2", "agent-1", 2, 0),
+            ],
+            "{simulation:?}"
+        );
+        assert_eq!(
+            simulated(&simulation, "TASK-5").tie_break_keys,
+            vec![
+                "dependents-impact=2".to_string(),
+                "listed-unlocks=1".to_string(),
+                format!("canonical-key={shared_key}"),
+                "worker=agent-2".to_string(),
+                "worker-assigned-before=0".to_string(),
+            ]
+        );
+        assert_eq!(
+            simulation
+                .workers
+                .iter()
+                .map(|worker| (worker.worker.as_str(), worker.assigned_count))
+                .collect::<Vec<_>>(),
+            vec![("agent-2", 2), ("agent-1", 2)]
+        );
+        assert_eq!(unassigned(&simulation, "TASK-4").reason, UNASSIGNED_UNKNOWN);
+        assert!(unassigned(&simulation, "TASK-4").blocking_task_keys.is_empty());
+        assert_eq!(
+            unassigned(&simulation, "TASK-6").reason,
+            UNASSIGNED_COMPLETED
+        );
+        assert!(!simulation.assignments.iter().any(|assignment| matches!(
+            assignment.task_id.as_str(),
+            "TASK-4" | "TASK-6"
+        )));
+    }
 }
