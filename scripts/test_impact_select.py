@@ -1148,5 +1148,265 @@ class ValidationResultDecisionTest(unittest.TestCase):
             )
 
 
+class GateDecisionTest(unittest.TestCase):
+    """HDB-141: effective consumption only for the accredited pilot.
+
+    decide_gate is the per-suite decision pipeline.kts branches on:
+    omit-justified only when bound format-2 evidence passes the
+    enforce gate for this exact pilot change; every uncertainty
+    (absent/rejected evidence, binding mismatch, broad plan,
+    provider motive, non-pilot target, forced full) runs full.
+    """
+
+    PILOT_FILE = "crates/hodei-boards/src/task_edit_command.rs"
+
+    def pilot_plan(self):
+        return sel.build_plan([self.PILOT_FILE])
+
+    def write_evidence(self, binding=None, selected=None, full=None):
+        binding = binding if binding is not None else acceptance_binding()
+        env = binding["effectiveEnvironment"]
+        evidence = sel.build_acceptance_evidence(
+            binding,
+            compilation_key(),
+            selected if selected is not None else passing_selected_results(),
+            full if full is not None else passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8"
+        )
+        json.dump(evidence, tmp)
+        tmp.close()
+        self.addCleanup(os.unlink, tmp.name)
+        return Path(tmp.name), evidence
+
+    def gate_all(self, plan, binding, evidence_path, force_full=False):
+        return {
+            suite: sel.decide_gate(
+                suite, plan, binding, compilation_key(),
+                evidence_path, force_full=force_full,
+            )
+            for suite in list(sel.PIPELINE_SUITES) + [sel.PILOT_SUITE]
+        }
+
+    def test_absent_evidence_executes_full_for_every_suite(self):
+        decisions = self.gate_all(self.pilot_plan(), acceptance_binding(), None)
+        for suite, (decision, reason) in decisions.items():
+            self.assertEqual(decision, sel.GATE_RUN_FULL, suite)
+            self.assertEqual(
+                reason, "uncertainty:no-shadow-evidence-presented", suite
+            )
+
+    def test_accredited_pilot_omits_evidence_covered_suites(self):
+        path, _evidence = self.write_evidence()
+        decisions = self.gate_all(
+            self.pilot_plan(), acceptance_binding(), path
+        )
+        self.assertEqual(
+            decisions["compat"],
+            (sel.GATE_RUN_SELECTED, "pilot-accredited:selected"),
+        )
+        self.assertEqual(
+            decisions["workspace-tests"],
+            (sel.GATE_RUN_PILOT_SUBSET, "pilot-accredited:narrowed-to-pilot"),
+        )
+        self.assertEqual(
+            decisions[sel.PILOT_SUITE],
+            (sel.GATE_RUN_PILOT_SUBSET, "pilot-accredited:selected-pilot"),
+        )
+        for suite in (
+            "contracts", "release-build", "binary-identity",
+            "ops-chart", "ops-image",
+        ):
+            self.assertEqual(
+                decisions[suite],
+                (sel.GATE_OMIT_JUSTIFIED, "pilot-accredited:evidence-covered"),
+                suite,
+            )
+
+    def test_force_full_overrides_accredited_pilot(self):
+        path, _evidence = self.write_evidence()
+        decisions = self.gate_all(
+            self.pilot_plan(), acceptance_binding(), path, force_full=True
+        )
+        for suite, (decision, reason) in decisions.items():
+            self.assertEqual(decision, sel.GATE_RUN_FULL, suite)
+            self.assertEqual(reason, "forced-full-suite", suite)
+        with mock.patch.dict(os.environ, {"HDB141_FORCE_FULL": "1"}):
+            self.assertTrue(sel.force_full_requested())
+        with mock.patch.dict(os.environ, {"HDB141_FORCE_FULL": "0"}):
+            self.assertFalse(sel.force_full_requested())
+
+    def test_binding_mismatch_returns_immediately_to_full(self):
+        path, _evidence = self.write_evidence()
+        current = acceptance_binding(candidate="other-candidate-sha")
+        decisions = self.gate_all(self.pilot_plan(), current, path)
+        for suite, (decision, reason) in decisions.items():
+            self.assertEqual(decision, sel.GATE_RUN_FULL, suite)
+            self.assertEqual(
+                reason,
+                "uncertainty:shadow-evidence-binding-mismatch:candidate",
+                suite,
+            )
+
+    def test_broad_plan_and_provider_motive_execute_full(self):
+        path, _evidence = self.write_evidence()
+        broad = sel.build_plan(["mystery/file.bin"])
+        decision, reason = sel.decide_gate(
+            "contracts", broad, acceptance_binding(),
+            compilation_key(), path,
+        )
+        self.assertEqual(decision, sel.GATE_RUN_FULL)
+        self.assertTrue(reason.startswith("broad-coverage:unknown:"), reason)
+        # A provider failure motive widens even a pilot file list.
+        widened = sel.build_plan(
+            [self.PILOT_FILE], ["provider-git-failed:simulated"]
+        )
+        decision, reason = sel.decide_gate(
+            "contracts", widened, acceptance_binding(),
+            compilation_key(), path,
+        )
+        self.assertEqual(decision, sel.GATE_RUN_FULL)
+        self.assertIn("provider-git-failed:simulated", reason)
+
+    def test_non_pilot_target_executes_full(self):
+        path, _evidence = self.write_evidence()
+        plan = sel.build_plan(["crates/hodei-boards/tests/claims.rs"])
+        self.assertEqual(plan["mode"], "targeted")
+        decision, reason = sel.decide_gate(
+            "contracts", plan, acceptance_binding(),
+            compilation_key(), path,
+        )
+        self.assertEqual(
+            (decision, reason),
+            (sel.GATE_RUN_FULL, "non-pilot-selection:targeted"),
+        )
+
+    def test_shadow_pilot_vs_total_blocks_unjustified_omission(self):
+        # AC1: same change and environment, pilot vs total. Matching
+        # conclusions authorize the gate; one unjustified omission
+        # (failure skipped by the pilot selection) blocks it.
+        matched = sel.compare_shadow(
+            passing_selected_results(),
+            passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+        )
+        self.assertEqual(matched["verdict"], "PASS")
+        self.assertEqual(matched["unjustifiedOmissions"], [])
+        self.assertEqual(matched["selectedDisagreements"], [])
+        path, _evidence = self.write_evidence()
+        decision, _reason = sel.decide_gate(
+            "contracts", self.pilot_plan(), acceptance_binding(),
+            compilation_key(), path,
+        )
+        self.assertEqual(decision, sel.GATE_OMIT_JUSTIFIED)
+        # Pilot omits workspace-tests full while the total run fails
+        # it: that omission is unjustified, verdict FAIL, and the
+        # gate must widen every suite back to full coverage.
+        blocked = sel.compare_shadow(
+            passing_selected_results(),
+            passing_full_results(**{"workspace-tests": "fail"}),
+            ["compat", sel.PILOT_SUITE],
+        )
+        self.assertEqual(blocked["verdict"], "FAIL")
+        self.assertIn("workspace-tests", blocked["unjustifiedOmissions"])
+        bad_path, _bad = self.write_evidence(
+            full=passing_full_results(**{"workspace-tests": "fail"})
+        )
+        decisions = self.gate_all(
+            self.pilot_plan(), acceptance_binding(), bad_path
+        )
+        for suite, (gate_decision, _reason) in decisions.items():
+            self.assertEqual(gate_decision, sel.GATE_RUN_FULL, suite)
+
+    def run_gate_cli(self, *extra_args):
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in (
+                "HDB141_FORCE_FULL", "HDB141_SHADOW_EVIDENCE",
+                "HDB126_CHANGED_FILES", "HDB131_BASE",
+            )
+        }
+        return subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve().parent / "impact_select.py"),
+                "gate",
+                *extra_args,
+            ],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+
+    def test_gate_cli_absent_evidence_prints_run_full_line(self):
+        completed = self.run_gate_cli(
+            "--suite", "contracts", "--files", self.PILOT_FILE,
+            "--base-revision", "base-sha",
+            "--candidate-revision", "candidate-sha",
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        lines = completed.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 1, completed.stdout)
+        self.assertEqual(
+            lines[0],
+            "HDB141-GATE suite=contracts decision=run-full "
+            "reason=uncertainty:no-shadow-evidence-presented",
+        )
+
+    def test_gate_cli_accredited_pilot_and_force_full(self):
+        # End to end through the real CLI resolution (real toolchain
+        # and real file fingerprint), as pipeline.kts invokes it.
+        root = Path(__file__).resolve().parents[1]
+        key = sel.current_compilation_key(profile="debug", features="")
+        binding = sel.build_binding(
+            base="base-sha",
+            candidate="candidate-sha",
+            changed_files=[self.PILOT_FILE],
+            selected_suites=["compat", sel.PILOT_SUITE],
+            effective_env=key["effectiveEnvironment"],
+            repo=root,
+        )
+        env = key["effectiveEnvironment"]
+        evidence = sel.build_acceptance_evidence(
+            binding,
+            key,
+            passing_selected_results(),
+            passing_full_results(),
+            ["compat", sel.PILOT_SUITE],
+            candidate_environment=env,
+            base_environment=env,
+        )
+        tmp = tempfile.NamedTemporaryFile(
+            "w", suffix=".json", delete=False, encoding="utf-8"
+        )
+        json.dump(evidence, tmp)
+        tmp.close()
+        self.addCleanup(os.unlink, tmp.name)
+        common = [
+            "--files", self.PILOT_FILE,
+            "--base-revision", "base-sha",
+            "--candidate-revision", "candidate-sha",
+            "--shadow-evidence", tmp.name,
+        ]
+        omitted = self.run_gate_cli("--suite", "contracts", *common)
+        self.assertEqual(omitted.returncode, 0, omitted.stderr)
+        self.assertIn("decision=omit-justified", omitted.stdout)
+        narrowed = self.run_gate_cli("--suite", "workspace-tests", *common)
+        self.assertEqual(narrowed.returncode, 0, narrowed.stderr)
+        self.assertIn("decision=run-pilot-subset", narrowed.stdout)
+        forced = self.run_gate_cli(
+            "--suite", "contracts", "--force-full", *common
+        )
+        self.assertEqual(forced.returncode, 0, forced.stderr)
+        self.assertIn("decision=run-full", forced.stdout)
+        self.assertIn("reason=forced-full-suite", forced.stdout)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

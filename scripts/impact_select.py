@@ -88,6 +88,23 @@ itself fails, the resolution carries a traceable broad trigger
 never a silent targeted selection from incomplete evidence. When no
 source yields files the selector treats the change as unknown and
 widens.
+
+Effective consumption (HDB-141): this is the only change that turns
+shadow selection into real omission, and only for the accredited
+pilot. The ``gate`` subcommand answers, per pipeline suite, whether
+the pipeline stage must execute its full command, execute only the
+pilot subset, or omit its command because format-2 evidence bound
+to this exact change already accredits the suite positively. Any
+uncertainty -- evidence absent, rejected or bound to another
+revision/selection/tree, a broad plan, a non-pilot target, or a
+provider failure already widened into the plan -- returns to full
+coverage immediately (``decision=run-full``); the gate never fails
+a stage, it widens it. ``$HDB141_FORCE_FULL=1`` (or ``--force-full``)
+always forces the full suite. Evidence location: ``--shadow-evidence``,
+then ``$HDB141_SHADOW_EVIDENCE``, then
+``target/hdb141-evidence.json`` when present. Omitting a covered
+suite is not skipping a delivery gate: that exact suite already
+passed for this exact change under this exact environment.
 """
 
 from __future__ import annotations
@@ -105,6 +122,19 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STORED_KEY = REPO_ROOT / "target" / ".hdb126-cache-key.json"
+
+# HDB-141 effective-consumption knobs, consumed by pipeline.kts guards.
+FORCE_FULL_ENV = "HDB141_FORCE_FULL"
+SHADOW_EVIDENCE_ENV = "HDB141_SHADOW_EVIDENCE"
+DEFAULT_GATE_EVIDENCE = REPO_ROOT / "target" / "hdb141-evidence.json"
+FORCE_FULL_VALUES = {"1", "true", "yes"}
+
+# Gate decisions printed as decision=<value> by cmd_gate. The pipeline
+# shell guards branch on these exact tokens.
+GATE_RUN_FULL = "run-full"
+GATE_RUN_SELECTED = "run-selected"
+GATE_RUN_PILOT_SUBSET = "run-pilot-subset"
+GATE_OMIT_JUSTIFIED = "omit-justified"
 
 # Pipeline stages declared in pipeline.kts, in declaration order.
 PIPELINE_SUITES = [
@@ -1608,6 +1638,91 @@ def enforce_refusal(
     return None
 
 
+def decide_gate(
+    suite: str,
+    plan: dict[str, Any],
+    binding: dict[str, Any],
+    compilation_key: dict[str, Any],
+    evidence_path: Path | None,
+    force_full: bool = False,
+) -> tuple[str, str]:
+    """Decide one suite's effective pipeline execution (HDB-141).
+
+    Returns ``(decision, reason)`` where decision is one of the
+    ``GATE_*`` tokens. Fail-safe order, evaluated top to bottom:
+
+    1. ``force_full`` always runs the full suite.
+    2. A broad plan (unknown, shared-contract, config, provider
+       failure or no files) runs the full suite.
+    3. A non-pilot target runs the full suite: effective omission
+       is accredited for the CLI edit pilot only.
+    4. Anything the enforce gate refuses (evidence absent,
+       unreadable, legacy/unsupported, verdict not PASS, compilation
+       or binding mismatch, or a required suite not positively
+       covered) runs the full suite with the refusal as reason.
+    5. Authorized pilot: selected suites execute (``workspace-tests``
+       as the pilot subset), unselected suites omit as justified by
+       the bound evidence, double-checked against the per-suite
+       ``ExecutionDecision`` from :func:`assess_acceptance`.
+    """
+    if force_full:
+        return GATE_RUN_FULL, "forced-full-suite"
+    if suite not in SUITE_COMMANDS:
+        return GATE_RUN_FULL, f"gate-unknown-suite:{suite}"
+    broad_triggers = plan.get("broadTriggers") or []
+    if plan.get("mode") == "broad" or broad_triggers:
+        detail = ",".join(broad_triggers) or "broad-plan"
+        return GATE_RUN_FULL, f"broad-coverage:{detail}"
+    selected = list(plan.get("selectedSuites") or [])
+    if PILOT_SUITE not in selected:
+        return GATE_RUN_FULL, f"non-pilot-selection:{plan.get('mode', 'unknown')}"
+    required_suites = _suite_order(set(PIPELINE_SUITES) | set(selected))
+    refusal = enforce_refusal(evidence_path, compilation_key, binding, required_suites)
+    if refusal is not None:
+        return GATE_RUN_FULL, f"uncertainty:{refusal}"
+    # Defense in depth (HDB-140): an omitted suite must also carry an
+    # omit ExecutionDecision in the acceptance assessment, derived
+    # from its observed result -- never from the stored verdict alone.
+    try:
+        evidence = load_json_file(evidence_path)  # type: ignore[arg-type]
+    except (OSError, json.JSONDecodeError) as error:
+        return GATE_RUN_FULL, f"uncertainty:shadow-evidence-unreadable:{error}"
+    assessment = assess_acceptance(evidence, binding, compilation_key, required_suites)
+    decisions = {row["suite"]: row["decision"] for row in assessment["decisions"]}
+    if suite == PILOT_SUITE:
+        return GATE_RUN_PILOT_SUBSET, "pilot-accredited:selected-pilot"
+    if suite == "workspace-tests":
+        return GATE_RUN_PILOT_SUBSET, "pilot-accredited:narrowed-to-pilot"
+    if suite in selected:
+        return GATE_RUN_SELECTED, "pilot-accredited:selected"
+    if decisions.get(suite) != ExecutionDecision.OMIT.value:
+        return GATE_RUN_FULL, f"uncertainty:suite-decision-not-omit:{suite}"
+    return GATE_OMIT_JUSTIFIED, "pilot-accredited:evidence-covered"
+
+
+def force_full_requested(flag: bool = False) -> bool:
+    """True when --force-full or $HDB141_FORCE_FULL forces every suite."""
+    if flag:
+        return True
+    return os.environ.get(FORCE_FULL_ENV, "").strip().lower() in FORCE_FULL_VALUES
+
+
+def gate_evidence_path(explicit: Path | None) -> Path | None:
+    """Resolve the shadow-evidence path for the gate (HDB-141).
+
+    Precedence: explicit flag, then $HDB141_SHADOW_EVIDENCE, then the
+    default target file when present. A flag/env path is returned
+    even when missing so the refusal names it unreadable; the absent
+    default resolves to None (no evidence presented).
+    """
+    env_value = os.environ.get(SHADOW_EVIDENCE_ENV, "").strip()
+    if explicit is not None:
+        return explicit
+    if env_value:
+        return Path(env_value)
+    return DEFAULT_GATE_EVIDENCE if DEFAULT_GATE_EVIDENCE.is_file() else None
+
+
 def stored_key_from(path: Path | None) -> dict[str, Any] | None:
     candidate = path or DEFAULT_STORED_KEY
     if not candidate.is_file():
@@ -1693,6 +1808,81 @@ def cmd_plan(args: argparse.Namespace) -> int:
             )
         )
         print(f"CACHE-KEY {json.dumps(current_key, sort_keys=True)}")
+    return 0
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    """Print exactly one gate decision line for a pipeline suite (HDB-141).
+
+    Default output is one line the pipeline shell guards branch on:
+    ``HDB141-GATE suite=<suite> decision=<token> reason=<reason>``.
+    The command always exits 0 once a decision line is printed --
+    uncertainty widens to ``run-full``, it never fails the stage.
+    Internal errors widen the same way and are reported on stderr.
+    """
+    suite = str(getattr(args, "suite", ""))
+    try:
+        base_ref = (
+            getattr(args, "base", "")
+            or os.environ.get("HDB131_BASE", "").strip()
+            or None
+        )
+        resolution = resolve_changed_files(
+            getattr(args, "files", []) or [],
+            repo=args.repo,
+            base_ref=base_ref,
+            provider=getattr(args, "provider", "auto"),
+        )
+        plan = build_plan(resolution["files"], resolution["broadTriggers"])
+        compilation_key = current_compilation_key(
+            profile=args.profile, features=args.features
+        )
+        repo = args.repo or REPO_ROOT
+        base_revision, candidate_revision = resolve_revisions(
+            repo,
+            resolution["providers"],
+            base_ref=base_ref,
+            base_revision=getattr(args, "base_revision", "") or None,
+            candidate_revision=getattr(args, "candidate_revision", "") or None,
+        )
+        binding = build_binding(
+            base=base_revision,
+            candidate=candidate_revision,
+            changed_files=resolution["files"],
+            selected_suites=plan["selectedSuites"],
+            effective_env=compilation_key["effectiveEnvironment"],
+            repo=repo,
+        )
+        decision, reason = decide_gate(
+            suite,
+            plan,
+            binding,
+            compilation_key,
+            gate_evidence_path(getattr(args, "shadow_evidence", None)),
+            force_full=force_full_requested(bool(getattr(args, "force_full", False))),
+        )
+    except Exception as error:  # fail safe: widen to full coverage
+        print(
+            f"HDB141-GATE-ERROR {type(error).__name__}: {error}",
+            file=sys.stderr,
+        )
+        decision, reason = GATE_RUN_FULL, f"gate-error:{type(error).__name__}"
+        plan, binding = {}, {}
+    if getattr(args, "json", False):
+        print(
+            json.dumps(
+                {
+                    "suite": suite,
+                    "decision": decision,
+                    "reason": reason,
+                    "plan": plan,
+                    "binding": binding,
+                },
+                indent=2,
+            )
+        )
+    else:
+        print(f"HDB141-GATE suite={suite} decision={decision} reason={reason}")
     return 0
 
 
@@ -1844,6 +2034,26 @@ def build_parser() -> argparse.ArgumentParser:
     plan_parser.add_argument("--features", default="")
     plan_parser.add_argument("--json", action="store_true")
     plan_parser.set_defaults(func=cmd_plan)
+
+    gate_parser = sub.add_parser(
+        "gate",
+        help="effective per-suite decision for pipeline.kts (HDB-141)",
+    )
+    gate_parser.add_argument("--suite", required=True)
+    gate_parser.add_argument("--files", action="append", default=[])
+    gate_parser.add_argument("--repo", type=Path, default=None)
+    gate_parser.add_argument("--base", default="")
+    gate_parser.add_argument(
+        "--provider", choices=list(PROVIDER_MODES), default="auto"
+    )
+    gate_parser.add_argument("--base-revision", default="")
+    gate_parser.add_argument("--candidate-revision", default="")
+    gate_parser.add_argument("--shadow-evidence", type=Path, default=None)
+    gate_parser.add_argument("--force-full", action="store_true")
+    gate_parser.add_argument("--profile", default="debug")
+    gate_parser.add_argument("--features", default="")
+    gate_parser.add_argument("--json", action="store_true")
+    gate_parser.set_defaults(func=cmd_gate)
 
     cache_parser = sub.add_parser("check-cache", help="assess cache reuse")
     cache_parser.add_argument("--stored-key", type=Path, default=None)
