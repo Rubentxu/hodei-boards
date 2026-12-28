@@ -1251,4 +1251,172 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn partial_clone_without_registry_and_detach_preserving_data() {
+        let base = scratch("partial-detach");
+        let sources = base.join("sources");
+        let parent = base.join("parent");
+        fs::create_dir_all(&sources).expect("sources");
+        fs::create_dir_all(&parent).expect("parent");
+        let src_a = source_repo(&sources, "boards-src", "boards\n");
+        let boards = binding("hodei-boards", &src_a);
+        let dirs = test_dirs(&base);
+        let project = project_hrn();
+
+        // A matching clone left halfway (--no-checkout) is not
+        // registered halfway either: the registry stays empty.
+        let partial = parent.join("partial");
+        git(
+            &base,
+            &[
+                "clone",
+                "-q",
+                "--no-checkout",
+                &format!("file://{}", src_a.display()),
+                &partial.display().to_string(),
+            ],
+        );
+        assert!(!partial.join("README.md").exists());
+        let loaded =
+            load_repositories(&dirs, "hodei.example", "acme").expect("registry after partial");
+        assert!(
+            loaded.records().is_empty(),
+            "a half clone must leave no half registry"
+        );
+
+        // A failed fresh clone also registers nothing and leaves no
+        // target or staging behind.
+        let broken = RepositoryBinding::new(
+            "hodei",
+            "global",
+            "acme",
+            "broken",
+            CanonicalLocation::new("file:///nonexistent-hdb190/repo.git").expect("url"),
+        )
+        .expect("broken binding");
+        let retry_target = parent.join("retry");
+        let failure = clone_repository(&broken, &retry_target).expect_err("broken clone fails");
+        assert!(matches!(failure, RepoRegistryError::CloneFailed { .. }));
+        assert!(!retry_target.exists(), "failed clone must leave no target");
+        let leftovers: Vec<String> = fs::read_dir(&parent)
+            .expect("parent entries")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("hodei-clone"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "staging must be cleaned: {leftovers:?}"
+        );
+        let loaded =
+            load_repositories(&dirs, "hodei.example", "acme").expect("registry after failed clone");
+        assert!(
+            loaded.records().is_empty(),
+            "a failed clone must leave no registry record"
+        );
+
+        // The half clone is still discoverable by stable identity,
+        // attaches cleanly, and only then completes in place; the
+        // clone step itself creates no second record.
+        let preview = discover_preview(
+            &parent,
+            DEFAULT_DISCOVER_DEPTH,
+            std::slice::from_ref(&boards),
+        )
+        .expect("preview partial");
+        assert_eq!(preview.entries.len(), 1);
+        assert_eq!(
+            preview.entries[0].classification,
+            PreviewClassification::AlreadyPresent {
+                binding_hrn: boards.hrn().clone(),
+            }
+        );
+        assert_eq!(
+            attach_repository(
+                &dirs,
+                "hodei.example",
+                "acme",
+                &project,
+                &boards,
+                Some(&partial),
+            )
+            .expect("attach partial"),
+            AttachOutcome::Attached
+        );
+        let resumed = clone_repository(&boards, &partial).expect("resume partial");
+        assert_eq!(resumed.action, CloneAction::ResumeInPlace);
+        assert_eq!(
+            fs::read_to_string(partial.join("README.md")).expect("resumed readme"),
+            "boards\n"
+        );
+        let loaded =
+            load_repositories(&dirs, "hodei.example", "acme").expect("registry after resume");
+        assert_eq!(loaded.records().len(), 1, "completion must not duplicate");
+
+        // Detaching rewrites only the registry file: the working
+        // tree and its Git data survive byte for byte, a second
+        // detach reports absence, and the repo attaches cleanly
+        // again afterwards.
+        let readme_before =
+            fs::read_to_string(partial.join("README.md")).expect("readme before detach");
+        let head_before =
+            fs::read_to_string(partial.join(".git").join("HEAD")).expect("head before detach");
+        let removed = detach_repository(&dirs, "hodei.example", "acme", &project, boards.hrn())
+            .expect("detach boards");
+        assert_eq!(
+            removed.local_path.as_deref(),
+            Some(partial.to_str().expect("utf8 path"))
+        );
+        let loaded =
+            load_repositories(&dirs, "hodei.example", "acme").expect("registry after detach");
+        assert!(loaded.records().is_empty(), "detach removes the record");
+        assert_eq!(
+            fs::read_to_string(partial.join("README.md")).expect("readme after detach"),
+            readme_before,
+            "detach must preserve the working tree"
+        );
+        assert_eq!(
+            fs::read_to_string(partial.join(".git").join("HEAD")).expect("head after detach"),
+            head_before,
+            "detach must preserve Git data"
+        );
+        let again = detach_repository(&dirs, "hodei.example", "acme", &project, boards.hrn())
+            .expect_err("second detach reports absence");
+        assert_eq!(
+            again,
+            RepoRegistryError::Core(RegistryError::RepositoryNotFound)
+        );
+        assert_eq!(
+            attach_repository(
+                &dirs,
+                "hodei.example",
+                "acme",
+                &project,
+                &boards,
+                Some(&partial),
+            )
+            .expect("reattach after detach"),
+            AttachOutcome::Attached
+        );
+
+        // A persisted password userinfo is still rejected at load,
+        // without echoing the secret.
+        let file_path = dirs
+            .repositories_path("hodei.example", "acme")
+            .expect("registry path");
+        fs::write(
+            &file_path,
+            "version = 1\nrepository = \"hrn:hodei:boards:global:acme:Project/HDB|hrn:hodei:boards:global:acme:Repository/x|https://user:s3cret@host.invalid/x.git|\"\n",
+        )
+        .expect("poisoned registry");
+        let error = load_repositories(&dirs, "hodei.example", "acme")
+            .expect_err("persisted password userinfo must be rejected at load");
+        assert!(matches!(error, RepoRegistryError::Invalid(_)), "{error:?}");
+        assert!(
+            !error.to_string().contains("s3cret"),
+            "error must not echo the secret: {error}"
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
 }
