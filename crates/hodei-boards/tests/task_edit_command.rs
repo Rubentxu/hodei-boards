@@ -544,3 +544,305 @@ fn out_of_range_index_keeps_committed_diagnostics_per_mode() {
     assert_eq!(fs::read(&task_path).expect("read task"), task_before);
     assert_eq!(fs::read(&draft_path).expect("read draft"), draft_before);
 }
+
+/// Rich record for the empty-versus-omission journey (HDB-179): every
+/// list flag starts populated, so an empty replacement is observable
+/// as a cleared list and an omission as a kept list.
+fn rich_content(id: &str, status: &str, dependency: &str) -> String {
+    format!(
+        "---\nid: {id}\ntitle: Original\nstatus: {status}\nassignee: [amy]\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: [alpha]\ndependencies: [{dependency}]\nreferences:\n  - https://example.invalid/ref\ndocumentation:\n  - docs/old.md\nmodified_files:\n  - src/old.rs\n---\n\n## Description\n\nIntro paragraph.\n"
+    )
+}
+
+#[test]
+fn empty_flag_value_differs_from_omission_in_both_modes() {
+    // (name, extra args, labels, assignee, refs, docs, modified, deps kept)
+    let success_cases: &[(
+        &str,
+        &[&str],
+        &[&str],
+        &[&str],
+        &[&str],
+        &[&str],
+        &[&str],
+        bool,
+    )] = &[
+        (
+            "omission",
+            &["--priority", "low"],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "label-empty",
+            &["--label", ""],
+            &[],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "label-inline-empty",
+            &["--label="],
+            &[],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "add-label-empty",
+            &["--add-label", ""],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "remove-label-empty",
+            &["--remove-label", ""],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "assignee-empty",
+            &["--assignee", ""],
+            &["alpha"],
+            &[],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "depends-on-empty",
+            &["--depends-on", ""],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            false,
+        ),
+        (
+            "ref-empty",
+            &["--ref", ""],
+            &["alpha"],
+            &["amy"],
+            &[],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "doc-empty",
+            &["--doc", ""],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &[],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "modified-file-empty",
+            &["--modified-file", ""],
+            &["alpha"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "label-repeated-empty-then-beta",
+            &["--label", "", "--label", "beta"],
+            &["beta"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+        (
+            "label-repeated-beta-then-empty",
+            &["--label", "beta", "--label", ""],
+            &["beta"],
+            &["amy"],
+            &["https://example.invalid/ref"],
+            &["docs/old.md"],
+            &["src/old.rs"],
+            true,
+        ),
+    ];
+    for (name, extra, labels, assignee, refs, docs, modified, deps_kept) in success_cases {
+        for (verb, id, status, dependency, dir, prefix) in [
+            (
+                "task",
+                "TASK-1",
+                "To Do",
+                "TASK-9",
+                "backlog/tasks",
+                "task-1",
+            ),
+            (
+                "draft",
+                "DRAFT-1",
+                "Draft",
+                "DRAFT-9",
+                "backlog/drafts",
+                "draft-1",
+            ),
+        ] {
+            let project = unique_project(&format!("empty-{name}-{verb}"));
+            write_record(
+                &project,
+                &format!("{dir}/{prefix} - Original.md"),
+                &rich_content(id, status, dependency),
+            );
+            let mut args = vec![verb, "edit", id];
+            args.extend(extra.iter().copied());
+            let output = run(&project, &args);
+            assert!(
+                output.status.success(),
+                "{name} {verb}: stderr: {}",
+                stderr(&output)
+            );
+            assert_eq!(
+                stdout(&output),
+                format!("Updated {verb} {id}\n"),
+                "{name} {verb}"
+            );
+            let path = find_record(&project, dir, prefix);
+            let record = parse_file(&path);
+            assert_eq!(record.labels, *labels, "{name} {verb} labels");
+            assert_eq!(record.assignee, *assignee, "{name} {verb} assignee");
+            assert_eq!(record.references, *refs, "{name} {verb} references");
+            assert_eq!(record.documentation, *docs, "{name} {verb} documentation");
+            assert_eq!(record.modified_files, *modified, "{name} {verb} modified");
+            let expected_deps: Vec<String> = if *deps_kept {
+                vec![dependency.to_string()]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(record.dependencies, expected_deps, "{name} {verb} deps");
+            let _ = fs::remove_dir_all(project);
+        }
+    }
+
+    // Presence, not the split result, decides label conflicts: an
+    // empty `--label` still conflicts, and the record stays untouched.
+    let conflict_cases: &[(&str, &[&str], &str)] = &[
+        (
+            "label-empty-clear",
+            &["--label", "", "--clear-labels"],
+            "Cannot combine --clear-labels with --label, --add-label, or --remove-label. Use --clear-labels by itself, or --label a,b for the final full label set.",
+        ),
+        (
+            "label-empty-add-empty",
+            &["--label", "", "--add-label", ""],
+            "Cannot combine --label with --add-label or --remove-label. Use --label a,b for the final full label set, or use add/remove flags without --label.",
+        ),
+    ];
+    for (name, extra, message) in conflict_cases {
+        for (verb, id, status, dependency, dir, prefix) in [
+            (
+                "task",
+                "TASK-1",
+                "To Do",
+                "TASK-9",
+                "backlog/tasks",
+                "task-1",
+            ),
+            (
+                "draft",
+                "DRAFT-1",
+                "Draft",
+                "DRAFT-9",
+                "backlog/drafts",
+                "draft-1",
+            ),
+        ] {
+            let project = unique_project(&format!("empty-{name}-{verb}"));
+            let path = write_record(
+                &project,
+                &format!("{dir}/{prefix} - Original.md"),
+                &rich_content(id, status, dependency),
+            );
+            let before = fs::read(&path).expect("read record");
+            let mut args = vec![verb, "edit", id];
+            args.extend(extra.iter().copied());
+            let output = run(&project, &args);
+            assert_eq!(output.status.code(), Some(1), "{name} {verb}");
+            assert_eq!(
+                stderr(&output),
+                format!("{message}\nNo changes were applied.\n"),
+                "{name} {verb}"
+            );
+            assert_eq!(
+                fs::read(&path).expect("read record"),
+                before,
+                "{name} {verb}"
+            );
+            let _ = fs::remove_dir_all(project);
+        }
+    }
+
+    // Scalar empty values are distinct intentions too: they reach the
+    // domain and fail there, in both modes, leaving files untouched.
+    for (verb, id, status, dependency, dir, prefix) in [
+        (
+            "task",
+            "TASK-1",
+            "To Do",
+            "TASK-9",
+            "backlog/tasks",
+            "task-1",
+        ),
+        (
+            "draft",
+            "DRAFT-1",
+            "Draft",
+            "DRAFT-9",
+            "backlog/drafts",
+            "draft-1",
+        ),
+    ] {
+        let project = unique_project(&format!("empty-title-{verb}"));
+        let path = write_record(
+            &project,
+            &format!("{dir}/{prefix} - Original.md"),
+            &rich_content(id, status, dependency),
+        );
+        let before = fs::read(&path).expect("read record");
+        let titled = run(&project, &[verb, "edit", id, "--title", ""]);
+        assert_eq!(titled.status.code(), Some(1), "title-empty {verb}");
+        assert!(
+            stderr(&titled).contains("Title cannot be empty."),
+            "title-empty {verb}: {}",
+            stderr(&titled)
+        );
+        let stated = run(&project, &[verb, "edit", id, "--status", ""]);
+        assert_eq!(stated.status.code(), Some(1), "status-empty {verb}");
+        assert!(
+            stderr(&stated).contains("Invalid status: ."),
+            "status-empty {verb}: {}",
+            stderr(&stated)
+        );
+        assert_eq!(fs::read(&path).expect("read record"), before, "{verb}");
+        let _ = fs::remove_dir_all(project);
+    }
+}
