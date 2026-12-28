@@ -186,7 +186,12 @@ struct CheckoutPin {
 /// distinct projects sharing a clone (a monorepo root and an inner
 /// project) resolve different ones, so the same human task ID is
 /// reserved per source and task in both cases.
-fn claim_source_key(project: &ProjectContext) -> String {
+///
+/// Public so the claim frontier in `hodei-boards` can bind a
+/// reservation to the same source discriminator the store persists
+/// under, instead of recomputing (and possibly drifting from) it.
+#[must_use]
+pub fn claim_source_key(project: &ProjectContext) -> String {
     let joined = |parts: &[&str]| {
         parts
             .iter()

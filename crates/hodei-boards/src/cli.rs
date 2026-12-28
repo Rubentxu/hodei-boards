@@ -4577,20 +4577,36 @@ fn task_claim_cmd(args: &[String], operation: &str) -> ExitCode {
             };
             crate::task_claims::claim_task(&project, &task, actor, parsed.ttl_secs, now)
         }
-        "renew" => crate::task_claims::renew_task(
-            &project,
-            &parsed.id,
-            actor,
-            parsed.generation.expect("required generation"),
-            parsed.ttl_secs,
-            now,
-        ),
-        _ => crate::task_claims::release_task(
-            &project,
-            &parsed.id,
-            actor,
-            parsed.generation.expect("required generation"),
-        ),
+        _ => {
+            // Renew/release present the held generation as a typed
+            // reservation bound to this project and the canonical
+            // corpus task (HDB-122), never as loose id/actor/number
+            // parts a caller could recombine across sources.
+            let task = match resolve_task_for_claim(&project, &parsed.id) {
+                Ok(task) => task,
+                Err(code) => return code,
+            };
+            let generation = match crate::task_claims::ClaimGeneration::new(
+                parsed.generation.expect("required generation"),
+            ) {
+                Some(generation) => generation,
+                None => {
+                    return fail(
+                        "error: --generation must be a held generation (a positive integer)",
+                    )
+                }
+            };
+            let reservation =
+                match crate::task_claims::present_reservation(&project, &task, actor, generation) {
+                    Ok(reservation) => reservation,
+                    Err(error) => return fail(&error.to_string()),
+                };
+            if operation == "renew" {
+                crate::task_claims::renew_task(&project, &reservation, parsed.ttl_secs, now)
+            } else {
+                crate::task_claims::release_task(&project, &reservation)
+            }
+        }
     };
     let record = match result {
         Ok(record) => record,

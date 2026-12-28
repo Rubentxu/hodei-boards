@@ -1073,19 +1073,30 @@ fn task_renew_release(project: &ProjectContext, args: &Map<String, Value>, renew
         Ok(task) => task,
         Err(error) => return error,
     };
+    // Present the wire generation as a typed reservation bound to
+    // this project and the canonical corpus task (HDB-122).
+    let presented_generation = match crate::task_claims::ClaimGeneration::new(generation as u64) {
+        Some(generation) => generation,
+        None => {
+            return error_result(
+                "VALIDATION_ERROR",
+                "generation must be a held generation (a positive integer)",
+                None,
+            )
+        }
+    };
+    let reservation =
+        match crate::task_claims::present_reservation(project, &task, &actor, presented_generation)
+        {
+            Ok(reservation) => reservation,
+            Err(error) => return claim_tool_error(&error),
+        };
     let result = if renew {
         let ttl =
             i64_arg(args, "leaseTtlSeconds").unwrap_or(crate::task_claims::DEFAULT_CLAIM_TTL_SECS);
-        crate::task_claims::renew_task(
-            project,
-            &task.id,
-            &actor,
-            generation as u64,
-            ttl,
-            crate::task_claims::claim_now(),
-        )
+        crate::task_claims::renew_task(project, &reservation, ttl, crate::task_claims::claim_now())
     } else {
-        crate::task_claims::release_task(project, &task.id, &actor, generation as u64)
+        crate::task_claims::release_task(project, &reservation)
     };
     match result {
         Ok(record) => {

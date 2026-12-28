@@ -4390,10 +4390,28 @@ async fn claim_renew_release(
             "actor is required; assignee, session and claim references do not substitute the acting principal",
         );
     }
+    // Present the wire generation as a typed reservation bound to
+    // this project and the resolved corpus task (HDB-122); the
+    // store revalidates holder/generation/lease at use.
+    let presented_generation = match crate::task_claims::ClaimGeneration::new(generation) {
+        Some(generation) => generation,
+        None => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "generation must be a held generation (a positive integer)",
+            )
+        }
+    };
+    let reservation =
+        match crate::task_claims::present_reservation(&project, &task, actor, presented_generation)
+        {
+            Ok(reservation) => reservation,
+            Err(error) => return local_claim_error_response(&error),
+        };
     let result = if renew {
-        crate::task_claims::renew_task(&project, &task.id, actor, generation, ttl, now)
+        crate::task_claims::renew_task(&project, &reservation, ttl, now)
     } else {
-        crate::task_claims::release_task(&project, &task.id, actor, generation)
+        crate::task_claims::release_task(&project, &reservation)
     };
     match result {
         Ok(record) => json_response(

@@ -317,29 +317,40 @@ fn outcome_key(
     match outcome {
         NextClaimOutcome::Claimed {
             record,
+            reservation,
             candidate,
             skipped,
             recovered_existing,
             capsule,
-        } => (
-            record.scope.clone(),
-            record.generation,
-            record.holder_subject.clone(),
-            record.lease_expires_at_unix,
-            *recovered_existing,
-            format!(
-                "{}:{}",
-                candidate.task_id,
-                match capsule {
-                    hodei_boards::task_claims::CapsuleDelivery::Delivered(_) => "delivered",
-                    hodei_boards::task_claims::CapsuleDelivery::Failed { .. } => "failed",
-                }
-            ),
-            skipped
-                .iter()
-                .map(|entry| (entry.task_id.clone(), entry.reason.clone()))
-                .collect(),
-        ),
+        } => {
+            // The typed reservation must bind exactly the confirmed
+            // record: same visible task, generation and holder.
+            assert_eq!(reservation.task_id(), record.scope);
+            assert_eq!(reservation.generation().get(), record.generation);
+            assert_eq!(
+                reservation.holder().subject,
+                record.holder_subject.clone().unwrap_or_default()
+            );
+            (
+                record.scope.clone(),
+                record.generation,
+                record.holder_subject.clone(),
+                record.lease_expires_at_unix,
+                *recovered_existing,
+                format!(
+                    "{}:{}",
+                    candidate.task_id,
+                    match capsule {
+                        hodei_boards::task_claims::CapsuleDelivery::Delivered(_) => "delivered",
+                        hodei_boards::task_claims::CapsuleDelivery::Failed { .. } => "failed",
+                    }
+                ),
+                skipped
+                    .iter()
+                    .map(|entry| (entry.task_id.clone(), entry.reason.clone()))
+                    .collect(),
+            )
+        }
         NextClaimOutcome::NoWork { skipped, .. } => (
             "<no-work>".to_string(),
             0,

@@ -7,21 +7,56 @@
 //! explicitly by the caller (`--actor`, tool argument, request body);
 //! it is never derived from the task assignee, an execution session or
 //! a claim reference, and it carries no hosted write authority.
+//!
+//! # Claim frontier identity (HDB-122)
+//!
+//! Claim, confirmation, renewal and release cross this module's
+//! frontier as typed values, never as loose strings: a
+//! [`SourceScope`] identifies one backlog source, a [`ScopedTaskId`]
+//! binds a visible task identifier to its source, a
+//! [`ClaimGeneration`] is the fencing generation of one reservation,
+//! and a [`ConfirmedReservation`] binds source, task, generation,
+//! holder and provider into the only value that can confirm a
+//! mutation. Project, task and generation are distinct types, so
+//! they cannot be swapped by construction; a reservation minted for
+//! one source refuses to confirm, renew or release in another, even
+//! when both sources expose the same short task identifier, the same
+//! actor string and the same generation number. Visible identifiers
+//! and generation numbers become plain strings/numbers only in
+//! serialization (`taskId`, `generation`, `scope`), where the JSON
+//! contract is unchanged.
+//!
+//! Which frontier fields are verified facts, and which are merely
+//! asserted by the caller until the store revalidates them:
+//!
+//! | Field | Standing at this frontier |
+//! | --- | --- |
+//! | Source scope (backlog path, clone common directory, source discriminator, checkout pin) | Verified: resolved from the opened [`ProjectContext`] (filesystem resolution plus Git capture at open) and, for pinned checkouts, revalidated by the store before every write, so a moved worktree, a different clone or a changed HEAD refuses instead of writing elsewhere. |
+//! | Holder, generation, provider, lease, quarantine in a [`ConfirmedReservation`] minted by [`ConfirmedReservation::from_record`] | Verified: read back from the durable claim record the store wrote under its mutex. |
+//! | Observed revision vs. current revision | Verified at confirmation: a moved canonical revision fails closed ([`ClaimError::RevisionMoved`]). |
+//! | Actor subject (`--actor`, tool argument, request body) | Asserted: the declared local principal. The local profile has no credential channel, so nothing here authenticates it; authorization is never widened by it. |
+//! | Visible task identifier as written in the task file | Asserted label, qualified by its source scope: identical text in two sources names two different tasks. |
+//! | Presented holder/generation in [`ConfirmedReservation::present`] (edge surfaces replaying wire values) | Asserted until use: interpreted by the store's renew/release/confirmation decisions, which refuse a wrong holder, a stale generation or an expired lease without writing. |
+//! | `now_unix` | Asserted clock reading injected by the caller for determinism; lease and quarantine decisions still fail closed on it. |
 
 use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use hodei_boards_backlog::claims::{
-    eligibility_json, explain_eligibility, now_unix, task_revision, AuthorizationVerdict,
-    ClaimLookup, ClaimStoreError, EligibilityInput, EligibilityReport, FileClaimStore,
+    claim_scope_visibility_for_project, claim_source_key, eligibility_json, explain_eligibility,
+    now_unix, task_revision, AuthorizationVerdict, ClaimLookup, ClaimStoreError, EligibilityInput,
+    EligibilityReport, FileClaimStore, CLAIM_SCOPE_SHARED_CLONE,
 };
 use hodei_boards_backlog::config::priority_options;
-use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::project::{CheckoutIdentity, ProjectContext};
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
-    ClaimError, ClaimRecord, ClaimRequest, ClaimToken, ContextCapsule, VerifiedPrincipal,
-    PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
+    ClaimError, ClaimRecord, ClaimRequest, ClaimToken, ContextCapsule, FederationModelError,
+    GlobalWorkItemId, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
 };
+use hodei_hrn::Hrn;
 use serde_json::{json, Value};
 
 /// Default claim lease when a surface does not state one (one hour).
@@ -155,6 +190,472 @@ pub fn local_principal(actor: &str) -> Result<VerifiedPrincipal, ClaimError> {
     )
 }
 
+/// Maximum length of a visible task identifier at the claim frontier,
+/// mirroring the core claim scope cap (`MAX_SCOPE_LEN`).
+const MAX_TASK_ID_LEN: usize = 512;
+
+fn check_visible_task_id(task_id: &str) -> Result<(), ClaimStoreError> {
+    if task_id.is_empty()
+        || task_id.len() > MAX_TASK_ID_LEN
+        || task_id.chars().any(char::is_control)
+    {
+        return Err(ClaimError::InvalidInput("task id").into());
+    }
+    Ok(())
+}
+
+/// Lexical absolute form of `path`: made absolute against the current
+/// directory when relative, with `.`/`..` resolved lexically and no
+/// symlink resolution. Two opens of one project through different
+/// symlink aliases therefore stay distinct sources (fail-closed:
+/// never merged), while one opened project keeps one stable form
+/// even after its directory moves.
+fn absolute_lexical(path: &Path) -> PathBuf {
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
+}
+
+/// Verified identity of one local backlog source (one project).
+///
+/// Built only from an opened [`ProjectContext`] by
+/// [`SourceScope::from_project`]: the backlog path as opened, the
+/// project root, the checkout pinned at open (clone common
+/// directory, worktree, HEAD attachment) when the project carries
+/// one, and the declared claim-scope visibility. Equality is the
+/// source discriminator — for a clone-shared project the common Git
+/// directory plus the backlog-relative source key (so sibling
+/// worktrees of one clone are the same source and contend for one
+/// reservation, independent clones differ, and distinct projects in
+/// one clone differ), otherwise the backlog path itself. Two
+/// sources exposing the same short task identifier therefore keep
+/// distinct identities, and a reservation minted in one source
+/// never confirms in the other.
+///
+/// A local filesystem source carries no registry HRN (no verified
+/// account exists to mint one from), so none is invented here;
+/// [`ScopedTaskId::global_id`] bridges to the HRN identity
+/// ([`GlobalWorkItemId`]) when a caller holds the registry-bound
+/// source HRN. See the module documentation for which fields are
+/// verified facts and which stay asserted.
+#[derive(Debug, Clone)]
+pub struct SourceScope {
+    discriminator: String,
+    backlog_path: PathBuf,
+    root: PathBuf,
+    checkout: Option<CheckoutIdentity>,
+    visibility: &'static str,
+}
+
+impl SourceScope {
+    /// Binds the source identity of `project` as opened, including
+    /// the checkout it pinned at open.
+    #[must_use]
+    pub fn from_project(project: &ProjectContext) -> Self {
+        let backlog_path = absolute_lexical(&project.backlog_path);
+        let visibility = claim_scope_visibility_for_project(project);
+        let discriminator = if visibility == CLAIM_SCOPE_SHARED_CLONE {
+            match project
+                .checkout
+                .as_ref()
+                .and_then(|checkout| checkout.common_dir.as_deref())
+            {
+                Some(common_dir) => format!(
+                    "shared-clone:{}:{}",
+                    absolute_lexical(common_dir).display(),
+                    claim_source_key(project)
+                ),
+                None => format!("local:{}", backlog_path.display()),
+            }
+        } else {
+            format!("local:{}", backlog_path.display())
+        };
+        Self {
+            discriminator,
+            backlog_path,
+            root: absolute_lexical(&project.root),
+            checkout: project.checkout.clone(),
+            visibility,
+        }
+    }
+
+    /// Stable source discriminator: the identity two scopes are
+    /// compared by. Diagnostics and tests only; it is never emitted
+    /// in place of the established JSON fields.
+    #[must_use]
+    pub fn discriminator(&self) -> &str {
+        &self.discriminator
+    }
+
+    /// Declared visibility of this source's claim provider (`local`
+    /// or `shared-clone`), as the store declares it.
+    #[must_use]
+    pub const fn visibility(&self) -> &'static str {
+        self.visibility
+    }
+
+    /// Backlog directory of this source, absolute-lexical as opened.
+    #[must_use]
+    pub fn backlog_path(&self) -> &Path {
+        &self.backlog_path
+    }
+
+    /// Project root of this source, absolute-lexical as opened.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Checkout pinned when this source's session opened, when the
+    /// project carries one.
+    #[must_use]
+    pub fn checkout(&self) -> Option<&CheckoutIdentity> {
+        self.checkout.as_ref()
+    }
+
+    /// Binds the visible identifier of one task of this source.
+    ///
+    /// The identifier is kept as written (the corpus spelling the
+    /// claim store persists as its scope); use [`Self::task`] with a
+    /// loaded [`Task`] whenever one is at hand so the spelling is
+    /// the canonical corpus one.
+    pub fn task_id(&self, task_id: &str) -> Result<ScopedTaskId, ClaimStoreError> {
+        check_visible_task_id(task_id)?;
+        Ok(ScopedTaskId {
+            source: self.clone(),
+            task_id: task_id.to_string(),
+        })
+    }
+
+    /// Binds one loaded task of this source by its corpus identifier.
+    pub fn task(&self, task: &Task) -> Result<ScopedTaskId, ClaimStoreError> {
+        self.task_id(&task.id)
+    }
+}
+
+impl PartialEq for SourceScope {
+    fn eq(&self, other: &Self) -> bool {
+        self.discriminator == other.discriminator
+    }
+}
+
+impl Eq for SourceScope {}
+
+impl Hash for SourceScope {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.discriminator.hash(state);
+    }
+}
+
+/// One task's identity at the claim frontier: a visible task
+/// identifier qualified by its owning [`SourceScope`].
+///
+/// The visible identifier alone is only a label inside one source;
+/// the same text in another source is a different task. Equality
+/// requires both parts, so a scoped task from one source can never
+/// stand in for the same-named task of another. Serialization uses
+/// [`Self::task_id`] alone, preserving the established `taskId` /
+/// `scope` JSON values.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ScopedTaskId {
+    source: SourceScope,
+    task_id: String,
+}
+
+impl ScopedTaskId {
+    /// Owning source of this task.
+    #[must_use]
+    pub fn source(&self) -> &SourceScope {
+        &self.source
+    }
+
+    /// Visible task identifier as written; the serialization form.
+    #[must_use]
+    pub fn task_id(&self) -> &str {
+        &self.task_id
+    }
+
+    /// Bridges to the canonical HRN identity when the owning source
+    /// is registry-bound under `source_hrn` (a `BacklogSource` HRN).
+    /// A non-source HRN is refused by the core contract; local
+    /// sources without a registry HRN simply never call this.
+    pub fn global_id(&self, source_hrn: Hrn) -> Result<GlobalWorkItemId, FederationModelError> {
+        GlobalWorkItemId::new(source_hrn, self.task_id.clone())
+    }
+}
+
+impl std::fmt::Display for ScopedTaskId {
+    /// The visible identifier only: a source-relative label for
+    /// display, never the full identity.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.task_id)
+    }
+}
+
+/// Fencing generation of one reservation, as a distinct type.
+///
+/// Generations start at 1 and only increase; `0` is not a generation
+/// and construction refuses it. Because this is not a `u64`, a task
+/// ordinal, a count or a project number can never be passed where a
+/// generation belongs — and vice versa:
+///
+/// ```compile_fail
+/// use hodei_boards::task_claims::{ClaimGeneration, SourceScope};
+/// fn needs_generation(generation: ClaimGeneration) {}
+/// let source: SourceScope = todo!();
+/// needs_generation(source);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ClaimGeneration(u64);
+
+impl ClaimGeneration {
+    /// Builds a generation from a presented value, refusing `0`
+    /// (no reservation ever holds it) so an absent or zeroed wire
+    /// value fails at construction instead of at the store.
+    #[must_use]
+    pub const fn new(value: u64) -> Option<Self> {
+        if value == 0 {
+            None
+        } else {
+            Some(Self(value))
+        }
+    }
+
+    /// Generation of a durable claim record, when it holds one (a
+    /// persisted `0` is corrupt and yields `None`).
+    #[must_use]
+    pub const fn from_record(record: &ClaimRecord) -> Option<Self> {
+        Self::new(record.generation)
+    }
+
+    /// Generation number for serialization and store tokens.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl std::fmt::Display for ClaimGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+/// A claim reservation bound to exactly one source, task, holder,
+/// generation and provider — the only value that confirms, renews
+/// or releases a local claim.
+///
+/// Minted verified from a durable [`ClaimRecord`] by
+/// [`Self::from_record`] (the path `claim_next` and
+/// [`claim_task_scoped`] take), or presented asserted by edge
+/// surfaces replaying wire values through [`Self::present`] +
+/// [`present_reservation`]. Either way, use revalidates: the source
+/// scope of the target project must equal the bound source, and the
+/// store then re-checks holder, generation, lease, quarantine and
+/// observed revision — plus the pinned checkout — before anything
+/// is written. A reservation from another source, another task, a
+/// stale generation, an expired lease or a different holder never
+/// writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfirmedReservation {
+    task: ScopedTaskId,
+    generation: ClaimGeneration,
+    holder: VerifiedPrincipal,
+    provider: String,
+}
+
+impl ConfirmedReservation {
+    /// Mints the verified binding from a durable claim record of
+    /// `source`: the record's scope must name a task of that source,
+    /// its provider must be the local compatible provider, and its
+    /// holder and generation must be present. Anything else is a
+    /// typed refusal, never a guessed binding.
+    pub fn from_record(
+        source: &SourceScope,
+        record: &ClaimRecord,
+    ) -> Result<Self, ClaimStoreError> {
+        if record.provider != PROVIDER_COMPATIBLE_FILE {
+            return Err(ClaimError::InvalidInput("reservation provider").into());
+        }
+        let task = source.task_id(&record.scope)?;
+        let generation =
+            ClaimGeneration::from_record(record).ok_or(ClaimError::InvalidInput("generation"))?;
+        let subject = record
+            .holder_subject
+            .clone()
+            .ok_or(ClaimError::InvalidInput("holder"))?;
+        let kind = record
+            .holder_kind
+            .clone()
+            .ok_or(ClaimError::InvalidInput("holder"))?;
+        let holder = VerifiedPrincipal::new(
+            subject,
+            &kind,
+            record.holder_account.clone(),
+            &record.provider,
+        )?;
+        Ok(Self {
+            task,
+            generation,
+            holder,
+            provider: record.provider.clone(),
+        })
+    }
+
+    /// Presents an asserted binding from parts an edge surface
+    /// already holds (a scoped task, the declared holder principal,
+    /// a generation). The parts are well-typed by construction;
+    /// their truth is decided by the store at use (wrong holder,
+    /// stale generation, expired lease and wrong source all refuse
+    /// without writing).
+    #[must_use]
+    pub fn present(
+        task: ScopedTaskId,
+        holder: VerifiedPrincipal,
+        generation: ClaimGeneration,
+    ) -> Self {
+        Self {
+            task,
+            generation,
+            holder,
+            provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+        }
+    }
+
+    /// Scoped task this reservation holds.
+    #[must_use]
+    pub fn task(&self) -> &ScopedTaskId {
+        &self.task
+    }
+
+    /// Visible task identifier held; the serialization form.
+    #[must_use]
+    pub fn task_id(&self) -> &str {
+        &self.task.task_id()
+    }
+
+    /// Source this reservation belongs to.
+    #[must_use]
+    pub fn source(&self) -> &SourceScope {
+        self.task.source()
+    }
+
+    /// Fencing generation bound by this reservation.
+    #[must_use]
+    pub const fn generation(&self) -> ClaimGeneration {
+        self.generation
+    }
+
+    /// Bound holder principal.
+    #[must_use]
+    pub fn holder(&self) -> &VerifiedPrincipal {
+        &self.holder
+    }
+
+    /// Effective provider that granted this reservation.
+    #[must_use]
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
+    /// Confirmation token derived from the binding. The token's
+    /// scope is the visible identifier (the store persists scopes
+    /// source-relatively under its own per-source directory); the
+    /// source binding lives on this reservation and is enforced
+    /// before the token ever reaches the store.
+    #[must_use]
+    pub fn token(&self) -> ClaimToken {
+        ClaimToken::new(
+            self.task.task_id().to_string(),
+            self.provider.clone(),
+            &self.holder,
+            self.generation.get(),
+        )
+    }
+
+    fn ensure_source(&self, project: &ProjectContext) -> Result<(), ClaimStoreError> {
+        if SourceScope::from_project(project) != *self.source() {
+            return Err(ClaimError::InvalidInput("reservation source").into());
+        }
+        Ok(())
+    }
+
+    /// Runs `mutate` only when this reservation still confirms in
+    /// `project`: the bound source must be the project's own source,
+    /// and the store revalidates holder, generation, lease,
+    /// quarantine, observed revision and the pinned checkout under
+    /// the claim mutex before the closure runs. A wrong source, a
+    /// moved worktree, an expired lease, a different holder or a
+    /// stale generation never runs it.
+    pub fn confirm_mutation<T>(
+        &self,
+        project: &ProjectContext,
+        now_unix: i64,
+        current_revision: Option<&str>,
+        mutate: impl FnOnce() -> T,
+    ) -> Result<T, ClaimStoreError> {
+        self.ensure_source(project)?;
+        let store = FileClaimStore::for_project(project);
+        store.confirm_mutation(&self.token(), now_unix, current_revision, mutate)
+    }
+
+    /// Renews this reservation's lease in its bound source without
+    /// changing its generation.
+    pub fn renew(
+        &self,
+        project: &ProjectContext,
+        lease_ttl_secs: i64,
+        now_unix: i64,
+    ) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_source(project)?;
+        let store = FileClaimStore::for_project(project);
+        store.renew(&self.token(), lease_ttl_secs, now_unix)
+    }
+
+    /// Releases this reservation in its bound source, leaving the
+    /// tombstone generation that fences every older token.
+    pub fn release(&self, project: &ProjectContext) -> Result<ClaimRecord, ClaimStoreError> {
+        self.ensure_source(project)?;
+        let store = FileClaimStore::for_project(project);
+        store.release(&self.token())
+    }
+}
+
+/// Presents the reservation an edge surface was asked to renew or
+/// release: `task` (resolved against `project`'s corpus, so the
+/// stored spelling is canonical) bound to `project`'s source, the
+/// declared `actor` principal and the presented `generation`.
+/// Asserted until the store revalidates it at use; see
+/// [`ConfirmedReservation::present`].
+pub fn present_reservation(
+    project: &ProjectContext,
+    task: &Task,
+    actor: &str,
+    generation: ClaimGeneration,
+) -> Result<ConfirmedReservation, ClaimStoreError> {
+    let source = SourceScope::from_project(project);
+    Ok(ConfirmedReservation::present(
+        source.task(task)?,
+        local_principal(actor)?,
+        generation,
+    ))
+}
+
 /// Finds one task in an already-loaded corpus by shared identifier
 /// equality, returning a clone with its file path for revision reads.
 #[must_use]
@@ -191,40 +692,42 @@ pub fn claim_task(
     })
 }
 
-/// Renews the lease of generation `generation` held by `actor`.
+/// [`claim_task`] returning the verified [`ConfirmedReservation`]
+/// minted from the durable record: source, task, generation, holder
+/// and provider bound together, ready to confirm mutations.
+pub fn claim_task_scoped(
+    project: &ProjectContext,
+    task: &Task,
+    actor: &str,
+    lease_ttl_secs: i64,
+    now_unix: i64,
+) -> Result<ConfirmedReservation, ClaimStoreError> {
+    let record = claim_task(project, task, actor, lease_ttl_secs, now_unix)?;
+    ConfirmedReservation::from_record(&SourceScope::from_project(project), &record)
+}
+
+/// Renews the lease of `reservation` in its bound source.
+///
+/// The reservation carries source, task, holder and generation as
+/// typed parts (see [`present_reservation`] for edge surfaces
+/// replaying wire values); a reservation bound to another source
+/// refuses here before the store is touched.
 pub fn renew_task(
     project: &ProjectContext,
-    task_id: &str,
-    actor: &str,
-    generation: u64,
+    reservation: &ConfirmedReservation,
     lease_ttl_secs: i64,
     now_unix: i64,
 ) -> Result<ClaimRecord, ClaimStoreError> {
-    let store = FileClaimStore::for_project(project);
-    let token = ClaimToken::new(
-        task_id,
-        PROVIDER_COMPATIBLE_FILE,
-        &local_principal(actor)?,
-        generation,
-    );
-    store.renew(&token, lease_ttl_secs, now_unix)
+    reservation.renew(project, lease_ttl_secs, now_unix)
 }
 
-/// Releases generation `generation` held by `actor`.
+/// Releases `reservation` in its bound source, fencing every older
+/// token of the scope.
 pub fn release_task(
     project: &ProjectContext,
-    task_id: &str,
-    actor: &str,
-    generation: u64,
+    reservation: &ConfirmedReservation,
 ) -> Result<ClaimRecord, ClaimStoreError> {
-    let store = FileClaimStore::for_project(project);
-    let token = ClaimToken::new(
-        task_id,
-        PROVIDER_COMPATIBLE_FILE,
-        &local_principal(actor)?,
-        generation,
-    );
-    store.release(&token)
+    reservation.release(project)
 }
 
 /// Explains eligibility of `task` over the caller's visible corpus in
@@ -361,7 +864,9 @@ pub fn priority_rank(
 /// computed against the authoritative visible corpus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextCandidate {
-    /// Task identifier as written.
+    /// Task identifier as written: a source-relative label with no
+    /// write authority. Bind it to its source with
+    /// [`NextCandidate::scoped_task_id`] before acting on it.
     pub task_id: String,
     /// Task title.
     pub title: String,
@@ -396,6 +901,16 @@ impl NextCandidate {
             ),
             format!("task-id={}", self.task_id),
         ]
+    }
+
+    /// Binds this candidate's visible identifier to `source`: the
+    /// typed task identity the claim frontier acts on. The plain
+    /// `task_id` field stays the source-relative label (selection
+    /// and explanations carry no write authority); only a
+    /// [`ConfirmedReservation`] minted from a confirmed record for
+    /// that scoped task can confirm, renew or release.
+    pub fn scoped_task_id(&self, source: &SourceScope) -> Result<ScopedTaskId, ClaimStoreError> {
+        source.task_id(&self.task_id)
     }
 }
 
@@ -870,7 +1385,9 @@ fn preview_next_core(
 /// longer holds the task).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextSkippedCandidate {
-    /// Task identifier as written.
+    /// Task identifier as written, relative to the source whose
+    /// claim loop skipped it. Explanations only: never a handle
+    /// that can confirm a mutation.
     pub task_id: String,
     /// Why the claim loop did not reserve this task.
     pub reason: String,
@@ -888,12 +1405,9 @@ pub enum CapsuleDelivery {
     /// the same actor, which returns this task and generation
     /// instead of reserving another one.
     Failed {
-        /// Reserved task identifier.
-        task_id: String,
-        /// Confirmed claim generation.
-        generation: u64,
-        /// Confirmed claim holder subject.
-        holder_subject: String,
+        /// Confirmed reservation that stands despite the failure:
+        /// source, task, generation and holder bound together.
+        reservation: ConfirmedReservation,
         /// Lease expiry as Unix seconds.
         lease_expires_at_unix: i64,
         /// Typed delivery failure in plain words.
@@ -911,6 +1425,11 @@ pub enum NextClaimOutcome {
     Claimed {
         /// Confirmed claim record of the reserved task.
         record: ClaimRecord,
+        /// Verified reservation minted from `record` for this
+        /// call's source: the write-capable handle for the reserved
+        /// task (confirm, renew, release). It can never act in
+        /// another source, on another task, or at another generation.
+        reservation: ConfirmedReservation,
         /// Candidate as selected before the claim attempt.
         candidate: NextCandidate,
         /// Candidates skipped by contention before this one.
@@ -933,19 +1452,19 @@ pub enum NextClaimOutcome {
 
 fn deliver_capsule(
     project: &ProjectContext,
-    record: &ClaimRecord,
+    reservation: &ConfirmedReservation,
+    lease_expires_at_unix: i64,
     capsule_budget: u32,
     now_unix: i64,
 ) -> CapsuleDelivery {
-    let mut params = crate::task_context::ContextRequestParams::new(record.scope.clone(), now_unix);
+    let mut params =
+        crate::task_context::ContextRequestParams::new(reservation.task_id().to_string(), now_unix);
     params.budget = capsule_budget;
     match crate::task_context::build_local(project, &params) {
         Ok(capsule) => CapsuleDelivery::Delivered(capsule),
         Err(error) => CapsuleDelivery::Failed {
-            task_id: record.scope.clone(),
-            generation: record.generation,
-            holder_subject: record.holder_subject.clone().unwrap_or_default(),
-            lease_expires_at_unix: record.lease_expires_at_unix,
+            reservation: reservation.clone(),
+            lease_expires_at_unix,
             error: error.to_string(),
         },
     }
@@ -989,7 +1508,8 @@ fn claim_task_counted(
 
 fn deliver_capsule_counted(
     project: &ProjectContext,
-    record: &ClaimRecord,
+    reservation: &ConfirmedReservation,
+    lease_expires_at_unix: i64,
     capsule_budget: u32,
     now_unix: i64,
     mut instrumentation: Option<&mut NextInstrumentation>,
@@ -998,7 +1518,13 @@ fn deliver_capsule_counted(
     if let Some(instr) = instrumentation.as_deref_mut() {
         instr.capsule_deliveries += 1;
     }
-    let delivery = deliver_capsule(project, record, capsule_budget, now_unix);
+    let delivery = deliver_capsule(
+        project,
+        reservation,
+        lease_expires_at_unix,
+        capsule_budget,
+        now_unix,
+    );
     if let Some(instr) = instrumentation.as_deref_mut() {
         add_elapsed(&mut instr.capsule_duration, started);
     }
@@ -1074,6 +1600,11 @@ fn claim_next_core(
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
+    // The one source this call may reserve in (HDB-122): every
+    // confirmed record below is minted into a reservation bound to
+    // it, so the outcome can never act in another source. Pure
+    // binding from the opened project; no store read is added.
+    let source = SourceScope::from_project(project);
     let store = FileClaimStore::for_project(project);
     let own_scan_started = measure_start(instrumentation.is_some());
     let mut own_held: Option<ClaimRecord> = None;
@@ -1129,15 +1660,18 @@ fn claim_next_core(
                     now_unix,
                     instrumentation.as_deref_mut(),
                 )?;
+                let reservation = ConfirmedReservation::from_record(&source, &confirmed)?;
                 let capsule = deliver_capsule_counted(
                     project,
-                    &confirmed,
+                    &reservation,
+                    confirmed.lease_expires_at_unix,
                     capsule_budget,
                     now_unix,
                     instrumentation.as_deref_mut(),
                 );
                 return Ok(NextClaimOutcome::Claimed {
                     record: confirmed,
+                    reservation,
                     candidate: candidate.clone(),
                     skipped: Vec::new(),
                     recovered_existing: true,
@@ -1184,15 +1718,18 @@ fn claim_next_core(
             instrumentation.as_deref_mut(),
         ) {
             Ok(record) => {
+                let reservation = ConfirmedReservation::from_record(&source, &record)?;
                 let capsule = deliver_capsule_counted(
                     project,
-                    &record,
+                    &reservation,
+                    record.lease_expires_at_unix,
                     capsule_budget,
                     now_unix,
                     instrumentation.as_deref_mut(),
                 );
                 return Ok(NextClaimOutcome::Claimed {
                     record,
+                    reservation,
                     candidate: candidate.clone(),
                     skipped,
                     recovered_existing: false,
@@ -1246,16 +1783,14 @@ pub fn capsule_delivery_json(delivery: &CapsuleDelivery) -> Value {
             "capsule": serde_json::to_value(capsule).unwrap_or(Value::Null),
         }),
         CapsuleDelivery::Failed {
-            task_id,
-            generation,
-            holder_subject,
+            reservation,
             lease_expires_at_unix,
             error,
         } => json!({
             "status": "failed",
-            "taskId": task_id,
-            "generation": generation,
-            "holderSubject": holder_subject,
+            "taskId": reservation.task_id(),
+            "generation": reservation.generation().get(),
+            "holderSubject": reservation.holder().subject,
             "leaseExpiresAtUnix": lease_expires_at_unix,
             "error": error,
             "recovery": "re-run next --claim for the same actor to recover this reservation",
@@ -1275,6 +1810,7 @@ pub fn next_claim_outcome_json(outcome: &NextClaimOutcome) -> Value {
     match outcome {
         NextClaimOutcome::Claimed {
             record,
+            reservation: _,
             candidate,
             skipped,
             recovered_existing,
@@ -1309,6 +1845,7 @@ pub fn render_next_claim_plain(outcome: &NextClaimOutcome) -> String {
     match outcome {
         NextClaimOutcome::Claimed {
             record,
+            reservation: _,
             candidate,
             skipped,
             recovered_existing,
@@ -1338,15 +1875,17 @@ pub fn render_next_claim_plain(outcome: &NextClaimOutcome) -> String {
                     out.push_str(&crate::task_context::render_plain(capsule));
                 }
                 CapsuleDelivery::Failed {
-                    task_id,
-                    generation,
-                    holder_subject,
+                    reservation,
                     lease_expires_at_unix,
                     error,
                 } => {
                     out.push_str(&format!(
                         "Capsule delivery failed for {} generation {} holder {} lease expires at {}: {}\n",
-                        task_id, generation, holder_subject, lease_expires_at_unix, error
+                        reservation.task_id(),
+                        reservation.generation(),
+                        reservation.holder().subject,
+                        lease_expires_at_unix,
+                        error
                     ));
                     out.push_str(
                         "Recovery: re-run next --claim for the same actor to recover this reservation.\n",
@@ -1369,5 +1908,161 @@ pub fn render_next_claim_plain(outcome: &NextClaimOutcome) -> String {
             }
             out
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hodei_boards_backlog::config::BacklogConfig;
+    use hodei_boards_backlog::project::ConfigLocation;
+    use hodei_boards_core::PROVIDER_HOSTED_SQL;
+
+    fn synthesized_project(backlog_path: PathBuf) -> ProjectContext {
+        let root = backlog_path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("/"));
+        ProjectContext {
+            root: root.clone(),
+            backlog_dir_name: "backlog".to_string(),
+            backlog_path,
+            config_path: root.join("backlog/config.yml"),
+            config_source: ConfigLocation::Folder,
+            config: BacklogConfig::default(),
+            config_written: false,
+            checkout: None,
+        }
+    }
+
+    fn record(scope: &str, provider: &str, generation: u64) -> ClaimRecord {
+        ClaimRecord {
+            scope: scope.to_string(),
+            provider: provider.to_string(),
+            status: "active".to_string(),
+            holder_subject: Some("alice".to_string()),
+            holder_kind: Some(PRINCIPAL_LOCAL.to_string()),
+            holder_account: None,
+            generation,
+            lease_expires_at_unix: 4_600,
+            observed_revision: None,
+            quarantined: false,
+            unresolved_operations: 0,
+        }
+    }
+
+    #[test]
+    fn generation_construction_refuses_zero() {
+        assert_eq!(ClaimGeneration::new(0), None);
+        assert_eq!(ClaimGeneration::new(1).map(|g| g.get()), Some(1));
+        assert_eq!(
+            ClaimGeneration::from_record(&record("TASK-1", PROVIDER_COMPATIBLE_FILE, 0)),
+            None
+        );
+    }
+
+    #[test]
+    fn task_binding_refuses_malformed_visible_ids() {
+        let source =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-a/backlog")));
+        assert!(matches!(
+            source.task_id(""),
+            Err(ClaimStoreError::Claim(ClaimError::InvalidInput("task id")))
+        ));
+        assert!(source.task_id("TASK\n1").is_err());
+        assert!(source.task_id(&"x".repeat(513)).is_err());
+        assert!(source.task_id("TASK-1").is_ok());
+    }
+
+    #[test]
+    fn same_short_id_in_two_sources_is_two_tasks() {
+        let source_a =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-a/backlog")));
+        let source_b =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-b/backlog")));
+        let reopened_a =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-a/backlog")));
+        assert_eq!(source_a, reopened_a);
+        assert_ne!(source_a, source_b);
+        let task_a = source_a.task_id("TASK-1").expect("bind in a");
+        let task_b = source_b.task_id("TASK-1").expect("bind in b");
+        assert_eq!(task_a.task_id(), task_b.task_id(), "same visible label");
+        assert_ne!(task_a, task_b, "distinct qualified identity");
+    }
+
+    #[test]
+    fn reservation_minting_refuses_mismatched_record_parts() {
+        let source =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-a/backlog")));
+        // Wrong provider: a hosted record never mints a local reservation.
+        let hosted = record("TASK-1", PROVIDER_HOSTED_SQL, 1);
+        assert!(matches!(
+            ConfirmedReservation::from_record(&source, &hosted),
+            Err(ClaimStoreError::Claim(ClaimError::InvalidInput(
+                "reservation provider"
+            )))
+        ));
+        // Corrupt generation 0.
+        let zero = record("TASK-1", PROVIDER_COMPATIBLE_FILE, 0);
+        assert!(ConfirmedReservation::from_record(&source, &zero).is_err());
+        // Released tombstone shape without a holder cannot mint.
+        let mut holderless = record("TASK-1", PROVIDER_COMPATIBLE_FILE, 1);
+        holderless.holder_subject = None;
+        assert!(ConfirmedReservation::from_record(&source, &holderless).is_err());
+        // A sound record mints the bound reservation and its token.
+        let sound = record("TASK-1", PROVIDER_COMPATIBLE_FILE, 3);
+        let reservation = ConfirmedReservation::from_record(&source, &sound).expect("mint");
+        assert_eq!(reservation.task_id(), "TASK-1");
+        assert_eq!(reservation.generation().get(), 3);
+        assert_eq!(reservation.holder().subject, "alice");
+        let token = reservation.token();
+        assert_eq!(token.scope, "TASK-1");
+        assert_eq!(token.generation, 3);
+    }
+
+    #[test]
+    fn global_id_bridge_distinguishes_sources_and_refuses_non_sources() {
+        use hodei_boards_core::{HRN_BACKLOG_SOURCE_TYPE, HRN_PROJECT_TYPE, HRN_SERVICE};
+        let source_a =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-a/backlog")));
+        let source_b =
+            SourceScope::from_project(&synthesized_project(PathBuf::from("/tmp/src-b/backlog")));
+        let task_a = source_a.task_id("TASK-1").expect("bind in a");
+        let task_b = source_b.task_id("TASK-1").expect("bind in b");
+        let hrn_a = Hrn::new(
+            "hodei",
+            HRN_SERVICE,
+            "global",
+            "acme",
+            HRN_BACKLOG_SOURCE_TYPE,
+            "src-a",
+        )
+        .expect("source a hrn");
+        let hrn_b = Hrn::new(
+            "hodei",
+            HRN_SERVICE,
+            "global",
+            "acme",
+            HRN_BACKLOG_SOURCE_TYPE,
+            "src-b",
+        )
+        .expect("source b hrn");
+        let global_a = task_a.global_id(hrn_a).expect("global a");
+        let global_b = task_b.global_id(hrn_b).expect("global b");
+        assert_ne!(global_a, global_b);
+        assert_eq!(global_a.visible_id(), "TASK-1");
+        let project_hrn = Hrn::new(
+            "hodei",
+            HRN_SERVICE,
+            "global",
+            "acme",
+            HRN_PROJECT_TYPE,
+            "src-a",
+        )
+        .expect("project hrn");
+        assert!(
+            task_a.global_id(project_hrn).is_err(),
+            "a project HRN is not a source"
+        );
     }
 }
