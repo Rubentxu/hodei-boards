@@ -47,6 +47,14 @@
 //! effect access; apply folds durable operation receipts into
 //! the applied ledger before validating, so resuming after an
 //! interruption never replays a confirmed operation.
+//!
+//! Both confirmation paths (direct apply and merged publish) share
+//! one runner since HDB-136: preparation, persistence and the
+//! per-item receipt are a single implementation, and only the
+//! concrete effect differs (rerunning the stored edit versus
+//! publishing the merged document). Conflict resolution stays
+//! explicit in the merge/resolve previews; the shared receipt
+//! never resolves a diverged item on its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -1414,6 +1422,316 @@ fn edit_from_stored(value: &Value) -> Result<ChangeEdit, ChangeError> {
     serde_json::from_value(value.clone()).map_err(|error| ChangeError::Invalid(error.to_string()))
 }
 
+/// Concrete per-item effect of a confirmation run, executed after
+/// the shared preparation (revision reconciliation) and before the
+/// shared receipt. The outer `Err` aborts the whole batch (only the
+/// stored-edit decoding of the direct path can fail that way); the
+/// inner `Err` is one item's mutation failure, mapped to a receipt
+/// by the common runner.
+type ConfirmationEffect<'a> = dyn Fn(&StoredPreviewItem, &TaskSnapshot) -> Result<Result<PathBuf, MutationError>, ChangeError>
+    + 'a;
+
+/// The shared confirmation runner behind [`apply_change`] and
+/// [`publish_merged_change`] (HDB-136): preparation (snapshot, claim
+/// and mutation gates plus revision reconciliation), persistence
+/// (prepared/done operation records and preserved candidates) and
+/// the per-item receipt are one implementation; only `effect`
+/// differs (rerunning the stored edit versus publishing the merged
+/// document). Conflict *resolution* stays outside: a diverged item
+/// is rejected with its candidate preserved, never silently merged.
+#[allow(clippy::too_many_arguments)]
+fn confirm_preview_items(
+    project: &ProjectContext,
+    store: &FileProposalStore,
+    preview: &StoredPreview,
+    batch_id: &str,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+    effect: &ConfirmationEffect<'_>,
+) -> Result<Value, ChangeError> {
+    let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(preview.items.len());
+    let mut conflicts: Vec<ConflictView> = Vec::new();
+    for item in &preview.items {
+        let op_id = item_operation_id(batch_id, &item.task_id, &item.expected_revision);
+        let persist = |state: &str, receipt: Option<&ItemReceipt>| {
+            persist_operation(
+                store,
+                preview,
+                &item.task_id,
+                &op_id,
+                batch_id,
+                item,
+                state,
+                receipt,
+                now_unix,
+                batch_id,
+            )
+        };
+        let prior_operation = store.load_operation(&op_id).map_err(store_error)?;
+        let prior_receipt = prior_operation.as_ref().and_then(|op| op.receipt.clone());
+        let was_prepared = prior_operation
+            .as_ref()
+            .is_some_and(|op| op.state == "prepared" || op.state == "indeterminate");
+        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+        let Some((_, snapshot)) = snapshot else {
+            // Task vanished between preview and confirmation: failed effect.
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Failed,
+                "TASK_NOT_FOUND",
+                "the task no longer exists or is not visible",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            if item.proposed_content.is_some() {
+                save_candidate(store, preview, item, None, "failed", now_unix)?;
+            }
+            persist("done", Some(&receipt))?;
+            receipts.push(receipt);
+            continue;
+        };
+        let claim_record = claims
+            .current_claim(&item.task_id)
+            .map_err(ChangeError::Store)?;
+        if item
+            .claim
+            .still_valid(claim_record.as_ref(), now_unix)
+            .is_err()
+        {
+            let receipt = ItemReceipt::not_confirmed(
+                &op_id,
+                &item.task_id,
+                EffectState::Rejected,
+                CODE_CLAIM_CHANGED,
+                "claim state changed since preview",
+                Some(item.expected_revision.clone()),
+                false,
+            );
+            if item.proposed_content.is_some() {
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "claim-changed",
+                    now_unix,
+                )?;
+            }
+            persist("done", Some(&receipt))?;
+            receipts.push(receipt);
+            continue;
+        }
+        if !item.mutated {
+            let receipt = ItemReceipt::confirmed(
+                &op_id,
+                &item.task_id,
+                Some(item.expected_revision.clone()),
+                &item.expected_revision,
+                false,
+            );
+            persist("done", Some(&receipt))?;
+            receipts.push(receipt);
+            continue;
+        }
+        let proposed_revision = item
+            .proposed_revision
+            .clone()
+            .unwrap_or_else(|| item.expected_revision.clone());
+        match reconcile_pending(
+            &op_id,
+            &item.task_id,
+            &item.expected_revision,
+            &proposed_revision,
+            &snapshot.revision,
+            prior_receipt.as_ref(),
+            was_prepared,
+        ) {
+            Reconciliation::AlreadyConfirmed(receipt) => {
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::ObserveConfirmed(receipt) => {
+                persist("done", Some(&receipt))?;
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::Conflict(receipt) => {
+                let conflict = build_conflict(store, preview, item, &snapshot, now_unix)?;
+                persist("done", Some(&receipt))?;
+                conflicts.push(conflict);
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::Indeterminate(receipt) => {
+                persist("indeterminate", Some(&receipt))?;
+                receipts.push(receipt);
+                continue;
+            }
+            Reconciliation::ApplyNow => {}
+        }
+        // Persist the prepared operation (with its proposed candidate)
+        // before any effect so a lost response is reconcilable.
+        persist("prepared", None)?;
+        match effect(item, &snapshot)? {
+            Ok(path) => {
+                let resulting_revision = std::fs::read(&path)
+                    .map(|bytes| sha256_hex(&bytes))
+                    .map_err(|error| ChangeError::Store(error.to_string()))?;
+                if resulting_revision == proposed_revision {
+                    let receipt = ItemReceipt::confirmed(
+                        &op_id,
+                        &item.task_id,
+                        Some(item.expected_revision.clone()),
+                        &resulting_revision,
+                        false,
+                    );
+                    persist("done", Some(&receipt))?;
+                    receipts.push(receipt);
+                } else {
+                    let receipt = ItemReceipt::not_confirmed(
+                        &op_id,
+                        &item.task_id,
+                        EffectState::Indeterminate,
+                        "PROPOSED_MISMATCH",
+                        "observed content does not match the proposed revision",
+                        Some(item.expected_revision.clone()),
+                        false,
+                    );
+                    save_candidate(
+                        store,
+                        preview,
+                        item,
+                        Some(resulting_revision),
+                        "failed",
+                        now_unix,
+                    )?;
+                    persist("indeterminate", Some(&receipt))?;
+                    receipts.push(receipt);
+                }
+            }
+            Err(MutationError::TaskChanged { .. }) => {
+                let fresh = task_snapshot(project, &item.task_id, visible_ids)?;
+                let current = fresh.map(|(_, snapshot)| snapshot).unwrap_or(TaskSnapshot {
+                    content: String::new(),
+                    revision: String::new(),
+                });
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Rejected,
+                    CODE_TASK_CHANGED,
+                    "task changed between preview and apply",
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                let conflict = build_conflict(store, preview, item, &current, now_unix)?;
+                persist("done", Some(&receipt))?;
+                conflicts.push(conflict);
+                receipts.push(receipt);
+            }
+            Err(
+                error @ (MutationError::Validation(_) | MutationError::FrontmatterReference { .. }),
+            ) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "VALIDATION",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist("done", Some(&receipt))?;
+                receipts.push(receipt);
+            }
+            Err(
+                error @ (MutationError::NotFound { .. }
+                | MutationError::InvalidId { .. }
+                | MutationError::Ambiguous { .. }),
+            ) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "TASK_NOT_FOUND",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist("done", Some(&receipt))?;
+                receipts.push(receipt);
+            }
+            Err(error @ MutationError::Lock(_)) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Failed,
+                    "LOCKED",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "failed",
+                    now_unix,
+                )?;
+                persist("done", Some(&receipt))?;
+                receipts.push(receipt);
+            }
+            Err(error) => {
+                let receipt = ItemReceipt::not_confirmed(
+                    &op_id,
+                    &item.task_id,
+                    EffectState::Indeterminate,
+                    "EFFECT_INDETERMINATE",
+                    error.to_string(),
+                    Some(item.expected_revision.clone()),
+                    false,
+                );
+                save_candidate(
+                    store,
+                    preview,
+                    item,
+                    Some(snapshot.revision.clone()),
+                    "indeterminate",
+                    now_unix,
+                )?;
+                persist("indeterminate", Some(&receipt))?;
+                receipts.push(receipt);
+            }
+        }
+    }
+    let batch_receipt = BatchReceipt::from_items(batch_id, receipts);
+    Ok(json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "receipt": batch_receipt,
+        "conflicts": conflicts,
+    }))
+}
+
 /// Applies a previewed batch per item, producing a receipt per element.
 /// Confirmed items are kept by operation identity and never replayed; a
 /// lost response is reconciled against the observed revision before any
@@ -1444,430 +1762,28 @@ pub fn apply_change(
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
     let batch_id = batch_id_for(token, batch_id);
-    let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(preview.items.len());
-    let mut conflicts: Vec<ConflictView> = Vec::new();
-    for item in &preview.items {
-        let op_id = item_operation_id(&batch_id, &item.task_id, &item.expected_revision);
-        let prior_operation = store.load_operation(&op_id).map_err(store_error)?;
-        let prior_receipt = prior_operation.as_ref().and_then(|op| op.receipt.clone());
-        let was_prepared = prior_operation
-            .as_ref()
-            .is_some_and(|op| op.state == "prepared" || op.state == "indeterminate");
-        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
-        let Some((_, snapshot)) = snapshot else {
-            // Task vanished between preview and apply: failed effect.
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Failed,
-                "TASK_NOT_FOUND",
-                "the task no longer exists or is not visible",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            if item.proposed_content.is_some() {
-                save_candidate(&store, &preview, item, None, "failed", now_unix)?;
-            }
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        };
-        let claim_record = claims
-            .current_claim(&item.task_id)
-            .map_err(ChangeError::Store)?;
-        if item
-            .claim
-            .still_valid(claim_record.as_ref(), now_unix)
-            .is_err()
-        {
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Rejected,
-                CODE_CLAIM_CHANGED,
-                "claim state changed since preview",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            if item.proposed_content.is_some() {
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "claim-changed",
-                    now_unix,
-                )?;
-            }
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        }
-        if !item.mutated {
-            let receipt = ItemReceipt::confirmed(
-                &op_id,
-                &item.task_id,
-                Some(item.expected_revision.clone()),
-                &item.expected_revision,
-                false,
-            );
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        }
-        let proposed_revision = item
-            .proposed_revision
-            .clone()
-            .unwrap_or_else(|| item.expected_revision.clone());
-        match reconcile_pending(
-            &op_id,
-            &item.task_id,
-            &item.expected_revision,
-            &proposed_revision,
-            &snapshot.revision,
-            prior_receipt.as_ref(),
-            was_prepared,
-        ) {
-            Reconciliation::AlreadyConfirmed(receipt) => {
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::ObserveConfirmed(receipt) => {
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::Conflict(receipt) => {
-                let conflict = build_conflict(&store, &preview, item, &snapshot, now_unix)?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                conflicts.push(conflict);
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::Indeterminate(receipt) => {
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "indeterminate",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::ApplyNow => {}
-        }
-        // Persist the prepared operation (with its proposed candidate)
-        // before any effect so a lost response is reconcilable.
-        persist_operation(
-            &store,
-            &preview,
-            &item.task_id,
-            &op_id,
-            &batch_id,
-            item,
-            "prepared",
-            None,
-            now_unix,
-            &batch_id,
-        )?;
+    let effect = |item: &StoredPreviewItem,
+                  _snapshot: &TaskSnapshot|
+     -> Result<Result<PathBuf, MutationError>, ChangeError> {
         let edit = edit_from_stored(&item.edit)?;
         let mut input = edit.to_edit_input();
         input.expected_revision = Some(item.expected_revision.clone());
         input.frozen_updated_date = Some(preview.frozen_updated_date.clone());
-        match mutate::edit_task_with_visible_ids(project, &item.task_id, input, visible_ids) {
-            Ok(mutated) => {
-                let resulting_revision = std::fs::read(&mutated.file_path)
-                    .map(|bytes| sha256_hex(&bytes))
-                    .map_err(|error| ChangeError::Store(error.to_string()))?;
-                if resulting_revision == proposed_revision {
-                    let receipt = ItemReceipt::confirmed(
-                        &op_id,
-                        &item.task_id,
-                        Some(item.expected_revision.clone()),
-                        &resulting_revision,
-                        false,
-                    );
-                    persist_operation(
-                        &store,
-                        &preview,
-                        &item.task_id,
-                        &op_id,
-                        &batch_id,
-                        item,
-                        "done",
-                        Some(&receipt),
-                        now_unix,
-                        &batch_id,
-                    )?;
-                    receipts.push(receipt);
-                } else {
-                    let receipt = ItemReceipt::not_confirmed(
-                        &op_id,
-                        &item.task_id,
-                        EffectState::Indeterminate,
-                        "PROPOSED_MISMATCH",
-                        "observed content does not match the previewed proposal",
-                        Some(item.expected_revision.clone()),
-                        false,
-                    );
-                    save_candidate(
-                        &store,
-                        &preview,
-                        item,
-                        Some(resulting_revision),
-                        "failed",
-                        now_unix,
-                    )?;
-                    persist_operation(
-                        &store,
-                        &preview,
-                        &item.task_id,
-                        &op_id,
-                        &batch_id,
-                        item,
-                        "indeterminate",
-                        Some(&receipt),
-                        now_unix,
-                        &batch_id,
-                    )?;
-                    receipts.push(receipt);
-                }
-            }
-            Err(MutationError::TaskChanged { .. }) => {
-                let fresh = task_snapshot(project, &item.task_id, visible_ids)?;
-                let current = fresh.map(|(_, snapshot)| snapshot).unwrap_or(TaskSnapshot {
-                    content: String::new(),
-                    revision: String::new(),
-                });
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Rejected,
-                    CODE_TASK_CHANGED,
-                    "task changed between preview and apply",
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                let conflict = build_conflict(&store, &preview, item, &current, now_unix)?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                conflicts.push(conflict);
-                receipts.push(receipt);
-            }
-            Err(
-                error @ (MutationError::Validation(_) | MutationError::FrontmatterReference { .. }),
-            ) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "VALIDATION",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(
-                error @ (MutationError::NotFound { .. }
-                | MutationError::InvalidId { .. }
-                | MutationError::Ambiguous { .. }),
-            ) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "TASK_NOT_FOUND",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(error @ MutationError::Lock(_)) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "LOCKED",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(error) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Indeterminate,
-                    "EFFECT_INDETERMINATE",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "indeterminate",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "indeterminate",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-        }
-    }
-    let batch_receipt = BatchReceipt::from_items(&batch_id, receipts);
-    Ok(json!({
-        "capability": CHANGE_CAPABILITY,
-        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
-        "receipt": batch_receipt,
-        "conflicts": conflicts,
-    }))
+        Ok(
+            mutate::edit_task_with_visible_ids(project, &item.task_id, input, visible_ids)
+                .map(|mutated| mutated.file_path),
+        )
+    };
+    confirm_preview_items(
+        project,
+        &store,
+        &preview,
+        &batch_id,
+        claims,
+        now_unix,
+        visible_ids,
+        &effect,
+    )
 }
 
 fn build_conflict(
@@ -6338,523 +6254,41 @@ pub fn publish_merged_change(
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
     let batch_id = batch_id_for(token, batch_id);
-    let mut receipts: Vec<ItemReceipt> = Vec::with_capacity(preview.items.len());
-    let mut conflicts: Vec<ConflictView> = Vec::new();
-    for item in &preview.items {
-        let op_id = item_operation_id(&batch_id, &item.task_id, &item.expected_revision);
-        let prior_operation = store.load_operation(&op_id).map_err(store_error)?;
-        let prior_receipt = prior_operation.as_ref().and_then(|op| op.receipt.clone());
-        let was_prepared = prior_operation
-            .as_ref()
-            .is_some_and(|op| op.state == "prepared" || op.state == "indeterminate");
-        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
-        let Some((_, snapshot)) = snapshot else {
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Failed,
-                "TASK_NOT_FOUND",
-                "the task no longer exists or is not visible",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            if item.proposed_content.is_some() {
-                save_candidate(&store, &preview, item, None, "failed", now_unix)?;
-            }
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        };
-        let claim_record = claims
-            .current_claim(&item.task_id)
-            .map_err(ChangeError::Store)?;
-        if item
-            .claim
-            .still_valid(claim_record.as_ref(), now_unix)
-            .is_err()
-        {
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Rejected,
-                CODE_CLAIM_CHANGED,
-                "claim state changed since preview",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            if item.proposed_content.is_some() {
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "claim-changed",
-                    now_unix,
-                )?;
-            }
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        }
-        if !item.mutated {
-            let receipt = ItemReceipt::confirmed(
-                &op_id,
-                &item.task_id,
-                Some(item.expected_revision.clone()),
-                &item.expected_revision,
-                false,
-            );
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
-        }
+    let effect = |item: &StoredPreviewItem,
+                  snapshot: &TaskSnapshot|
+     -> Result<Result<PathBuf, MutationError>, ChangeError> {
         let Some(proposed_content) = item.proposed_content.clone() else {
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Failed,
-                "VALIDATION",
-                "merged preview carries no proposed content",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            save_candidate(
-                &store,
-                &preview,
-                item,
-                Some(snapshot.revision.clone()),
-                "failed",
-                now_unix,
-            )?;
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            receipts.push(receipt);
-            continue;
+            return Ok(Err(MutationError::Validation(
+                "merged preview carries no proposed content".to_string(),
+            )));
         };
-        let proposed_revision = item
-            .proposed_revision
-            .clone()
-            .unwrap_or_else(|| item.expected_revision.clone());
-        match reconcile_pending(
-            &op_id,
-            &item.task_id,
-            &item.expected_revision,
-            &proposed_revision,
-            &snapshot.revision,
-            prior_receipt.as_ref(),
-            was_prepared,
-        ) {
-            Reconciliation::AlreadyConfirmed(receipt) => {
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::ObserveConfirmed(receipt) => {
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::Conflict(receipt) => {
-                let conflict = build_conflict(&store, &preview, item, &snapshot, now_unix)?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                conflicts.push(conflict);
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::Indeterminate(receipt) => {
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "indeterminate",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-                continue;
-            }
-            Reconciliation::ApplyNow => {}
-        }
-        persist_operation(
-            &store,
-            &preview,
-            &item.task_id,
-            &op_id,
-            &batch_id,
-            item,
-            "prepared",
-            None,
-            now_unix,
-            &batch_id,
-        )?;
         if snapshot.revision != item.expected_revision {
-            let receipt = ItemReceipt::not_confirmed(
-                &op_id,
-                &item.task_id,
-                EffectState::Rejected,
-                CODE_TASK_CHANGED,
-                "task changed between resolve and publish",
-                Some(item.expected_revision.clone()),
-                false,
-            );
-            let conflict = build_conflict(&store, &preview, item, &snapshot, now_unix)?;
-            persist_operation(
-                &store,
-                &preview,
-                &item.task_id,
-                &op_id,
-                &batch_id,
-                item,
-                "done",
-                Some(&receipt),
-                now_unix,
-                &batch_id,
-            )?;
-            conflicts.push(conflict);
-            receipts.push(receipt);
-            continue;
+            return Ok(Err(MutationError::TaskChanged {
+                id: item.task_id.clone(),
+            }));
         }
         let merged_task = match task::parse_task(&proposed_content, None) {
             Ok(parsed) => parsed,
             Err(error) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "VALIDATION",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-                continue;
+                return Ok(Err(MutationError::Validation(error.to_string())));
             }
         };
-        match publish_task_document(
+        Ok(publish_task_document(
             project,
             &item.task_id,
             &merged_task,
             &proposed_content,
             &item.expected_revision,
-        ) {
-            Ok(path) => {
-                let resulting_revision = std::fs::read(&path)
-                    .map(|bytes| sha256_hex(&bytes))
-                    .map_err(|error| ChangeError::Store(error.to_string()))?;
-                if resulting_revision == proposed_revision {
-                    let receipt = ItemReceipt::confirmed(
-                        &op_id,
-                        &item.task_id,
-                        Some(item.expected_revision.clone()),
-                        &resulting_revision,
-                        false,
-                    );
-                    persist_operation(
-                        &store,
-                        &preview,
-                        &item.task_id,
-                        &op_id,
-                        &batch_id,
-                        item,
-                        "done",
-                        Some(&receipt),
-                        now_unix,
-                        &batch_id,
-                    )?;
-                    receipts.push(receipt);
-                } else {
-                    let receipt = ItemReceipt::not_confirmed(
-                        &op_id,
-                        &item.task_id,
-                        EffectState::Indeterminate,
-                        "PROPOSED_MISMATCH",
-                        "observed content does not match the merged proposal",
-                        Some(item.expected_revision.clone()),
-                        false,
-                    );
-                    save_candidate(
-                        &store,
-                        &preview,
-                        item,
-                        Some(resulting_revision),
-                        "failed",
-                        now_unix,
-                    )?;
-                    persist_operation(
-                        &store,
-                        &preview,
-                        &item.task_id,
-                        &op_id,
-                        &batch_id,
-                        item,
-                        "indeterminate",
-                        Some(&receipt),
-                        now_unix,
-                        &batch_id,
-                    )?;
-                    receipts.push(receipt);
-                }
-            }
-            Err(MutationError::TaskChanged { .. }) => {
-                let fresh = task_snapshot(project, &item.task_id, visible_ids)?;
-                let current = fresh.map(|(_, snap)| snap).unwrap_or(TaskSnapshot {
-                    content: String::new(),
-                    revision: String::new(),
-                });
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Rejected,
-                    CODE_TASK_CHANGED,
-                    "task changed between resolve and publish",
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                let conflict = build_conflict(&store, &preview, item, &current, now_unix)?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                conflicts.push(conflict);
-                receipts.push(receipt);
-            }
-            Err(
-                error @ (MutationError::Validation(_) | MutationError::FrontmatterReference { .. }),
-            ) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "VALIDATION",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(
-                error @ (MutationError::NotFound { .. }
-                | MutationError::InvalidId { .. }
-                | MutationError::Ambiguous { .. }),
-            ) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "TASK_NOT_FOUND",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(error @ MutationError::Lock(_)) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Failed,
-                    "LOCKED",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "failed",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "done",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-            Err(error) => {
-                let receipt = ItemReceipt::not_confirmed(
-                    &op_id,
-                    &item.task_id,
-                    EffectState::Indeterminate,
-                    "EFFECT_INDETERMINATE",
-                    error.to_string(),
-                    Some(item.expected_revision.clone()),
-                    false,
-                );
-                save_candidate(
-                    &store,
-                    &preview,
-                    item,
-                    Some(snapshot.revision.clone()),
-                    "indeterminate",
-                    now_unix,
-                )?;
-                persist_operation(
-                    &store,
-                    &preview,
-                    &item.task_id,
-                    &op_id,
-                    &batch_id,
-                    item,
-                    "indeterminate",
-                    Some(&receipt),
-                    now_unix,
-                    &batch_id,
-                )?;
-                receipts.push(receipt);
-            }
-        }
-    }
-    let batch_receipt = BatchReceipt::from_items(&batch_id, receipts);
-    Ok(json!({
-        "capability": CHANGE_CAPABILITY,
-        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
-        "receipt": batch_receipt,
-        "conflicts": conflicts,
-    }))
+        ))
+    };
+    confirm_preview_items(
+        project,
+        &store,
+        &preview,
+        &batch_id,
+        claims,
+        now_unix,
+        visible_ids,
+        &effect,
+    )
 }
