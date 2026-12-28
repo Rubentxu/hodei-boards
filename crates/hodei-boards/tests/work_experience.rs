@@ -538,6 +538,113 @@ fn panels_embed_same_capsule_and_semantic_sections_as_agents() {
 }
 
 #[test]
+fn panels_without_full_coverage_keep_unknown_sections_verbatim() {
+    let root = unique_project("panels-partial");
+    write_task(&root, "TASK-1", "Alpha", &["alice"], &["It works"]);
+    let project = ProjectContext::open(&root).expect("open project");
+    let tasks = task::load_all_tasks(&project).expect("load tasks");
+    let focus = tasks
+        .iter()
+        .find(|task| task.id == "TASK-1")
+        .expect("focus task");
+    let request = hodei_boards::task_context::ContextRequestParams::new("TASK-1", 1_700_000_000);
+    let capsule =
+        hodei_boards::task_context::build_local(&project, &request).expect("build capsule");
+    let explanation = hodei_boards::semantic_query::build_semantic_explanation(
+        hodei_boards::semantic_query::SemanticParts {
+            task: focus,
+            visible_tasks: &tasks,
+            config: &project.config,
+            task_revision: None,
+            eligibility: Err("claim-store-unavailable".to_string()),
+            evidence: Err("evidence-store-unavailable".to_string()),
+            eligibility_source: "local-file-claims".to_string(),
+            evidence_source: "local-evidence-store".to_string(),
+            budget: hodei_boards::semantic_query::SemanticBudgetRequest {
+                max_depth: None,
+                max_nodes: None,
+                max_time_ms: None,
+                page_size: None,
+                page_offset: None,
+            },
+        },
+    );
+    assert!(explanation.partial, "both sections unknown must be partial");
+
+    let panels = work_experience::build_panels(
+        work_experience::local_scope(&project),
+        capsule.clone(),
+        explanation.clone(),
+    );
+
+    assert_eq!(panels.task_id, "TASK-1");
+    assert_eq!(
+        panels.schema_version,
+        hodei_boards_core::EXPERIENCE_SCHEMA_VERSION
+    );
+    // Eligibility without full coverage: the panel meta is the
+    // section declaration verbatim, never upgraded to complete.
+    assert_eq!(
+        panels.eligibility.meta.source,
+        explanation.eligibility.section.source
+    );
+    assert_eq!(panels.eligibility.meta.status, "unknown");
+    assert_eq!(
+        panels.eligibility.meta.coverage,
+        explanation.eligibility.section.coverage
+    );
+    assert_eq!(
+        panels.eligibility.meta.revision,
+        explanation.eligibility.section.revision
+    );
+    assert!(panels
+        .eligibility
+        .meta
+        .coverage
+        .contains("claim-store-unavailable"));
+    assert_eq!(panels.eligibility.section, explanation.eligibility);
+    assert_eq!(panels.eligibility.section.verdict, "unknown");
+    assert!(!panels.eligibility.section.eligible);
+    // Evidence without full coverage: same verbatim rule.
+    assert_eq!(
+        panels.evidence.meta.source,
+        explanation.evidence.section.source
+    );
+    assert_eq!(panels.evidence.meta.status, "unknown");
+    assert_eq!(
+        panels.evidence.meta.coverage,
+        explanation.evidence.section.coverage
+    );
+    assert_eq!(
+        panels.evidence.meta.revision,
+        explanation.evidence.section.revision
+    );
+    assert!(panels
+        .evidence
+        .meta
+        .coverage
+        .contains("evidence-store-unavailable"));
+    assert_eq!(panels.evidence.section, explanation.evidence);
+    // Context panel: capsule verbatim plus its manifest digest.
+    assert_eq!(panels.context.meta.source, "context-capsule");
+    assert_eq!(panels.context.meta.status, "complete");
+    assert_eq!(
+        panels.context.meta.revision.as_deref(),
+        Some(capsule.manifest.digest().as_str())
+    );
+    assert!(panels.context.meta.coverage.contains(&format!(
+        "context capsule over {} source(s)",
+        capsule.manifest.sources.len()
+    )));
+    assert_eq!(panels.context.capsule, capsule);
+    let rendered = serde_json::to_string(&panels).expect("serialize panels");
+    assert!(
+        !rendered.contains(&root.to_string_lossy().to_string()),
+        "server path leaked: {rendered}"
+    );
+}
+
+#[test]
 fn shell_cli_reports_scope_saved_queries_and_source_sync() {
     let root = unique_project("shell-cli");
     write_task(&root, "TASK-1", "Alpha", &["alice"], &[]);
