@@ -30,6 +30,7 @@ pipeline {
             sh("python3 scripts/impact_select.py plan --shadow")
             sh("python3 scripts/impact_select.py gate --suite workspace-tests")
             sh("python3 scripts/test_impact_select.py")
+            sh("python3 scripts/test_impact_bench.py")
             // HDB-128: new-debt warning beside the shadow selector.
             // Static scan of the CLI-edit pilot and the capability
             // catalog: legacy debt in debt-baseline.json is reported
