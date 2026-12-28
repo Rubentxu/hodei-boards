@@ -765,3 +765,225 @@ async fn local_project_recovery_restores_file_but_never_invents_git_confirm() {
     );
     std::fs::remove_dir_all(&base).ok();
 }
+
+/// Remote whose every submission would land at a *different*
+/// commit and ref value, and whose first response is lost after
+/// the remote write landed: `submit` applies `c-loss-1`/`r-loss-1`
+/// but answers `Unknown`. A blind re-emission under the same key
+/// (or under a fresh identity) is therefore observable twice
+/// over: the submit counter moves and the receipt changes.
+struct LossyPort {
+    authority: PushAuthority,
+    submits: AtomicUsize,
+    observes: AtomicUsize,
+    applied: StdMutex<Option<(String, String)>>,
+}
+
+impl LossyPort {
+    fn new(src: &str) -> Self {
+        Self {
+            authority: PushAuthority {
+                source_key: src.to_string(),
+                ref_name: common::REF.to_string(),
+                profile: SourceProfile::ExternalRemote,
+            },
+            submits: AtomicUsize::new(0),
+            observes: AtomicUsize::new(0),
+            applied: StdMutex::new(None),
+        }
+    }
+
+    fn submit_count(&self) -> usize {
+        self.submits.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl PushPort for LossyPort {
+    fn authority(&self) -> PushAuthority {
+        self.authority.clone()
+    }
+
+    async fn submit(&self, _queued: &QueuedOperation) -> Result<SubmitOutcome, OpStoreError> {
+        let n = self.submits.fetch_add(1, Ordering::SeqCst) + 1;
+        let commit = format!("c-loss-{n}");
+        let ref_value = format!("r-loss-{n}");
+        *self.applied.lock().expect("applied lock") = Some((commit.clone(), ref_value.clone()));
+        if n == 1 {
+            return Ok(SubmitOutcome::Unknown {
+                reason: "response lost after remote apply".to_string(),
+            });
+        }
+        Ok(SubmitOutcome::Applied {
+            confirmed_commit: commit,
+            confirmed_ref_value: ref_value,
+        })
+    }
+
+    async fn observe(&self, _queued: &QueuedOperation) -> Result<ObservedOutcome, OpStoreError> {
+        self.observes.fetch_add(1, Ordering::SeqCst);
+        Ok(match &*self.applied.lock().expect("applied lock") {
+            Some((commit, ref_value)) => ObservedOutcome::Present {
+                confirmed_commit: commit.clone(),
+                confirmed_ref_value: ref_value.clone(),
+            },
+            None => ObservedOutcome::Absent,
+        })
+    }
+}
+
+/// HDB-189 characterization journey: pins the lost-response
+/// parcours end to end through the public API before the durable
+/// transition is separated from pending dispatch in `journal`.
+/// The first push applies remotely but its response is lost, so
+/// the operation stays pending and *observably* so (indeterminate
+/// record, receipt, local queue and unresolved list, before and
+/// after a durable reopen); retrying with the same idempotency
+/// key consults the remote and reconciles instead of re-emitting,
+/// so no second effect lands and every later retry returns the
+/// same receipt. A mutant that blindly resubmits an indeterminate
+/// operation already fails here on the submit counter and on the
+/// changed receipt, and one that fabricates a confirmation for
+/// the lost response fails on the pending assertions.
+#[tokio::test]
+async fn lost_response_leaves_pending_observable_and_same_key_retry_does_not_duplicate() {
+    let dir = temp_dir("hdb189-lost");
+    let db_path = dir.join("state").join("ops.db");
+    let src = common::source(SRC_NAME);
+    let key = "op-hdb189-lost";
+    let payload: &[u8] = b"hdb189-lost-body";
+    let port = LossyPort::new(&src);
+
+    // First push: the remote applies the payload, but the
+    // response is lost on the way back.
+    {
+        let store = SqliteOperationStore::open_local(&db_path).expect("open store");
+        store
+            .acquire_writer(&src, common::REF, "writer-a", None, 0)
+            .await
+            .expect("acquire");
+        store
+            .prepare_and_enqueue_audit(prepare_req(key, &src, payload, None), None)
+            .await
+            .expect("prepare");
+        let first = push_queued(&store, &port, key, "writer-a", 1)
+            .await
+            .expect("first push returns a receipt");
+        assert_eq!(
+            first.state,
+            OperationState::Indeterminate,
+            "a lost response must not fabricate a confirmation: {first:?}"
+        );
+        assert_eq!(first.payload_hash, payload_hash(payload));
+        assert_eq!(port.submit_count(), 1, "the payload was emitted once");
+
+        // The pending operation stays observable, not just
+        // remembered by the caller that lost the response.
+        let record = store
+            .get(key)
+            .await
+            .expect("get after lost response")
+            .expect("operation exists");
+        assert_eq!(record.state, OperationState::Indeterminate);
+        let receipt = store
+            .receipt(key)
+            .await
+            .expect("receipt after lost response");
+        assert_eq!(receipt.state, OperationState::Indeterminate);
+        assert_eq!(receipt.payload_hash, payload_hash(payload));
+        let queue = store
+            .pending_queue(&src, common::REF)
+            .await
+            .expect("pending queue after lost response");
+        assert_eq!(queue.len(), 1, "the operation is still locally queued");
+        assert_eq!(queue[0].record.idempotency_key, key);
+        assert_eq!(queue[0].payload, payload.to_vec());
+        let unresolved = store
+            .unresolved(&src, common::REF)
+            .await
+            .expect("unresolved after lost response");
+        assert_eq!(unresolved.len(), 1);
+        assert_eq!(unresolved[0].idempotency_key, key);
+        assert_eq!(unresolved[0].state, OperationState::Indeterminate);
+
+        // Re-preparing the same key with the same payload replays
+        // the pending record instead of minting a second operation.
+        let replay = store
+            .prepare_and_enqueue_audit(prepare_req(key, &src, payload, None), None)
+            .await
+            .expect("same-key replay");
+        assert_eq!(replay, record, "same key replays the pending operation");
+    }
+
+    // Durable restart: the pending copy survives the reopen.
+    let reopened = SqliteOperationStore::open_local(&db_path).expect("reopen store");
+    let queued = reopened
+        .queued(key)
+        .await
+        .expect("queued lookup after reopen")
+        .expect("pending operation survives reopen");
+    assert_eq!(queued.payload, payload.to_vec());
+    assert_eq!(queued.record.state, OperationState::Indeterminate);
+
+    // Retry with the same idempotency key: the remote is
+    // consulted, the operation reconciles to the first (and
+    // only) applied commit, and nothing is re-emitted.
+    let retry = push_queued(&reopened, &port, key, "writer-a", 1)
+        .await
+        .expect("same-key retry");
+    assert_eq!(
+        receipt_fields(&retry),
+        (
+            OperationState::Confirmed,
+            Some("c-loss-1".to_string()),
+            Some("r-loss-1".to_string())
+        ),
+        "retry must resolve to the first applied effect, not a new one: {retry:?}"
+    );
+    assert_eq!(
+        port.submit_count(),
+        1,
+        "same-key retry must not duplicate the effect"
+    );
+    assert!(
+        port.observes.load(Ordering::SeqCst) >= 1,
+        "the remote was consulted before any re-emission was considered"
+    );
+
+    // Losing the retry response as well changes nothing: the
+    // persisted receipt is replayed verbatim.
+    let again = push_queued(&reopened, &port, key, "writer-a", 1)
+        .await
+        .expect("second retry");
+    assert_eq!(again, retry, "equivalent result after lost responses");
+    assert_eq!(port.submit_count(), 1, "still exactly one emission");
+    assert_eq!(
+        reopened
+            .confirmed_head(&src, common::REF)
+            .await
+            .expect("confirmed head")
+            .as_deref(),
+        Some("r-loss-1"),
+        "the confirmed head is the first applied ref value"
+    );
+    assert!(
+        reopened
+            .pending_queue(&src, common::REF)
+            .await
+            .expect("pending queue at the end")
+            .is_empty(),
+        "nothing local awaits emission once the receipt persists"
+    );
+
+    // A semantic change under the same key still refuses: it
+    // needs a new operation identity, never a reuse.
+    let err = reopened
+        .prepare_and_enqueue_audit(prepare_req(key, &src, b"other-body", None), None)
+        .await
+        .expect_err("different payload under the same key must fail");
+    assert!(
+        matches!(err, OpStoreError::PayloadMismatch { .. }),
+        "unexpected: {err:?}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
