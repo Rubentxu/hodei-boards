@@ -367,3 +367,118 @@ async fn apply_refuses_unsafe_destinations_and_source_drift() {
     let _ = fs::remove_dir_all(&base);
     let _ = fs::remove_dir_all(&drift_base);
 }
+
+/// Exact tree image: every directory and file below `root` as
+/// forward-slash relative paths, files mapped to their bytes.
+fn destination_snapshot(
+    root: &Path,
+) -> (
+    std::collections::BTreeMap<String, String>,
+    std::collections::BTreeSet<String>,
+) {
+    let mut files = std::collections::BTreeMap::new();
+    let mut dirs = std::collections::BTreeSet::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        for entry in fs::read_dir(&directory).expect("read dir") {
+            let entry = entry.expect("dir entry");
+            let path = entry.path();
+            let relative = path
+                .strip_prefix(root)
+                .expect("path under root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            if path.is_dir() {
+                dirs.insert(relative);
+                stack.push(path);
+            } else {
+                files.insert(
+                    relative,
+                    fs::read_to_string(&path).expect("read file bytes"),
+                );
+            }
+        }
+    }
+    (files, dirs)
+}
+
+#[tokio::test]
+async fn interrupted_apply_reverts_to_the_exact_origin_tree() {
+    let base = scratch("interrupt-revert");
+    let source = base.join("source");
+    let destination = base.join("destination");
+    let db_path = base.join("state").join("ops.db");
+    let files: [(&str, &str); 4] = [
+        ("a.txt", "alpha\n"),
+        ("deep/nested/d.txt", "delta\n"),
+        ("sub/c.txt", "gamma\n"),
+        ("z.txt", "omega\n"),
+    ];
+    for (path, content) in files {
+        write(&source, path, content);
+    }
+    let plan = plan_for(&files);
+
+    // Origin tree: destination content the plan never names must
+    // survive the whole rehearsal byte for byte.
+    write(&destination, "keep.txt", "origin keep\n");
+    write(&destination, "sub/keep.txt", "origin sibling\n");
+    let origin = destination_snapshot(&destination);
+
+    // Interrupt the apply after two newly confirmed elements, as a
+    // crash between elements would leave it, then drop the store.
+    {
+        let store = SqliteOperationStore::open_local(&db_path).expect("open store");
+        let report = apply_rehearsal(
+            &store,
+            &plan,
+            &source,
+            &destination,
+            &ApplyOptions {
+                interrupt_after_new: Some(2),
+            },
+        )
+        .await
+        .expect("interrupted apply");
+        assert!(report.interrupted, "{report:?}");
+        assert_eq!(report.remaining, 2);
+        assert_eq!(report.entries.len(), 2);
+    }
+    assert!(destination.join("a.txt").is_file());
+    assert!(destination.join("deep/nested/d.txt").is_file());
+    assert!(!destination.join("sub/c.txt").exists());
+    assert!(!destination.join("z.txt").exists());
+    assert!(destination.join(REHEARSAL_MARKER_FILE).is_file());
+
+    // Revert the partial rehearsal on a reopened store: placed
+    // files are removed, unplaced ones are already absent, and
+    // nothing the rehearsal created may remain behind.
+    let store = SqliteOperationStore::open_local(&db_path).expect("reopen store");
+    let report = revert_rehearsal(&store, &plan, &destination)
+        .await
+        .expect("revert partial apply");
+    let outcomes: Vec<RevertOutcome> = report.entries.iter().map(|entry| entry.outcome).collect();
+    assert_eq!(
+        outcomes,
+        vec![
+            RevertOutcome::Removed,
+            RevertOutcome::Removed,
+            RevertOutcome::AlreadyAbsent,
+            RevertOutcome::AlreadyAbsent,
+        ],
+        "{}",
+        report.render_plain()
+    );
+    assert!(report.marker_removed, "{}", report.render_plain());
+    assert!(rehearsal_authority(&destination)
+        .expect("authority")
+        .is_none());
+    assert_eq!(destination_snapshot(&destination), origin);
+    for (path, content) in files {
+        assert_eq!(
+            fs::read_to_string(source.join(path)).expect("source bytes"),
+            content
+        );
+    }
+    let _ = fs::remove_dir_all(&base);
+}
