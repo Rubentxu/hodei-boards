@@ -20,8 +20,8 @@ use hodei_authz::{
 };
 use hodei_boards::audit::InMemoryAuditSink;
 use hodei_boards::federation::{
-    FederationError, FederationService, FederationSourceAdapter, LocalGitSourceAdapter,
-    SourceMutationRequest, SourceMutationResult, SourceSnapshot,
+    FederatedEditRequest, FederationError, FederationService, FederationSourceAdapter, IndexState,
+    LocalGitSourceAdapter, SourceMutationRequest, SourceMutationResult, SourceSnapshot,
 };
 use hodei_boards::hosted::{EffectiveBundle, HostedAuthorizer, PolicyBundleDraft};
 use hodei_boards::interfaces::http::{router, HttpState};
@@ -30,7 +30,7 @@ use hodei_boards::registry::{
 };
 use hodei_boards_backlog::task::Task;
 use hodei_boards_core::{
-    sha256_hex, AuthorityMode, BacklogSource, CanonicalLocation, ExternalReference,
+    sha256_hex, AuthorityMode, BacklogSource, CanonicalLocation, CoverageStatus, ExternalReference,
     ProviderFailure, SourceCapabilities, SourceId, SourceRevision,
 };
 use hodei_boards_store::registry::InMemoryRegistryStore;
@@ -1588,5 +1588,187 @@ async fn ac1_federation_read_serves_valid_task_through_in_root_symlinked_tasks_d
         }),
         "valid in-root task through linked tasks dir must be served: {body}"
     );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn incomplete_index_then_owner_edit_keeps_partial_coverage_and_rebuilds_owner() {
+    let root = scratch("hdb170");
+    let fixture_a = git_project(&root.join("a"), "Alpha", "HDB", &[("HDB-1", "Alpha one")]);
+    let fixture_b = git_project(&root.join("b"), "Beta", "HDB", &[("HDB-1", "Beta one")]);
+    let registry = registry_with_two_git_sources(&fixture_a, &fixture_b).await;
+    let adapter = Arc::new(LocalGitSourceAdapter::new());
+    adapter.insert(&source_hrn("src-a"), &fixture_a.root);
+    adapter.insert(&source_hrn("src-b"), &fixture_b.root);
+    // src-b is deliberately not authorized: the index stays incomplete
+    // (partial coverage, redacted provider) while src-a stays editable.
+    let policy = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-a");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/HDB-1");
+"#;
+    let federation = Arc::new(FederationService::new(
+        authorizer(policy),
+        registry.service.clone(),
+        adapter,
+    ));
+    let alice = context_for("alice").await;
+    let a_head = git_head(&fixture_a.root);
+    let b_head = git_head(&fixture_b.root);
+    let b_bytes = fs::read(&fixture_b.task_path).expect("b bytes");
+
+    let first = federation.query(&alice, None, 1_000).expect("first query");
+    assert!(!first.atomic_snapshot);
+    assert_eq!(first.coverage_status, CoverageStatus::Partial);
+    assert_eq!(first.failed_sources, 0);
+    assert_eq!(first.withheld_sources, 1);
+    assert_eq!(first.items.len(), 1);
+    assert_eq!(first.items[0].source_id, "src-a");
+    assert_eq!(first.items[0].visible_id, "HDB-1");
+    assert_eq!(first.items[0].title, "Alpha one");
+    assert_eq!(first.items[0].revision.value(), a_head.as_str());
+    let observed_revision = first.items[0].revision.clone();
+    let observed_file = first.items[0]
+        .file_revision
+        .clone()
+        .expect("observed file revision");
+    let provider_a = first
+        .providers
+        .iter()
+        .find(|provider| provider.source_id.as_deref() == Some("src-a"))
+        .expect("src-a provider");
+    assert_eq!(provider_a.status.as_str(), "ok");
+    assert_eq!(provider_a.index_state, IndexState::Rebuilt);
+    let denied = first
+        .providers
+        .iter()
+        .find(|provider| provider.source_id.is_none())
+        .expect("redacted provider");
+    assert_eq!(denied.status.as_str(), "permission-denied");
+    assert_eq!(denied.index_state, IndexState::Unavailable);
+
+    // The readable slice is cached even though coverage stays partial.
+    let second = federation.query(&alice, None, 1_001).expect("cached query");
+    assert_eq!(second.coverage_status, CoverageStatus::Partial);
+    assert_eq!(second.items[0].title, "Alpha one");
+    let provider_a = second
+        .providers
+        .iter()
+        .find(|provider| provider.source_id.as_deref() == Some("src-a"))
+        .expect("src-a provider");
+    assert_eq!(provider_a.index_state, IndexState::Cached);
+
+    // A stale owner revision conflicts before anything is overwritten.
+    let stale = SourceRevision::git_sha("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "HEAD")
+        .expect("stale revision");
+    let stale_edit = federation.edit_item(
+        &alice,
+        FederatedEditRequest {
+            source_hrn: source_hrn("src-a"),
+            item_id: "HDB-1".to_string(),
+            title: Some("Would overwrite".to_string()),
+            status: None,
+            expected_revision: stale,
+            expected_file_revision: None,
+        },
+    );
+    assert!(
+        matches!(
+            stale_edit,
+            Err(FederationError::RefConflict {
+                recoverable: true,
+                ..
+            })
+        ),
+        "{stale_edit:?}"
+    );
+    assert_eq!(git_head(&fixture_a.root), a_head);
+    assert_eq!(git_head(&fixture_b.root), b_head);
+
+    // An edit addressed to the withheld source is routed nowhere.
+    let withheld_edit = federation.edit_item(
+        &alice,
+        FederatedEditRequest {
+            source_hrn: source_hrn("src-b"),
+            item_id: "HDB-1".to_string(),
+            title: Some("Would touch beta".to_string()),
+            status: None,
+            expected_revision: observed_revision.clone(),
+            expected_file_revision: None,
+        },
+    );
+    assert!(
+        matches!(withheld_edit, Err(FederationError::NotFound)),
+        "{withheld_edit:?}"
+    );
+    assert_eq!(fs::read(&fixture_b.task_path).expect("b bytes"), b_bytes);
+    assert_eq!(git_head(&fixture_b.root), b_head);
+
+    // The owner edit succeeds and touches only the owner source.
+    let mutation = federation
+        .edit_item(
+            &alice,
+            FederatedEditRequest {
+                source_hrn: source_hrn("src-a"),
+                item_id: "HDB-1".to_string(),
+                title: Some("Alpha edited".to_string()),
+                status: None,
+                expected_revision: observed_revision.clone(),
+                expected_file_revision: Some(observed_file.clone()),
+            },
+        )
+        .expect("owner edit");
+    assert_eq!(mutation.source_id, "src-a");
+    assert_eq!(mutation.global_id.visible_id(), "HDB-1");
+    assert_ne!(mutation.revision, observed_revision);
+    assert_eq!(
+        mutation.commit.as_deref(),
+        Some(mutation.revision.value()),
+        "commit receipt is the new owner revision"
+    );
+    let new_file = mutation
+        .file_revision
+        .clone()
+        .expect("edited file revision");
+    assert_ne!(new_file, observed_file);
+    assert_eq!(git_head(&fixture_a.root), mutation.revision.value());
+    let a_content =
+        fs::read_to_string(find_task_file(&fixture_a.root, "HDB-1")).expect("a content");
+    assert!(a_content.contains("title: Alpha edited"), "{a_content}");
+    assert_eq!(fs::read(&fixture_b.task_path).expect("b bytes"), b_bytes);
+    assert_eq!(git_head(&fixture_b.root), b_head);
+
+    // The owner entry was invalidated by the edit: the next query rebuilds
+    // it with the new title and revision, still under partial coverage,
+    // and the following one serves it from the cache again.
+    let third = federation
+        .query(&alice, None, 1_002)
+        .expect("rebuilt query");
+    assert_eq!(third.coverage_status, CoverageStatus::Partial);
+    assert_eq!(third.withheld_sources, 1);
+    assert_eq!(third.items.len(), 1);
+    assert_eq!(third.items[0].title, "Alpha edited");
+    assert_eq!(third.items[0].revision, mutation.revision);
+    assert_eq!(
+        third.items[0].file_revision.as_deref(),
+        Some(new_file.as_str())
+    );
+    let provider_a = third
+        .providers
+        .iter()
+        .find(|provider| provider.source_id.as_deref() == Some("src-a"))
+        .expect("src-a provider");
+    assert_eq!(provider_a.index_state, IndexState::Rebuilt);
+    let fourth = federation
+        .query(&alice, None, 1_003)
+        .expect("recached query");
+    assert_eq!(fourth.items[0].title, "Alpha edited");
+    let provider_a = fourth
+        .providers
+        .iter()
+        .find(|provider| provider.source_id.as_deref() == Some("src-a"))
+        .expect("src-a provider");
+    assert_eq!(provider_a.index_state, IndexState::Cached);
     let _ = fs::remove_dir_all(&root);
 }
