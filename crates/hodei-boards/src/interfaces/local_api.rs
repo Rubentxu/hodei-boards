@@ -197,12 +197,17 @@ pub struct LocalApiState {
 ///
 /// The store loads active tasks with their mtime once; local rewrites drop the
 /// metadata of the tasks they touched, and a refresh of the local corpus drops
-/// it from every active task.
+/// it from every active task. The map is shared behind an `Arc` so the
+/// snapshots handed to readers copy no entries, and `revision` is the
+/// monotonic publication counter a load captures before doing I/O outside
+/// the lock: a load that finishes after the revision moved is stale and is
+/// discarded instead of replacing the newer publication.
 #[derive(Default)]
 struct TaskMetadataState {
     store_ready: bool,
     services_ready: bool,
-    last_modified: HashMap<String, String>,
+    last_modified: Arc<HashMap<String, String>>,
+    revision: u64,
 }
 
 /// Loading state shared by the project WebSocket connections.
@@ -330,58 +335,109 @@ impl LocalApiState {
         }
         *project = opened;
         self.initialized.store(true, Ordering::SeqCst);
-        *self.task_metadata.lock().expect("task metadata lock") = TaskMetadataState::default();
+        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+        let revision = metadata.revision.wrapping_add(1);
+        *metadata = TaskMetadataState {
+            revision,
+            ..TaskMetadataState::default()
+        };
         *self.shell.lock().expect("shell lock") = hodei_boards_core::ShellState::new(scope, "");
         true
     }
 
-    /// Loads the content store once with every active task carrying metadata.
-    fn ensure_store_metadata(&self, tasks: &[Task]) -> HashMap<String, String> {
-        let mut metadata = self.task_metadata.lock().expect("task metadata lock");
-        if !metadata.store_ready {
-            metadata.store_ready = true;
-            metadata.last_modified.clear();
-            for task in tasks {
-                if !task.archived {
-                    if let Some(modified) = task
-                        .file_path
-                        .as_ref()
-                        .and_then(|path| file_modified_iso(path))
-                    {
-                        metadata.last_modified.insert(task.id.clone(), modified);
-                    }
+    /// Loads the last-modified stamp of every active task through `loader`.
+    ///
+    /// This is the common load of the store, service, search and detail
+    /// reads. Callers run it without holding the metadata lock, so a slow
+    /// reader (many files, a slow filesystem, missing files) never retains
+    /// the lock during I/O.
+    fn load_last_modified<L: Fn(&Path) -> Option<String>>(
+        tasks: &[Task],
+        loader: &L,
+    ) -> HashMap<String, String> {
+        let mut loaded = HashMap::new();
+        for task in tasks {
+            if task.archived {
+                continue;
+            }
+            if let Some(path) = task.file_path.as_ref() {
+                if let Some(modified) = loader(path) {
+                    loaded.insert(task.id.clone(), modified);
                 }
             }
         }
-        metadata.last_modified.clone()
+        loaded
+    }
+
+    /// Ensures the content store is loaded and returns its shared snapshot.
+    ///
+    /// The load happens outside the lock. The revision captured before the
+    /// load is checked again at publication: when another load, a refresh
+    /// clear or a reset already published a newer revision, the finished
+    /// load is stale, is discarded silently, and the current snapshot is
+    /// returned instead. After a reset the loop reloads against the new
+    /// revision.
+    fn ensure_store_loaded<L: Fn(&Path) -> Option<String>>(
+        &self,
+        tasks: &[Task],
+        loader: &L,
+    ) -> Arc<HashMap<String, String>> {
+        loop {
+            let base_revision = {
+                let metadata = self.task_metadata.lock().expect("task metadata lock");
+                if metadata.store_ready {
+                    return Arc::clone(&metadata.last_modified);
+                }
+                metadata.revision
+            };
+            let loaded = Arc::new(Self::load_last_modified(tasks, loader));
+            let mut metadata = self.task_metadata.lock().expect("task metadata lock");
+            if metadata.revision == base_revision && !metadata.store_ready {
+                metadata.store_ready = true;
+                metadata.last_modified = loaded;
+                metadata.revision = metadata.revision.wrapping_add(1);
+                return Arc::clone(&metadata.last_modified);
+            }
+        }
+    }
+
+    /// Loads the content store once with every active task carrying metadata.
+    fn ensure_store_metadata(&self, tasks: &[Task]) -> Arc<HashMap<String, String>> {
+        self.ensure_store_metadata_with(tasks, file_modified_iso)
+    }
+
+    fn ensure_store_metadata_with<L: Fn(&Path) -> Option<String>>(
+        &self,
+        tasks: &[Task],
+        loader: L,
+    ) -> Arc<HashMap<String, String>> {
+        self.ensure_store_loaded(tasks, &loader)
     }
 
     /// Runs one service-backed read: it reports whether the services were
     /// already ready before the read, refreshing the local corpus when they
     /// were, and returns the metadata snapshot used to render the response.
-    fn service_read_metadata(&self, tasks: &[Task]) -> HashMap<String, String> {
+    fn service_read_metadata(&self, tasks: &[Task]) -> Arc<HashMap<String, String>> {
+        self.service_read_metadata_with(tasks, file_modified_iso)
+    }
+
+    fn service_read_metadata_with<L: Fn(&Path) -> Option<String>>(
+        &self,
+        tasks: &[Task],
+        loader: L,
+    ) -> Arc<HashMap<String, String>> {
+        self.ensure_store_loaded(tasks, &loader);
         let mut metadata = self.task_metadata.lock().expect("task metadata lock");
-        if !metadata.store_ready {
-            metadata.store_ready = true;
-            metadata.last_modified.clear();
-            for task in tasks {
-                if !task.archived {
-                    if let Some(modified) = task
-                        .file_path
-                        .as_ref()
-                        .and_then(|path| file_modified_iso(path))
-                    {
-                        metadata.last_modified.insert(task.id.clone(), modified);
-                    }
-                }
-            }
-        }
         let was_ready = metadata.services_ready;
-        metadata.services_ready = true;
-        if was_ready {
-            metadata.last_modified.clear();
+        if !metadata.services_ready {
+            metadata.services_ready = true;
+            metadata.revision = metadata.revision.wrapping_add(1);
         }
-        metadata.last_modified.clone()
+        if was_ready {
+            metadata.last_modified = Arc::new(HashMap::new());
+            metadata.revision = metadata.revision.wrapping_add(1);
+        }
+        Arc::clone(&metadata.last_modified)
     }
 
     /// Reports the cached metadata of one task and refreshes the local corpus
@@ -396,56 +452,54 @@ impl LocalApiState {
     /// a failed update from cold leaves the former ready and the latter
     /// clear, and the next detail read must still drop the cached metadata.
     fn detail_read_metadata(&self, tasks: &[Task], task_id: &str) -> Option<String> {
+        self.detail_read_metadata_with(tasks, task_id, file_modified_iso)
+    }
+
+    fn detail_read_metadata_with<L: Fn(&Path) -> Option<String>>(
+        &self,
+        tasks: &[Task],
+        task_id: &str,
+        loader: L,
+    ) -> Option<String> {
+        let store_was_ready = {
+            let metadata = self.task_metadata.lock().expect("task metadata lock");
+            metadata.store_ready
+        };
+        self.ensure_store_loaded(tasks, &loader);
         let mut metadata = self.task_metadata.lock().expect("task metadata lock");
-        let store_was_ready = metadata.store_ready;
-        if !metadata.store_ready {
-            metadata.store_ready = true;
-            metadata.last_modified.clear();
-            for task in tasks {
-                if !task.archived {
-                    if let Some(modified) = task
-                        .file_path
-                        .as_ref()
-                        .and_then(|path| file_modified_iso(path))
-                    {
-                        metadata.last_modified.insert(task.id.clone(), modified);
-                    }
-                }
-            }
-        }
-        metadata.services_ready = true;
         let included = if store_was_ready {
             None
         } else {
             metadata.last_modified.get(task_id).cloned()
         };
-        metadata.last_modified.clear();
+        metadata.services_ready = true;
+        metadata.last_modified = Arc::new(HashMap::new());
+        metadata.revision = metadata.revision.wrapping_add(1);
         included
     }
 
     /// Marks the services ready and clears metadata for the searches that
     /// refresh the local corpus.
     fn search_read_metadata(&self, tasks: &[Task], includes_task: bool) {
+        self.search_read_metadata_with(tasks, includes_task, file_modified_iso);
+    }
+
+    fn search_read_metadata_with<L: Fn(&Path) -> Option<String>>(
+        &self,
+        tasks: &[Task],
+        includes_task: bool,
+        loader: L,
+    ) {
+        self.ensure_store_loaded(tasks, &loader);
         let mut metadata = self.task_metadata.lock().expect("task metadata lock");
-        if !metadata.store_ready {
-            metadata.store_ready = true;
-            metadata.last_modified.clear();
-            for task in tasks {
-                if !task.archived {
-                    if let Some(modified) = task
-                        .file_path
-                        .as_ref()
-                        .and_then(|path| file_modified_iso(path))
-                    {
-                        metadata.last_modified.insert(task.id.clone(), modified);
-                    }
-                }
-            }
-        }
         let was_ready = metadata.services_ready;
-        metadata.services_ready = true;
+        if !metadata.services_ready {
+            metadata.services_ready = true;
+            metadata.revision = metadata.revision.wrapping_add(1);
+        }
         if was_ready && includes_task {
-            metadata.last_modified.clear();
+            metadata.last_modified = Arc::new(HashMap::new());
+            metadata.revision = metadata.revision.wrapping_add(1);
         }
     }
 
@@ -465,9 +519,12 @@ impl LocalApiState {
         if !metadata.store_ready {
             return;
         }
-        metadata
-            .last_modified
+        let before = metadata.last_modified.len();
+        Arc::make_mut(&mut metadata.last_modified)
             .retain(|entry, _| !ids.iter().any(|id| entry.eq_ignore_ascii_case(id)));
+        if metadata.last_modified.len() != before {
+            metadata.revision = metadata.revision.wrapping_add(1);
+        }
     }
 
     /// Number of WebSocket connections currently attached.
@@ -13153,6 +13210,310 @@ mod tests {
             .http_response()
             .status(),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    fn metadata_state() -> LocalApiState {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default();
+        let root = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb134-meta-{}-{stamp}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        LocalApiState::uninitialized(
+            root,
+            "127.0.0.1",
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        )
+    }
+
+    fn meta_task(id: &str, file_path: Option<PathBuf>, archived: bool) -> Task {
+        Task {
+            id: id.to_string(),
+            file_path,
+            archived,
+            ..Task::default()
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct LoadGate {
+        state: Arc<(Mutex<GateFlags>, Condvar)>,
+    }
+
+    #[derive(Default)]
+    struct GateFlags {
+        entered: bool,
+        released: bool,
+    }
+
+    impl LoadGate {
+        fn wait_until_released(&self) {
+            let mut flags = self.state.0.lock().expect("gate lock");
+            flags.entered = true;
+            self.state.1.notify_all();
+            while !flags.released {
+                flags = self.state.1.wait(flags).expect("gate condvar");
+            }
+        }
+
+        fn wait_entered(&self) {
+            let mut flags = self.state.0.lock().expect("gate lock");
+            while !flags.entered {
+                flags = self.state.1.wait(flags).expect("gate condvar");
+            }
+        }
+
+        fn release(&self) {
+            let mut flags = self.state.0.lock().expect("gate lock");
+            flags.released = true;
+            self.state.1.notify_all();
+        }
+
+        fn is_released(&self) -> bool {
+            self.state.0.lock().expect("gate lock").released
+        }
+    }
+
+    #[test]
+    fn slow_metadata_load_does_not_hold_the_lock() {
+        let state = metadata_state();
+        let tasks = vec![meta_task("TASK-1", Some(PathBuf::from("task-1.md")), false)];
+        let gate = LoadGate::default();
+        let slow_gate = gate.clone();
+        let slow_state = state.clone();
+        let slow_tasks = tasks.clone();
+        let handle = std::thread::spawn(move || {
+            slow_state.ensure_store_metadata_with(&slow_tasks, move |_path: &Path| {
+                slow_gate.wait_until_released();
+                Some("2026-01-01T00:00:00.000Z".to_string())
+            })
+        });
+        gate.wait_entered();
+
+        // A forget needs the metadata lock. It must complete while the
+        // slow load is still blocked in I/O, not only after it.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let probe_state = state.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            probe_state.forget_last_modified(&["TASK-1".to_string()]);
+            let _ = tx.send(started.elapsed());
+        });
+        let waited = rx.recv_timeout(Duration::from_secs(2)).unwrap_or_else(|_| {
+            panic!("metadata lock held during slow load: probe blocked over 2s")
+        });
+        assert!(
+            !gate.is_released(),
+            "probe must finish before the load is released"
+        );
+        assert!(
+            waited < Duration::from_millis(500),
+            "probe waited {waited:?} during slow load"
+        );
+        eprintln!("HDB-134 slow-load probe wait while load blocked: {waited:?}");
+
+        gate.release();
+        let snapshot = handle.join().expect("slow load thread");
+        assert_eq!(
+            snapshot.get("TASK-1").map(String::as_str),
+            Some("2026-01-01T00:00:00.000Z")
+        );
+    }
+
+    #[test]
+    fn late_finishing_load_does_not_replace_newer_metadata() {
+        let state = metadata_state();
+        let tasks = vec![meta_task("TASK-1", Some(PathBuf::from("task-1.md")), false)];
+        let gate = LoadGate::default();
+        let slow_gate = gate.clone();
+        let slow_state = state.clone();
+        let slow_tasks = tasks.clone();
+        let handle = std::thread::spawn(move || {
+            slow_state.ensure_store_metadata_with(&slow_tasks, move |_path: &Path| {
+                slow_gate.wait_until_released();
+                Some("2026-01-01T00:00:00.000Z".to_string())
+            })
+        });
+        gate.wait_entered();
+
+        let newer = state.ensure_store_metadata_with(&tasks, |_path: &Path| {
+            Some("2026-02-02T00:00:00.000Z".to_string())
+        });
+        assert_eq!(
+            newer.get("TASK-1").map(String::as_str),
+            Some("2026-02-02T00:00:00.000Z")
+        );
+
+        gate.release();
+        let stale = handle.join().expect("stale load thread");
+        assert_eq!(
+            stale.get("TASK-1").map(String::as_str),
+            Some("2026-02-02T00:00:00.000Z"),
+            "a stale load must be discarded silently"
+        );
+        let after = state.ensure_store_metadata(&tasks);
+        assert_eq!(
+            after.get("TASK-1").map(String::as_str),
+            Some("2026-02-02T00:00:00.000Z")
+        );
+        assert!(
+            Arc::ptr_eq(&after, &newer),
+            "the newer publication must survive untouched"
+        );
+    }
+
+    fn set_mtime(path: &Path, stamp: SystemTime) {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open for mtime");
+        file.set_modified(stamp).expect("set mtime");
+    }
+
+    #[test]
+    fn first_read_search_and_refresh_preserve_their_rules() {
+        static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|delta| delta.as_nanos())
+            .unwrap_or_default();
+        let dir = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb134-files-{}-{stamp}-{}",
+            std::process::id(),
+            NEXT_DIR.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir_all(&dir).expect("fixture dir");
+        let present = dir.join("task-1.md");
+        let archived_file = dir.join("task-3.md");
+        std::fs::write(&present, "one").expect("task file");
+        std::fs::write(&archived_file, "three").expect("archived file");
+        let first_stamp = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        set_mtime(&present, first_stamp);
+        set_mtime(&archived_file, first_stamp);
+        let iso_first = file_modified_iso(&present).expect("first stamp");
+        let tasks = vec![
+            meta_task("TASK-1", Some(present.clone()), false),
+            meta_task("TASK-2", Some(dir.join("missing.md")), false),
+            meta_task("TASK-3", Some(archived_file.clone()), true),
+        ];
+
+        // First service read carries the loaded metadata; the refresh clears it.
+        let state = metadata_state();
+        let first = state.service_read_metadata(&tasks);
+        assert_eq!(
+            first.len(),
+            1,
+            "missing and archived tasks carry no metadata: {first:?}"
+        );
+        assert_eq!(first.get("TASK-1"), Some(&iso_first));
+        assert!(state.service_read_metadata(&tasks).is_empty());
+
+        // A search that includes tasks primes on its first read and clears on refresh.
+        let state = metadata_state();
+        state.search_read_metadata(&tasks, true);
+        assert_eq!(
+            state.ensure_store_metadata(&tasks).get("TASK-1"),
+            Some(&iso_first)
+        );
+        state.search_read_metadata(&tasks, true);
+        assert!(state.ensure_store_metadata(&tasks).is_empty());
+
+        // A search without tasks never clears.
+        let state = metadata_state();
+        state.search_read_metadata(&tasks, false);
+        state.search_read_metadata(&tasks, false);
+        assert_eq!(
+            state.ensure_store_metadata(&tasks).get("TASK-1"),
+            Some(&iso_first)
+        );
+
+        // The detail read includes metadata only from a cold store and always clears.
+        let state = metadata_state();
+        assert_eq!(
+            state.detail_read_metadata(&tasks, "TASK-1"),
+            Some(iso_first.clone())
+        );
+        assert_eq!(state.detail_read_metadata(&tasks, "TASK-1"), None);
+        assert!(state.ensure_store_metadata(&tasks).is_empty());
+
+        // A cold detail for a missing file includes nothing and still clears.
+        let state = metadata_state();
+        assert_eq!(state.detail_read_metadata(&tasks, "TASK-2"), None);
+        assert!(state.ensure_store_metadata(&tasks).is_empty());
+
+        // A mutation load warms the store, so the next detail drops metadata.
+        let state = metadata_state();
+        assert_eq!(
+            state.mutation_metadata(&tasks, "TASK-1"),
+            Some(iso_first.clone())
+        );
+        assert_eq!(state.detail_read_metadata(&tasks, "TASK-1"), None);
+
+        // Changed file: a fresh load reads the new stamp; a warm store keeps its loaded one.
+        let warm = metadata_state();
+        assert_eq!(
+            warm.ensure_store_metadata(&tasks).get("TASK-1"),
+            Some(&iso_first)
+        );
+        let second_stamp = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        set_mtime(&present, second_stamp);
+        let iso_second = file_modified_iso(&present).expect("second stamp");
+        assert_ne!(iso_second, iso_first);
+        assert_eq!(
+            warm.ensure_store_metadata(&tasks).get("TASK-1"),
+            Some(&iso_first),
+            "the store loads once per lifetime"
+        );
+        let fresh = metadata_state();
+        assert_eq!(
+            fresh.ensure_store_metadata(&tasks).get("TASK-1"),
+            Some(&iso_second)
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn ready_snapshots_are_shared_without_copying_entries() {
+        let state = metadata_state();
+        let tasks: Vec<Task> = (0..400)
+            .map(|index| {
+                meta_task(
+                    &format!("TASK-{index}"),
+                    Some(PathBuf::from(format!("task-{index}.md"))),
+                    false,
+                )
+            })
+            .collect();
+        let published =
+            state.ensure_store_metadata_with(&tasks, |path: &Path| Some(format!("stamp-{path:?}")));
+        assert_eq!(published.len(), 400);
+
+        let mut durations = Vec::new();
+        for _ in 0..200 {
+            let started = std::time::Instant::now();
+            let snapshot = state.ensure_store_metadata(&tasks);
+            durations.push(started.elapsed());
+            assert!(
+                Arc::ptr_eq(&snapshot, &published),
+                "ready snapshots must share the published map without copying entries"
+            );
+        }
+        durations.sort();
+        let index = ((durations.len() as f64 * 0.95).ceil() as usize).saturating_sub(1);
+        let p95 = durations[index.min(durations.len() - 1)];
+        eprintln!(
+            "HDB-134 ready snapshot: entries=400 iterations={} copies_per_snapshot=0 p95={p95:?}",
+            durations.len()
+        );
+        assert!(
+            p95 < Duration::from_millis(50),
+            "ready snapshot p95 {p95:?} over budget"
         );
     }
 }

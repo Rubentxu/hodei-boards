@@ -1069,6 +1069,124 @@ async fn a_failed_put_from_cold_omits_cached_last_modified_on_the_next_detail() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn metadata_refresh_matrix_across_routes() {
+    fn seed(root: &Path) {
+        std::fs::write(
+            root.join("backlog")
+                .join("tasks")
+                .join("task-1 - Alpha.md"),
+            "---\nid: TASK-1\ntitle: Alpha\nstatus: To Do\ncreated_date: '2026-01-01T00:00:00Z'\n---\n\nBody\n",
+        )
+        .expect("seed task");
+    }
+
+    // First list read carries lastModified; the refresh read clears it,
+    // and a warm detail read stays without it. Missing detail is 404.
+    {
+        let root = fixture_root();
+        seed(&root);
+        let address = start_server(state_for(&root)).await;
+        let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(body.contains("lastModified"), "first list read: {body}");
+        let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(!body.contains("lastModified"), "refresh list read: {body}");
+        let (status, _, body) = request(address, "GET", "/api/tasks/TASK-1", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(!body.contains("lastModified"), "warm detail read: {body}");
+        let (status, _, _) = request(address, "GET", "/api/tasks/TASK-99", None, None);
+        assert_eq!(status, 404);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // A cold detail read carries lastModified once; the next one does not.
+    {
+        let root = fixture_root();
+        seed(&root);
+        let address = start_server(state_for(&root)).await;
+        let (status, _, body) = request(address, "GET", "/api/tasks/TASK-1", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(body.contains("lastModified"), "cold detail read: {body}");
+        let (status, _, body) = request(address, "GET", "/api/tasks/TASK-1", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(!body.contains("lastModified"), "warm detail read: {body}");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // A search including tasks marks the services ready, so the next
+    // service read refreshes instead of reporting the cached metadata.
+    {
+        let root = fixture_root();
+        seed(&root);
+        let address = start_server(state_for(&root)).await;
+        let (status, _, body) = request(address, "GET", "/api/search?query=Alpha", None, None);
+        assert_eq!(status, 200, "{body}");
+        let (status, _, body) = request(address, "GET", "/api/tasks", None, None);
+        assert_eq!(status, 200, "{body}");
+        assert!(
+            !body.contains("lastModified"),
+            "list read after search: {body}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // A search without tasks retains the cache, so the mutation read
+    // still reports the cached lastModified on the update response.
+    {
+        let root = fixture_root();
+        seed(&root);
+        let address = start_server(state_for(&root)).await;
+        let (status, _, body) = request(
+            address,
+            "GET",
+            "/api/search?query=Alpha&type=document",
+            None,
+            None,
+        );
+        assert_eq!(status, 200, "{body}");
+        let (status, _, body) = request(
+            address,
+            "PUT",
+            "/api/tasks/TASK-1",
+            Some(r#"{"title":"Beta"}"#),
+            None,
+        );
+        assert_eq!(status, 200, "{body}");
+        assert!(
+            body.contains("lastModified"),
+            "update after document search: {body}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    // A warm search including tasks clears the cache, so the mutation
+    // read reports no cached lastModified on the update response.
+    {
+        let root = fixture_root();
+        seed(&root);
+        let address = start_server(state_for(&root)).await;
+        let (status, _, body) = request(address, "GET", "/api/search?query=Alpha", None, None);
+        assert_eq!(status, 200, "{body}");
+        let (status, _, body) = request(address, "GET", "/api/search?query=Alpha", None, None);
+        assert_eq!(status, 200, "{body}");
+        let (status, _, body) = request(
+            address,
+            "PUT",
+            "/api/tasks/TASK-1",
+            Some(r#"{"title":"Gamma"}"#),
+            None,
+        );
+        assert_eq!(status, 200, "{body}");
+        assert!(
+            !body.contains("lastModified"),
+            "update after warm task search: {body}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn move_orders_the_target_column_by_ordinal() {
     let root = fixture_root();
     let tasks = root.join("backlog").join("tasks");
