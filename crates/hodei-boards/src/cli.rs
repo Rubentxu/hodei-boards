@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use crate::task_edit_command::{
+    parse_task_edit_args, parse_task_edit_indexes, validate_task_edit, TaskEditMode,
+};
 use crate::watch::{WatchDriver, WatchError};
 use hodei_boards_backlog::config::{
     decision_status_values, priority_options, project_values, task_type_values, BacklogConfig,
@@ -129,7 +132,7 @@ fn top_usage() -> String {
     )
 }
 
-fn print_help(text: &str) -> ExitCode {
+pub(crate) fn print_help(text: &str) -> ExitCode {
     print!("{text}");
     ExitCode::SUCCESS
 }
@@ -5487,13 +5490,22 @@ const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\n
 
 const EDIT_HELP: &str = "Usage: hodei-boards task edit <id>... [options]\n\nEdit one or more tasks with preserving, locked writes. Unknown frontmatter is\nkept as raw source and untouched body sections keep their bytes. Several IDs\napply the same shared-field change to every task and report per-task results;\nper-task flags are rejected for more than one ID.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  --desc <text>                 Alias for --description\n  -s, --status <status>         Project status (case-insensitive)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type (\"\" clears)\n  --project <project>           Configured project (\"\" clears)\n  -a, --assignee <names>        Replace assignees (comma-separated or repeatable; \"\" clears)\n  -l, --label <labels>          Replace labels (\"\" clears)\n  --add-label <labels>          Add labels\n  --remove-label <labels>       Remove labels\n  --clear-labels                Remove all labels\n  --due-date <date>             Set due date (YYYY-MM-DD)\n  --clear-due-date              Clear due date\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  --clear-milestone             Clear milestone\n  --depends-on, --dep <ids>     Replace dependencies\n  --clear-deps                  Clear dependencies\n  --ref <reference>             Replace references\n  --add-ref <reference>         Add references\n  --remove-ref <reference>      Remove references\n  --clear-refs                  Clear references\n  --doc <documentation>         Replace documentation\n  --add-doc <documentation>     Add documentation\n  --remove-doc <documentation>  Remove documentation\n  --clear-docs                  Clear documentation\n  --modified-file <path>        Replace modified files\n  --ac <criteria>               Add single-line acceptance criteria\n  --acceptance-criteria <crit>  Replace acceptance criteria (matching text keeps checks)\n  --clear-ac                    Clear acceptance criteria\n  --remove-ac <index>           Remove acceptance criterion by 1-based index (repeatable)\n  --check-ac <index>            Check acceptance criterion by 1-based index (repeatable)\n  --uncheck-ac <index>          Uncheck acceptance criterion by 1-based index (repeatable)\n  --dod <item>                  Add Definition of Done items\n  --remove-dod <index>          Remove Definition of Done item by 1-based index (repeatable)\n  --check-dod <index>           Check Definition of Done item by 1-based index (repeatable)\n  --uncheck-dod <index>         Uncheck Definition of Done item by 1-based index (repeatable)\n  --plan <text>                 Replacement implementation plan\n  --append-plan <text>          Append to implementation plan\n  --notes <text>                Replacement implementation notes\n  --append-notes <text>         Append to implementation notes\n  --comment <text>              Append a task comment (repeatable)\n  --comment-author <author>     Author recorded for appended comments\n  --final-summary <text>        Replacement final summary\n  --append-final-summary <text> Append to final summary\n  --clear-final-summary         Clear final summary\n  --expected-revision <sha256>  Reject when the reread file bytes differ\n  --plain                       Plain text output after editing one task\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures, lock contention or a stale\nexpected revision; failed edits leave the tree unchanged.\n";
 
+/// Help text for the shared task/draft edit command path.
+pub(crate) fn task_edit_help(draft_mode: bool) -> &'static str {
+    if draft_mode {
+        DRAFT_EDIT_HELP
+    } else {
+        EDIT_HELP
+    }
+}
+
 fn create_usage_error(message: &str) -> ExitCode {
     eprintln!("{message}");
     eprintln!("Run with --help to see accepted fields and examples.");
     ExitCode::from(1)
 }
 
-fn edit_usage_error(message: &str) -> ExitCode {
+pub(crate) fn edit_usage_error(message: &str) -> ExitCode {
     eprintln!("{message}");
     eprintln!("No changes were applied.");
     eprintln!("Run with --help to see accepted fields and examples.");
@@ -5506,7 +5518,7 @@ fn edit_fail_output(message: &str) -> ExitCode {
     ExitCode::from(1)
 }
 
-fn parse_positive_index_list(values: &[String]) -> Result<Vec<usize>, String> {
+pub(crate) fn parse_positive_index_list(values: &[String]) -> Result<Vec<usize>, String> {
     let mut indexes = Vec::new();
     for raw in values {
         let trimmed = raw.trim_start();
@@ -5602,7 +5614,7 @@ fn resolve_edit_target(
     }
 }
 
-fn take_option_value(
+pub(crate) fn take_option_value(
     args: &[String],
     index: &mut usize,
     inline: Option<&str>,
@@ -5618,7 +5630,7 @@ fn take_option_value(
     }
 }
 
-fn split_cli_list(values: &[String]) -> Vec<String> {
+pub(crate) fn split_cli_list(values: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for value in values {
         for part in value.split(',') {
@@ -5629,222 +5641,6 @@ fn split_cli_list(values: &[String]) -> Vec<String> {
         }
     }
     out
-}
-
-/// Committed diagnostic for combining `--clear-labels` with another label flag.
-const LABEL_CLEAR_CONFLICT: &str = "Cannot combine --clear-labels with --label, --add-label, or --remove-label. Use --clear-labels by itself, or --label a,b for the final full label set.";
-
-/// Committed diagnostic for combining `--label` with `--add-label` or `--remove-label`.
-const LABEL_REPLACE_CONFLICT: &str = "Cannot combine --label with --add-label or --remove-label. Use --label a,b for the final full label set, or use add/remove flags without --label.";
-
-/// Typed intent of a label edit, resolved from the `--label`, `--add-label`,
-/// `--remove-label` and `--clear-labels` flags before any file is touched.
-///
-/// The replacement patch fields of `EditTaskInput` already express every
-/// variant (`Some(vec![])` is an explicit empty set, `None` with empty
-/// add/remove lists leaves labels untouched), so the intent only has to
-/// keep omission, empty replacement, clear, add and remove apart at the
-/// CLI boundary.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum LabelEditIntent {
-    /// No label flag was given: keep the current labels.
-    Unchanged,
-    /// `--label` was given: replace the whole set. An empty flag value
-    /// resolves to an explicit empty replacement, never to `Unchanged`.
-    Replace(Vec<String>),
-    /// `--clear-labels` was given: remove every label.
-    Clear,
-    /// Only `--add-label` and/or `--remove-label` were given.
-    Adjust {
-        /// Labels to add, in flag order.
-        add: Vec<String>,
-        /// Labels to remove, in flag order.
-        remove: Vec<String>,
-    },
-}
-
-impl LabelEditIntent {
-    /// Maps the intent onto the `(labels, add_labels, remove_labels)` patch
-    /// triple consumed by `EditTaskInput`.
-    fn patch_parts(self) -> (Option<Vec<String>>, Vec<String>, Vec<String>) {
-        match self {
-            LabelEditIntent::Unchanged => (None, Vec::new(), Vec::new()),
-            LabelEditIntent::Replace(values) => (Some(values), Vec::new(), Vec::new()),
-            LabelEditIntent::Clear => (Some(Vec::new()), Vec::new(), Vec::new()),
-            LabelEditIntent::Adjust { add, remove } => (None, add, remove),
-        }
-    }
-}
-
-/// Resolves the label flags collected during argument parsing into a typed
-/// intent without touching the filesystem or a Git repository.
-///
-/// Presence decides conflicts, exactly as the committed diagnostics require:
-/// any `--label` occurrence conflicts with `--clear-labels`, `--add-label`
-/// or `--remove-label`, and `--clear-labels` conflicts with every other
-/// label flag, regardless of flag order or of whether the values split to
-/// empty lists. Incompatible combinations return the committed diagnostic
-/// string; valid combinations return the intent.
-fn resolve_label_edit_intent(
-    label_seen: bool,
-    label_values: &[String],
-    add_label_values: &[String],
-    remove_label_values: &[String],
-    clear_labels: bool,
-) -> Result<LabelEditIntent, &'static str> {
-    if clear_labels
-        && (label_seen || !add_label_values.is_empty() || !remove_label_values.is_empty())
-    {
-        return Err(LABEL_CLEAR_CONFLICT);
-    }
-    if label_seen && (!add_label_values.is_empty() || !remove_label_values.is_empty()) {
-        return Err(LABEL_REPLACE_CONFLICT);
-    }
-    if label_seen {
-        return Ok(LabelEditIntent::Replace(split_cli_list(label_values)));
-    }
-    if clear_labels {
-        return Ok(LabelEditIntent::Clear);
-    }
-    if !add_label_values.is_empty() || !remove_label_values.is_empty() {
-        return Ok(LabelEditIntent::Adjust {
-            add: split_cli_list(add_label_values),
-            remove: split_cli_list(remove_label_values),
-        });
-    }
-    Ok(LabelEditIntent::Unchanged)
-}
-
-#[cfg(test)]
-mod label_intent_tests {
-    use super::{
-        resolve_label_edit_intent, LabelEditIntent, LABEL_CLEAR_CONFLICT, LABEL_REPLACE_CONFLICT,
-    };
-
-    fn owned(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| value.to_string()).collect()
-    }
-
-    fn resolve(
-        label: &[&str],
-        add: &[&str],
-        remove: &[&str],
-        clear: bool,
-    ) -> Result<LabelEditIntent, &'static str> {
-        resolve_label_edit_intent(
-            !label.is_empty(),
-            &owned(label),
-            &owned(add),
-            &owned(remove),
-            clear,
-        )
-    }
-
-    #[test]
-    fn omission_is_unchanged_with_empty_patch() {
-        let intent = resolve(&[], &[], &[], false).expect("omission resolves");
-        assert_eq!(intent, LabelEditIntent::Unchanged);
-        assert_eq!(intent.patch_parts(), (None, Vec::new(), Vec::new()));
-    }
-
-    #[test]
-    fn empty_replacement_is_not_omission() {
-        for value in ["", ",", " "] {
-            let intent = resolve(&[value], &[], &[], false).expect("empty label resolves");
-            assert_eq!(intent, LabelEditIntent::Replace(Vec::new()));
-            assert_ne!(intent.clone(), LabelEditIntent::Unchanged);
-            assert_eq!(
-                intent.patch_parts(),
-                (Some(Vec::new()), Vec::new(), Vec::new())
-            );
-        }
-    }
-
-    #[test]
-    fn replacement_splits_and_accumulates_repeated_flags() {
-        assert_eq!(
-            resolve(&["gamma,delta"], &[], &[], false),
-            Ok(LabelEditIntent::Replace(owned(&["gamma", "delta"])))
-        );
-        assert_eq!(
-            resolve(&["gamma", "delta"], &[], &[], false),
-            Ok(LabelEditIntent::Replace(owned(&["gamma", "delta"])))
-        );
-    }
-
-    #[test]
-    fn clear_is_an_explicit_empty_replacement() {
-        let intent = resolve(&[], &[], &[], true).expect("clear resolves");
-        assert_eq!(intent, LabelEditIntent::Clear);
-        assert_ne!(intent.clone(), LabelEditIntent::Unchanged);
-        assert_eq!(
-            intent.patch_parts(),
-            (Some(Vec::new()), Vec::new(), Vec::new())
-        );
-    }
-
-    #[test]
-    fn add_remove_and_combined_adjustments_keep_flag_order() {
-        assert_eq!(
-            resolve(&[], &["gamma"], &[], false),
-            Ok(LabelEditIntent::Adjust {
-                add: owned(&["gamma"]),
-                remove: Vec::new(),
-            })
-        );
-        assert_eq!(
-            resolve(&[], &[], &["alpha"], false),
-            Ok(LabelEditIntent::Adjust {
-                add: Vec::new(),
-                remove: owned(&["alpha"]),
-            })
-        );
-        assert_eq!(
-            resolve(&[], &["gamma,delta"], &["alpha"], false),
-            Ok(LabelEditIntent::Adjust {
-                add: owned(&["gamma", "delta"]),
-                remove: owned(&["alpha"]),
-            })
-        );
-        assert_eq!(
-            resolve(&[], &[""], &[], false),
-            Ok(LabelEditIntent::Adjust {
-                add: Vec::new(),
-                remove: Vec::new(),
-            })
-        );
-    }
-
-    #[test]
-    fn incompatible_combinations_keep_committed_diagnostics() {
-        assert_eq!(
-            LABEL_CLEAR_CONFLICT,
-            "Cannot combine --clear-labels with --label, --add-label, or --remove-label. Use --clear-labels by itself, or --label a,b for the final full label set."
-        );
-        assert_eq!(
-            LABEL_REPLACE_CONFLICT,
-            "Cannot combine --label with --add-label or --remove-label. Use --label a,b for the final full label set, or use add/remove flags without --label."
-        );
-        for result in [
-            resolve(&["a"], &[], &[], true),
-            resolve(&[""], &[], &[], true),
-            resolve(&[], &["x"], &[], true),
-            resolve(&[], &[], &["x"], true),
-            resolve(&[], &[""], &[], true),
-            resolve(&["a"], &["b"], &[], true),
-        ] {
-            assert_eq!(result, Err(LABEL_CLEAR_CONFLICT));
-        }
-        for result in [
-            resolve(&["a"], &["b"], &[], false),
-            resolve(&["a"], &[], &["b"], false),
-            resolve(&[""], &["b"], &[], false),
-            resolve(&["a"], &[""], &[], false),
-            resolve(&[""], &[], &[""], false),
-        ] {
-            assert_eq!(result, Err(LABEL_REPLACE_CONFLICT));
-        }
-    }
 }
 
 fn task_create(args: &[String]) -> ExitCode {
@@ -6194,377 +5990,21 @@ fn task_edit(args: &[String]) -> ExitCode {
 }
 
 fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
-    let mut title: Option<String> = None;
-    let mut description: Option<String> = None;
-    let mut description_seen = false;
-    let mut desc_seen = false;
-    let mut status: Option<String> = None;
-    let mut priority: Option<String> = None;
-    let mut task_type: Option<String> = None;
-    let mut project_value: Option<String> = None;
-    let mut assignee_values: Vec<String> = Vec::new();
-    let mut assignee_seen = false;
-    let mut label_values: Vec<String> = Vec::new();
-    let mut label_seen = false;
-    let mut add_label_values: Vec<String> = Vec::new();
-    let mut remove_label_values: Vec<String> = Vec::new();
-    let mut clear_labels = false;
-    let mut due_date: Option<String> = None;
-    let mut clear_due_date = false;
-    let mut ordinal_raw: Option<String> = None;
-    let mut milestone: Option<String> = None;
-    let mut clear_milestone = false;
-    let mut deps_values: Vec<String> = Vec::new();
-    let mut deps_seen = false;
-    let mut clear_deps = false;
-    let mut ref_values: Vec<String> = Vec::new();
-    let mut ref_seen = false;
-    let mut add_ref_values: Vec<String> = Vec::new();
-    let mut remove_ref_values: Vec<String> = Vec::new();
-    let mut clear_refs = false;
-    let mut doc_values: Vec<String> = Vec::new();
-    let mut doc_seen = false;
-    let mut add_doc_values: Vec<String> = Vec::new();
-    let mut remove_doc_values: Vec<String> = Vec::new();
-    let mut clear_docs = false;
-    let mut modified_values: Vec<String> = Vec::new();
-    let mut modified_seen = false;
-    let mut ac_add: Vec<String> = Vec::new();
-    let mut ac_set: Option<Vec<String>> = None;
-    let mut clear_ac = false;
-    let mut remove_ac_raw: Vec<String> = Vec::new();
-    let mut check_ac_raw: Vec<String> = Vec::new();
-    let mut uncheck_ac_raw: Vec<String> = Vec::new();
-    let mut dod_add: Vec<String> = Vec::new();
-    let mut remove_dod_raw: Vec<String> = Vec::new();
-    let mut check_dod_raw: Vec<String> = Vec::new();
-    let mut uncheck_dod_raw: Vec<String> = Vec::new();
-    let mut plan: Option<String> = None;
-    let mut append_plan: Vec<String> = Vec::new();
-    let mut notes: Option<String> = None;
-    let mut append_notes: Vec<String> = Vec::new();
-    let mut comment_values: Vec<String> = Vec::new();
-    let mut comment_author: Option<String> = None;
-    let mut final_summary: Option<String> = None;
-    let mut append_final_summary: Vec<String> = Vec::new();
-    let mut clear_final_summary = false;
-    let mut expected_revision: Option<String> = None;
-    let mut plain = false;
-    let mut positionals: Vec<String> = Vec::new();
-    let mut index = 0usize;
-    while index < args.len() {
-        let arg = &args[index];
-        if arg == "--" {
-            positionals.extend(args[index + 1..].iter().cloned());
-            break;
-        }
-        let (name, inline_value) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        let inline = inline_value.as_deref();
-        macro_rules! value {
-            ($label:expr) => {
-                match take_option_value(args, &mut index, inline, $label) {
-                    Ok(value) => value,
-                    Err(message) => return edit_usage_error(&message),
-                }
-            };
-        }
-        match name {
-            "-h" | "--help" => {
-                return print_help(if draft_mode {
-                    DRAFT_EDIT_HELP
-                } else {
-                    EDIT_HELP
-                })
-            }
-            "--plain" => plain = true,
-            "-t" | "--title" => title = Some(value!("--title <title>")),
-            "-d" | "--description" => {
-                description_seen = true;
-                description = Some(value!("--description <text>"));
-            }
-            "--desc" => {
-                desc_seen = true;
-                description = Some(value!("--desc <text>"));
-            }
-            "-s" | "--status" => status = Some(value!("--status <status>")),
-            "--priority" => priority = Some(value!("--priority <priority>")),
-            "--type" => task_type = Some(value!("--type <type>")),
-            "--project" => project_value = Some(value!("--project <project>")),
-            "-a" | "--assignee" => {
-                assignee_seen = true;
-                assignee_values.push(value!("--assignee <names>"));
-            }
-            "-l" | "--label" => {
-                label_seen = true;
-                label_values.push(value!("--label <labels>"));
-            }
-            "--add-label" => add_label_values.push(value!("--add-label <labels>")),
-            "--remove-label" => remove_label_values.push(value!("--remove-label <labels>")),
-            "--clear-labels" => clear_labels = true,
-            "--due-date" => due_date = Some(value!("--due-date <date>")),
-            "--clear-due-date" => clear_due_date = true,
-            "--ordinal" => ordinal_raw = Some(value!("--ordinal <number>")),
-            "-m" | "--milestone" => milestone = Some(value!("--milestone <value>")),
-            "--clear-milestone" => clear_milestone = true,
-            "--depends-on" | "--dep" => {
-                deps_seen = true;
-                deps_values.push(value!("--depends-on <taskIds>"));
-            }
-            "--clear-deps" => clear_deps = true,
-            "--ref" => {
-                ref_seen = true;
-                ref_values.push(value!("--ref <reference>"));
-            }
-            "--add-ref" => add_ref_values.push(value!("--add-ref <reference>")),
-            "--remove-ref" => remove_ref_values.push(value!("--remove-ref <reference>")),
-            "--clear-refs" => clear_refs = true,
-            "--doc" => {
-                doc_seen = true;
-                doc_values.push(value!("--doc <documentation>"));
-            }
-            "--add-doc" => add_doc_values.push(value!("--add-doc <documentation>")),
-            "--remove-doc" => remove_doc_values.push(value!("--remove-doc <documentation>")),
-            "--clear-docs" => clear_docs = true,
-            "--modified-file" => {
-                modified_seen = true;
-                modified_values.push(value!("--modified-file <path>"));
-            }
-            "--ac" => ac_add.push(value!("--ac <criteria>")),
-            "--acceptance-criteria" => {
-                let mut values = ac_set.take().unwrap_or_default();
-                values.push(value!("--acceptance-criteria <criteria>"));
-                ac_set = Some(values);
-            }
-            "--clear-ac" => clear_ac = true,
-            "--remove-ac" => remove_ac_raw.push(value!("--remove-ac <index>")),
-            "--check-ac" => check_ac_raw.push(value!("--check-ac <index>")),
-            "--uncheck-ac" => uncheck_ac_raw.push(value!("--uncheck-ac <index>")),
-            "--dod" => dod_add.push(value!("--dod <item>")),
-            "--remove-dod" => remove_dod_raw.push(value!("--remove-dod <index>")),
-            "--check-dod" => check_dod_raw.push(value!("--check-dod <index>")),
-            "--uncheck-dod" => uncheck_dod_raw.push(value!("--uncheck-dod <index>")),
-            "--plan" => plan = Some(value!("--plan <text>")),
-            "--append-plan" => append_plan.push(value!("--append-plan <text>")),
-            "--notes" => notes = Some(value!("--notes <text>")),
-            "--append-notes" => append_notes.push(value!("--append-notes <text>")),
-            "--comment" => comment_values.push(value!("--comment <text>")),
-            "--comment-author" => comment_author = Some(value!("--comment-author <author>")),
-            "--final-summary" => final_summary = Some(value!("--final-summary <text>")),
-            "--append-final-summary" => {
-                append_final_summary.push(value!("--append-final-summary <text>"))
-            }
-            "--clear-final-summary" => clear_final_summary = true,
-            "--expected-revision" => {
-                expected_revision = Some(value!("--expected-revision <sha256>"))
-            }
-            other if other.starts_with('-') => {
-                return edit_usage_error(&format!("error: unknown option '{other}'"));
-            }
-            positional => positionals.push(positional.to_string()),
-        }
-        index += 1;
-    }
-    let mut task_ids: Vec<String> = Vec::new();
-    let id_prefix = if draft_mode { "draft" } else { "task" };
-    for value in &positionals {
-        let trimmed = value.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let canonical = canonical_task_id(trimmed, id_prefix);
-        if task_ids
-            .iter()
-            .any(|seen| canonical_task_id(seen, id_prefix) == canonical)
-        {
-            continue;
-        }
-        task_ids.push(trimmed.to_string());
-    }
-    if task_ids.is_empty() {
-        eprintln!("error: missing required argument 'taskId'");
-        eprintln!("No changes were applied.");
-        return ExitCode::from(1);
-    }
-    let has_field_flag = title.is_some()
-        || description.is_some()
-        || assignee_seen
-        || status.is_some()
-        || label_seen
-        || priority.is_some()
-        || task_type.is_some()
-        || project_value.is_some()
-        || ordinal_raw.is_some()
-        || milestone.is_some()
-        || clear_milestone
-        || due_date.is_some()
-        || clear_due_date
-        || clear_labels
-        || !add_label_values.is_empty()
-        || !remove_label_values.is_empty()
-        || !ac_add.is_empty()
-        || clear_ac
-        || !dod_add.is_empty()
-        || !remove_ac_raw.is_empty()
-        || !remove_dod_raw.is_empty()
-        || !check_ac_raw.is_empty()
-        || !check_dod_raw.is_empty()
-        || !uncheck_ac_raw.is_empty()
-        || !uncheck_dod_raw.is_empty()
-        || ac_set.is_some()
-        || plan.is_some()
-        || notes.is_some()
-        || !comment_values.is_empty()
-        || comment_author.is_some()
-        || final_summary.is_some()
-        || !append_plan.is_empty()
-        || !append_notes.is_empty()
-        || !append_final_summary.is_empty()
-        || clear_final_summary
-        || deps_seen
-        || clear_deps
-        || ref_seen
-        || !add_ref_values.is_empty()
-        || !remove_ref_values.is_empty()
-        || clear_refs
-        || doc_seen
-        || !add_doc_values.is_empty()
-        || !remove_doc_values.is_empty()
-        || clear_docs
-        || modified_seen;
-    if task_ids.len() > 1 {
-        if !has_field_flag {
-            return edit_fail_output(&format!(
-                "Cannot edit {} tasks without any field flag. Pass the change to apply to every task, for example --status \"In Progress\", or edit one task at a time to use the interactive editor.",
-                task_ids.len()
-            ));
-        }
-        let per_task_flags: Vec<(&str, bool)> = vec![
-            ("--title", title.is_some()),
-            ("--description", description_seen),
-            ("--desc", desc_seen),
-            ("--plan", plan.is_some()),
-            ("--append-plan", !append_plan.is_empty()),
-            ("--notes", notes.is_some()),
-            ("--append-notes", !append_notes.is_empty()),
-            ("--final-summary", final_summary.is_some()),
-            ("--append-final-summary", !append_final_summary.is_empty()),
-            ("--clear-final-summary", clear_final_summary),
-            ("--comment", !comment_values.is_empty()),
-            ("--comment-author", comment_author.is_some()),
-            ("--ordinal", ordinal_raw.is_some()),
-            ("--modified-file", modified_seen),
-            ("--remove-ac", !remove_ac_raw.is_empty()),
-            ("--check-ac", !check_ac_raw.is_empty()),
-            ("--uncheck-ac", !uncheck_ac_raw.is_empty()),
-            ("--remove-dod", !remove_dod_raw.is_empty()),
-            ("--check-dod", !check_dod_raw.is_empty()),
-            ("--uncheck-dod", !uncheck_dod_raw.is_empty()),
-            ("--acceptance-criteria", ac_set.is_some()),
-            ("--clear-ac", clear_ac),
-            ("--ac", !ac_add.is_empty()),
-            ("--dod", !dod_add.is_empty()),
-        ];
-        if let Some((flag, _)) = per_task_flags.iter().find(|(_, present)| *present) {
-            return edit_fail_output(&format!(
-                "Cannot use {flag} with more than one task ID. {flag} applies to one task only. Run backlog task edit once per task."
-            ));
-        }
-    }
-
-    let label_intent = match resolve_label_edit_intent(
-        label_seen,
-        &label_values,
-        &add_label_values,
-        &remove_label_values,
-        clear_labels,
-    ) {
+    // HDB-117: argument parsing and the single validation pass live in
+    // `task_edit_command`. This adapter keeps target resolution,
+    // index-error context and execution/presentation, delegating the
+    // mutation itself to the existing `edit_task` / `edit_draft`.
+    let mode = TaskEditMode::from_draft_mode(draft_mode);
+    let parsed = match parse_task_edit_args(args, mode) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let intent = match validate_task_edit(parsed) {
         Ok(intent) => intent,
-        Err(message) => return edit_fail_output(message),
+        Err(message) => return edit_fail_output(&message),
     };
-    if clear_ac
-        && (ac_set.is_some()
-            || !ac_add.is_empty()
-            || !remove_ac_raw.is_empty()
-            || !check_ac_raw.is_empty()
-            || !uncheck_ac_raw.is_empty())
-    {
-        return edit_fail_output("Cannot combine --clear-ac with --acceptance-criteria, --ac, --remove-ac, --check-ac, or --uncheck-ac. Use --clear-ac by itself.");
-    }
-    if ac_set.is_some()
-        && (!ac_add.is_empty()
-            || !remove_ac_raw.is_empty()
-            || !check_ac_raw.is_empty()
-            || !uncheck_ac_raw.is_empty())
-    {
-        return edit_fail_output("Cannot combine --acceptance-criteria with --ac, --remove-ac, --check-ac, or --uncheck-ac. Use replacement by itself, or use only incremental operations.");
-    }
-    if due_date.is_some() && clear_due_date {
-        return edit_fail_output("Cannot use --due-date and --clear-due-date together.");
-    }
-    if milestone.is_some() && clear_milestone {
-        return edit_fail_output("Cannot use --milestone and --clear-milestone together.");
-    }
-    if clear_deps && !split_cli_list(&deps_values).is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-deps with --depends-on or --dep. Use --clear-deps by itself.",
-        );
-    }
-    let ref_list = split_cli_list(&ref_values);
-    let add_ref_list = split_cli_list(&add_ref_values);
-    let remove_ref_list = split_cli_list(&remove_ref_values);
-    if clear_refs && !ref_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-refs with --ref. Use --clear-refs by itself.",
-        );
-    }
-    if clear_refs && !add_ref_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-refs with --add-ref. Use --clear-refs by itself.",
-        );
-    }
-    if clear_refs && !remove_ref_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-refs with --remove-ref. Use --clear-refs by itself.",
-        );
-    }
-    if ref_seen && (!add_ref_list.is_empty() || !remove_ref_list.is_empty()) {
-        return edit_fail_output("Cannot combine --ref with --add-ref or --remove-ref. Use --ref a,b for the final full reference set, or use add/remove flags without --ref.");
-    }
-    let doc_list = split_cli_list(&doc_values);
-    let add_doc_list = split_cli_list(&add_doc_values);
-    let remove_doc_list = split_cli_list(&remove_doc_values);
-    if clear_docs && !doc_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-docs with --doc. Use --clear-docs by itself.",
-        );
-    }
-    if clear_docs && !add_doc_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-docs with --add-doc. Use --clear-docs by itself.",
-        );
-    }
-    if clear_docs && !remove_doc_list.is_empty() {
-        return edit_fail_output(
-            "Cannot combine --clear-docs with --remove-doc. Use --clear-docs by itself.",
-        );
-    }
-    if doc_seen && (!add_doc_list.is_empty() || !remove_doc_list.is_empty()) {
-        return edit_fail_output("Cannot combine --doc with --add-doc or --remove-doc. Use --doc a,b for the final full documentation set, or use add/remove flags without --doc.");
-    }
-    let ordinal = match ordinal_raw.as_deref() {
-        Some(raw) => match raw.trim().parse::<i64>() {
-            Ok(value) if value >= 0 => Some(value),
-            _ => {
-                return edit_fail_output(&format!(
-                    "Invalid ordinal: {raw}. Must be a non-negative number."
-                ));
-            }
-        },
-        None => None,
-    };
+    let task_ids = &intent.task_ids;
+    let plain = intent.plain;
 
     let project = match project_context() {
         Ok(project) => project,
@@ -6599,7 +6039,7 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
             };
             let mut resolved_tasks: Vec<Task> = Vec::new();
             let mut edit_failures: Vec<(String, String)> = Vec::new();
-            for requested in &task_ids {
+            for requested in task_ids.iter() {
                 match resolve_edit_target(&project, &all_tasks, requested) {
                     Ok(task) => {
                         if resolved_tasks.iter().any(|seen| seen.id == task.id) {
@@ -6629,131 +6069,13 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
             std::thread::sleep(Duration::from_millis(10));
         }
     };
-    let parse_index_flag = |raw: &[String]| -> Result<Vec<usize>, ExitCode> {
-        parse_positive_index_list(raw).map_err(|message| {
-            edit_fail_output(&format_task_edit_error(&message, &existing_task.id))
-        })
+    let indexes = match parse_task_edit_indexes(&intent) {
+        Ok(indexes) => indexes,
+        Err(message) => {
+            return edit_fail_output(&format_task_edit_error(&message, &existing_task.id));
+        }
     };
-    let remove_ac = match parse_index_flag(&remove_ac_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-    let check_ac = match parse_index_flag(&check_ac_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-    let uncheck_ac = match parse_index_flag(&uncheck_ac_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-    let remove_dod = match parse_index_flag(&remove_dod_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-    let check_dod = match parse_index_flag(&check_dod_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-    let uncheck_dod = match parse_index_flag(&uncheck_dod_raw) {
-        Ok(values) => values,
-        Err(code) => return code,
-    };
-
-    let (labels, add_labels, remove_labels) = label_intent.patch_parts();
-    let dependencies = if deps_seen {
-        Some(split_cli_list(&deps_values))
-    } else if clear_deps {
-        Some(Vec::new())
-    } else {
-        None
-    };
-    let references = if ref_seen {
-        Some(ref_list)
-    } else if clear_refs {
-        Some(Vec::new())
-    } else {
-        None
-    };
-    let documentation = if doc_seen {
-        Some(doc_list)
-    } else if clear_docs {
-        Some(Vec::new())
-    } else {
-        None
-    };
-    let acceptance_criteria_set = if clear_ac { Some(Vec::new()) } else { ac_set };
-    let input = EditTaskInput {
-        title,
-        description,
-        status,
-        assignee: if assignee_seen {
-            Some(split_cli_list(&assignee_values))
-        } else {
-            None
-        },
-        labels,
-        add_labels,
-        remove_labels,
-        priority,
-        task_type,
-        project: project_value,
-        due_date: if let Some(value) = due_date {
-            Some(Some(value))
-        } else if clear_due_date {
-            Some(None)
-        } else {
-            None
-        },
-        milestone: if let Some(value) = milestone {
-            Some(Some(value))
-        } else if clear_milestone {
-            Some(None)
-        } else {
-            None
-        },
-        ordinal,
-        dependencies,
-        add_dependencies: Vec::new(),
-        remove_dependencies: Vec::new(),
-        references,
-        add_references: add_ref_list,
-        remove_references: remove_ref_list,
-        documentation,
-        add_documentation: add_doc_list,
-        remove_documentation: remove_doc_list,
-        modified_files: if modified_seen && !split_cli_list(&modified_values).is_empty() {
-            Some(split_cli_list(&modified_values))
-        } else {
-            None
-        },
-        acceptance_criteria_set,
-        acceptance_criteria_items_set: None,
-        add_acceptance_criteria: ac_add,
-        remove_acceptance_criteria: remove_ac,
-        check_acceptance_criteria: check_ac,
-        uncheck_acceptance_criteria: uncheck_ac,
-        add_definition_of_done: dod_add,
-        remove_definition_of_done: remove_dod.into_iter().map(|value| value as i64).collect(),
-        check_definition_of_done: check_dod.into_iter().map(|value| value as i64).collect(),
-        uncheck_definition_of_done: uncheck_dod.into_iter().map(|value| value as i64).collect(),
-        implementation_plan: plan,
-        append_implementation_plan: append_plan,
-        clear_implementation_plan: false,
-        implementation_notes: notes,
-        append_implementation_notes: append_notes,
-        clear_implementation_notes: false,
-        comments_append: comment_values,
-        comment_author,
-        ask_question: None,
-        answer_question: None,
-        question_link: None,
-        final_summary,
-        append_final_summary,
-        clear_final_summary,
-        extension: None,
-        expected_revision,
-        frozen_updated_date: None,
-    };
+    let input = intent.build_input(&indexes);
 
     let previous_path: Option<PathBuf> = if draft_mode {
         resolve_draft_path(&project, &existing_task.id)

@@ -69,6 +69,9 @@ pub mod task_context;
 /// Work dossier composition over native, observed and evidence
 /// planes (HDB-42 / UX-04).
 pub mod task_dossier;
+/// Task/draft edit argument parsing and single-pass intent
+/// validation shared by both edit surfaces (HDB-117).
+pub mod task_edit_command;
 /// Local-profile criterion-evidence use cases shared by CLI, MCP and the API.
 pub mod task_evidence;
 /// Execution outbox and reference delivery use cases (HDB-35).
