@@ -323,3 +323,29 @@ fn metrics_separate_cursor_reads_from_effective_recoveries() {
     assert_eq!(metrics.recovery_failures_total(), 1);
     assert_eq!(metrics.cursor_reads_total(), 2);
 }
+
+#[test]
+fn metrics_separate_cancelled_and_worker_failed_recovery_tasks() {
+    // HDB-120: cancellation and internal worker failures count
+    // apart from completed cycles, and admission pressure is
+    // observable through the active peak and the pending gauge.
+    let mut metrics = DaemonMetrics::default();
+    metrics.observe_recovery_active(3);
+    metrics.observe_recovery_active(8);
+    metrics.observe_recovery_active(2);
+    metrics.set_recovery_pending(42);
+    assert_eq!(metrics.recovery_active_max(), 8);
+    assert_eq!(metrics.recovery_pending(), 42);
+    metrics.set_recovery_pending(0);
+    assert_eq!(metrics.recovery_pending(), 0);
+
+    metrics.record_recovery_tasks_cancelled(5);
+    metrics.record_recovery_worker_failures(1);
+    metrics.record_recovery_cycle_interrupted();
+    assert_eq!(metrics.recovery_tasks_cancelled_total(), 5);
+    assert_eq!(metrics.recovery_worker_failures_total(), 1);
+    assert_eq!(metrics.recovery_cycles_interrupted_total(), 1);
+    assert_eq!(metrics.recovery_cycles(), 0);
+    assert_eq!(metrics.recovery_failures_total(), 0);
+    assert_eq!(metrics.recoveries_total(), 0);
+}

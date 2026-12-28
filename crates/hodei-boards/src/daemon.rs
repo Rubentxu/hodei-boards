@@ -24,7 +24,7 @@
 //! and installing a user service is a separate explicit action
 //! (`daemon install-service`) that starting the daemon never performs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -44,7 +44,15 @@ use hodei_boards_store::{SqliteOperationStore, SyncStore};
 use serde_json::{json, Value};
 
 /// Help text of the daemon command.
-pub const DAEMON_HELP: &str = "Usage: hodei-boards daemon <start|stop|status|ping|notify|recover|resume|install-service|run> [options]\n\nOptional per-user background sync daemon (HDB-84 / DIST-DAE1): groups bursts of notices, observes Markdown, receives remote pages and recovers missed events by the persisted cursor. The daemon is an accelerator over the durable store, never an authority: every direct CLI command works identically with the daemon stopped.\n\nCommands:\n  start [--ensure options]  Start on demand if not running (never installs a service)\n  stop                      Ask the running daemon to shut down (idempotent)\n  status [--json]           Counters, batch latency, RSS and pending notices\n  ping [--ensure]           Round-trip health check over the private socket\n  notify --project <k> --detail <s>   Queue one notice for grouping\n  recover --account <a> --source <hrn> --ref <r> --revision-seq <n>\n          [--event <seq>:<item>:<content>]... [--tombstone <seq>:<item>]...\n                                    Receive one remote page and persist it by cursor\n  resume --account <a> --source <hrn> --ref <r> [--after <seq>]\n                                    List staged events missed after a cursor\n  install-service [--config-home <d>] [--dry-run]\n                                    Write the systemd user unit (explicit only;\n                                    never enables or starts anything)\n  run                       Foreground server (used by on-demand start)\n\nOptions:\n  --socket <path>           Socket path (default: <runtime-dir>/hodei-boards/daemon.sock)\n  --runtime-dir <path>      User runtime dir (default: XDG_RUNTIME_DIR or per-user temp)\n  --state <path>            Daemon state database (default: XDG state home)\n  --debounce-ms <n>         Burst quiet window in ms (default 50)\n  --recovery-interval-ms <n> Periodic cursor recovery interval (default 5000)\n  --watch <dir>             Markdown directory to observe (repeatable)\n  --offline-project <key>   Project key that never fetches (repeatable)\n  --project-delay <key>=<ms> Artificial per-project processing delay (repeatable)\n  --json                    JSON output\n  -h, --help                Display this help\n";
+pub const DAEMON_HELP: &str = "Usage: hodei-boards daemon <start|stop|status|ping|notify|recover|resume|install-service|run> [options]\n\nOptional per-user background sync daemon (HDB-84 / DIST-DAE1): groups bursts of notices, observes Markdown, receives remote pages and recovers missed events by the persisted cursor. The daemon is an accelerator over the durable store, never an authority: every direct CLI command works identically with the daemon stopped.\n\nCommands:\n  start [--ensure options]  Start on demand if not running (never installs a service)\n  stop                      Ask the running daemon to shut down (idempotent)\n  status [--json]           Counters, batch latency, RSS and pending notices\n  ping [--ensure]           Round-trip health check over the private socket\n  notify --project <k> --detail <s>   Queue one notice for grouping\n  recover --account <a> --source <hrn> --ref <r> --revision-seq <n>\n          [--event <seq>:<item>:<content>]... [--tombstone <seq>:<item>]...\n                                    Receive one remote page and persist it by cursor\n  resume --account <a> --source <hrn> --ref <r> [--after <seq>]\n                                    List staged events missed after a cursor\n  install-service [--config-home <d>] [--dry-run]\n                                    Write the systemd user unit (explicit only;\n                                    never enables or starts anything)\n  run                       Foreground server (used by on-demand start)\n\nOptions:\n  --socket <path>           Socket path (default: <runtime-dir>/hodei-boards/daemon.sock)\n  --runtime-dir <path>      User runtime dir (default: XDG_RUNTIME_DIR or per-user temp)\n  --state <path>            Daemon state database (default: XDG state home)\n  --debounce-ms <n>         Burst quiet window in ms (default 50)\n  --recovery-interval-ms <n> Periodic cursor recovery interval (default 5000)
+  --recovery-concurrency <n> Max recovery tasks admitted at once (default 8)\n  --watch <dir>             Markdown directory to observe (repeatable)\n  --offline-project <key>   Project key that never fetches (repeatable)\n  --project-delay <key>=<ms> Artificial per-project processing delay (repeatable)\n  --json                    JSON output\n  -h, --help                Display this help\n";
+
+/// Default number of per-key recovery tasks admitted at once
+/// (HDB-120): the shared concurrency budget of one recovery cycle.
+/// Admission is gradual, so spawned recovery tasks never exceed
+/// the budget either; the remaining known keys wait as plain work
+/// items, observable through `recovery_pending`.
+pub const DEFAULT_RECOVERY_CONCURRENCY: usize = 8;
 
 /// Configuration of one daemon process.
 #[derive(Debug, Clone)]
@@ -57,6 +65,9 @@ pub struct DaemonConfig {
     pub debounce: Duration,
     /// Interval of the periodic cursor recovery cycle.
     pub recovery_interval: Duration,
+    /// Shared budget of per-key recovery tasks admitted at once
+    /// in one cycle (HDB-120). Zero is clamped to one at admission.
+    pub recovery_concurrency: usize,
     /// Markdown directories observed for changes.
     pub watch_dirs: Vec<PathBuf>,
     /// Source keys (or `account|source|ref` composites) that never fetch.
@@ -80,6 +91,8 @@ impl DaemonConfig {
             self.debounce.as_millis().to_string(),
             "--recovery-interval-ms".to_string(),
             self.recovery_interval.as_millis().to_string(),
+            "--recovery-concurrency".to_string(),
+            self.effective_recovery_concurrency().to_string(),
         ];
         for dir in &self.watch_dirs {
             args.push("--watch".to_string());
@@ -96,6 +109,11 @@ impl DaemonConfig {
             args.push(format!("{project}={}", delay.as_millis()));
         }
         args
+    }
+
+    /// Recovery tasks admitted at once, never below one (HDB-120).
+    fn effective_recovery_concurrency(&self) -> usize {
+        self.recovery_concurrency.max(1)
     }
 
     fn delay_for(&self, project: &str, source_key: &str) -> Duration {
@@ -359,6 +377,11 @@ struct Shared {
     known_keys: Arc<Mutex<HashSet<SyncCursorKey>>>,
     providers: Arc<Mutex<HashMap<SyncCursorKey, Arc<dyn PageProvider>>>>,
     batch_counter: Arc<AtomicU64>,
+    /// Round-robin turn counter (HDB-120): each cycle rotates its
+    /// sorted key order by one admission window, so keys admitted
+    /// late in one cycle go first in a later one and no key keeps
+    /// monopolising the early slots.
+    recovery_rotation: Arc<AtomicUsize>,
     pending_notifies: Arc<AtomicUsize>,
     started: Instant,
     shutdown: tokio::sync::watch::Sender<bool>,
@@ -441,6 +464,11 @@ impl Shared {
                 "offline_refusals": metrics.offline_refusals(),
                 "gap_refusals": metrics.gap_refusals(),
                 "recovery_cycles": metrics.recovery_cycles(),
+                "recovery_cycles_interrupted_total": metrics.recovery_cycles_interrupted_total(),
+                "recovery_tasks_cancelled_total": metrics.recovery_tasks_cancelled_total(),
+                "recovery_worker_failures_total": metrics.recovery_worker_failures_total(),
+                "recovery_active_max": metrics.recovery_active_max(),
+                "recovery_pending": metrics.recovery_pending(),
                 "cursor_reads_total": metrics.cursor_reads_total(),
                 "recoveries_total": metrics.recoveries_total(),
                 "recovery_failures_total": metrics.recovery_failures_total(),
@@ -1495,28 +1523,119 @@ async fn recover_key(shared: &Arc<Shared>, key: &SyncCursorKey) {
     }
 }
 
-/// Runs one periodic recovery cycle: every known cursor is
-/// recovered on its own task, so a slow provider for one source
-/// never holds up another source's recovery. The cycle counter
-/// records the scheduler tick only; effective recoveries and
-/// cursor reads carry their own counters.
+/// Runs one periodic recovery cycle with bounded, gradual
+/// admission (HDB-120): known cursors are visited in a sorted
+/// order rotated by one admission window per cycle, and a new
+/// per-key task is spawned only when a slot of the shared budget
+/// (`recovery_concurrency`, default 8) frees. Spawned-but-waiting
+/// tasks therefore never exceed the budget — the remaining keys
+/// wait as plain work items in `pending`, observable through the
+/// `recovery_pending` gauge — and a slow provider occupies at
+/// most one slot, so it cannot monopolise the turns of the other
+/// keys: every completion immediately admits the next key in
+/// round-robin order. Every task outcome is classified instead
+/// of discarded: a cancelled task (shutdown aborted it, or its
+/// key was never admitted because shutdown stopped admission)
+/// counts in `recovery_tasks_cancelled_total`, an internal
+/// failure such as a panic counts in
+/// `recovery_worker_failures_total`, and a cycle with either is
+/// recorded as interrupted rather than completed, so it never
+/// reads as clean success. Handled provider or store failures
+/// keep their own counter inside `recover_key` and do not
+/// interrupt the cycle. Skipped keys keep their persisted
+/// cursor unmoved, so a later cycle retries the same position.
 async fn run_recovery_cycle(shared: Arc<Shared>) {
-    let keys: Vec<SyncCursorKey> = shared
+    let mut keys: Vec<SyncCursorKey> = shared
         .known_keys
         .lock()
         .map_or_else(|_| Vec::new(), |keys| keys.iter().cloned().collect());
-    let mut handles = Vec::with_capacity(keys.len());
-    for key in keys {
-        let task_shared = Arc::clone(&shared);
-        handles.push(tokio::spawn(async move {
-            recover_key(&task_shared, &key).await;
-        }));
+    keys.sort_by_cached_key(|key| {
+        (
+            key.account().to_string(),
+            key.source_key(),
+            key.ref_name().to_string(),
+        )
+    });
+    let limit = shared.config.effective_recovery_concurrency();
+    if !keys.is_empty() {
+        let offset = shared.recovery_rotation.fetch_add(limit, Ordering::SeqCst) % keys.len();
+        if offset > 0 {
+            keys.rotate_left(offset);
+        }
     }
-    for handle in handles {
-        let _ = handle.await;
+    let mut pending: VecDeque<SyncCursorKey> = keys.into();
+    let mut tasks = tokio::task::JoinSet::new();
+    let mut shutdown_rx = shared.shutdown.subscribe();
+    let mut cancelled: u64 = 0;
+    let mut worker_failures: u64 = 0;
+    let mut shutting_down = false;
+    let publish_pending = |shared: &Shared, count: usize| {
+        if let Ok(mut metrics) = shared.metrics.lock() {
+            metrics.set_recovery_pending(count);
+        }
+    };
+    publish_pending(&shared, pending.len());
+    loop {
+        while !shutting_down && tasks.len() < limit {
+            if *shutdown_rx.borrow() {
+                shutting_down = true;
+                break;
+            }
+            let Some(key) = pending.pop_front() else {
+                break;
+            };
+            publish_pending(&shared, pending.len());
+            let task_shared = Arc::clone(&shared);
+            tasks.spawn(async move {
+                recover_key(&task_shared, &key).await;
+            });
+            if let Ok(mut metrics) = shared.metrics.lock() {
+                metrics.observe_recovery_active(tasks.len());
+            }
+        }
+        if tasks.is_empty() {
+            if shutting_down || pending.is_empty() {
+                break;
+            }
+            if *shutdown_rx.borrow() {
+                shutting_down = true;
+                continue;
+            }
+            break;
+        }
+        tokio::select! {
+            joined = tasks.join_next() => {
+                match joined {
+                    Some(Ok(())) => {}
+                    Some(Err(error)) if error.is_cancelled() => cancelled += 1,
+                    Some(Err(_)) => worker_failures += 1,
+                    None => {}
+                }
+            }
+            changed = shutdown_rx.changed() => {
+                if changed.is_ok() && *shutdown_rx.borrow() {
+                    shutting_down = true;
+                    tasks.abort_all();
+                }
+            }
+        }
     }
+    if shutting_down {
+        cancelled += u64::try_from(pending.len()).unwrap_or(u64::MAX);
+    }
+    publish_pending(&shared, 0);
     if let Ok(mut metrics) = shared.metrics.lock() {
-        metrics.record_recovery_cycle();
+        if cancelled > 0 {
+            metrics.record_recovery_tasks_cancelled(cancelled);
+        }
+        if worker_failures > 0 {
+            metrics.record_recovery_worker_failures(worker_failures);
+        }
+        if cancelled > 0 || worker_failures > 0 {
+            metrics.record_recovery_cycle_interrupted();
+        } else {
+            metrics.record_recovery_cycle();
+        }
     }
 }
 
@@ -1610,6 +1729,7 @@ async fn run_server_unix(
         known_keys: Arc::new(Mutex::new(HashSet::new())),
         providers: Arc::new(Mutex::new(HashMap::new())),
         batch_counter: Arc::new(AtomicU64::new(0)),
+        recovery_rotation: Arc::new(AtomicUsize::new(0)),
         pending_notifies: Arc::new(AtomicUsize::new(0)),
         started: Instant::now(),
         shutdown: shutdown_tx,
@@ -1763,7 +1883,7 @@ fn print_value_plain(value: &Value) {
                 value.get("known_cursors").and_then(Value::as_u64).unwrap_or(0),
             ));
             out_line(&format!(
-                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} cursor_reads={} recoveries={} recovery_failures={} watch_invalidations={} last_batch_latency_ms={} max_batch_latency_ms={}",
+                "requests={} notifies={} batches={} coalesced={} fetches={} offline_refusals={} gaps={} recovery_cycles={} cursor_reads={} recoveries={} recovery_failures={} watch_invalidations={} last_batch_latency_ms={} max_batch_latency_ms={} recovery_cycles_interrupted={} recovery_tasks_cancelled={} recovery_worker_failures={} recovery_active_max={} recovery_pending={}",
                 metric("requests_total"),
                 metric("notifies_total"),
                 metric("batches_total"),
@@ -1778,6 +1898,11 @@ fn print_value_plain(value: &Value) {
                 metric("watch_invalidations_total"),
                 metric("last_batch_latency_ms"),
                 metric("max_batch_latency_ms"),
+                metric("recovery_cycles_interrupted_total"),
+                metric("recovery_tasks_cancelled_total"),
+                metric("recovery_worker_failures_total"),
+                metric("recovery_active_max"),
+                metric("recovery_pending"),
             ));
         }
         Some("notify") => out_line(&format!(
@@ -1826,6 +1951,7 @@ struct DaemonCli {
     state: Option<PathBuf>,
     debounce_ms: Option<u64>,
     recovery_ms: Option<u64>,
+    recovery_concurrency: Option<usize>,
     watch_dirs: Vec<PathBuf>,
     offline_projects: Vec<String>,
     project_delays: Vec<(String, u64)>,
@@ -1894,6 +2020,16 @@ fn parse_daemon_cli(args: &[String]) -> Result<DaemonCli, String> {
                         .parse()
                         .map_err(|_| "invalid --recovery-interval-ms".to_string())?,
                 );
+            }
+            "--recovery-concurrency" => {
+                let value = cli_next_value(args, &mut index, arg)?;
+                let parsed: usize = value
+                    .parse()
+                    .map_err(|_| "invalid --recovery-concurrency".to_string())?;
+                if parsed == 0 {
+                    return Err("invalid --recovery-concurrency".to_string());
+                }
+                cli.recovery_concurrency = Some(parsed);
             }
             "--watch" => cli
                 .watch_dirs
@@ -1989,6 +2125,9 @@ impl DaemonCli {
             recovery_interval: self
                 .recovery_ms
                 .map_or(Duration::from_secs(5), Duration::from_millis),
+            recovery_concurrency: self
+                .recovery_concurrency
+                .unwrap_or(DEFAULT_RECOVERY_CONCURRENCY),
             watch_dirs: self.watch_dirs.clone(),
             offline_projects: self.offline_projects.iter().cloned().collect(),
             project_delays: self
@@ -2344,6 +2483,14 @@ mod tests {
     }
 
     fn shared_with(store: Arc<SqliteOperationStore>, offline: HashSet<String>) -> Arc<Shared> {
+        shared_with_concurrency(store, offline, DEFAULT_RECOVERY_CONCURRENCY)
+    }
+
+    fn shared_with_concurrency(
+        store: Arc<SqliteOperationStore>,
+        offline: HashSet<String>,
+        recovery_concurrency: usize,
+    ) -> Arc<Shared> {
         let (shutdown, _) = tokio::sync::watch::channel(false);
         Arc::new(Shared {
             config: DaemonConfig {
@@ -2351,6 +2498,7 @@ mod tests {
                 state_db_path: PathBuf::from("/nonexistent/state.db"),
                 debounce: Duration::from_millis(50),
                 recovery_interval: Duration::from_millis(200),
+                recovery_concurrency,
                 watch_dirs: Vec::new(),
                 offline_projects: offline,
                 project_delays: HashMap::new(),
@@ -2361,6 +2509,7 @@ mod tests {
             known_keys: Arc::new(Mutex::new(HashSet::new())),
             providers: Arc::new(Mutex::new(HashMap::new())),
             batch_counter: Arc::new(AtomicU64::new(0)),
+            recovery_rotation: Arc::new(AtomicUsize::new(0)),
             pending_notifies: Arc::new(AtomicUsize::new(0)),
             started: Instant::now(),
             shutdown,
@@ -2719,6 +2868,521 @@ mod tests {
         cycle.await.expect("cycle task");
         assert_eq!(staged_seqs(&store, &slow_key).await, vec![1]);
         assert_eq!(metrics_of(&shared).recoveries_total(), 2);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-120 measuring provider: counts concurrent fetches and
+    /// their historical peak, sleeps a fixed delay inside the
+    /// fetch, then answers sequence 1 for every key.
+    struct CountingRemote {
+        active: AtomicUsize,
+        max_active: AtomicUsize,
+        calls: AtomicUsize,
+        delay: Duration,
+    }
+
+    impl CountingRemote {
+        fn max_active(&self) -> usize {
+            self.max_active.load(Ordering::SeqCst)
+        }
+    }
+
+    #[async_trait]
+    impl PageProvider for CountingRemote {
+        async fn fetch_after(
+            &self,
+            _key: &SyncCursorKey,
+            after_sequence: u64,
+        ) -> Result<FetchPage, PageProviderError> {
+            let now_active = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_active.fetch_max(now_active, Ordering::SeqCst);
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(self.delay).await;
+            self.active.fetch_sub(1, Ordering::SeqCst);
+            let events = if after_sequence == 0 {
+                vec![up(1, "HDB-1", "doc-1")]
+            } else {
+                Vec::new()
+            };
+            let earliest = events.first().map_or(0, RemoteEvent::sequence);
+            let revision = SourceRevision::git_sha(format!("{:064x}", 1), "HEAD")
+                .map_err(|error| PageProviderError::Unavailable(error.to_string()))?;
+            FetchPage::new(revision, None, earliest, events, true, now_unix())
+                .map_err(|error| PageProviderError::Unavailable(error.to_string()))
+        }
+    }
+
+    /// AC1 (HDB-120): with 1000 known cursors and a budget of 8,
+    /// at most 8 provider fetches (and at most 8 admitted tasks)
+    /// are ever active at once, while the not-yet-admitted keys
+    /// stay observable through the pending gauge and drain to
+    /// zero. Every key is still recovered exactly once.
+    #[tokio::test]
+    async fn thousand_cursors_never_exceed_eight_active_recoveries() {
+        let db = temp_state("thousand122");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let counting = Arc::new(CountingRemote {
+            active: AtomicUsize::new(0),
+            max_active: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
+            delay: Duration::from_millis(20),
+        });
+        let shared = shared_with_concurrency(store.clone(), HashSet::new(), 8);
+        let mut keys = Vec::new();
+        for index in 0..1000 {
+            let key = cursor_key("acme", &format!("src-bulk-{index:04}"));
+            shared.register_provider(key.clone(), Arc::clone(&counting) as Arc<dyn PageProvider>);
+            keys.push(key);
+        }
+
+        let cycle = tokio::spawn(run_recovery_cycle(Arc::clone(&shared)));
+        let mut pending_peak = 0_u64;
+        while !cycle.is_finished() {
+            pending_peak = pending_peak.max(metrics_of(&shared).recovery_pending());
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        cycle.await.expect("cycle task");
+
+        let provider_max = counting.max_active();
+        let metrics = metrics_of(&shared);
+        eprintln!(
+            "AC1 keys=1000 limit=8 provider_max_active={} scheduler_active_max={} pending_peak_observed={} calls={} recoveries={}",
+            provider_max,
+            metrics.recovery_active_max(),
+            pending_peak,
+            counting.calls.load(Ordering::SeqCst),
+            metrics.recoveries_total()
+        );
+        assert!(
+            provider_max <= 8,
+            "provider fetches bounded: {provider_max}"
+        );
+        assert_eq!(provider_max, 8, "the budget is actually used");
+        assert_eq!(metrics.recovery_active_max(), 8);
+        assert!(
+            (1..=1000).contains(&pending_peak),
+            "pending stayed observable and within the key count: {pending_peak}"
+        );
+        assert_eq!(metrics.recovery_pending(), 0, "pending drains to zero");
+        assert_eq!(counting.calls.load(Ordering::SeqCst), 1000);
+        assert_eq!(metrics.recoveries_total(), 1000);
+        assert_eq!(metrics.recovery_cycles(), 1);
+        assert_eq!(metrics.recovery_cycles_interrupted_total(), 0);
+        assert_eq!(metrics.recovery_tasks_cancelled_total(), 0);
+        assert_eq!(metrics.recovery_worker_failures_total(), 0);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        for key in [&keys[0], &keys[500], &keys[999]] {
+            assert_eq!(
+                store
+                    .load_cursor(key)
+                    .await
+                    .expect("load cursor")
+                    .expect("cursor persisted")
+                    .sequence(),
+                1
+            );
+            assert_eq!(staged_seqs(&store, key).await, vec![1]);
+        }
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC2 fairness (HDB-120): one slow source occupies a single
+    /// admission slot and cannot monopolise the turns — with a
+    /// budget of 2, fast keys keep being admitted and recovered
+    /// while the slow fetch is still pending.
+    #[tokio::test]
+    async fn slow_source_does_not_monopolise_recovery_turns() {
+        let db = temp_state("fair120");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        // `src-aaa-slow` sorts first, so it is admitted in the
+        // first window and holds one of the two slots.
+        let slow_key = cursor_key("acme", "src-aaa-slow");
+        let slow = Arc::new(
+            FakeRemote::new(vec![up(1, "SLOW-1", "slow-doc")], 1)
+                .with_delay(Duration::from_millis(700)),
+        );
+        let fast_remote = Arc::new(CountingRemote {
+            active: AtomicUsize::new(0),
+            max_active: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
+            delay: Duration::ZERO,
+        });
+        let shared = shared_with_concurrency(store.clone(), HashSet::new(), 2);
+        shared.register_provider(slow_key.clone(), slow);
+        let mut fast_keys = Vec::new();
+        for index in 0..20 {
+            let key = cursor_key("acme", &format!("src-fast-{index:02}"));
+            shared.register_provider(
+                key.clone(),
+                Arc::clone(&fast_remote) as Arc<dyn PageProvider>,
+            );
+            fast_keys.push(key);
+        }
+
+        let cycle = tokio::spawn(run_recovery_cycle(Arc::clone(&shared)));
+        let deadline = Instant::now() + Duration::from_millis(400);
+        let mut fast_done = 0_usize;
+        while Instant::now() < deadline {
+            fast_done = 0;
+            for key in &fast_keys {
+                if store.load_cursor(key).await.expect("load cursor").is_some() {
+                    fast_done += 1;
+                }
+            }
+            if fast_done >= 10 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        eprintln!(
+            "AC2 fairness fast_done_while_slow_pending={fast_done}/20 slow_staged_empty={}",
+            staged_seqs(&store, &slow_key).await.is_empty()
+        );
+        assert!(
+            fast_done >= 10,
+            "fast keys must keep recovering while the slow one is pending: {fast_done}"
+        );
+        assert!(
+            staged_seqs(&store, &slow_key).await.is_empty(),
+            "slow source is still fetching"
+        );
+        cycle.await.expect("cycle task");
+        assert_eq!(staged_seqs(&store, &slow_key).await, vec![1]);
+        let metrics = metrics_of(&shared);
+        assert_eq!(metrics.recoveries_total(), 21);
+        assert_eq!(metrics.recovery_cycles(), 1);
+        assert_eq!(metrics.recovery_active_max(), 2);
+        assert_eq!(metrics.recovery_worker_failures_total(), 0);
+        assert_eq!(metrics.recovery_tasks_cancelled_total(), 0);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC2 cancellation (HDB-120): shutdown aborts the admitted
+    /// tasks, stops admission, and counts every skipped key as
+    /// cancelled — separately from the completed-cycle counter,
+    /// which does not move. No cursor is confirmed.
+    #[tokio::test]
+    async fn shutdown_cancels_recovery_tasks_without_completing_cycle() {
+        let db = temp_state("cancel120");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let blocking = Arc::new(
+            FakeRemote::new(vec![up(1, "HDB-1", "doc-1")], 1).with_delay(Duration::from_secs(5)),
+        );
+        let shared = shared_with_concurrency(store.clone(), HashSet::new(), 2);
+        let mut keys = Vec::new();
+        for index in 0..10 {
+            let key = cursor_key("acme", &format!("src-block-{index:02}"));
+            shared.register_provider(key.clone(), blocking.clone());
+            keys.push(key);
+        }
+        let cycle = tokio::spawn(run_recovery_cycle(Arc::clone(&shared)));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while blocking.calls() < 2 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(blocking.calls(), 2, "both budget slots are fetching");
+
+        let stopped_at = Instant::now();
+        shared.shutdown.send_modify(|value| *value = true);
+        tokio::time::timeout(Duration::from_secs(3), cycle)
+            .await
+            .expect("cycle must stop promptly after shutdown")
+            .expect("cycle task");
+        let elapsed = stopped_at.elapsed();
+
+        let metrics = metrics_of(&shared);
+        eprintln!(
+            "AC2 cancellation elapsed_after_shutdown_ms={} cancelled={} interrupted={} completed={} calls={}",
+            elapsed.as_millis(),
+            metrics.recovery_tasks_cancelled_total(),
+            metrics.recovery_cycles_interrupted_total(),
+            metrics.recovery_cycles(),
+            blocking.calls()
+        );
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "shutdown aborted promptly: {elapsed:?}"
+        );
+        assert_eq!(blocking.calls(), 2, "no key was admitted after shutdown");
+        assert_eq!(metrics.recovery_tasks_cancelled_total(), 10);
+        assert_eq!(metrics.recovery_worker_failures_total(), 0);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        assert_eq!(metrics.recoveries_total(), 0);
+        assert_eq!(
+            metrics.recovery_cycles(),
+            0,
+            "cancelled cycle is no completed cycle"
+        );
+        assert_eq!(metrics.recovery_cycles_interrupted_total(), 1);
+        assert_eq!(metrics.recovery_pending(), 0);
+        for key in &keys {
+            assert!(store.load_cursor(key).await.expect("load cursor").is_none());
+        }
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-120 internal-failure provider: panics for the source
+    /// whose name contains `panic`, answers sequence 1 otherwise.
+    /// A panic inside the fetch propagates out of the per-key
+    /// recovery task, simulating a worker internal failure.
+    struct PanicRemote;
+
+    #[async_trait]
+    impl PageProvider for PanicRemote {
+        async fn fetch_after(
+            &self,
+            key: &SyncCursorKey,
+            _after_sequence: u64,
+        ) -> Result<FetchPage, PageProviderError> {
+            if key.source_key().contains("panic") {
+                panic!("simulated internal worker failure");
+            }
+            let revision = SourceRevision::git_sha(format!("{:064x}", 1), "HEAD")
+                .map_err(|error| PageProviderError::Unavailable(error.to_string()))?;
+            FetchPage::new(
+                revision,
+                None,
+                1,
+                vec![up(1, "HDB-1", "doc-1")],
+                true,
+                now_unix(),
+            )
+            .map_err(|error| PageProviderError::Unavailable(error.to_string()))
+        }
+    }
+
+    /// AC2 internal failure (HDB-120): a panicking worker task
+    /// counts as a worker failure, separated from the completed
+    /// cycle (which does not move) and from handled recovery
+    /// failures (which stay at zero). Healthy keys in the same
+    /// cycle still recover; the panicked key confirms no cursor.
+    #[tokio::test]
+    async fn internal_worker_failure_is_counted_separately_from_completed_cycle() {
+        let db = temp_state("panic120");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store.clone(), HashSet::new());
+        let panic_key = cursor_key("acme", "src-panic");
+        let ok_one = cursor_key("acme", "src-ok-one");
+        let ok_two = cursor_key("acme", "src-ok-two");
+        for key in [&panic_key, &ok_one, &ok_two] {
+            shared.register_provider(key.clone(), Arc::new(PanicRemote) as Arc<dyn PageProvider>);
+        }
+
+        run_recovery_cycle(Arc::clone(&shared)).await;
+
+        let metrics = metrics_of(&shared);
+        eprintln!(
+            "AC2 internal worker_failures={} cancelled={} completed={} interrupted={} handled_failures={} recoveries={}",
+            metrics.recovery_worker_failures_total(),
+            metrics.recovery_tasks_cancelled_total(),
+            metrics.recovery_cycles(),
+            metrics.recovery_cycles_interrupted_total(),
+            metrics.recovery_failures_total(),
+            metrics.recoveries_total()
+        );
+        assert_eq!(metrics.recovery_worker_failures_total(), 1);
+        assert_eq!(metrics.recovery_tasks_cancelled_total(), 0);
+        assert_eq!(metrics.recovery_failures_total(), 0);
+        assert_eq!(metrics.recovery_cycles(), 0);
+        assert_eq!(metrics.recovery_cycles_interrupted_total(), 1);
+        assert_eq!(metrics.recoveries_total(), 2);
+        assert!(store
+            .load_cursor(&panic_key)
+            .await
+            .expect("load cursor")
+            .is_none());
+        for key in [&ok_one, &ok_two] {
+            assert_eq!(staged_seqs(&store, key).await, vec![1]);
+        }
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// AC3 (HDB-120, preserving HDB-103): stopping after a failed
+    /// page and resuming over the same durable store keeps the
+    /// seeded cursor unmoved by the failure — the failed page is
+    /// never confirmed — and the retry after the restart recovers
+    /// each missed event exactly once. The offline source makes
+    /// zero provider calls in both lives.
+    #[tokio::test]
+    async fn stop_and_resume_keeps_cursor_and_offline_makes_zero_calls() {
+        let db = temp_state("resume120");
+        let key = cursor_key("acme", "src-resume");
+        let offline_key = cursor_key("acme", "src-resume-offline");
+        let remote = Arc::new(FakeRemote::new(
+            vec![
+                up(1, "HDB-1", "doc-1"),
+                up(2, "HDB-2", "doc-2"),
+                up(3, "HDB-3", "doc-3"),
+            ],
+            3,
+        ));
+        let offline_remote = Arc::new(FakeRemote::new(vec![up(1, "OFF-1", "off-doc")], 1));
+        let offline = HashSet::from([offline_key.source_key()]);
+
+        // First life: seed cursor 2, then the page after it fails.
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        store
+            .persist_fetch(
+                &key,
+                &[up(1, "HDB-1", "doc-1"), up(2, "HDB-2", "doc-2")],
+                &revision(2),
+                None,
+                now_unix(),
+                true,
+                false,
+            )
+            .await
+            .expect("seed fetch");
+        remote.fail.store(true, Ordering::SeqCst);
+        let shared = shared_with(store.clone(), offline.clone());
+        shared.register_provider(key.clone(), remote.clone());
+        shared.register_provider(offline_key.clone(), offline_remote.clone());
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert_eq!(
+            store
+                .load_cursor(&key)
+                .await
+                .expect("load cursor")
+                .expect("seeded cursor")
+                .sequence(),
+            2,
+            "the failed page must not confirm or move the cursor"
+        );
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2]);
+        let first = metrics_of(&shared);
+        assert_eq!(first.recoveries_total(), 0);
+        assert_eq!(first.recovery_failures_total(), 1);
+        assert_eq!(first.fetches_total(), 0);
+        assert_eq!(offline_remote.calls(), 0);
+        assert_eq!(first.offline_refusals(), 1);
+        drop(shared);
+        drop(store);
+
+        // Stop and resume: a fresh daemon over the same store,
+        // the remote healthy again. The retry asks after cursor 2
+        // and recovers sequence 3 exactly once; offline still
+        // makes zero provider calls.
+        remote.fail.store(false, Ordering::SeqCst);
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("reopen store"));
+        let shared = shared_with(store.clone(), offline);
+        shared.register_provider(key.clone(), remote.clone());
+        shared.register_provider(offline_key.clone(), offline_remote.clone());
+        run_recovery_cycle(Arc::clone(&shared)).await;
+        assert_eq!(
+            *remote.last_after.lock().expect("after"),
+            2,
+            "the retry resumes from the conserved cursor"
+        );
+        assert_eq!(
+            store
+                .load_cursor(&key)
+                .await
+                .expect("load cursor")
+                .expect("cursor after resume")
+                .sequence(),
+            3
+        );
+        assert_eq!(staged_seqs(&store, &key).await, vec![1, 2, 3]);
+        assert_eq!(
+            offline_remote.calls(),
+            0,
+            "offline never calls the provider"
+        );
+        assert!(store
+            .load_cursor(&offline_key)
+            .await
+            .expect("load cursor")
+            .is_none());
+        let second = metrics_of(&shared);
+        assert_eq!(second.recoveries_total(), 1);
+        assert_eq!(second.recovery_failures_total(), 0);
+        assert_eq!(second.offline_refusals(), 1);
+        assert_eq!(second.recovery_cycles(), 1);
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// HDB-120 config surface: `--recovery-concurrency` parses,
+    /// defaults to 8, rejects zero, and round-trips through
+    /// `to_run_args`.
+    #[test]
+    fn recovery_concurrency_cli_defaults_and_round_trips() {
+        let defaulted = parse_daemon_cli(&["run".to_string()]).expect("default parse");
+        assert_eq!(
+            defaulted
+                .config()
+                .expect("default config")
+                .recovery_concurrency,
+            DEFAULT_RECOVERY_CONCURRENCY
+        );
+        let parsed = parse_daemon_cli(&[
+            "run".to_string(),
+            "--recovery-concurrency".to_string(),
+            "3".to_string(),
+        ])
+        .expect("parse concurrency");
+        let config = parsed.config().expect("parsed config");
+        assert_eq!(config.recovery_concurrency, 3);
+        let args = config.to_run_args();
+        let position = args
+            .iter()
+            .position(|arg| arg == "--recovery-concurrency")
+            .expect("run args carry the budget");
+        assert_eq!(args[position + 1], "3");
+        assert!(parse_daemon_cli(&[
+            "run".to_string(),
+            "--recovery-concurrency".to_string(),
+            "0".to_string(),
+        ])
+        .is_err());
+    }
+
+    /// HDB-120 visibility: the separated recovery counters and
+    /// the admission gauges reach the `status` payload clients
+    /// read, not only the in-process metrics struct.
+    #[test]
+    fn status_payload_exposes_separated_recovery_counters() {
+        let db = temp_state("status120");
+        let store = Arc::new(SqliteOperationStore::open_local(&db).expect("open store"));
+        let shared = shared_with(store, HashSet::new());
+        if let Ok(mut metrics) = shared.metrics.lock() {
+            metrics.observe_recovery_active(8);
+            metrics.set_recovery_pending(3);
+            metrics.record_recovery_tasks_cancelled(2);
+            metrics.record_recovery_worker_failures(1);
+            metrics.record_recovery_cycle_interrupted();
+        }
+        let status = shared.status_json("status");
+        let exposed = status.get("metrics").expect("metrics payload");
+        assert_eq!(
+            exposed
+                .get("recovery_tasks_cancelled_total")
+                .and_then(Value::as_u64),
+            Some(2)
+        );
+        assert_eq!(
+            exposed
+                .get("recovery_worker_failures_total")
+                .and_then(Value::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            exposed
+                .get("recovery_cycles_interrupted_total")
+                .and_then(Value::as_u64),
+            Some(1)
+        );
+        assert_eq!(
+            exposed.get("recovery_active_max").and_then(Value::as_u64),
+            Some(8)
+        );
+        assert_eq!(
+            exposed.get("recovery_pending").and_then(Value::as_u64),
+            Some(3)
+        );
+        assert_eq!(
+            exposed.get("recovery_cycles").and_then(Value::as_u64),
+            Some(0)
+        );
         let _ = std::fs::remove_file(&db);
     }
 

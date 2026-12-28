@@ -439,6 +439,23 @@ pub trait PageProvider: Send + Sync {
 /// whole-project invalidation instead of a partial notice list.
 /// Each successfully enqueued invalidation increments
 /// `watch_invalidations_total`; ordinary per-path notices never do.
+///
+/// Recovery admission is bounded too (HDB-120): the scheduler only
+/// admits as many per-key tasks as its shared concurrency budget
+/// allows, so `recovery_active_max` never exceeds that budget and
+/// `recovery_pending` reports how many known keys still wait for
+/// admission during a cycle. A task aborted by shutdown counts in
+/// `recovery_tasks_cancelled_total` (together with keys never
+/// admitted because shutdown stopped admission), and a task that
+/// ends in an internal failure (a panic, as opposed to a handled
+/// provider or store failure, which still counts in
+/// `recovery_failures_total`) counts in
+/// `recovery_worker_failures_total`. A cycle with any cancelled or
+/// internally failed task is not a completed cycle: it increments
+/// `recovery_cycles_interrupted_total` instead of
+/// `recovery_cycles`, so a failed cycle never reads as clean
+/// success. Keys skipped by a cancelled or failed task keep their
+/// persisted cursor unmoved and are retried by a later cycle.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonMetrics {
     requests_total: u64,
@@ -449,6 +466,11 @@ pub struct DaemonMetrics {
     offline_refusals: u64,
     gap_refusals: u64,
     recovery_cycles: u64,
+    recovery_cycles_interrupted_total: u64,
+    recovery_tasks_cancelled_total: u64,
+    recovery_worker_failures_total: u64,
+    recovery_active_max: u64,
+    recovery_pending: u64,
     cursor_reads_total: u64,
     recoveries_total: u64,
     recovery_failures_total: u64,
@@ -503,10 +525,55 @@ impl DaemonMetrics {
 
     /// Periodic recovery scheduler cycles completed since start.
     /// One cycle scans every known cursor; it is not by itself an
-    /// effective recovery (see `recoveries_total`).
+    /// effective recovery (see `recoveries_total`). Cycles whose
+    /// tasks were cancelled or failed internally are excluded and
+    /// counted in `recovery_cycles_interrupted_total` instead.
     #[must_use]
     pub fn recovery_cycles(&self) -> u64 {
         self.recovery_cycles
+    }
+
+    /// Recovery cycles interrupted by task cancellation or an
+    /// internal worker failure since start (HDB-120). These cycles
+    /// are not counted in `recovery_cycles`.
+    #[must_use]
+    pub fn recovery_cycles_interrupted_total(&self) -> u64 {
+        self.recovery_cycles_interrupted_total
+    }
+
+    /// Per-key recovery tasks cancelled since start (HDB-120):
+    /// admitted tasks aborted on shutdown, plus known keys that
+    /// were never admitted because shutdown stopped the cycle.
+    /// Their cursors stay unmoved for a later cycle to retry.
+    #[must_use]
+    pub fn recovery_tasks_cancelled_total(&self) -> u64 {
+        self.recovery_tasks_cancelled_total
+    }
+
+    /// Per-key recovery tasks that ended in an internal failure
+    /// since start (HDB-120), such as a panic inside the worker.
+    /// Handled provider or store failures are counted separately
+    /// in `recovery_failures_total` and never land here.
+    #[must_use]
+    pub fn recovery_worker_failures_total(&self) -> u64 {
+        self.recovery_worker_failures_total
+    }
+
+    /// Highest number of recovery tasks admitted at once since
+    /// start (HDB-120). The scheduler budget bounds this value;
+    /// spawned-but-waiting recovery tasks never exceed it either,
+    /// because admission is gradual.
+    #[must_use]
+    pub fn recovery_active_max(&self) -> u64 {
+        self.recovery_active_max
+    }
+
+    /// Known keys waiting for admission right now (HDB-120): the
+    /// not-yet-admitted backlog of a running cycle. It is zero
+    /// outside a cycle and drains to zero as admission proceeds.
+    #[must_use]
+    pub fn recovery_pending(&self) -> u64 {
+        self.recovery_pending
     }
 
     /// Persisted cursors loaded by periodic recovery since start.
@@ -584,9 +651,45 @@ impl DaemonMetrics {
 
     /// Records one completed periodic recovery scheduler cycle.
     /// Callers must not present this as an effective recovery: use
-    /// [`Self::record_recovery_success`] for that.
+    /// [`Self::record_recovery_success`] for that. Cycles with
+    /// cancelled or internally failed tasks must be recorded with
+    /// [`Self::record_recovery_cycle_interrupted`] instead.
     pub fn record_recovery_cycle(&mut self) {
         self.recovery_cycles += 1;
+    }
+
+    /// Records one recovery cycle interrupted by cancellation or
+    /// an internal worker failure (HDB-120).
+    pub fn record_recovery_cycle_interrupted(&mut self) {
+        self.recovery_cycles_interrupted_total += 1;
+    }
+
+    /// Records `count` per-key recovery tasks cancelled by
+    /// shutdown (HDB-120), including keys never admitted.
+    pub fn record_recovery_tasks_cancelled(&mut self, count: u64) {
+        self.recovery_tasks_cancelled_total += count;
+    }
+
+    /// Records `count` per-key recovery tasks that failed
+    /// internally (HDB-120), such as a worker panic. Handled
+    /// provider or store failures use
+    /// [`Self::record_recovery_failure`] instead.
+    pub fn record_recovery_worker_failures(&mut self, count: u64) {
+        self.recovery_worker_failures_total += count;
+    }
+
+    /// Observes `active` admitted recovery tasks (HDB-120) and
+    /// keeps the historical peak in `recovery_active_max`.
+    pub fn observe_recovery_active(&mut self, active: usize) {
+        let active = u64::try_from(active).unwrap_or(u64::MAX);
+        self.recovery_active_max = self.recovery_active_max.max(active);
+    }
+
+    /// Sets how many known keys still wait for admission
+    /// (HDB-120). The scheduler calls this on every admission
+    /// change and resets it to zero when the cycle ends.
+    pub fn set_recovery_pending(&mut self, pending: usize) {
+        self.recovery_pending = u64::try_from(pending).unwrap_or(u64::MAX);
     }
 
     /// Records one persisted cursor loaded by periodic recovery.
