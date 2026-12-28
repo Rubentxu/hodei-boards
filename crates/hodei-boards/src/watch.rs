@@ -18,13 +18,23 @@
 //! delivery instead of letting the client filter. Consuming a wake
 //! never reserves the task; reserving stays the explicit coordinated
 //! claim operation of AG1.
+//!
+//! The incremental consumer is split by reason to change into
+//! private submodules (HDB-178): `subscription` (the actor
+//! visibility registry), `cursor` (the sequenced log), `filter`
+//! (the pure fresh-event selection and gap decision) and
+//! `delivery` (the poll outcome and once-per-operation execution).
+//! This module keeps the public facade: the snapshot driver, the
+//! wake feed, the `WakeConsumer` coordination of one fetch or
+//! execution over those pieces, and re-exports of every item at
+//! its original path.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -40,6 +50,15 @@ use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 use nix::sys::signal::{kill, pthread_sigmask, SigSet, SigmaskHow, Signal};
 use nix::unistd::{getppid, Pid};
+
+mod cursor;
+mod delivery;
+mod filter;
+mod subscription;
+
+pub use cursor::WakeLog;
+pub use delivery::{WakePoll, MAX_WAKE_OPERATION_LEN};
+pub use subscription::{WakeAccess, MAX_WAKE_ACTOR_LEN};
 
 /// Interval between two polls of the watched inputs.
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -379,11 +398,6 @@ impl WatchDriver {
 // sequenced transitions so agents wake only when eligible work
 // appears: a cleared dependency block, a pending question, a review
 // entry or a reservation change.
-
-/// Maximum accepted length of one wake actor identity.
-pub const MAX_WAKE_ACTOR_LEN: usize = 512;
-/// Maximum accepted length of one wake operation identity.
-pub const MAX_WAKE_OPERATION_LEN: usize = 1024;
 
 /// Why an agent should wake for one task.
 ///
@@ -803,240 +817,6 @@ impl WakeFeed {
     }
 }
 
-/// Append-only sequenced wake stream with a retained window.
-///
-/// Sequences start at 1 and increase by one per event, exactly like
-/// the DAE1 remote stream: a consumer cursor is the last sequence it
-/// consumed, events at or below it are duplicates, and when the
-/// retained window jumps past a cursor the consumer sees an explicit
-/// gap instead of silently resuming mid-stream.
-#[derive(Debug, Clone)]
-pub struct WakeLog {
-    events: Vec<WakeEvent>,
-    earliest_retained: u64,
-    next_sequence: u64,
-}
-
-impl WakeLog {
-    /// Creates an empty log (latest sequence 0, nothing retained).
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            events: Vec::new(),
-            earliest_retained: 0,
-            next_sequence: 1,
-        }
-    }
-
-    /// Sequences and stores one draft, returning the stored event.
-    pub fn append(&mut self, draft: WakeDraft) -> WakeEvent {
-        let event = WakeEvent {
-            sequence: self.next_sequence,
-            operation_id: draft.operation_id,
-            kind: draft.kind,
-            reason: draft.reason,
-            suggestion_does_not_reserve: true,
-        };
-        self.next_sequence = self.next_sequence.saturating_add(1);
-        if self.earliest_retained == 0 {
-            self.earliest_retained = event.sequence;
-        }
-        self.events.push(event.clone());
-        event
-    }
-
-    /// Sequences and stores every draft, in order.
-    pub fn append_all(&mut self, drafts: Vec<WakeDraft>) -> Vec<WakeEvent> {
-        drafts.into_iter().map(|draft| self.append(draft)).collect()
-    }
-
-    /// Last assigned sequence (0 before the first event).
-    #[must_use]
-    pub fn latest_sequence(&self) -> u64 {
-        self.next_sequence.saturating_sub(1)
-    }
-
-    /// First sequence still retained (0 when nothing was appended).
-    #[must_use]
-    pub fn earliest_available(&self) -> u64 {
-        self.earliest_retained
-    }
-
-    /// Events currently retained, in sequence order.
-    #[must_use]
-    pub fn events(&self) -> &[WakeEvent] {
-        &self.events
-    }
-
-    /// Number of retained events.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.events.len()
-    }
-
-    /// Whether no event is retained.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.events.is_empty()
-    }
-
-    /// Drops every retained event below `sequence`, as a lagging
-    /// source window does. Sequences are never reused afterwards.
-    pub fn retain_from(&mut self, sequence: u64) {
-        if sequence <= self.earliest_retained {
-            return;
-        }
-        self.events.retain(|event| event.sequence >= sequence);
-        self.earliest_retained = if self.events.is_empty() {
-            sequence
-        } else {
-            self.events[0].sequence
-        };
-    }
-
-    /// Retained events strictly after `after_sequence`, in order:
-    /// the missed events a reconnecting consumer recovers.
-    #[must_use]
-    pub fn missed_after(&self, after_sequence: u64) -> Vec<WakeEvent> {
-        self.events
-            .iter()
-            .filter(|event| event.sequence > after_sequence)
-            .cloned()
-            .collect()
-    }
-}
-
-/// Identity-based visibility registry for wake consumers.
-///
-/// Maps a verified actor identity to the task ids it may read.
-/// Hosted surfaces fill it from their authorizer; the local profile
-/// fills it from its declared actor scope. Filtering happens here,
-/// before delivery: an event whose task the actor cannot read never
-/// leaves the consumer, so no payload reaches an unauthorized actor
-/// for the client to filter out afterwards. Clones share one
-/// registry, so revoking an actor takes effect on live consumers.
-#[derive(Debug, Clone, Default)]
-pub struct WakeAccess {
-    grants: Arc<Mutex<HashMap<String, BTreeSet<String>>>>,
-}
-
-impl WakeAccess {
-    /// Creates an empty registry (no actor registered).
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn lock_grants(&self) -> std::sync::MutexGuard<'_, HashMap<String, BTreeSet<String>>> {
-        self.grants
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    /// Grants `actor` visibility of `task_ids`, registering the actor.
-    ///
-    /// Returns `false` without registering when the actor identity
-    /// is empty, overlong or contains control characters.
-    pub fn grant(
-        &self,
-        actor: &str,
-        task_ids: impl IntoIterator<Item = impl Into<String>>,
-    ) -> bool {
-        if actor.is_empty()
-            || actor.len() > MAX_WAKE_ACTOR_LEN
-            || actor.chars().any(char::is_control)
-        {
-            return false;
-        }
-        let mut grants = self.lock_grants();
-        let visible = grants.entry(actor.to_string()).or_default();
-        visible.extend(
-            task_ids
-                .into_iter()
-                .map(Into::into)
-                .filter(|task_id| !task_id.is_empty()),
-        );
-        true
-    }
-
-    /// Revokes every visibility of `actor` and unregisters it: live
-    /// consumers of that actor stop receiving events immediately.
-    pub fn revoke_actor(&self, actor: &str) {
-        self.lock_grants().remove(actor);
-    }
-
-    /// Revokes only `task_id` for `actor`; the actor stays registered.
-    pub fn revoke_task(&self, actor: &str, task_id: &str) {
-        if let Some(visible) = self.lock_grants().get_mut(actor) {
-            visible.remove(task_id);
-        }
-    }
-
-    /// Whether `actor` is registered (may hold a wake subscription).
-    #[must_use]
-    pub fn actor_registered(&self, actor: &str) -> bool {
-        self.lock_grants().contains_key(actor)
-    }
-
-    /// Whether `actor` may read `task_id` right now.
-    #[must_use]
-    pub fn can_read(&self, actor: &str, task_id: &str) -> bool {
-        self.lock_grants()
-            .get(actor)
-            .is_some_and(|visible| visible.contains(task_id))
-    }
-}
-
-/// Outcome of one [`WakeConsumer::fetch`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WakePoll {
-    /// Fresh visible events ready to execute, in sequence order.
-    Ready(Vec<WakeEvent>),
-    /// Nothing fresh for this actor: every retained event was
-    /// already consumed, executed, or invisible to the actor.
-    UpToDate {
-        /// Cursor sequence the fetch compared against the log.
-        cursor_sequence: u64,
-        /// Events at or below the cursor skipped as duplicates.
-        duplicates_skipped: usize,
-    },
-    /// The retained window jumped past the consumer cursor (a
-    /// lagging source). No payload is delivered and coverage is
-    /// declared incomplete; the consumer must rebuild or reset its
-    /// cursor before resuming.
-    Gap {
-        /// First sequence that would continue the cursor.
-        expected_next: u64,
-        /// First sequence the log still retains.
-        earliest_available: u64,
-    },
-    /// The actor is no longer registered: delivery is interrupted
-    /// and no payload was handed out.
-    Revoked {
-        /// Actor whose access was revoked.
-        actor: String,
-    },
-}
-
-impl WakePoll {
-    /// Whether this outcome certifies complete coverage. Only a gap
-    /// leaves coverage incomplete; a lagging source never reports
-    /// itself up to date.
-    #[must_use]
-    pub const fn coverage_complete(&self) -> bool {
-        !matches!(self, Self::Gap { .. })
-    }
-
-    /// Events to execute (empty unless `Ready`).
-    #[must_use]
-    pub fn events(&self) -> &[WakeEvent] {
-        match self {
-            Self::Ready(events) => events,
-            Self::UpToDate { .. } | Self::Gap { .. } | Self::Revoked { .. } => &[],
-        }
-    }
-}
-
 /// One actor's wake consumer: its own cursor plus the set of
 /// operation identities it already executed.
 ///
@@ -1107,36 +887,29 @@ impl WakeConsumer {
                 actor: self.actor.clone(),
             };
         }
-        let expected_next = self.cursor.saturating_add(1);
-        if self.cursor > 0 && log.earliest_available() > expected_next {
+        if let Some((expected_next, earliest_available)) =
+            filter::gap_window(self.cursor, log.earliest_available())
+        {
             return WakePoll::Gap {
                 expected_next,
-                earliest_available: log.earliest_available(),
+                earliest_available,
             };
         }
-        let mut duplicates_skipped = 0usize;
-        let mut ready = Vec::new();
-        for event in log.events() {
-            if event.sequence <= self.cursor {
-                duplicates_skipped += 1;
-                continue;
-            }
-            if self.executed_operations.contains(&event.operation_id) {
-                continue;
-            }
-            if !self.access.can_read(&self.actor, event.kind.task_id()) {
-                continue;
-            }
-            ready.push(event.clone());
-        }
+        let selection = filter::select_fresh(
+            log.events(),
+            self.cursor,
+            &self.executed_operations,
+            &self.actor,
+            &self.access,
+        );
         self.cursor = self.cursor.max(log.latest_sequence());
-        if ready.is_empty() {
+        if selection.ready.is_empty() {
             WakePoll::UpToDate {
                 cursor_sequence: self.cursor,
-                duplicates_skipped,
+                duplicates_skipped: selection.duplicates_skipped,
             }
         } else {
-            WakePoll::Ready(ready)
+            WakePoll::Ready(selection.ready)
         }
     }
 
@@ -1145,19 +918,7 @@ impl WakeConsumer {
     /// duplicated deliveries of an executed operation are skipped:
     /// one operation identity yields at most one execution.
     pub fn execute(&mut self, events: &[WakeEvent], handler: &mut dyn FnMut(&WakeEvent)) -> usize {
-        let mut executed = 0usize;
-        for event in events {
-            if event.operation_id.is_empty()
-                || event.operation_id.len() > MAX_WAKE_OPERATION_LEN
-                || self.executed_operations.contains(&event.operation_id)
-            {
-                continue;
-            }
-            handler(event);
-            self.executed_operations.insert(event.operation_id.clone());
-            executed += 1;
-        }
-        executed
+        delivery::execute_pending(events, &mut self.executed_operations, handler)
     }
 }
 
