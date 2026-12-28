@@ -2217,4 +2217,131 @@ mod tests {
             .any(|note| note == "custody-expired"));
         assert_eq!(assessed.members[0].custody_matched, Some(false));
     }
+
+    #[test]
+    fn publication_partial_and_repeated_traversal_is_equivalent() {
+        // Partial traversal: one page carrying the report fact is
+        // ingested, then the publication is assessed against a
+        // custody snapshot that seals only one of its two members.
+        let fact = report_fact(FabricReportOutcome::Published, Some(bundle()));
+        let page = FabricFactPage {
+            run_id: "run-1".to_string(),
+            facts: vec![fact.clone()],
+            next_page_token: Some("tok-1".to_string()),
+            complete: false,
+            version: 1,
+        };
+        let mut ledger = FabricCursorLedger::new("exec-1");
+        let first_ingest = ledger.ingest_page(&page, Some("run-1")).expect("ingest");
+        assert_eq!(first_ingest.new_identities.len(), 1);
+        assert_eq!(first_ingest.duplicate_count, 0);
+        assert!(!first_ingest.coverage.complete);
+        assert!(first_ingest.coverage.partial);
+        assert_eq!(ledger.next_page_token.as_deref(), Some("tok-1"));
+
+        let partial_custody = FabricCustodySnapshot {
+            sealed: vec![FabricCustodyObject {
+                name: "index.html".to_string(),
+                digest: format!("sha256:{SHA_A}"),
+                size_bytes: 10,
+                reference: None,
+                stage_id: None,
+            }],
+            held: vec!["data.json".to_string()],
+            takes_more: true,
+            expired: false,
+        };
+        let assessed = assess_publication(&fact, Some(&partial_custody)).expect("assess");
+        assert_eq!(assessed.availability, FabricAvailability::CustodyMissing);
+        assert!(!assessed.accredits_criterion);
+        assert_eq!(assessed.members.len(), 2);
+        assert_eq!(assessed.members[0].custody_matched, Some(true));
+        assert_eq!(assessed.members[1].custody_matched, Some(false));
+        assert!(assessed
+            .limitations
+            .iter()
+            .any(|note| note == "report-published-declares-not-proves"));
+        assert!(assessed
+            .limitations
+            .iter()
+            .any(|note| note == "custody-takes-more"));
+        assert!(assessed
+            .limitations
+            .iter()
+            .any(|note| note.starts_with("custody-missing-members:data.json")));
+        assert_eq!(
+            assessed.publication_id.as_ref().expect("pub").stable_key(),
+            "publication-id:pub-1"
+        );
+        assert_eq!(assessed.fact_identity, fact.envelope.identity());
+
+        let record = assessed.to_evidence_record(
+            "run-1",
+            "TASK-1",
+            Some("src-1".to_string()),
+            Some(SHA_A.to_string()),
+            &criterion_identity("Criterion holds"),
+            "Criterion holds",
+            1_900_000_000,
+        );
+        record.validate().expect("evidence valid");
+        assert_eq!(record.knowledge_class, KnowledgeClass::Declared);
+        assert_eq!(record.result, Some(ExecutionResult::NotRun));
+        let derived = derive_support_state(&record, true, |_| ArtifactState::Available);
+        assert!(!derived.fulfills());
+
+        // Repeated traversal: re-ingesting the same page and
+        // re-assessing the same fact reproduce the same verdicts,
+        // identities and evidence record instead of duplicating or
+        // drifting.
+        let replay = ledger.ingest_page(&page, Some("run-1")).expect("replay");
+        assert_eq!(replay.new_identities.len(), 0);
+        assert_eq!(replay.duplicate_count, 1);
+        assert_eq!(ledger.fact_identities.len(), 1);
+        assert_eq!(ledger.duplicates_skipped, 1);
+        assert_eq!(replay.coverage.observed_sequences, vec![5]);
+        assert_eq!(replay.coverage.per_origin, first_ingest.coverage.per_origin);
+        assert_eq!(replay.coverage.gaps, first_ingest.coverage.gaps);
+        assert_eq!(replay.coverage.complete, first_ingest.coverage.complete);
+
+        let reassessed = assess_publication(&fact, Some(&partial_custody)).expect("assess again");
+        assert_eq!(reassessed, assessed);
+        let record_again = reassessed.to_evidence_record(
+            "run-1",
+            "TASK-1",
+            Some("src-1".to_string()),
+            Some(SHA_A.to_string()),
+            &criterion_identity("Criterion holds"),
+            "Criterion holds",
+            1_900_000_000,
+        );
+        assert_eq!(record_again.id, record.id);
+        assert_eq!(record_again.producer, record.producer);
+        assert_eq!(record_again.artifacts, record.artifacts);
+        assert_eq!(record_again.references, record.references);
+        assert_eq!(record_again.note, record.note);
+
+        // Partial states stay visible on repetition: a skipped
+        // step and a published step without a bundle name no
+        // publication and carry no members.
+        let skipped = report_fact(FabricReportOutcome::Skipped, None);
+        let skipped_assessed = assess_publication(&skipped, None).expect("skipped");
+        assert_eq!(
+            skipped_assessed.availability,
+            FabricAvailability::NotPublished
+        );
+        assert_eq!(skipped_assessed.publication_id, None);
+        assert!(skipped_assessed.members.is_empty());
+        let skipped_again = assess_publication(&skipped, None).expect("skipped again");
+        assert_eq!(skipped_again, skipped_assessed);
+
+        let no_bundle = report_fact(FabricReportOutcome::Published, None);
+        let no_bundle_assessed = assess_publication(&no_bundle, None).expect("no bundle");
+        assert_eq!(
+            no_bundle_assessed.availability,
+            FabricAvailability::DeclaredWithoutBundle
+        );
+        assert_eq!(no_bundle_assessed.publication_id, None);
+        assert!(no_bundle_assessed.members.is_empty());
+    }
 }
