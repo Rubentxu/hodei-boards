@@ -63,6 +63,13 @@ while it remains the CLI aggregator (sync, hooks, worktree, daemon,
 ...): any change there widens to broad coverage instead of being
 misclassified as an edit.
 
+The CLI questions family (``task_questions.rs``, extracted from
+``cli.rs`` in HDB-144) is not pilot scope and never inherits the edit
+pilot: a change there selects only the questions test binaries
+(``task_questions`` and ``decisions_questions``) in the plan, and the
+effective gate still runs every pipeline suite in full for this
+non-pilot selection, exactly as for any other targeted test file.
+
 This module is pure standard library and never downloads anything.
 Changed files come from ``--files``, ``$HDB126_CHANGED_FILES``, or the
 git change providers (HDB-131). Three providers are kept separate and
@@ -179,6 +186,21 @@ PILOT_FILES = {
     "crates/hodei-boards/tests/cli.rs",
 }
 
+# CLI questions family (HDB-144): the `task ask` / `task answer`
+# module extracted from cli.rs. Deliberately NOT in PILOT_FILES: a
+# change here must never be classified as an edit or select the pilot
+# suite. The plan selects only the family's own test binaries; the
+# HDB-141 effective gate treats this as any other non-pilot targeted
+# selection and still runs every pipeline suite in full.
+QUESTIONS_FILES = {
+    "crates/hodei-boards/src/task_questions.rs",
+}
+
+QUESTIONS_TEST_SUITES = [
+    "workspace-tests(hodei-boards::task_questions)",
+    "workspace-tests(hodei-boards::decisions_questions)",
+]
+
 # Crates whose public surface is a shared contract for the composition.
 SHARED_CRATE_PREFIXES = (
     "crates/hodei-boards-core/",
@@ -245,6 +267,8 @@ def classify(path: str) -> tuple[str, list[str]]:
         return "shared-contract", list(PIPELINE_SUITES)
     if normalized in PILOT_FILES:
         return "pilot-edit", ["compat", PILOT_SUITE]
+    if normalized in QUESTIONS_FILES:
+        return "questions-family", list(QUESTIONS_TEST_SUITES)
     match = TEST_FILE_RE.match(normalized)
     if match:
         suite = f"workspace-tests({match.group('crate')}::{match.group('name')})"

@@ -108,6 +108,62 @@ class PilotSelectionTest(unittest.TestCase):
                       decision["command"])
 
 
+class QuestionsFamilySelectionTest(unittest.TestCase):
+    """HDB-144: the extracted CLI questions family is not the edit pilot."""
+
+    MODULE = "crates/hodei-boards/src/task_questions.rs"
+    SUITES = [
+        "workspace-tests(hodei-boards::task_questions)",
+        "workspace-tests(hodei-boards::decisions_questions)",
+    ]
+
+    def test_module_selects_family_binaries_not_pilot(self):
+        self.assertNotIn(self.MODULE, sel.PILOT_FILES)
+        plan = sel.build_plan([self.MODULE])
+        self.assertEqual(plan["mode"], "targeted")
+        self.assertEqual(plan["categories"][self.MODULE], "questions-family")
+        self.assertEqual(sorted(plan["selectedSuites"]), sorted(self.SUITES))
+        self.assertNotIn(sel.PILOT_SUITE, plan["selectedSuites"])
+        self.assertNotIn("workspace-tests", plan["selectedSuites"])
+        self.assertNotIn("compat", plan["selectedSuites"])
+        for suite, binary in (
+            (self.SUITES[0], "task_questions"),
+            (self.SUITES[1], "decisions_questions"),
+        ):
+            decision = [d for d in plan["decisions"] if d["suite"] == suite][0]
+            self.assertTrue(decision["selected"], suite)
+            self.assertEqual(
+                decision["command"],
+                f"cargo test --offline -p hodei-boards --test {binary}",
+                suite,
+            )
+            self.assertIn(f"questions-family:{self.MODULE}", decision["reasons"])
+
+    def test_module_gate_runs_full_for_every_pipeline_suite(self):
+        # Effective consumption stays pilot-only (HDB-141): a targeted
+        # questions plan never omits or narrows a pipeline suite.
+        plan = sel.build_plan([self.MODULE])
+        for suite in sel.PIPELINE_SUITES:
+            decision, reason = sel.decide_gate(
+                suite, plan, acceptance_binding(), compilation_key(), None
+            )
+            self.assertEqual(decision, sel.GATE_RUN_FULL, suite)
+            self.assertEqual(reason, "non-pilot-selection:targeted", suite)
+
+    def test_mixed_questions_and_cli_widens(self):
+        plan = sel.build_plan([self.MODULE, "crates/hodei-boards/src/cli.rs"])
+        self.assertEqual(plan["mode"], "broad")
+        self.assertEqual(plan["selectedSuites"], sel.PIPELINE_SUITES)
+        self.assertEqual(plan["categories"][self.MODULE], "questions-family")
+        self.assertNotIn(sel.PILOT_SUITE, plan["selectedSuites"])
+
+    def test_family_test_file_stays_a_single_binary(self):
+        plan = sel.build_plan(["crates/hodei-boards/tests/task_questions.rs"])
+        self.assertEqual(plan["mode"], "targeted")
+        self.assertEqual(plan["selectedSuites"], [self.SUITES[0]])
+        self.assertNotIn(sel.PILOT_SUITE, plan["selectedSuites"])
+
+
 class BroadSelectionTest(unittest.TestCase):
     def assert_broad(self, path, trigger_prefix):
         plan = sel.build_plan([path])
