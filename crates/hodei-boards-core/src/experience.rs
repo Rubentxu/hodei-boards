@@ -1984,4 +1984,82 @@ mod tests {
             .collect();
         assert_eq!(ids, ["TASK-1"]);
     }
+
+    #[test]
+    fn tenant_switch_purges_derived_state_but_focus_survives_refresh_within_scope() {
+        let tenant_a = scope("tenant-a", Some("acme"), "src-acme");
+        let tenant_b = scope("tenant-b", Some("acme"), "src-acme");
+        let mut shell = ShellState::new(tenant_a.clone(), "alice");
+        shell.put("my-work", "TASK-1 of tenant-a");
+        shell.put("query:open-mine", "saved view of tenant-a");
+        shell.focus_mut().set_ready(vec![
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-3".to_string(),
+        ]);
+        shell.focus_mut().move_next();
+        assert!(shell.focus_mut().toggle_mark_focused());
+        assert_eq!(shell.focus().focused_id(), Some("TASK-2"));
+        assert_eq!(shell.get("my-work"), Some("TASK-1 of tenant-a"));
+
+        // Refresh inside the same scope keeps the selection by id
+        // (not by index), keeps marks still present and drops the
+        // vanished ones, and leaves the cached views served.
+        shell
+            .focus_mut()
+            .set_ready(vec!["TASK-3".to_string(), "TASK-2".to_string()]);
+        assert_eq!(shell.focus().state(), NavState::Ready);
+        assert_eq!(shell.focus().focused_id(), Some("TASK-2"));
+        assert_eq!(shell.focus().focused_index(), Some(1));
+        assert_eq!(shell.focus().marked_ids(), ["TASK-2"]);
+        assert_eq!(shell.get("my-work"), Some("TASK-1 of tenant-a"));
+        assert_eq!(shell.get("query:open-mine"), Some("saved view of tenant-a"));
+
+        // The saved query of tenant-a never widens into tenant-b:
+        // executed over a mixed authorized slice it only returns
+        // its own scope.
+        let query = SavedQuery::new(
+            "open-mine",
+            "Open mine",
+            "alice",
+            tenant_a.clone(),
+            WorkFilter::default(),
+        )
+        .expect("query");
+        let authorized = vec![
+            task("TASK-1", &["alice"], &tenant_a),
+            task("TASK-9", &["alice"], &tenant_b),
+        ];
+        let hits = execute_saved_query(&query, &authorized, &BTreeMap::new(), true, "alice", 100);
+        let hit_ids: Vec<&str> = hits.iter().map(|item| item.task_id.as_str()).collect();
+        assert_eq!(hit_ids, ["TASK-1"]);
+        assert_eq!(hits[0].scope, tenant_a);
+
+        // Changing tenant purges every derived view and resets the
+        // focus list before the new scope is shown: nothing from
+        // tenant-a survives, and the principal is unchanged.
+        let purged = shell.switch_scope(tenant_b.clone());
+        assert_eq!(purged, 2);
+        assert_eq!(shell.scope(), &tenant_b);
+        assert_eq!(shell.principal(), "alice");
+        assert_eq!(shell.cache_len(), 0);
+        assert_eq!(shell.get("my-work"), None);
+        assert_eq!(shell.get("query:open-mine"), None);
+        assert_eq!(shell.focus().state(), NavState::Loading);
+        assert!(shell.focus().items().is_empty());
+        assert_eq!(shell.focus().focused_id(), None);
+        assert!(shell.focus().marked_ids().is_empty());
+
+        // The new tenant loads its own selection and cache from
+        // scratch, and a principal switch purges them again.
+        shell.focus_mut().set_ready(vec!["TASK-9".to_string()]);
+        assert_eq!(shell.focus().focused_id(), Some("TASK-9"));
+        shell.put("my-work", "TASK-9 of tenant-b");
+        assert_eq!(shell.get("my-work"), Some("TASK-9 of tenant-b"));
+        let purged = shell.switch_principal("bob");
+        assert_eq!(purged, 1);
+        assert_eq!(shell.principal(), "bob");
+        assert_eq!(shell.get("my-work"), None);
+        assert_eq!(shell.focus().state(), NavState::Loading);
+    }
 }
