@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import statistics
 import subprocess
@@ -178,15 +179,17 @@ class Finding:
 # doc comment) therefore never produce - or satisfy - a finding.
 # ---------------------------------------------------------------------------
 
-_RAW_PREFIX_RE = re.compile(r"(?:br|r)(#+)\"")
+_RAW_PREFIX_RE = re.compile(r"(?:br|r)(#*)\"")
 # Token scanner: block-comment openers, line comments, raw/byte/plain
 # strings and char literals. Matches are consumed whole, so a "//"
 # or a quote inside a string or comment is never read as code.
 # The raw alternative comes first so its hash-count group is group 2
 # (group 1 is the named raw group itself); the tempered body stops at
 # the matching quote-plus-hashes terminator via backreference \2.
+# Zero hashes are valid Rust too (r"...", br"..."): (#*) covers them,
+# and the empty backreference then terminates at the first quote.
 _TOKEN_RE = re.compile(
-    r"(?P<raw>(?<![A-Za-z0-9_])(?:br|r)(#+)\"(?:(?!\"\2)[\s\S])*\"\2)"
+    r"(?P<raw>(?<![A-Za-z0-9_])(?:br|r)(#*)\"(?:(?!\"\2)[\s\S])*\"\2)"
     r"|(?P<block>/\*)"
     r"|(?P<line>//[^\n]*)"
     r"|(?P<string>(?<![A-Za-z0-9_])b?\"(?:\\.|[^\"\\])*\")"
@@ -460,13 +463,16 @@ def _declaration_in_block(
     literal = _first_literal(literals, id_end, close)
     if literal is None or masked[id_end:literal[0]].strip():
         return None
+    # The help field may precede id (field order is not assumed):
+    # search the whole block, not only from id onward.
+    block_start = open_index + 1
     for field_name in help_fields:
         help_match = re.search(
-            r"\b" + field_name + r"\s*:\s*&\[", masked[id_start:close]
+            r"\b" + field_name + r"\s*:\s*&\[", masked[block_start:close]
         )
         if help_match is None:
             continue
-        bracket_open = id_start + help_match.end() - 1
+        bracket_open = block_start + help_match.end() - 1
         bracket_close = masked.find("]", bracket_open, close)
         if bracket_close == -1:
             continue
@@ -510,15 +516,37 @@ def _extract_declarations_live(
             )
             if declaration is not None:
                 found.append(declaration)
-    for match in re.finditer(
-        r'(?<![A-Za-z0-9_])mcp\s*\(\s*"[^"]+",\s*"([^"]+)",\s*"[^"]+",'
-        r'\s*&\[([^\]]*)\]',
-        live,
-        re.S,
-    ):
-        tokens = re.findall(r'"([^"]+)"', match.group(2))
-        if tokens:
-            found.append((match.start(), match.group(1), tokens))
+    # MCP mapping calls are located on the masked text (comments,
+    # literal contents and cfg(test) fixtures blanked, exactly like
+    # the other detectors) and their arguments are read back from the
+    # literal spans: positional (tool, id, command, help array, ...).
+    # An mcp(...) spelled inside a string therefore declares nothing.
+    for match in re.finditer(r"(?<![A-Za-z0-9_])mcp\s*\(", masked):
+        open_paren = match.end() - 1
+        depth = 0
+        close_paren = None
+        for index in range(open_paren, len(masked)):
+            if masked[index] == "(":
+                depth += 1
+            elif masked[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    close_paren = index
+                    break
+        if close_paren is None:
+            continue
+        bracket_open = masked.find("&[", match.end(), close_paren)
+        if bracket_open == -1:
+            continue
+        bracket_close = masked.find("]", bracket_open, close_paren)
+        if bracket_close == -1:
+            continue
+        before = [value for start, end, value in literals
+                  if match.end() <= start and end <= bracket_open]
+        tokens = [value for start, end, value in literals
+                  if bracket_open < start and end <= bracket_close]
+        if len(before) >= 2 and tokens:
+            found.append((match.start(), before[1], tokens))
     found.sort(key=lambda item: item[0])
     return [
         (capability_id, tokens, _line_at(live, offset))
@@ -669,7 +697,11 @@ class MetricComparison:
 
 
 def _median(samples: list[float]) -> float | None:
-    return statistics.median(samples) if samples else None
+    # Non-finite samples (NaN/inf from a foreign metrics file) have no
+    # usable median; they are reported as no median, never as "nans".
+    if not samples or any(not math.isfinite(v) for v in samples):
+        return None
+    return statistics.median(samples)
 
 
 def compare_gate_cost(
@@ -715,15 +747,25 @@ def compare_gate_cost(
         current_samples = _samples(current_metrics.get(name))
         base_median = _median(base_samples)
         now_median = _median(current_samples)
-        if not base_samples or not current_samples:
+        non_finite = (
+            any(not math.isfinite(v) for v in base_samples)
+            or any(not math.isfinite(v) for v in current_samples)
+        )
+        if not base_samples or not current_samples or non_finite:
             comparisons.append(MetricComparison(
                 name, "missing-samples", base_median, now_median,
                 len(base_samples), len(current_samples),
             ))
+            detail = (
+                "non-finite samples on one side; advisory until stable "
+                "(declared: missing-samples)"
+                if non_finite else
+                "missing samples on one side; advisory until stable "
+                "(declared: missing-samples)"
+            )
             findings.append(Finding(
                 "gate-cost-drift", metrics_label, name,
-                "missing samples on one side; advisory until stable "
-                "(declared: missing-samples)",
+                detail,
                 kind="measured", metrics_ref=metrics_ref,
             ))
             continue
@@ -983,6 +1025,8 @@ def _timed(command: list[str], samples: int) -> list[float]:
 
 
 def measure_metrics(root: Path, samples: int) -> dict[str, Any]:
+    if samples < 1:
+        raise DebtError(f"--samples must be >= 1, got {samples}")
     script_dir = Path(__file__).resolve().parent
     steps = {
         "debt-scan": [sys.executable, str(script_dir / "debt_warn.py"),

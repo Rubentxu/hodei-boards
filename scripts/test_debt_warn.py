@@ -152,6 +152,21 @@ class SeededDetectionTest(unittest.TestCase):
             [],
         )
 
+    def test_cli_help_before_id_still_blocks(self):
+        # Reviewer probe B3: field order is not assumed; a probe
+        # stated before id is still this declaration's probe.
+        catalog = GOOD_CATALOG + "\n" + (
+            'const REV: &[PilotCapability] = &[PilotCapability '
+            '{ cli_help: &["task", "revprobe"], id: "task.rev" }];\n'
+        )
+        tree = make_tree(self, catalog=catalog)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "FAIL")
+        self.assertEqual(
+            [(f.rule, f.subject) for f in report.new_blocking],
+            [("unhandled-capability", "task.rev")],
+        )
+
     def test_duplicate_capability_blocks(self):
         catalog = GOOD_CATALOG + "\n" + \
             'const DUP: &[PilotCapability] = &[PilotCapability { id: "task.edit", cli_help: &["task", "edit"], }];\n'
@@ -350,6 +365,55 @@ mod tests {
             [],
         )
 
+    def test_mcp_call_inside_raw_string_is_not_a_declaration(self):
+        # Reviewer probe B1: an mcp(...) spelled inside a literal is
+        # data, not a mapping-table declaration.
+        catalog = GOOD_CATALOG + (
+            'const DOCM: &str = r#"mcp("toolx", "task.mcpraw", '
+            '"task mcpraw", &["task", "mcpraw"], "")"#;\n'
+        )
+        tree = make_tree(self, catalog=catalog)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "PASS", dw.render(
+            report, tree, Path("baseline.json")))
+        self.assertEqual(report.new_blocking, [])
+
+    def test_real_mcp_mapping_without_handler_still_blocks(self):
+        catalog = GOOD_CATALOG + (
+            'const T: &[McpMapping] = &[mcp("task_teleport", '
+            '"task.teleport", "task teleport", &["task", "teleport"], "")];\n'
+        )
+        tree = make_tree(self, catalog=catalog)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "FAIL")
+        self.assertEqual(
+            [(f.rule, f.subject) for f in report.new_blocking],
+            [("unhandled-capability", "task.teleport")],
+        )
+
+    def test_zero_hash_raw_string_keeps_following_code(self):
+        # Reviewer probe B2a: r"// x" is a raw string with zero
+        # hashes; the // inside it is not a comment, so the sleep
+        # after it on the same line is real (advisory) code.
+        edit = EDIT_OK + 'fn f() { let _ = r"// x"; std::thread::sleep(y); }\n'
+        tree = make_tree(self, edit=edit)
+        report = dw.evaluate(tree, baseline_for(make_tree(self)))
+        self.assertEqual(report.verdict, "PASS")
+        signal = [f for f in report.warnings
+                  if f.rule == "textual-cost-signal"]
+        self.assertEqual([(f.subject,) for f in signal],
+                         [("thread::sleep",)])
+
+    def test_zero_hash_raw_string_keeps_following_literal(self):
+        # Reviewer probe B2b: same-line "task" after r"// x" in
+        # cli.rs is a real dispatch literal, not comment text.
+        cli = 'pub fn run() { let _ = r"// x"; let _ = "task"; let _ = "edit"; }\n'
+        tree = make_tree(self, cli=cli)
+        report = dw.evaluate(tree, baseline_for(tree))
+        self.assertEqual(report.verdict, "PASS", dw.render(
+            report, tree, Path("baseline.json")))
+        self.assertEqual(report.new_blocking, [])
+
     def test_handler_literal_only_in_comment_still_blocks(self):
         # The inverse inertness: a comment cannot satisfy a handler.
         cli = GOOD_CLI + '// "teleport" used to be dispatched here\n'
@@ -417,6 +481,40 @@ class MeasurementDeclarationTest(unittest.TestCase):
         with self.assertRaises(dw.DebtError):
             dw.evaluate(tree, baseline,
                         {"debt-scan": {"samplesS": [0.1]}}, "m.json")
+
+    def test_non_finite_samples_are_declared_missing_not_measured(self):
+        tree = make_tree(self)
+        baseline = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [0.10, 0.11, 0.12]}})
+        report = dw.evaluate(
+            tree, baseline,
+            {"debt-scan": {"samplesS": [float("nan")] * 3}}, "m.json")
+        self.assertEqual(report.verdict, "PASS")
+        self.assertEqual(report.measurement, "insufficient-samples")
+        self.assertEqual(report.comparisons[0].status, "missing-samples")
+        self.assertIsNone(report.comparisons[0].current_median)
+        text = dw.render(report, tree, Path("baseline.json"))
+        self.assertNotIn("nans", text)
+        self.assertIn("non-finite samples", text)
+
+        infinite = baseline_for(
+            tree, metrics={"debt-scan": {"samplesS": [float("inf")] * 3}})
+        report = dw.evaluate(
+            tree, infinite,
+            {"debt-scan": {"samplesS": [0.10, 0.11, 0.12]}}, "m.json")
+        self.assertEqual(report.measurement, "insufficient-samples")
+        self.assertEqual(report.comparisons[0].status, "missing-samples")
+        self.assertIsNone(report.comparisons[0].baseline_median)
+
+    def test_measure_samples_below_one_is_typed_error(self):
+        # Never a traceback: --samples 0 must fail typed (exit 2)
+        # instead of dying inside statistics.median.
+        with self.assertRaises(dw.DebtError):
+            dw.measure_metrics(REPO_ROOT, 0)
+        code = dw.main(["measure", "--samples", "0"])
+        self.assertEqual(code, 2)
+        code = dw.main(["measure", "--samples", "-1"])
+        self.assertEqual(code, 2)
 
     def test_check_never_rewrites_the_baseline(self):
         tree = make_tree(self)
