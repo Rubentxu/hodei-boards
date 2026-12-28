@@ -12,6 +12,29 @@
 //! cases behind them (claims, context capsules, dossier, evidence,
 //! execution outbox). Board behaviour is implemented here; the pure
 //! domain rules stay in `hodei-boards-core`.
+//!
+//! # Synchronization guarantees
+//!
+//! Sync and change-apply outcomes use one presentation vocabulary
+//! ([`sync_presentation`]): `prepared`, `applied_local`,
+//! `pending_remote` and `confirmed_by_receipt`. A local receipt
+//! proves the local write only, so a locally applied item stays
+//! `applied_local` and pending remote confirmation; only a remote
+//! receipt presented in the report can produce
+//! `confirmed_by_receipt`, which the local surfaces never present.
+//! Conflicts are retained (a publishing run preserves the candidate)
+//! and present as `prepared` (the detail stays on the report item);
+//! resolving them is explicit, never automatic. Runs are synchronous with no
+//! cancellation token or state: an interrupted run produces no
+//! report, and retrying reuses confirmed receipts by operation
+//! identity (a repeated sync converges to a no-change local receipt
+//! at the same resulting revision) without ever upgrading a local
+//! success to a remote confirmation. Permissions fail closed in
+//! [`task_changes::sync_changes`] (mode, source policy, specific
+//! decision grants, allow-list, visible scope, token binding and
+//! claim revalidation), while presentation itself performs no
+//! authorization. See [`sync_presentation`] and
+//! [`task_changes::sync_changes`] for the full contract.
 
 #![forbid(unsafe_code)]
 
@@ -61,7 +84,9 @@ pub mod registry;
 /// Bounded semantic explanation composed from eligibility and
 /// evidence, shared by UI/API, MCP and CLI (HDB-37 / SEM-01).
 pub mod semantic_query;
-/// Local-profile claim use cases shared by CLI, MCP and the API.
+/// Change-proposal and synchronization use cases (HDB-34 /
+/// DIST-SYN3/SYN5): preview, apply and sync with per-item local
+/// receipts, retained conflicts and operation-identity retry.
 pub mod task_changes;
 pub mod task_claims;
 /// Context capsule use cases shared by CLI, MCP, local API and TUI (HDB-30).
@@ -78,7 +103,9 @@ pub mod task_evidence;
 pub mod task_execution;
 /// Honest presentation of sync outcomes (HDB-108 / REV1-CLI1):
 /// prepared, applied locally, pending remote, or confirmed by a
-/// remote receipt; shared by the CLI and MCP surfaces.
+/// remote receipt; shared by the CLI and MCP surfaces. Conflicts,
+/// cancellation, retry and permissions are documented at module
+/// level (HDB-127).
 pub mod sync_presentation;
 /// Interactive terminal UI for tasks and the kanban board.
 pub mod tui;

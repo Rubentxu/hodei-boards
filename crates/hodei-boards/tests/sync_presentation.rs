@@ -8,6 +8,14 @@
 //! publishing and downloading; disconnecting (offline) keeps the
 //! item pending. AC3: help text, the executed JSON shape and the
 //! library rustdoc agree with the binary's real output.
+//!
+//! HDB-127 journeys appended below pin the documented guarantees:
+//! local vs remote-receipt examples stay distinct and explicit,
+//! conflicts are retained and present as prepared, retrying with the
+//! same token/batch converges or reuses receipts without upgrading
+//! local success, permission holds fail closed and stay reusable
+//! after the grant, run errors abort without a report, and the real
+//! `sync --help` text matches the executed binary output.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -18,9 +26,12 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hodei_boards::sync_presentation::{present_sync_report, SyncItemState};
+use hodei_boards::sync_presentation::{
+    enrich_apply_value, enrich_sync_report, present_apply_value, present_sync_report, SyncItemState,
+};
 use hodei_boards::task_changes::{
-    local_binding, preview_changes, sync_changes, ChangeEdit, PreloadedClaims, PreviewItemRequest,
+    apply_change, local_binding, preview_changes, sync_changes, ChangeEdit, PreloadedClaims,
+    PreviewItemRequest,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
@@ -674,5 +685,643 @@ fn ac3_help_executed_json_and_lib_rustdoc_agree() {
     assert!(lib_rs.contains("sync_presentation"), "{lib_rs}");
     assert!(lib_rs.contains("Code Mode"), "{lib_rs}");
 
+    let _ = fs::remove_dir_all(&root);
+}
+
+// ---- HDB-127: documented sync guarantees, executed ----
+
+fn preview_edit(root: &Path, edit: ChangeEdit) -> String {
+    let value = preview_changes(
+        &project(root),
+        &binding(root),
+        &[PreviewItemRequest {
+            task_id: "TASK-1".to_string(),
+            edit,
+        }],
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("preview edit");
+    value["token"].as_str().expect("token").to_string()
+}
+
+fn task_file_content(root: &Path, id: &str) -> String {
+    let path = load(root, id).file_path.expect("task path");
+    fs::read_to_string(path).expect("task content")
+}
+
+/// A core-valid confirming receipt item, as a remote surface would
+/// present it under `remoteReceipt` (local fixture, never a network).
+fn confirming_receipt_json(task_id: &str, revision_char: char) -> Value {
+    json!({
+        "operationId": "op-0123456789abcdef0123456789abcdef",
+        "taskId": task_id,
+        "state": "confirmed",
+        "receiptId": "rcpt-0123456789abcdef0123456789abcdef",
+        "resultingRevision": revision_char.to_string().repeat(64),
+    })
+}
+
+#[test]
+fn hdb127_local_and_remote_receipt_examples_are_distinct_and_explicit() {
+    let local_receipt = confirming_receipt_json("TASK-1", 'a');
+    let items = json!([{ "taskId": "TASK-1", "disposition": "publish" }]);
+
+    // Local only: applied_local, still pending remote, headline says so.
+    let local_only = json!({
+        "published": { "items": [local_receipt.clone()] },
+        "items": items.clone(),
+    });
+    let local = present_sync_report(&local_only);
+    assert_eq!(local.items[0].state, SyncItemState::AppliedLocal);
+    assert!(local.items[0].local_receipt_confirmed);
+    assert!(!local.items[0].remote_receipt_confirmed);
+    assert!(local.items[0].remote_pending());
+    assert_eq!(local.applied_local, 1);
+    assert_eq!(local.confirmed_by_receipt, 0);
+    assert_eq!(local.awaiting_remote_confirmation, 1);
+    assert!(!local.remote_receipt_present);
+    assert_eq!(local.headline_state(), SyncItemState::AppliedLocal);
+
+    // With a presented remote receipt for the same item: a different,
+    // explicit state — confirmed_by_receipt, nothing awaiting.
+    let with_remote = json!({
+        "published": { "items": [local_receipt.clone()] },
+        "remoteReceipt": { "items": [confirming_receipt_json("TASK-1", 'b')] },
+        "items": items.clone(),
+    });
+    let remote = present_sync_report(&with_remote);
+    assert_eq!(remote.items[0].state, SyncItemState::ConfirmedByReceipt);
+    assert!(remote.items[0].local_receipt_confirmed);
+    assert!(remote.items[0].remote_receipt_confirmed);
+    assert!(!remote.items[0].remote_pending());
+    assert_eq!(remote.confirmed_by_receipt, 1);
+    assert_eq!(remote.awaiting_remote_confirmation, 0);
+    assert!(remote.remote_receipt_present);
+    assert_eq!(remote.headline_state(), SyncItemState::ConfirmedByReceipt);
+    assert_ne!(local.items[0].state, remote.items[0].state);
+
+    // A malformed remote receipt (no receipt identity/revision)
+    // confirms nothing: present but not confirming.
+    let malformed_remote = json!({
+        "published": { "items": [local_receipt.clone()] },
+        "remoteReceipt": { "items": [{
+            "operationId": "op-0123456789abcdef0123456789abcdef",
+            "taskId": "TASK-1", "state": "confirmed",
+        }]},
+        "items": items.clone(),
+    });
+    let malformed = present_sync_report(&malformed_remote);
+    assert_eq!(malformed.items[0].state, SyncItemState::AppliedLocal);
+    assert!(malformed.remote_receipt_present);
+    assert!(!malformed.items[0].remote_receipt_confirmed);
+    assert_eq!(malformed.confirmed_by_receipt, 0);
+    assert_eq!(malformed.awaiting_remote_confirmation, 1);
+
+    // A remote receipt for another task confirms nothing here.
+    let other_task = json!({
+        "remoteReceipt": { "items": [confirming_receipt_json("TASK-2", 'b')] },
+        "items": items.clone(),
+    });
+    let other = present_sync_report(&other_task);
+    assert_eq!(other.items[0].state, SyncItemState::PendingRemote);
+    assert_eq!(other.confirmed_by_receipt, 0);
+
+    // Derivation and enrichment are pure and idempotent; enrichment
+    // preserves the original fields and embeds the same presentation.
+    assert_eq!(present_sync_report(&with_remote), remote);
+    let enriched = enrich_sync_report(&with_remote);
+    assert_eq!(enriched["published"], with_remote["published"]);
+    assert_eq!(enriched["remoteReceipt"], with_remote["remoteReceipt"]);
+    assert_eq!(enriched["presentation"], remote.to_json());
+    assert_eq!(enrich_sync_report(&enriched), enriched);
+    let enriched_apply = enrich_apply_value(&json!({
+        "receipt": { "items": [local_receipt] },
+    }));
+    assert_eq!(
+        enriched_apply["presentation"],
+        present_apply_value(&json!({
+            "receipt": { "items": [confirming_receipt_json("TASK-1", 'a')] },
+        }))
+        .to_json()
+    );
+
+    // The vocabulary stays exactly the four documented states: no
+    // cancelled/conflict/error state was invented.
+    assert_eq!(
+        SyncItemState::vocabulary().map(|state| state.as_str()),
+        VOCABULARY
+    );
+}
+
+#[test]
+fn hdb127_conflict_is_retained_presented_prepared_and_retry_is_stable() {
+    let root = unique_project("hdb127-conflict");
+    write_task(&root, "TASK-1", "Alpha");
+    let token = preview_title(&root, "Beta");
+    // Staged remote replica diverged on the same field: title Gamma.
+    let remote_content = task_file_content(&root, "TASK-1").replace("title: Alpha", "title: Gamma");
+    let staged = vec![RemoteEvent::upsert(1, "TASK-1", remote_content).expect("event")];
+    let policy = SyncPolicy::new(SyncMode::Automatic);
+
+    let report = run_sync(&root, &token, &staged, &policy);
+    let item = &report["items"][0];
+    assert_eq!(item["outcome"], json!("conflicted"), "{report}");
+    assert_eq!(item["disposition"], json!("conflict-retained"), "{report}");
+    assert_eq!(item["conflicts"][0]["field"], json!("title"), "{report}");
+    assert_eq!(
+        item["conflicts"][0]["kind"],
+        json!("value-diverged"),
+        "{report}"
+    );
+    assert_eq!(item["conflicts"][0]["base"], json!("Alpha"), "{report}");
+    assert_eq!(item["conflicts"][0]["local"], json!("Beta"), "{report}");
+    assert_eq!(item["conflicts"][0]["remote"], json!("Gamma"), "{report}");
+    assert_eq!(item["preservedCandidate"], json!(true), "{report}");
+    assert!(report["published"].is_null(), "{report}");
+    // Nothing was applied locally or remotely; file untouched.
+    assert_eq!(load(&root, "TASK-1").title, "Alpha");
+    let presented = present_sync_report(&report);
+    assert_eq!(presented.items[0].state, SyncItemState::Prepared);
+    assert_eq!(
+        presented.items[0].disposition.as_deref(),
+        Some("conflict-retained")
+    );
+    assert!(presented.items[0].remote_pending());
+    assert_eq!(presented.confirmed_by_receipt, 0);
+    assert_eq!(presented.awaiting_remote_confirmation, 1);
+
+    // Retrying the same token against the same staged replica is
+    // stable: same conflict, candidate still preserved, no overwrite.
+    let retried = run_sync(&root, &token, &staged, &policy);
+    assert_eq!(
+        retried["items"][0]["outcome"],
+        json!("conflicted"),
+        "{retried}"
+    );
+    assert_eq!(
+        retried["items"][0]["disposition"],
+        json!("conflict-retained"),
+        "{retried}"
+    );
+    assert_eq!(
+        retried["items"][0]["conflicts"],
+        report["items"][0]["conflicts"]
+    );
+    assert_eq!(retried["items"][0]["preservedCandidate"], json!(true));
+    assert_eq!(load(&root, "TASK-1").title, "Alpha");
+    assert_eq!(
+        present_sync_report(&retried).items[0].state,
+        SyncItemState::Prepared
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn hdb127_retry_same_token_converges_and_apply_reuses_receipt_without_upgrade() {
+    // Sync retry: second run is a no-change confirmed local receipt
+    // at the same resulting revision; still never remote-confirmed.
+    let root = unique_project("hdb127-retry-sync");
+    write_task(&root, "TASK-1", "Alpha");
+    let token = preview_title(&root, "Beta");
+    let policy = SyncPolicy::new(SyncMode::Automatic);
+    let first = run_sync(&root, &token, &[], &policy);
+    let first_revision = first["published"]["items"][0]["resultingRevision"]
+        .as_str()
+        .expect("first revision")
+        .to_string();
+    let content_after_first = task_file_content(&root, "TASK-1");
+    assert_eq!(
+        present_sync_report(&first).items[0].state,
+        SyncItemState::AppliedLocal
+    );
+
+    let second = run_sync(&root, &token, &[], &policy);
+    assert_eq!(
+        second["items"][0]["outcome"],
+        json!("converged"),
+        "{second}"
+    );
+    assert_eq!(
+        second["items"][0]["disposition"],
+        json!("publish"),
+        "{second}"
+    );
+    assert_eq!(
+        second["published"]["items"][0]["resultingRevision"],
+        json!(first_revision),
+        "{second}"
+    );
+    assert_eq!(
+        second["published"]["items"][0]["expectedRevision"],
+        json!(first_revision),
+        "{second}"
+    );
+    assert_eq!(task_file_content(&root, "TASK-1"), content_after_first);
+    let presented_second = present_sync_report(&second);
+    assert_eq!(presented_second.items[0].state, SyncItemState::AppliedLocal);
+    assert_eq!(presented_second.confirmed_by_receipt, 0);
+    assert_eq!(presented_second.awaiting_remote_confirmation, 1);
+    assert_eq!(
+        presented_second.headline_state(),
+        SyncItemState::AppliedLocal
+    );
+    let _ = fs::remove_dir_all(&root);
+
+    // Apply retry with the same batch: identical receipt, never replayed.
+    let root = unique_project("hdb127-retry-apply");
+    write_task(&root, "TASK-1", "Alpha");
+    let token = preview_title(&root, "Beta");
+    let apply = |root: &Path| {
+        apply_change(
+            &project(root),
+            &token,
+            &binding(root),
+            Some("hdb127-retry-batch"),
+            &PreloadedClaims::new(),
+            NOW,
+            None,
+        )
+        .expect("apply")
+    };
+    let first_apply = apply(&root);
+    let content_after_apply = task_file_content(&root, "TASK-1");
+    let second_apply = apply(&root);
+    assert_eq!(second_apply["receipt"], first_apply["receipt"]);
+    assert_eq!(
+        second_apply["receipt"]["items"][0]["receiptId"],
+        first_apply["receipt"]["items"][0]["receiptId"]
+    );
+    assert_eq!(task_file_content(&root, "TASK-1"), content_after_apply);
+    let presented_apply = present_apply_value(&second_apply);
+    assert_eq!(presented_apply.items[0].state, SyncItemState::AppliedLocal);
+    assert_eq!(presented_apply.confirmed_by_receipt, 0);
+    assert_eq!(presented_apply.awaiting_remote_confirmation, 1);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn hdb127_permissions_hold_fail_closed_and_token_stays_reusable() {
+    // Sensitive decision without its specific grant: held, nothing
+    // written, and the same token publishes once the grant is given.
+    let root = unique_project("hdb127-sensitive");
+    write_task(&root, "TASK-1", "Alpha");
+    let before = task_file_content(&root, "TASK-1");
+    let token = preview_edit(
+        &root,
+        ChangeEdit {
+            check_acceptance_criteria: vec![1],
+            ..ChangeEdit::default()
+        },
+    );
+    let held = run_sync(&root, &token, &[], &SyncPolicy::new(SyncMode::Automatic));
+    let item = &held["items"][0];
+    assert_eq!(item["disposition"], json!("hold-sensitive"), "{held}");
+    assert_eq!(
+        item["sensitiveDecisions"],
+        json!(["accept-criteria"]),
+        "{held}"
+    );
+    assert_eq!(
+        item["missingAuthority"],
+        json!(["accept-criteria"]),
+        "{held}"
+    );
+    assert!(held["published"].is_null(), "{held}");
+    assert_eq!(task_file_content(&root, "TASK-1"), before, "held run wrote");
+    let presented_held = present_sync_report(&held);
+    assert_eq!(presented_held.items[0].state, SyncItemState::Prepared);
+    assert_eq!(presented_held.applied_local, 0);
+    assert_eq!(presented_held.confirmed_by_receipt, 0);
+
+    let granted = SyncPolicy::new(SyncMode::Automatic)
+        .with_decisions(hodei_boards_core::DecisionAuthority::none().grant_accept_criteria());
+    let published = run_sync(&root, &token, &[], &granted);
+    assert_eq!(
+        published["items"][0]["disposition"],
+        json!("publish"),
+        "{published}"
+    );
+    assert_eq!(
+        published["items"][0]["missingAuthority"],
+        json!([]),
+        "{published}"
+    );
+    assert_eq!(
+        present_sync_report(&published).items[0].state,
+        SyncItemState::AppliedLocal
+    );
+    let granted_content = task_file_content(&root, "TASK-1");
+    assert!(
+        granted_content.contains("[x]") && granted_content.contains("criterion one"),
+        "{granted_content}"
+    );
+    assert!(
+        !granted_content.contains("- [ ] criterion one"),
+        "{granted_content}"
+    );
+    let _ = fs::remove_dir_all(&root);
+
+    // Assisted mode publishes only the allow-listed: unlisted is held.
+    let root = unique_project("hdb127-assisted");
+    write_task(&root, "TASK-1", "Alpha");
+    let before = task_file_content(&root, "TASK-1");
+    let token = preview_title(&root, "Beta");
+    let unlisted = run_sync(&root, &token, &[], &SyncPolicy::new(SyncMode::Assisted));
+    assert_eq!(
+        unlisted["items"][0]["disposition"],
+        json!("hold-not-listed"),
+        "{unlisted}"
+    );
+    assert_eq!(
+        unlisted["items"][0]["allowListed"],
+        json!(false),
+        "{unlisted}"
+    );
+    assert!(unlisted["published"].is_null(), "{unlisted}");
+    assert_eq!(task_file_content(&root, "TASK-1"), before);
+    assert_eq!(
+        present_sync_report(&unlisted).items[0].state,
+        SyncItemState::Prepared
+    );
+    let listed_policy = SyncPolicy::new(SyncMode::Assisted).with_allow("TASK-1");
+    let listed = run_sync(&root, &token, &[], &listed_policy);
+    assert_eq!(
+        listed["items"][0]["disposition"],
+        json!("publish"),
+        "{listed}"
+    );
+    assert_eq!(load(&root, "TASK-1").title, "Beta");
+    let _ = fs::remove_dir_all(&root);
+
+    // Visible scope fails closed: an invisible task never publishes
+    // or confirms, whatever the mode and grants say.
+    let root = unique_project("hdb127-visible");
+    write_task(&root, "TASK-1", "Alpha");
+    let before = task_file_content(&root, "TASK-1");
+    let token = preview_title(&root, "Beta");
+    let invisible = sync_changes(
+        &project(&root),
+        &token,
+        &binding(&root),
+        &[],
+        &PreloadedClaims::new(),
+        NOW,
+        &SyncPolicy::new(SyncMode::Automatic),
+        Some(&std::collections::BTreeSet::new()),
+    )
+    .expect("sync with empty visible scope still reports");
+    assert_ne!(
+        invisible["items"][0]["outcome"],
+        json!("converged"),
+        "{invisible}"
+    );
+    assert!(invisible["published"].is_null(), "{invisible}");
+    assert_eq!(task_file_content(&root, "TASK-1"), before);
+    let presented_invisible = present_sync_report(&invisible);
+    assert_eq!(presented_invisible.items[0].state, SyncItemState::Prepared);
+    assert_eq!(presented_invisible.applied_local, 0);
+    assert_eq!(presented_invisible.confirmed_by_receipt, 0);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn hdb127_run_errors_abort_without_report_and_help_matches_real_binary() {
+    // Library: an unknown preview token is a run error (Err with a
+    // stable code), not a report, and writes nothing.
+    let root = unique_project("hdb127-errors");
+    write_task(&root, "TASK-1", "Alpha");
+    let before = task_file_content(&root, "TASK-1");
+    let error = sync_changes(
+        &project(&root),
+        "hdbprev1-00000000000000000000000000000000",
+        &binding(&root),
+        &[],
+        &PreloadedClaims::new(),
+        NOW,
+        &SyncPolicy::new(SyncMode::Automatic),
+        None,
+    )
+    .expect_err("unknown token must abort");
+    assert_eq!(error.code(), "NOT_FOUND", "{error:?}");
+    assert_eq!(task_file_content(&root, "TASK-1"), before);
+
+    // CLI: the same failure prints the stable code and exits 1.
+    let (ok, stdout, stderr) = run_cli(
+        &root,
+        &[
+            "sync",
+            "--actor",
+            "alice",
+            "--token",
+            "hdbprev1-00000000000000000000000000000000",
+            "--mode",
+            "automatic",
+            "--now",
+            &NOW.to_string(),
+        ],
+    );
+    assert!(!ok, "stdout: {stdout} stderr: {stderr}");
+    assert!(
+        stderr.contains("NOT_FOUND"),
+        "stderr: {stderr} stdout: {stdout}"
+    );
+    let _ = fs::remove_dir_all(&root);
+
+    // Help executed from the real binary documents every guarantee
+    // this task pins, using the same JSON keys the runs below emit.
+    let (ok, help, stderr) = run_cli(Path::new("."), &["sync", "--help"]);
+    assert!(ok, "stderr: {stderr}");
+    for word in [
+        "prepared",
+        "applied_local",
+        "pending_remote",
+        "confirmed_by_receipt",
+        "never claim this state",
+        "conflict-retained",
+        "items[].conflicts",
+        "preservedCandidate",
+        "hold-sensitive",
+        "hold-not-listed",
+        "missingAuthority",
+        "sensitiveDecisions",
+        "Retry:",
+        "Cancellation:",
+        "no cancel flag or token",
+        "Errors and exit status:",
+        "NOT_FOUND",
+    ] {
+        assert!(help.contains(word), "sync --help missing {word}: {help}");
+    }
+
+    // Executed JSON carries the documented conflict/hold keys.
+    let root = unique_project("hdb127-help-json");
+    write_task(&root, "TASK-1", "Alpha");
+    let token = preview_edit(
+        &root,
+        ChangeEdit {
+            check_acceptance_criteria: vec![1],
+            ..ChangeEdit::default()
+        },
+    );
+    let (ok, stdout, stderr) = run_cli(
+        &root,
+        &[
+            "sync",
+            "--actor",
+            "alice",
+            "--token",
+            &token,
+            "--mode",
+            "automatic",
+            "--json",
+            "--now",
+            &NOW.to_string(),
+        ],
+    );
+    assert!(ok, "stderr: {stderr} stdout: {stdout}");
+    let report: Value = serde_json::from_str(&stdout).expect("json report");
+    let item = &report["items"][0];
+    assert_eq!(item["disposition"], json!("hold-sensitive"), "{report}");
+    assert_eq!(
+        item["missingAuthority"],
+        json!(["accept-criteria"]),
+        "{report}"
+    );
+    assert_eq!(
+        item["sensitiveDecisions"],
+        json!(["accept-criteria"]),
+        "{report}"
+    );
+    assert!(item.get("conflicts").is_some(), "{report}");
+    assert!(item.get("preservedCandidate").is_some(), "{report}");
+    assert_eq!(
+        report["presentation"]["items"][0]["state"],
+        json!("prepared"),
+        "{report}"
+    );
+
+    // Retry through the real binary with the missing grant on the
+    // same token: publishes locally, still pending remote.
+    let (ok, stdout, stderr) = run_cli(
+        &root,
+        &[
+            "sync",
+            "--actor",
+            "alice",
+            "--token",
+            &token,
+            "--mode",
+            "automatic",
+            "--authorize-accept-criteria",
+            "--json",
+            "--now",
+            &NOW.to_string(),
+        ],
+    );
+    assert!(ok, "stderr: {stderr} stdout: {stdout}");
+    let report: Value = serde_json::from_str(&stdout).expect("json report");
+    assert_eq!(
+        report["presentation"]["items"][0]["state"],
+        json!("applied_local"),
+        "{report}"
+    );
+    assert_eq!(
+        report["presentation"]["summary"]["confirmedByReceipt"],
+        json!(0),
+        "{report}"
+    );
+    let granted_content = task_file_content(&root, "TASK-1");
+    assert!(
+        granted_content.contains("[x]") && granted_content.contains("criterion one"),
+        "{granted_content}"
+    );
+    assert!(
+        !granted_content.contains("- [ ] criterion one"),
+        "{granted_content}"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn hdb127_cli_conflict_report_exits_zero_and_presents_prepared() {
+    // A completed report listing a conflict is not a run failure:
+    // single-run CLI exits 0 and presents the item as prepared.
+    let root = unique_project("hdb127-cli-conflict");
+    write_task(&root, "TASK-1", "Alpha");
+    let token = preview_title(&root, "Beta");
+    // The current file moves after the preview: local race.
+    let path = load(&root, "TASK-1").file_path.expect("path");
+    let raced = fs::read_to_string(&path)
+        .expect("content")
+        .replace("title: Alpha", "title: Gamma");
+    fs::write(&path, raced).expect("race the file");
+
+    let (ok, stdout, stderr) = run_cli(
+        &root,
+        &[
+            "sync",
+            "--actor",
+            "alice",
+            "--token",
+            &token,
+            "--mode",
+            "automatic",
+            "--now",
+            &NOW.to_string(),
+        ],
+    );
+    assert!(
+        ok,
+        "conflict report must exit 0; stderr: {stderr} stdout: {stdout}"
+    );
+    assert!(stdout.contains("outcome=conflicted"), "{stdout}");
+    assert!(stdout.contains("disposition=conflict-retained"), "{stdout}");
+    assert!(stdout.contains("state=prepared"), "{stdout}");
+    assert!(stdout.contains("remotePending=true"), "{stdout}");
+    assert!(stdout.contains("confirmedByReceipt=0"), "{stdout}");
+    // The newer current file is never overwritten by the conflict.
+    assert_eq!(load(&root, "TASK-1").title, "Gamma");
+
+    // JSON form carries the documented conflict keys verbatim.
+    let (ok, stdout, stderr) = run_cli(
+        &root,
+        &[
+            "sync",
+            "--actor",
+            "alice",
+            "--token",
+            &token,
+            "--mode",
+            "automatic",
+            "--json",
+            "--now",
+            &NOW.to_string(),
+        ],
+    );
+    assert!(ok, "stderr: {stderr} stdout: {stdout}");
+    let report: Value = serde_json::from_str(&stdout).expect("json report");
+    assert_eq!(
+        report["items"][0]["outcome"],
+        json!("conflicted"),
+        "{report}"
+    );
+    assert_eq!(
+        report["items"][0]["preservedCandidate"],
+        json!(true),
+        "{report}"
+    );
+    assert_eq!(
+        report["items"][0]["conflicts"][0]["remote"],
+        json!("Gamma"),
+        "{report}"
+    );
+    assert_eq!(
+        report["presentation"]["items"][0]["state"],
+        json!("prepared"),
+        "{report}"
+    );
     let _ = fs::remove_dir_all(&root);
 }

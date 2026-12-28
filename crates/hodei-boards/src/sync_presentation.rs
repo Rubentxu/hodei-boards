@@ -31,6 +31,72 @@
 //! confirmation. Observed, recorded, applied locally, published and
 //! confirmed by receipt are different claims and are never merged.
 //!
+//! # How a state is derived
+//!
+//! Per item, in this order: a confirming remote receipt yields
+//! `confirmed_by_receipt`; otherwise a confirming local receipt
+//! yields `applied_local`; otherwise a `publish` disposition yields
+//! `pending_remote`; anything else is `prepared`. There is no fifth
+//! state for conflicts, holds or errors (see below).
+//!
+//! # Conflicts and errors
+//!
+//! A conflicted item (`conflict-retained` disposition in a sync
+//! report, or a `conflicts` entry in an apply value) normally carries
+//! no confirming receipt, so it derives `prepared`. The presentation
+//! schema deliberately does not duplicate the conflict detail: it
+//! stays on the underlying report item (`conflicts` with field, kind
+//! and base/local/remote values, `fieldDiff`, `disposition` and
+//! `reason`, plus `preservedCandidate` when a publishing run kept the
+//! candidate in the sidecar store). Resolving a conflict is an
+//! explicit operation on the producing surface, never a side effect
+//! of presenting it.
+//!
+//! Errors of the underlying run are likewise not presentation
+//! states: a failed run returns an error and produces no report to
+//! present, while per-item failures inside a completed report arrive
+//! as non-confirmed receipts (rejected, failed or indeterminate) and
+//! derive `prepared` or `pending_remote`, never `applied_local` or
+//! `confirmed_by_receipt`. Confirmation requires the core receipt
+//! invariants (confirmed state, receipt identity and resulting
+//! revision): a malformed or absent receipt item confirms nothing,
+//! and a malformed report confirms nothing and never panics.
+//!
+//! # Cancellation
+//!
+//! There is no cancellation token, parameter or `cancelled` state:
+//! these functions are pure, synchronous derivations over a finished
+//! report. An interrupted underlying run produces no report, so it
+//! has no presentation and must never be read as confirmed; the last
+//! complete report, when one exists, remains the only presentable
+//! evidence and is unchanged by the interruption.
+//!
+//! # Retrying
+//!
+//! Derivation is deterministic and idempotent: the same report always
+//! yields the same presentation, `enrich_*` returns a copy and leaves
+//! the original untouched, and re-enriching an enriched value yields
+//! the same `presentation` object. Retrying the underlying operation
+//! does not upgrade the presentation either: confirmed operations are
+//! reused by operation identity and never replayed (see
+//! [`crate::task_changes::apply_change`] and
+//! [`crate::task_changes::sync_changes`]), and a repeated local
+//! success still derives `applied_local` — never
+//! `confirmed_by_receipt` without a presented remote receipt.
+//!
+//! # Permissions
+//!
+//! Derivation never authorizes, filters visibility or grants
+//! anything: it trusts the report shape except for the receipt
+//! invariants above, and it does not consult the grants or
+//! `missingAuthority` values listed in a report. Surfaces must
+//! authorize and filter before presenting (hosted surfaces authorize
+//! before serializing). A held item — `hold-sensitive`,
+//! `hold-not-listed`, `preview-only`, `would-publish`,
+//! `skipped-manual-order` or `conflict-retained` — derives `prepared`
+//! unless a confirming receipt is present for it; a grant listed in
+//! the report never substitutes for receipt evidence.
+//!
 //! # Example
 //!
 //! A local publishing report shows `applied_local`, never
@@ -84,6 +150,9 @@
 //! let presentation = present_sync_report(&report);
 //! assert_eq!(presentation.items[0].state.as_str(), "confirmed_by_receipt");
 //! assert!(!presentation.items[0].remote_pending());
+//! assert_eq!(presentation.confirmed_by_receipt, 1);
+//! assert_eq!(presentation.awaiting_remote_confirmation, 0);
+//! assert_eq!(presentation.headline_state().as_str(), "confirmed_by_receipt");
 //! ```
 
 use serde::Serialize;
@@ -280,8 +349,17 @@ fn summarize(
 /// Reads only the report: `published` is the local batch receipt and
 /// can at most produce `applied_local`; only a `remoteReceipt` field
 /// presented by the producing surface can produce
-/// `confirmed_by_receipt`. Missing or malformed fields confirm
-/// nothing and never panic.
+/// `confirmed_by_receipt`. Per item the derivation is: confirming
+/// remote receipt, else confirming local receipt, else a `publish`
+/// disposition (`pending_remote`), else `prepared` — so held items
+/// (`hold-sensitive`, `hold-not-listed`, `preview-only`,
+/// `would-publish`, `skipped-manual-order`) and conflict-retained
+/// items derive `prepared` unless a confirming receipt is present,
+/// and their `conflicts`, `missingAuthority` and
+/// `preservedCandidate` detail stays on the report item. Missing or
+/// malformed fields confirm nothing and never panic. The derivation
+/// performs no authorization or visibility check and grants nothing;
+/// see the module documentation for cancellation and retry.
 #[must_use]
 pub fn present_sync_report(report: &Value) -> SyncReportPresentation {
     let local_confirmed =
@@ -349,7 +427,13 @@ pub fn present_sync_report(report: &Value) -> SyncReportPresentation {
 /// the receipt does not confirm stay `prepared` with their receipt
 /// state visible in the counts. An apply result never carries a
 /// remote receipt, so `confirmed_by_receipt` is unreachable here by
-/// construction.
+/// construction. Conflicted items (a `conflicts` entry beside a
+/// rejected receipt, for example claim or revision changed) likewise
+/// stay `prepared`; the conflict detail stays in the value.
+/// Retrying the apply with the same batch reuses the confirmed
+/// receipt by operation identity, so the presentation is unchanged.
+/// No authorization or visibility check happens here; see the module
+/// documentation.
 #[must_use]
 pub fn present_apply_value(value: &Value) -> SyncReportPresentation {
     let local_confirmed = confirmed_receipt_task_ids(value.get("receipt").unwrap_or(&Value::Null));
@@ -410,7 +494,9 @@ pub fn present_apply_value(value: &Value) -> SyncReportPresentation {
 
 /// Returns a copy of a `sync_changes` report with the `presentation`
 /// object embedded, for `--json` and MCP structured content. The
-/// original fields are preserved untouched.
+/// original fields are preserved untouched, and enriching an already
+/// enriched value replaces `presentation` with the same object
+/// (idempotent).
 #[must_use]
 pub fn enrich_sync_report(report: &Value) -> Value {
     let mut enriched = report.clone();
@@ -424,7 +510,9 @@ pub fn enrich_sync_report(report: &Value) -> Value {
 }
 
 /// Returns a copy of an `apply_change` (or preview) value with the
-/// `presentation` object embedded.
+/// `presentation` object embedded. The original fields are preserved
+/// untouched, and enriching is idempotent as in
+/// [`enrich_sync_report`].
 #[must_use]
 pub fn enrich_apply_value(value: &Value) -> Value {
     let mut enriched = value.clone();
@@ -472,6 +560,38 @@ mod tests {
         let presentation = present_sync_report(&report);
         assert_eq!(presentation.items[0].state, SyncItemState::PendingRemote);
         assert!(presentation.items[0].remote_pending());
+    }
+
+    #[test]
+    fn held_and_conflicted_dispositions_derive_prepared() {
+        // HDB-127: no fifth state exists for conflicts or holds; only
+        // a `publish` disposition without a confirming receipt is
+        // `pending_remote`, every other disposition is `prepared`.
+        for disposition in [
+            "conflict-retained",
+            "hold-sensitive",
+            "hold-not-listed",
+            "preview-only",
+            "would-publish",
+            "skipped-manual-order",
+        ] {
+            let report = json!({
+                "items": [{"taskId": "TASK-1", "disposition": disposition}]
+            });
+            let presentation = present_sync_report(&report);
+            assert_eq!(
+                presentation.items[0].state,
+                SyncItemState::Prepared,
+                "{disposition}"
+            );
+            assert!(presentation.items[0].remote_pending(), "{disposition}");
+            assert_eq!(presentation.awaiting_remote_confirmation, 1);
+        }
+        let report = json!({
+            "items": [{"taskId": "TASK-1", "disposition": "publish"}]
+        });
+        let presentation = present_sync_report(&report);
+        assert_eq!(presentation.items[0].state, SyncItemState::PendingRemote);
     }
 
     #[test]

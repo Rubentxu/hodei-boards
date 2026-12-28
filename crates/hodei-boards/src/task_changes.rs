@@ -83,6 +83,12 @@ use serde_json::{json, Value};
 static PREVIEW_NONCE: AtomicU64 = AtomicU64::new(0);
 
 /// Typed failures of the change-proposal use cases.
+///
+/// An `Err` aborts the whole run and produces no report; its stable
+/// machine code is available via [`ChangeError::code`]. Per-item
+/// failures inside a completed batch are not errors: they surface as
+/// non-confirmed item receipts (rejected, failed or indeterminate)
+/// in the returned report, alongside any `conflicts`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChangeError {
     /// The request payload is invalid.
@@ -1413,6 +1419,18 @@ fn edit_from_stored(value: &Value) -> Result<ChangeEdit, ChangeError> {
 /// lost response is reconciled against the observed revision before any
 /// effect is repeated. A changed task becomes a recoverable conflict
 /// that preserves the proposed candidate.
+///
+/// The call is synchronous and takes no cancellation token:
+/// interrupting the caller stops the run with no result value, and a
+/// retry with the same token and batch reuses the confirmed receipts
+/// instead of repeating any effect. Permissions fail closed: the
+/// token binding and the previewed claim are revalidated, and a task
+/// outside `visible_ids` is treated as absent (a failed
+/// `TASK_NOT_FOUND` receipt, not a write). Per-item refusals — claim
+/// changed, task changed, task vanished — are receipts and preserved
+/// candidates in the result, not `Err` values; only an invalid
+/// token/binding or a store failure aborts the batch as a
+/// [`ChangeError`].
 #[allow(clippy::too_many_arguments)]
 pub fn apply_change(
     project: &ProjectContext,
@@ -3250,6 +3268,42 @@ fn sync_allow_listed(policy: &SyncPolicy, task_id: &str, prefix: &str) -> bool {
 /// `Publish` items whose merged document still matches the
 /// assessment (a race holds the item instead of publishing a
 /// different document than the one that was planned).
+///
+/// Conflicts never abort the run and are never auto-resolved: the
+/// item is reported `conflicted` with disposition `conflict-retained`,
+/// its per-field `conflicts` and `fieldDiff` (base, local and remote
+/// values) and, on a publishing run, `preservedCandidate: true` in
+/// the sidecar store, while independent converged items still
+/// publish. Resolution stays the explicit [`resolve_change`] path.
+///
+/// Errors versus per-item outcomes: an invalid policy, an
+/// unknown/invalid preview token or binding, or a store failure
+/// aborts the run as a [`ChangeError`] (stable code via
+/// `ChangeError::code`) and produces no report. Conflicts, holds and
+/// per-item receipt refusals inside a completed run are report
+/// items, not errors.
+///
+/// Cancellation and retry: the call is synchronous and takes no
+/// cancellation token, so interrupting the caller stops the run with
+/// no report; publication persists each operation before its effect
+/// (see [`publish_merged_change`]), so a retry reconciles by
+/// operation identity instead of repeating effects. The same token
+/// stays reusable after dry, offline, held or conflicted runs —
+/// nothing is consumed by a run that published nothing — and after a
+/// successful publish a repeat run converges against the now-current
+/// file to a no-change confirmed local receipt at the same resulting
+/// revision. Either way the honest presentation ([`crate::sync_presentation`])
+/// stays `applied_local` pending remote confirmation; a local retry
+/// never upgrades it to `confirmed_by_receipt`.
+///
+/// Permissions fail closed: the token binding is revalidated, tasks
+/// outside `visible_ids` never publish or confirm, sensitive
+/// decisions (accepting criteria, deleting, changing criteria) need
+/// their specific grant in the policy — otherwise the item is
+/// `hold-sensitive` with the decision named in `missingAuthority` —
+/// assisted mode publishes only allow-listed tasks, and the source
+/// policy must allow publication. Listing or mode never substitutes
+/// for a specific grant.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_changes(
     project: &ProjectContext,
