@@ -9,6 +9,16 @@ pipeline {
         stage("impact-selection") {
             sh("python3 scripts/impact_select.py plan --shadow")
             sh("python3 scripts/test_impact_select.py")
+            // HDB-128: new-debt warning beside the shadow selector.
+            // Static scan of the CLI-edit pilot and the capability
+            // catalog: legacy debt in debt-baseline.json is reported
+            // but never fails; only NEW blocking findings fail (an
+            // announced capability without handler, duplicated
+            // declarations, or growth of a known-expensive pattern).
+            // Size/timing noise stays advisory. No compilation is
+            // repeated. Rule retirement: scripts/debt-warn.md.
+            sh("python3 scripts/test_debt_warn.py")
+            sh("python3 scripts/debt_warn.py check")
         }
         stage("compat") {
             sh("python3 compat/runner/run_compat.py self-test")

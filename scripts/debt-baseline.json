@@ -1,0 +1,50 @@
+{
+  "task": "HDB-128",
+  "note": "Legacy findings recorded here are grandfathered (reported, non-failing). Counts are measured from the tree, never invented limits. See scripts/debt-warn.md.",
+  "findings": [],
+  "counts": {
+    "crates/hodei-boards/src/cli.rs": {
+      "lines": 13664,
+      "expensive": {
+        "thread::sleep": 1,
+        "Command::new(": 0,
+        "process::Command": 0
+      }
+    },
+    "crates/hodei-boards/src/task_edit_command.rs": {
+      "lines": 1431,
+      "expensive": {
+        "thread::sleep": 0,
+        "Command::new(": 0,
+        "process::Command": 0
+      }
+    },
+    "crates/hodei-boards/src/capabilities.rs": {
+      "lines": 1753,
+      "expensive": {
+        "thread::sleep": 0,
+        "Command::new(": 0,
+        "process::Command": 0
+      }
+    }
+  },
+  "metrics": {
+    "debt-scan": {
+      "samplesS": [
+        0.107,
+        0.107,
+        0.11
+      ],
+      "medianS": 0.107
+    },
+    "selector-tests": {
+      "samplesS": [
+        0.167,
+        0.165,
+        0.17
+      ],
+      "medianS": 0.167
+    }
+  },
+  "retiredRules": []
+}
