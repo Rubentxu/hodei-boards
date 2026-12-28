@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use hodei_boards::fabric_adapter::{
     build_fabric_repeat_view, build_fabric_trace, validation_equivalence_key, FabricService,
     FabricServiceError, FabricShare, FabricTraceContext, JsonFixtureFabricDriver,
-    FABRIC_SHARE_KIND,
+    FABRIC_SHARE_KIND, FABRIC_START_KIND,
 };
 use hodei_boards::task_execution::ExecutionService;
 use hodei_boards_core::extension::TaskIdentity;
@@ -2361,4 +2361,186 @@ async fn contradictory_accepted_specs_poison_sharing_fail_closed() {
     assert_eq!(report.fabric_run_id, "run-1");
     assert_eq!(report.mode, "fabric");
     assert_eq!(report.executions_avoided, 1);
+}
+
+/// Journals one pre-pilot legacy start attempt exactly as the
+/// old shape wrote it: payload-bound and honest, accepted for
+/// run-1, but with no `specHash` field at all (read back as the
+/// empty default). Used to simulate legacy records in place.
+async fn inject_legacy_attempt(
+    store: &SqliteOperationStore,
+    fabric: &FabricService,
+    owner: &str,
+    version: u64,
+) {
+    let payload = serde_json::json!({
+        "requestId": owner,
+        "rpc": "StartRun",
+        "commandId": "boards-fabric-cmd-legacy",
+        "correlation": owner,
+        "acceptedRunId": "run-1",
+        "rejectedKind": null
+    })
+    .to_string();
+    store
+        .record_operational_receipt(OperationalReceiptInput {
+            idempotency_key: format!("fabric-start:{owner}:{version}"),
+            source_key: fabric.source_key().to_string(),
+            ref_name: format!("fabric-adapter:{owner}"),
+            kind: FABRIC_START_KIND.to_string(),
+            payload: payload.as_bytes().to_vec(),
+            detail: payload,
+        })
+        .await
+        .expect("legacy attempt");
+}
+
+/// B2-VACIO regression (HDB-148 re-review): an accepted legacy
+/// attempt with empty spec_hash naming the linked run poisons
+/// contrast exactly like a contradictory digest, in either
+/// order. The legacy attempt may have executed under another
+/// pipeline, so no observer shares — neither the valid spec nor
+/// any other — and no binding is written.
+#[tokio::test]
+async fn legacy_empty_spec_hash_poisons_sharing_in_both_orders() {
+    // Direction A: empty first (legacy v1), valid public retry
+    // after it returns run-1 again.
+    let (executions, store, fabric) = services();
+    issued(
+        &executions,
+        &sample_request("exec-legacy-owner", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    issued(
+        &executions,
+        &sample_request("exec-legacy-observer", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    fabric
+        .register("exec-legacy-owner")
+        .await
+        .expect("register");
+    fabric
+        .register("exec-legacy-observer")
+        .await
+        .expect("register");
+    inject_legacy_attempt(&store, &fabric, "exec-legacy-owner", 1).await;
+    let mut value = fixture_value(None);
+    value["start_reply"]["accepted_run_id"] = serde_json::json!("run-1");
+    let driver = JsonFixtureFabricDriver::from_json(&value).expect("driver");
+    let started = fabric
+        .start_run("exec-legacy-owner", &allowed(), start_spec(), &driver)
+        .await
+        .expect("valid retry");
+    assert_eq!(started.accepted_run_id.as_deref(), Some("run-1"));
+    let owner_projection = fabric.projection("exec-legacy-owner").await.expect("owner");
+    assert_eq!(owner_projection.start_attempts.len(), 2);
+    assert!(owner_projection.start_attempts[0].spec_hash.is_empty());
+    assert!(!owner_projection.start_attempts[1].spec_hash.is_empty());
+
+    assert_eq!(
+        fabric
+            .share_run("exec-legacy-observer", "exec-legacy-owner", &start_spec())
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-legacy-observer".to_string(),
+            owner_request_id: "exec-legacy-owner".to_string(),
+        })
+    );
+    let mut other_spec = start_spec();
+    other_spec.pipeline_key = "pipe-999".to_string();
+    assert_eq!(
+        fabric
+            .share_run("exec-legacy-observer", "exec-legacy-owner", &other_spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-legacy-observer".to_string(),
+            owner_request_id: "exec-legacy-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-legacy-observer:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric
+            .projection("exec-legacy-observer")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
+
+    // Direction B: valid first (public pipe-1 start), empty
+    // legacy attempt journaled after it for the same run.
+    let (executions2, store2, fabric2) = services();
+    issued(
+        &executions2,
+        &sample_request("exec-legacy2-owner", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    issued(
+        &executions2,
+        &sample_request("exec-legacy2-observer", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    fabric2
+        .register("exec-legacy2-owner")
+        .await
+        .expect("register");
+    fabric2
+        .register("exec-legacy2-observer")
+        .await
+        .expect("register");
+    let mut value2 = fixture_value(None);
+    value2["start_reply"]["accepted_run_id"] = serde_json::json!("run-1");
+    let driver2 = JsonFixtureFabricDriver::from_json(&value2).expect("driver2");
+    let started2 = fabric2
+        .start_run("exec-legacy2-owner", &allowed(), start_spec(), &driver2)
+        .await
+        .expect("valid start");
+    assert_eq!(started2.accepted_run_id.as_deref(), Some("run-1"));
+    inject_legacy_attempt(&store2, &fabric2, "exec-legacy2-owner", 2).await;
+    let owner_projection2 = fabric2
+        .projection("exec-legacy2-owner")
+        .await
+        .expect("owner2");
+    assert_eq!(owner_projection2.start_attempts.len(), 2);
+    assert!(!owner_projection2.start_attempts[0].spec_hash.is_empty());
+    assert!(owner_projection2.start_attempts[1].spec_hash.is_empty());
+
+    assert_eq!(
+        fabric2
+            .share_run("exec-legacy2-observer", "exec-legacy2-owner", &start_spec())
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-legacy2-observer".to_string(),
+            owner_request_id: "exec-legacy2-owner".to_string(),
+        })
+    );
+    let mut other_spec2 = start_spec();
+    other_spec2.pipeline_key = "pipe-999".to_string();
+    assert_eq!(
+        fabric2
+            .share_run("exec-legacy2-observer", "exec-legacy2-owner", &other_spec2)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-legacy2-observer".to_string(),
+            owner_request_id: "exec-legacy2-owner".to_string(),
+        })
+    );
+    assert!(store2
+        .operational_receipt("fabric-share:exec-legacy2-observer:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric2
+            .projection("exec-legacy2-observer")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
 }

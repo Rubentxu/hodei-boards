@@ -1735,8 +1735,12 @@ impl FabricService {
     /// evidence (for example a second start under another
     /// pipeline answered with the first admitted run) and fail
     /// closed to `None`, so no observer shares through poisoned
-    /// evidence. `None` also when no Boards start admitted the
-    /// run (observed link or a pre-pilot attempt).
+    /// evidence. An accepted attempt naming the run with an
+    /// EMPTY digest (the pre-pilot legacy shape) poisons the
+    /// same way: it may have executed under another pipeline,
+    /// so contrast is impossible even beside a valid digest.
+    /// `None` also when no Boards start admitted the run
+    /// (observed link or only legacy attempts).
     async fn executed_spec_hash(
         &self,
         request_id: &str,
@@ -1746,19 +1750,22 @@ impl FabricService {
             .count_versions(request_id, FABRIC_START_KIND, start_key)
             .await?;
         let mut digests: BTreeSet<String> = BTreeSet::new();
+        let mut poisoned = false;
         for version in 1..=count {
             if let Some(attempt) = self
                 .read_json::<FabricStartAttempt>(&start_key(request_id, version), FABRIC_START_KIND)
                 .await?
             {
-                if attempt.accepted_run_id.as_deref() == Some(fabric_run_id)
-                    && !attempt.spec_hash.is_empty()
-                {
-                    digests.insert(attempt.spec_hash);
+                if attempt.accepted_run_id.as_deref() == Some(fabric_run_id) {
+                    if attempt.spec_hash.is_empty() {
+                        poisoned = true;
+                    } else {
+                        digests.insert(attempt.spec_hash);
+                    }
                 }
             }
         }
-        if digests.len() == 1 {
+        if !poisoned && digests.len() == 1 {
             Ok(digests.into_iter().next())
         } else {
             Ok(None)
