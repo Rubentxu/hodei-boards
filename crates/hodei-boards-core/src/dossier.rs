@@ -6376,4 +6376,45 @@ mod tests {
             .expect_err("tampered draft is rejected");
         assert_eq!(error, HistoryError::InvalidField("digest"));
     }
+
+    #[test]
+    fn chronology_and_interventions_keep_stable_order_over_stale_evidence() {
+        // AC1 characterization (HDB-150): editing a criterion moves
+        // its evidence to history without accrediting the new text;
+        // rebuilding over unchanged sources reproduces the same
+        // chronology order and intervention tray.
+        let input = base_input(
+            "To Do",
+            &["Holds!"],
+            vec![support("ev-1", "Holds", NOW - 50)],
+        );
+        let first = build_dossier(input.clone());
+        let second = build_dossier(input);
+        assert_eq!(first.chronology, second.chronology);
+        assert_eq!(first.interventions, second.interventions);
+        assert_eq!(first.criteria, second.criteria);
+        let chronology_kinds: Vec<&str> = first
+            .chronology
+            .iter()
+            .map(|entry| entry.kind.as_str())
+            .collect();
+        assert_eq!(chronology_kinds, ["task-revision", "evidence-record"]);
+        assert_eq!(first.chronology[1].reference_id, "ev-1");
+        let intervention_kinds: Vec<&str> = first
+            .interventions
+            .iter()
+            .map(|entry| entry.kind.as_str())
+            .collect();
+        assert_eq!(
+            intervention_kinds,
+            [INTERVENTION_EVIDENCE_STALE, INTERVENTION_EVIDENCE_PENDING]
+        );
+        let historical = first
+            .criteria
+            .iter()
+            .find(|criterion| criterion.historical)
+            .expect("historical group preserved");
+        assert!(!historical.fulfilled_by_verified_support);
+        assert!(historical.gaps.iter().any(|gap| gap.code == "stale"));
+    }
 }
