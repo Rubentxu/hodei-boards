@@ -5696,4 +5696,259 @@ mod tests {
         assert!(text.starts_with("\x1b]52;c;"), "{text:?}");
         assert!(text.contains("VEFTSy0x"));
     }
+
+    /// Renders one frame into a fresh `TestBackend` of the given size
+    /// and flattens its buffer to text (one rtrimmed line per row) for
+    /// golden comparisons. A fresh backend per size mirrors the full
+    /// repaint after a resize: the loop ignores `Event::Resize` and
+    /// redraws the whole frame at the new area.
+    fn rendered_lines(width: u16, height: u16, app: &mut App, config: &BacklogConfig) -> String {
+        let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, height))
+            .expect("test terminal");
+        terminal
+            .draw(|frame| draw(frame, app, config))
+            .expect("draw");
+        let buffer = terminal.backend().buffer();
+        let area = buffer.area;
+        let mut out = String::new();
+        for y in area.top()..area.bottom() {
+            let mut line = String::new();
+            for x in area.left()..area.right() {
+                line.push_str(buffer[(x, y)].symbol());
+            }
+            out.push_str(line.trim_end());
+            out.push('\n');
+        }
+        out.trim_end_matches('\n').to_string()
+    }
+
+    const JOURNEY_LIST_80: &str = r##"Fixture — Tasks [horizontal]
+┌ Tasks (3) ───────────────────────────────────────────────────────────────────┐
+│TASK-1 Alpha task                                                             │
+│TASK-2 Beta 🚀  review                                                         │
+│TASK-3 Gamma fix                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+j/k move · Enter detail · n new · e editor · m my work · / search · s/p/t/u filt"##;
+    const JOURNEY_SEARCH_80: &str = r##"Fixture — Tasks [horizontal]  (filters: search:beta)
+┌ Tasks (1) ───────────────────────────────────────────────────────────────────┐
+│TASK-2 Beta 🚀  review                                                         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+j/k move · Enter detail · n new · e editor · m my work · / search · s/p/t/u filt"##;
+    const JOURNEY_SEARCH_40: &str = r##"Fixture — Tasks [horizontal]  (filters:
+┌ Tasks (1) ───────────────────────────┐
+│TASK-2 Beta 🚀  review                 │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+└──────────────────────────────────────┘
+j/k move · Enter detail · n new · e edit"##;
+    const JOURNEY_BOARD_80: &str = r##"Fixture — Board [vertical]
+┌ To Do (2) ───────────────────────────────────────────────────────────────────┐
+│TASK-1 Alpha task                                                             │
+│                                                                              │
+│TASK-2 Beta 🚀  review                                                         │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌ In Progress (1) ─────────────────────────────────────────────────────────────┐
+│TASK-3 Gamma fix                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌ Done (0) ────────────────────────────────────────────────────────────────────┐
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+j/k/h/l move · Enter detail · m move · M recruit · n new · e editor · o overview"##;
+
+    /// AC1 journey (HDB-151 characterization): one durable keyboard
+    /// sequence with a simulated resize and exit, pinning the effects,
+    /// the OSC 52 payload for the copied id and the exact rendered text
+    /// at each step. The golden blocks below were captured from the
+    /// pre-extraction baseline, so they must survive the split of
+    /// `tui.rs` into keymap/update/render/terminal unchanged.
+    #[test]
+    fn keyboard_resize_quit_journey_matches_baseline() {
+        let config = config();
+        let mut app = App::new(
+            fixture(),
+            &config,
+            &Entry::List {
+                selected_id: Some("TASK-2".into()),
+            },
+        );
+        assert_eq!(app.selected, 1);
+        let list_80 = rendered_lines(80, 24, &mut app, &config);
+        assert_eq!(list_80, JOURNEY_LIST_80);
+
+        // Navigation: j moves, a Release event is ignored, k moves
+        // back, g goes home.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 2);
+        let mut release = key(KeyCode::Char('j'));
+        release.kind = KeyEventKind::Release;
+        assert_eq!(app.handle_key(release, &config), Effect::None);
+        assert_eq!(app.selected, 2);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('k')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('g')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 0);
+
+        // Search narrows live to the beta task; Enter closes search.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('/')), &config),
+            Effect::None
+        );
+        for c in "beta".chars() {
+            assert_eq!(app.handle_key(key(KeyCode::Char(c)), &config), Effect::None);
+        }
+        assert_eq!(app.handle_key(key(KeyCode::Enter), &config), Effect::None);
+        assert!(!app.searching);
+        assert_eq!(app.display_tasks(&config).len(), 1);
+        assert_eq!(
+            app.selected_task(&config).map(|t| t.id),
+            Some("TASK-2".into())
+        );
+
+        let search_80 = rendered_lines(80, 24, &mut app, &config);
+        assert_eq!(search_80, JOURNEY_SEARCH_80);
+
+        // Copy: the effect payload is the selected id and its OSC 52
+        // encoding is the exact base64 bytes for it.
+        match app.handle_key(key(KeyCode::Char('y')), &config) {
+            Effect::CopyText(text) => {
+                assert_eq!(text, "TASK-2");
+                let mut buf: Vec<u8> = Vec::new();
+                copy_osc52(&mut buf, &text);
+                assert_eq!(buf, b"\x1b]52;c;VEFTSy0y\x07");
+            }
+            other => panic!("expected CopyText, got {other:?}"),
+        }
+
+        // Resize: the same state redraws at the smaller size and,
+        // resized back, reproduces the 80x24 frame exactly.
+        let search_40 = rendered_lines(40, 12, &mut app, &config);
+        assert_eq!(search_40, JOURNEY_SEARCH_40);
+        assert_eq!(rendered_lines(80, 24, &mut app, &config), search_80);
+
+        // Clearing the search text with Backspace restores all rows.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('/')), &config),
+            Effect::None
+        );
+        for _ in 0..4 {
+            assert_eq!(
+                app.handle_key(key(KeyCode::Backspace), &config),
+                Effect::None
+            );
+        }
+        assert_eq!(app.filters.search, "");
+        assert_eq!(app.handle_key(key(KeyCode::Enter), &config), Effect::None);
+        assert_eq!(app.display_tasks(&config).len(), 3);
+        // Reselect TASK-2 so the board sync below lands on row 1.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j')), &config),
+            Effect::None
+        );
+        assert_eq!(app.selected, 1);
+
+        // Help opens and Esc returns to the list.
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('?')), &config),
+            Effect::None
+        );
+        assert_eq!(app.view, View::Help);
+        assert_eq!(app.handle_key(key(KeyCode::Esc), &config), Effect::None);
+        assert_eq!(app.view, View::List);
+
+        // Board: Tab syncs to the selected task, j/k/l move, v flips
+        // the layout, q quits through the effect seam.
+        assert_eq!(app.handle_key(key(KeyCode::Tab), &config), Effect::None);
+        assert_eq!(app.view, View::Board);
+        assert_eq!(app.board_col, 0);
+        assert_eq!(app.board_rows[0], 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('j')), &config),
+            Effect::None
+        );
+        assert_eq!(app.board_rows[0], 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('k')), &config),
+            Effect::None
+        );
+        assert_eq!(app.board_rows[0], 0);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('l')), &config),
+            Effect::None
+        );
+        assert_eq!(app.board_col, 1);
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('v')), &config),
+            Effect::None
+        );
+        assert_eq!(app.layout, BoardLayout::Vertical);
+
+        let board_80 = rendered_lines(80, 24, &mut app, &config);
+        assert_eq!(board_80, JOURNEY_BOARD_80);
+
+        assert_eq!(
+            app.handle_key(key(KeyCode::Char('q')), &config),
+            Effect::Quit
+        );
+    }
 }
