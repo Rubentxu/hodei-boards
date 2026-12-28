@@ -173,7 +173,10 @@ fn pure_report(
 /// Canonical equality for the pure crossing: instrumenting
 /// `build_next_candidates` must not change a single candidate, and
 /// the comparison count must match the hand-derived cross count
-/// (first matching report wins; a task without a report scans all).
+/// (first matching report wins; a task without a report has no
+/// bucket to confirm). Since HDB-112 the crossing indexes the
+/// reports once, so each matched task costs exactly one
+/// confirmation and the count no longer depends on report order.
 #[test]
 fn build_crossing_counts_comparisons_and_preserves_selection() {
     let config = memory_config();
@@ -183,8 +186,9 @@ fn build_crossing_counts_comparisons_and_preserves_selection() {
         memory_task("TASK-3", "medium"),
         memory_task("TASK-4", "high"),
     ];
-    // Reports deliberately reordered, TASK-2 report absent:
-    // TASK-1 scans 2, TASK-2 scans 3, TASK-3 scans 1, TASK-4 scans 3.
+    // Reports deliberately reordered, TASK-2 report absent. The
+    // indexed crossing (HDB-112) confirms one bucket candidate
+    // per matched task and none for the absent one: 3 total.
     let reports = vec![
         pure_report(&tasks[2], &tasks, &config),
         pure_report(&tasks[0], &tasks, &config),
@@ -202,7 +206,7 @@ fn build_crossing_counts_comparisons_and_preserves_selection() {
         .map(|candidate| candidate.task_id.as_str())
         .collect();
     assert_eq!(ids, ["TASK-1", "TASK-3", "TASK-4"]);
-    assert_eq!(instr.report_cross_comparisons, 9);
+    assert_eq!(instr.report_cross_comparisons, 3);
     assert_eq!(instr.candidates_built, 3);
     assert!(instr.build_candidates_duration > std::time::Duration::ZERO);
 
@@ -256,8 +260,9 @@ fn rank_and_why_preserve_selection_with_counts() {
 
 /// `preview_next` on a live project: identical selection with and
 /// without instrumentation, one claim read and one revision read
-/// per task, and the triangular cross count `5*6/2 = 15` because
-/// reports are produced in authority order.
+/// per task, and one indexed-crossing confirmation per task (5;
+/// before HDB-112 reported in authority order the linear scan
+/// counted the triangular 15).
 #[test]
 fn preview_preserves_selection_and_counts_reads() {
     let (_root, project, tasks) = measurement_project("preview");
@@ -288,7 +293,7 @@ fn preview_preserves_selection_and_counts_reads() {
     assert_eq!(instr.task_revision_calls, 5);
     assert_eq!(instr.own_claim_reads, 0);
     assert_eq!(instr.claim_attempts, 0);
-    assert_eq!(instr.report_cross_comparisons, 15);
+    assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.candidates_built, 5);
     assert_eq!(instr.why_rank_scan_visits, 6);
     assert!(instr.rank_comparisons > 0);
@@ -395,7 +400,7 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
     assert_eq!(instr.explain_calls, 5);
     assert_eq!(instr.claim_reads, 5);
     assert_eq!(instr.task_revision_calls, 5);
-    assert_eq!(instr.report_cross_comparisons, 15);
+    assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
     assert_eq!(
@@ -422,7 +427,7 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
     assert_eq!(outcome_key(&plain).0, "TASK-3");
     assert_eq!(instr.own_claim_reads, 5);
     assert_eq!(instr.claim_reads, 5);
-    assert_eq!(instr.report_cross_comparisons, 15);
+    assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
     assert_eq!(
@@ -450,7 +455,7 @@ fn claim_next_scenarios_preserve_outcome_and_count() {
     assert!(key.4, "reservation must be recovered, not newly claimed");
     assert_eq!(instr.own_claim_reads, position(&tasks, "TASK-2"));
     assert_eq!(instr.claim_reads, 5);
-    assert_eq!(instr.report_cross_comparisons, 15);
+    assert_eq!(instr.report_cross_comparisons, 5);
     assert_eq!(instr.claim_attempts, 1);
     assert_eq!(instr.capsule_deliveries, 1);
     assert_eq!(

@@ -40,6 +40,7 @@
 //! | `now_unix` | Asserted clock reading injected by the caller for determinism; lease and quarantine decisions still fail closed on it. |
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -102,7 +103,14 @@ pub struct NextInstrumentation {
     /// file path.
     pub task_revision_calls: u64,
     /// Identifier comparisons attempted while crossing tasks with
-    /// eligibility reports in `build_next_candidates`.
+    /// eligibility reports in `build_next_candidates`. Since HDB-112
+    /// the crossing indexes the reports once (see
+    /// `build_next_candidates_core`), so this counts only the
+    /// `task_ids_equal` confirmations against indexed candidates —
+    /// one per candidate bucket entry actually checked, never a
+    /// linear scan per task. Index-build key computation and hash
+    /// inserts are not comparisons and are not counted here; they
+    /// are inside `build_candidates_duration`.
     pub report_cross_comparisons: u64,
     /// Candidates assembled by `build_next_candidates`.
     pub candidates_built: u64,
@@ -1031,6 +1039,12 @@ impl NextCandidate {
 /// Builds next-work candidates from tasks and their eligibility
 /// reports (matched by shared identifier equality, first report
 /// wins). Tasks without a report are skipped instead of guessed.
+///
+/// The reports are indexed once by canonical identifier keys
+/// (HDB-112), so crossing costs one hash lookup per task instead
+/// of a linear scan of the reports per task; the selected report
+/// per task is exactly the first one the previous linear scan
+/// found, duplicates included.
 #[must_use]
 pub fn build_next_candidates(
     tasks: &[Task],
@@ -1054,6 +1068,60 @@ pub fn build_next_candidates_with_instrumentation(
     build_next_candidates_core(tasks, reports, config, Some(instrumentation))
 }
 
+/// The two hash keys one identifier is filed under, mirroring
+/// [`hodei_boards_backlog::task::ReadinessIndex`]: its bare
+/// canonical numeric body (`#1.2`) and its fallback normalized
+/// form (`$TASK-1`). Those are exactly the two branches of
+/// [`task::task_ids_equal`]: identifiers the numeric branch
+/// equates share the numeric key, and identifiers only the
+/// fallback string branch equates share the fallback key, so an
+/// equal report always sits in a bucket the task lookup visits.
+fn report_index_keys(task_id: &str, prefix: &str) -> (Option<String>, String) {
+    let numeric = task::numeric_body_key(task_id).map(|body| format!("#{body}"));
+    let fallback = format!("${}", task::fallback_id_norm(task_id, prefix));
+    (numeric, fallback)
+}
+
+/// Ascending union of two report-index buckets (each already in
+/// report order): every candidate once, earliest report first, so
+/// the confirmation walk below meets reports in the same order
+/// the previous linear scan did.
+fn merge_report_candidates(
+    numeric_bucket: Option<&Vec<usize>>,
+    fallback_bucket: Option<&Vec<usize>>,
+) -> Vec<usize> {
+    match (numeric_bucket, fallback_bucket) {
+        (None, None) => Vec::new(),
+        (Some(bucket), None) => bucket.clone(),
+        (None, Some(bucket)) => bucket.clone(),
+        (Some(numeric_bucket), Some(fallback_bucket)) => {
+            let mut merged = Vec::with_capacity(numeric_bucket.len() + fallback_bucket.len());
+            let (mut numeric_at, mut fallback_at) = (0usize, 0usize);
+            while numeric_at < numeric_bucket.len() || fallback_at < fallback_bucket.len() {
+                let next = match (
+                    numeric_bucket.get(numeric_at),
+                    fallback_bucket.get(fallback_at),
+                ) {
+                    (Some(left), Some(right)) => (*left).min(*right),
+                    (Some(left), None) => *left,
+                    (None, Some(right)) => *right,
+                    (None, None) => break,
+                };
+                if numeric_bucket.get(numeric_at) == Some(&next) {
+                    numeric_at += 1;
+                }
+                if fallback_bucket.get(fallback_at) == Some(&next) {
+                    fallback_at += 1;
+                }
+                if merged.last() != Some(&next) {
+                    merged.push(next);
+                }
+            }
+            merged
+        }
+    }
+}
+
 fn build_next_candidates_core(
     tasks: &[Task],
     reports: &[EligibilityReport],
@@ -1065,10 +1133,33 @@ fn build_next_candidates_core(
         .task_prefix
         .clone()
         .unwrap_or_else(|| "task".to_string());
+    // Index the reports once (HDB-112). Buckets keep every report
+    // in slice order — duplicates are never overwritten — and the
+    // index is built only from the caller's slices, so it cannot
+    // mix in another source's reports or expose a task that is
+    // not in `tasks` (DT-11 authority stays with the caller,
+    // which passes only its authoritative corpus here).
+    let mut by_key: HashMap<String, Vec<usize>> = HashMap::new();
+    for (position, report) in reports.iter().enumerate() {
+        let (numeric_key, fallback_key) = report_index_keys(&report.task_id, &prefix);
+        if let Some(numeric_key) = numeric_key {
+            by_key.entry(numeric_key).or_default().push(position);
+        }
+        by_key.entry(fallback_key).or_default().push(position);
+    }
     let mut candidates = Vec::new();
     for task in tasks {
+        let (numeric_key, fallback_key) = report_index_keys(&task.id, &prefix);
+        let numeric_bucket = numeric_key.as_deref().and_then(|key| by_key.get(key));
+        let fallback_bucket = by_key.get(fallback_key.as_str());
+        let candidate_positions = merge_report_candidates(numeric_bucket, fallback_bucket);
+        // Confirm with the shared equality, earliest candidate
+        // first: the winner is the first report the linear scan
+        // would have found, and bucket-mates that merely share a
+        // key (aliases of a different task) never win.
         let mut matched: Option<&EligibilityReport> = None;
-        for report in reports {
+        for position in candidate_positions {
+            let report = &reports[position];
             if let Some(instr) = instrumentation.as_deref_mut() {
                 instr.report_cross_comparisons += 1;
             }

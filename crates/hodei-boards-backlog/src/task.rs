@@ -2978,7 +2978,12 @@ pub fn task_readiness(task: &Task, all_tasks: &[Task], config: &BacklogConfig) -
 /// Bare canonical numeric body of an identifier (`TASK-01.2` -> `1.2`), when
 /// the identifier is numeric-bodied under its own prefix. This is the key the
 /// numeric branch of [`task_ids_equal`] effectively compares.
-fn numeric_body_key(id: &str) -> Option<String> {
+///
+/// Public so hash indexes outside this crate (the report crossing in
+/// `hodei-boards` `task_claims`, HDB-112) file identifiers under exactly
+/// the key [`ReadinessIndex`] uses, instead of re-deriving it.
+#[must_use]
+pub fn numeric_body_key(id: &str) -> Option<String> {
     let body = numeric_task_body(id, extract_prefix(id))?;
     Some(
         body.split('.')
@@ -2990,7 +2995,11 @@ fn numeric_body_key(id: &str) -> Option<String> {
 
 /// Fallback normalized form of an identifier, mirroring the string branch of
 /// [`task_ids_equal`].
-fn fallback_id_norm(id: &str, default_prefix: &str) -> String {
+///
+/// Public for the same reason as [`numeric_body_key`]: external hash
+/// indexes must file under the identical fallback form.
+#[must_use]
+pub fn fallback_id_norm(id: &str, default_prefix: &str) -> String {
     if extract_prefix(id).is_some() {
         id.trim().to_uppercase()
     } else {
