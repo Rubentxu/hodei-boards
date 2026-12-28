@@ -28,13 +28,35 @@
 //! task: [`cyclic_dependencies`] reports the tasks inside a cycle
 //! of an already-merged graph so the caller can retain exactly
 //! those tasks while independent tasks keep advancing.
+//!
+//! The implementation is split by reason to change into private
+//! submodules: `fields` (whole-value picks and the comment
+//! union), `checklist` (criterion-identity checklist merge),
+//! `dependencies` (cycle detection over the merged graph) and
+//! `conflicts` (rendered values and diff/conflict recording).
+//! This facade keeps every public type, constant and entry
+//! point at its original `merge::` path; `merge_present` stays
+//! here as the single coordinator of the field, checklist and
+//! comment steps, and the public wrappers keep the deletion
+//! journey unchanged.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::evidence::criterion_identity;
 use crate::evidence::sha256_hex;
+
+mod checklist;
+mod conflicts;
+mod dependencies;
+mod fields;
+
+pub use dependencies::cyclic_dependencies;
+
+use conflicts::{
+    delete_vs_edit_conflict, merged_status, push_diff, render_comments, render_list,
+    render_opt_i64, render_opt_string, render_string, ABSENT, DELETED,
+};
 
 /// Schema version of the merge value shapes.
 pub const MERGE_SCHEMA_VERSION: u32 = 1;
@@ -312,489 +334,10 @@ impl MergeOutcome {
     }
 }
 
-const ABSENT: &str = "<absent>";
-const NONE: &str = "<none>";
-const DELETED: &str = "<deleted>";
-
-#[allow(clippy::ptr_arg)]
-fn render_string(value: &String) -> String {
-    value.clone()
-}
-
-fn render_opt_string(value: &Option<String>) -> String {
-    value.clone().unwrap_or_else(|| NONE.to_string())
-}
-
-fn render_opt_i64(value: &Option<i64>) -> String {
-    value.map_or_else(|| NONE.to_string(), |number| number.to_string())
-}
-
-#[allow(clippy::ptr_arg)]
-fn render_list(value: &Vec<String>) -> String {
-    value.join(", ")
-}
-
-fn render_checklist(value: &[MergeChecklistItem]) -> String {
-    value
-        .iter()
-        .map(|item| format!("- [{}] {}", if item.checked { "x" } else { " " }, item.text))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn render_comments(value: &[MergeComment]) -> String {
-    value
-        .iter()
-        .map(|comment| comment.body.clone())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-#[allow(clippy::too_many_arguments)]
-fn push_diff(
-    diffs: &mut Vec<FieldDiff>,
-    field: &str,
-    status: DiffStatus,
-    kind: Option<MergeConflictKind>,
-    base: &str,
-    local: &str,
-    remote: &str,
-    merged: Option<String>,
-) {
-    diffs.push(FieldDiff {
-        field: field.to_string(),
-        status,
-        conflict_kind: kind,
-        base: base.to_string(),
-        local: local.to_string(),
-        remote: remote.to_string(),
-        merged,
-    });
-}
-
-/// Three-way pick for one whole-value field. Returns the taken
-/// value, or `None` after recording a `ValueDiverged` conflict.
-#[allow(clippy::too_many_arguments)]
-fn pick_field<T>(
-    field: &'static str,
-    base: Option<&T>,
-    local: &T,
-    remote: &T,
-    render: fn(&T) -> String,
-    resolutions: &BTreeMap<String, MergeSide>,
-    conflicts: &mut Vec<FieldConflict>,
-    diffs: &mut Vec<FieldDiff>,
-) -> Option<T>
-where
-    T: Clone + PartialEq,
-{
-    let base_rendered = base.map_or_else(|| ABSENT.to_string(), render);
-    let local_rendered = render(local);
-    let remote_rendered = render(remote);
-    if local == remote {
-        let status = if base == Some(local) {
-            DiffStatus::Base
-        } else {
-            DiffStatus::Converged
-        };
-        push_diff(
-            diffs,
-            field,
-            status,
-            None,
-            &base_rendered,
-            &local_rendered,
-            &remote_rendered,
-            Some(local_rendered.clone()),
-        );
-        return Some(local.clone());
-    }
-    if base.is_some_and(|value| value == local) {
-        push_diff(
-            diffs,
-            field,
-            DiffStatus::RemoteOnly,
-            None,
-            &base_rendered,
-            &local_rendered,
-            &remote_rendered,
-            Some(remote_rendered.clone()),
-        );
-        return Some(remote.clone());
-    }
-    if base.is_some_and(|value| value == remote) {
-        push_diff(
-            diffs,
-            field,
-            DiffStatus::LocalOnly,
-            None,
-            &base_rendered,
-            &local_rendered,
-            &remote_rendered,
-            Some(local_rendered.clone()),
-        );
-        return Some(local.clone());
-    }
-    match resolutions.get(field) {
-        Some(MergeSide::Local) => {
-            push_diff(
-                diffs,
-                field,
-                DiffStatus::Converged,
-                None,
-                &base_rendered,
-                &local_rendered,
-                &remote_rendered,
-                Some(local_rendered.clone()),
-            );
-            Some(local.clone())
-        }
-        Some(MergeSide::Remote) => {
-            push_diff(
-                diffs,
-                field,
-                DiffStatus::Converged,
-                None,
-                &base_rendered,
-                &local_rendered,
-                &remote_rendered,
-                Some(remote_rendered.clone()),
-            );
-            Some(remote.clone())
-        }
-        None => {
-            conflicts.push(FieldConflict {
-                field: field.to_string(),
-                kind: MergeConflictKind::ValueDiverged,
-                base: base_rendered.clone(),
-                local: local_rendered.clone(),
-                remote: remote_rendered.clone(),
-            });
-            push_diff(
-                diffs,
-                field,
-                DiffStatus::Conflict,
-                Some(MergeConflictKind::ValueDiverged),
-                &base_rendered,
-                &local_rendered,
-                &remote_rendered,
-                None,
-            );
-            None
-        }
-    }
-}
-
-fn merged_status<T: PartialEq>(merged: &[T], base: &[T], local: &[T], remote: &[T]) -> DiffStatus {
-    if merged == local && merged == remote {
-        if merged == base {
-            DiffStatus::Base
-        } else {
-            DiffStatus::Converged
-        }
-    } else if merged == local {
-        DiffStatus::LocalOnly
-    } else if merged == remote {
-        DiffStatus::RemoteOnly
-    } else {
-        DiffStatus::Converged
-    }
-}
-
-fn merge_checked(base: bool, local: bool, remote: bool) -> bool {
-    if local == remote {
-        local
-    } else if local == base {
-        remote
-    } else {
-        local
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SideState {
-    Exact(usize),
-    Edited(usize),
-    Absent,
-}
-
-struct SideMatch {
-    states: Vec<SideState>,
-    /// Side items consumed by an exact match or an edit pairing.
-    used: Vec<bool>,
-}
-
-fn match_side(base: &[MergeChecklistItem], side: &[MergeChecklistItem]) -> SideMatch {
-    let mut used = vec![false; side.len()];
-    let mut states = vec![SideState::Absent; base.len()];
-    for (index, item) in base.iter().enumerate() {
-        let identity = criterion_identity(&item.text);
-        for (side_index, side_item) in side.iter().enumerate() {
-            if !used[side_index] && criterion_identity(&side_item.text) == identity {
-                states[index] = SideState::Exact(side_index);
-                used[side_index] = true;
-                break;
-            }
-        }
-    }
-    let unmatched_base: Vec<usize> = states
-        .iter()
-        .enumerate()
-        .filter_map(|(index, state)| (*state == SideState::Absent).then_some(index))
-        .collect();
-    let unmatched_side: Vec<usize> = used
-        .iter()
-        .enumerate()
-        .filter_map(|(index, taken)| (!*taken).then_some(index))
-        .collect();
-    // Pair leftover base items with leftover side items in order as
-    // text edits, but only when both sides left the same count: a
-    // lone addition beside a removal stays removal plus addition.
-    // The pairing only changes outcomes when the other side touched
-    // the base item, which is exactly the criterion-modified case.
-    if !unmatched_base.is_empty() && unmatched_base.len() == unmatched_side.len() {
-        for (position, base_index) in unmatched_base.iter().enumerate() {
-            let side_index = unmatched_side[position];
-            states[*base_index] = SideState::Edited(side_index);
-            used[side_index] = true;
-        }
-    }
-    SideMatch { states, used }
-}
-
-/// Merges one checklist by criterion identity. See the module docs
-/// for the acceptance rule; both lists share this algorithm.
-fn merge_checklist(
-    base: &[MergeChecklistItem],
-    local: &[MergeChecklistItem],
-    remote: &[MergeChecklistItem],
-) -> Result<Vec<MergeChecklistItem>, MergeConflictKind> {
-    let local_match = match_side(base, local);
-    let remote_match = match_side(base, remote);
-    let mut result: Vec<MergeChecklistItem> = Vec::new();
-    for (index, base_item) in base.iter().enumerate() {
-        let local_state = local_match.states[index];
-        let remote_state = remote_match.states[index];
-        let merged = match (local_state, remote_state) {
-            (SideState::Exact(li), SideState::Exact(ri)) => Some(MergeChecklistItem {
-                text: base_item.text.clone(),
-                checked: merge_checked(base_item.checked, local[li].checked, remote[ri].checked),
-            }),
-            (SideState::Edited(li), SideState::Exact(_)) => {
-                if remote_match
-                    .states
-                    .get(index)
-                    .is_some_and(|state| matches!(state, SideState::Exact(ri) if remote[*ri].checked != base_item.checked))
-                {
-                    return Err(MergeConflictKind::CriterionModified);
-                }
-                Some(local[li].clone())
-            }
-            (SideState::Exact(_), SideState::Edited(ri)) => {
-                if local_match
-                    .states
-                    .get(index)
-                    .is_some_and(|state| matches!(state, SideState::Exact(li) if local[*li].checked != base_item.checked))
-                {
-                    return Err(MergeConflictKind::CriterionModified);
-                }
-                Some(remote[ri].clone())
-            }
-            (SideState::Edited(li), SideState::Edited(ri)) => {
-                if criterion_identity(&local[li].text) != criterion_identity(&remote[ri].text) {
-                    return Err(MergeConflictKind::CriterionModified);
-                }
-                Some(MergeChecklistItem {
-                    text: local[li].text.clone(),
-                    checked: merge_checked(
-                        base_item.checked,
-                        local[li].checked,
-                        remote[ri].checked,
-                    ),
-                })
-            }
-            (SideState::Edited(li), SideState::Absent) => Some(local[li].clone()),
-            (SideState::Absent, SideState::Edited(ri)) => Some(remote[ri].clone()),
-            (SideState::Exact(li), SideState::Absent) => {
-                if local[li].checked != base_item.checked {
-                    return Err(MergeConflictKind::CriterionModified);
-                }
-                None
-            }
-            (SideState::Absent, SideState::Exact(ri)) => {
-                if remote[ri].checked != base_item.checked {
-                    return Err(MergeConflictKind::CriterionModified);
-                }
-                None
-            }
-            (SideState::Absent, SideState::Absent) => None,
-        };
-        if let Some(item) = merged {
-            result.push(item);
-        }
-    }
-    for (side, side_match) in [(local, &local_match), (remote, &remote_match)] {
-        for (side_index, item) in side.iter().enumerate() {
-            if side_match.used[side_index] {
-                continue;
-            }
-            let identity = criterion_identity(&item.text);
-            if let Some(existing) = result
-                .iter_mut()
-                .find(|entry| criterion_identity(&entry.text) == identity)
-            {
-                existing.checked = existing.checked || item.checked;
-            } else {
-                result.push(item.clone());
-            }
-        }
-    }
-    Ok(result)
-}
-
-fn comment_additions(base: &[MergeComment], side: &[MergeComment]) -> Vec<MergeComment> {
-    let mut used = vec![false; base.len()];
-    let mut additions = Vec::new();
-    for comment in side {
-        let identity = comment_identity(comment);
-        let mut matched = false;
-        for (index, base_comment) in base.iter().enumerate() {
-            if !used[index] && comment_identity(base_comment) == identity {
-                used[index] = true;
-                matched = true;
-                break;
-            }
-        }
-        if !matched {
-            additions.push(comment.clone());
-        }
-    }
-    additions
-}
-
-/// Unions comments by identity: base comments kept by both sides
-/// survive in base order, then each side's additions follow once.
-fn merge_comments(
-    base: &[MergeComment],
-    local: &[MergeComment],
-    remote: &[MergeComment],
-) -> Vec<MergeComment> {
-    let mut local_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for comment in local {
-        *local_counts.entry(comment_identity(comment)).or_default() += 1;
-    }
-    let mut remote_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for comment in remote {
-        *remote_counts.entry(comment_identity(comment)).or_default() += 1;
-    }
-    let mut result: Vec<MergeComment> = Vec::new();
-    for comment in base {
-        let identity = comment_identity(comment);
-        let local_left = local_counts.get(&identity).copied().unwrap_or(0);
-        let remote_left = remote_counts.get(&identity).copied().unwrap_or(0);
-        if local_left > 0 && remote_left > 0 {
-            local_counts.insert(identity.clone(), local_left - 1);
-            remote_counts.insert(identity, remote_left - 1);
-            result.push(comment.clone());
-        }
-    }
-    for addition in comment_additions(base, local)
-        .into_iter()
-        .chain(comment_additions(base, remote))
-    {
-        let identity = comment_identity(&addition);
-        if !result
-            .iter()
-            .any(|entry| comment_identity(entry) == identity)
-        {
-            result.push(addition);
-        }
-    }
-    result
-}
-
 struct MergeParts {
     diffs: Vec<FieldDiff>,
     conflicts: Vec<FieldConflict>,
     merged: Option<MergeTask>,
-}
-
-#[allow(clippy::too_many_arguments)]
-fn merge_checklist_field(
-    field: &'static str,
-    base: &[MergeChecklistItem],
-    local: &[MergeChecklistItem],
-    remote: &[MergeChecklistItem],
-    resolutions: &BTreeMap<String, MergeSide>,
-    conflicts: &mut Vec<FieldConflict>,
-    diffs: &mut Vec<FieldDiff>,
-) -> Option<Vec<MergeChecklistItem>> {
-    let base_rendered = render_checklist(base);
-    let local_rendered = render_checklist(local);
-    let remote_rendered = render_checklist(remote);
-    match merge_checklist(base, local, remote) {
-        Ok(merged) => {
-            push_diff(
-                diffs,
-                field,
-                merged_status(&merged, base, local, remote),
-                None,
-                &base_rendered,
-                &local_rendered,
-                &remote_rendered,
-                Some(render_checklist(&merged)),
-            );
-            Some(merged)
-        }
-        Err(kind) => match resolutions.get(field) {
-            Some(MergeSide::Local) => {
-                push_diff(
-                    diffs,
-                    field,
-                    DiffStatus::Converged,
-                    None,
-                    &base_rendered,
-                    &local_rendered,
-                    &remote_rendered,
-                    Some(local_rendered.clone()),
-                );
-                Some(local.to_vec())
-            }
-            Some(MergeSide::Remote) => {
-                push_diff(
-                    diffs,
-                    field,
-                    DiffStatus::Converged,
-                    None,
-                    &base_rendered,
-                    &local_rendered,
-                    &remote_rendered,
-                    Some(remote_rendered.clone()),
-                );
-                Some(remote.to_vec())
-            }
-            None => {
-                conflicts.push(FieldConflict {
-                    field: field.to_string(),
-                    kind,
-                    base: base_rendered.clone(),
-                    local: local_rendered.clone(),
-                    remote: remote_rendered.clone(),
-                });
-                push_diff(
-                    diffs,
-                    field,
-                    DiffStatus::Conflict,
-                    Some(kind),
-                    &base_rendered,
-                    &local_rendered,
-                    &remote_rendered,
-                    None,
-                );
-                None
-            }
-        },
-    }
 }
 
 fn merge_present(
@@ -807,7 +350,7 @@ fn merge_present(
     let mut conflicts: Vec<FieldConflict> = Vec::new();
     macro_rules! pick {
         ($field:literal, $access:ident, $render:ident) => {
-            pick_field(
+            fields::pick_field(
                 $field,
                 base.map(|task| &task.$access),
                 &local.$access,
@@ -827,7 +370,7 @@ fn merge_present(
     let milestone = pick!("milestone", milestone, render_opt_string);
     let due_date = pick!("due_date", due_date, render_opt_string);
     let ordinal = pick!("ordinal", ordinal, render_opt_i64);
-    let assignee = pick_field(
+    let assignee = fields::pick_field(
         "assignee",
         base.map(|task| &task.assignee),
         &local.assignee,
@@ -837,7 +380,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let labels = pick_field(
+    let labels = fields::pick_field(
         "labels",
         base.map(|task| &task.labels),
         &local.labels,
@@ -847,7 +390,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let dependencies = pick_field(
+    let dependencies = fields::pick_field(
         "dependencies",
         base.map(|task| &task.dependencies),
         &local.dependencies,
@@ -857,7 +400,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let references = pick_field(
+    let references = fields::pick_field(
         "references",
         base.map(|task| &task.references),
         &local.references,
@@ -867,7 +410,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let documentation = pick_field(
+    let documentation = fields::pick_field(
         "documentation",
         base.map(|task| &task.documentation),
         &local.documentation,
@@ -877,7 +420,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let modified_files = pick_field(
+    let modified_files = fields::pick_field(
         "modified_files",
         base.map(|task| &task.modified_files),
         &local.modified_files,
@@ -900,7 +443,7 @@ fn merge_present(
     );
     let final_summary = pick!("final_summary", final_summary, render_opt_string);
     let empty: &[MergeChecklistItem] = &[];
-    let acceptance_criteria = merge_checklist_field(
+    let acceptance_criteria = checklist::merge_checklist_field(
         FIELD_ACCEPTANCE_CRITERIA,
         base.map_or(empty, |task| &task.acceptance_criteria),
         &local.acceptance_criteria,
@@ -909,7 +452,7 @@ fn merge_present(
         &mut conflicts,
         &mut diffs,
     );
-    let definition_of_done = merge_checklist_field(
+    let definition_of_done = checklist::merge_checklist_field(
         FIELD_DEFINITION_OF_DONE,
         base.map_or(empty, |task| &task.definition_of_done),
         &local.definition_of_done,
@@ -920,7 +463,7 @@ fn merge_present(
     );
     let empty_comments: &[MergeComment] = &[];
     let base_comments = base.map_or(empty_comments, |task| &task.comments);
-    let comments = merge_comments(base_comments, &local.comments, &remote.comments);
+    let comments = fields::merge_comments(base_comments, &local.comments, &remote.comments);
     push_diff(
         &mut diffs,
         FIELD_COMMENTS,
@@ -960,16 +503,6 @@ fn merge_present(
         diffs,
         conflicts,
         merged,
-    }
-}
-
-fn delete_vs_edit_conflict(base: &MergeTask, local: &MergeTask) -> FieldConflict {
-    FieldConflict {
-        field: FIELD_TASK.to_string(),
-        kind: MergeConflictKind::DeleteVsEdit,
-        base: base.title.clone(),
-        local: local.title.clone(),
-        remote: DELETED.to_string(),
     }
 }
 
@@ -1065,59 +598,10 @@ pub fn diff_fields(
     }
 }
 
-/// Tasks inside a dependency cycle of an already-merged graph.
-/// `graph` maps each task ID to the dependency IDs it points at;
-/// edges to IDs outside the graph cannot close a cycle here.
-/// Deterministic: traversal follows the map's sorted order.
-#[must_use]
-pub fn cyclic_dependencies(graph: &BTreeMap<String, Vec<String>>) -> BTreeSet<String> {
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Mark {
-        Visiting,
-        Done,
-    }
-    fn visit(
-        node: &str,
-        graph: &BTreeMap<String, Vec<String>>,
-        marks: &mut BTreeMap<String, Mark>,
-        stack: &mut Vec<String>,
-        cyclic: &mut BTreeSet<String>,
-    ) {
-        marks.insert(node.to_string(), Mark::Visiting);
-        stack.push(node.to_string());
-        if let Some(edges) = graph.get(node) {
-            for next in edges.clone() {
-                if !graph.contains_key(&next) {
-                    continue;
-                }
-                match marks.get(&next) {
-                    Some(Mark::Visiting) => {
-                        if let Some(position) = stack.iter().position(|entry| entry == &next) {
-                            cyclic.extend(stack[position..].iter().cloned());
-                        }
-                    }
-                    Some(Mark::Done) => {}
-                    None => visit(&next, graph, marks, stack, cyclic),
-                }
-            }
-        }
-        stack.pop();
-        marks.insert(node.to_string(), Mark::Done);
-    }
-    let mut marks: BTreeMap<String, Mark> = BTreeMap::new();
-    let mut stack: Vec<String> = Vec::new();
-    let mut cyclic: BTreeSet<String> = BTreeSet::new();
-    for node in graph.keys() {
-        if !marks.contains_key(node) {
-            visit(node, graph, &mut marks, &mut stack, &mut cyclic);
-        }
-    }
-    cyclic
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     fn base_task() -> MergeTask {
         MergeTask {
