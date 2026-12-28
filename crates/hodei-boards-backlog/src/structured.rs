@@ -2887,4 +2887,106 @@ mod tests {
         assert_eq!(parsed[1].body, "second comment");
         assert_eq!(parsed[1].author.as_deref(), Some("Codex"));
     }
+
+    #[test]
+    fn repeated_criteria_sections_and_comment_blocks_roundtrip() {
+        let repeated = [
+            "## Acceptance Criteria",
+            "",
+            "<!-- AC:BEGIN -->",
+            "- [ ] #1 first",
+            "- [x] #7 second",
+            "<!-- AC:END -->",
+            "",
+            "## Acceptance Criteria",
+            "",
+            "<!-- AC:BEGIN -->",
+            "- [ ] #3 first",
+            "- [x] #4 third",
+            "<!-- AC:END -->",
+            "",
+        ]
+        .join("\n");
+        let expected = vec![
+            ChecklistItem {
+                index: 1,
+                text: "first".to_string(),
+                checked: false,
+            },
+            ChecklistItem {
+                index: 2,
+                text: "second".to_string(),
+                checked: true,
+            },
+            ChecklistItem {
+                index: 3,
+                text: "first".to_string(),
+                checked: false,
+            },
+            ChecklistItem {
+                index: 4,
+                text: "third".to_string(),
+                checked: true,
+            },
+        ];
+        assert_eq!(
+            parse_all_checklist_items(&repeated, ChecklistKind::AcceptanceCriteria),
+            expected
+        );
+
+        let updated =
+            update_checklist_content(&repeated, &expected, ChecklistKind::AcceptanceCriteria)
+                .expect("repeated criteria sections");
+        assert_eq!(updated.matches("<!-- AC:BEGIN -->").count(), 1);
+        assert_eq!(
+            parse_all_checklist_items(&updated, ChecklistKind::AcceptanceCriteria),
+            expected
+        );
+
+        let content = "## Description\n\nBody\n";
+        let comments = vec![
+            TaskComment {
+                index: 7,
+                body: "Alpha note\nsecond line".to_string(),
+                created_date: "2026-01-01T10:00:00Z".to_string(),
+                author: Some("alice".to_string()),
+            },
+            TaskComment {
+                index: 0,
+                body: "Beta".to_string(),
+                created_date: String::new(),
+                author: None,
+            },
+            TaskComment {
+                index: 3,
+                body: "Gamma again\n\nwith blank".to_string(),
+                created_date: "2026-01-03".to_string(),
+                author: Some("  bob   smith ".to_string()),
+            },
+        ];
+        let expected_comments = vec![
+            TaskComment {
+                index: 1,
+                body: "Alpha note\nsecond line".to_string(),
+                created_date: "2026-01-01T10:00:00Z".to_string(),
+                author: Some("alice".to_string()),
+            },
+            TaskComment {
+                index: 2,
+                body: "Beta".to_string(),
+                created_date: String::new(),
+                author: None,
+            },
+            TaskComment {
+                index: 3,
+                body: "Gamma again\n\nwith blank".to_string(),
+                created_date: "2026-01-03".to_string(),
+                author: Some("bob smith".to_string()),
+            },
+        ];
+        let updated = update_comments_content(content, &comments).expect("comment blocks");
+        assert_eq!(parse_comments(&updated), expected_comments);
+        let rewritten = update_comments_content(&updated, &comments).expect("comment blocks again");
+        assert_eq!(parse_comments(&rewritten), expected_comments);
+    }
 }
