@@ -40,6 +40,13 @@
 //! confirmation reuses the stored per-item receipts and never
 //! creates a task twice. Receipts and pending changes are exposed
 //! per source; no global atomicity across sources is simulated.
+//! Simulation and apply share one pure validation over an
+//! in-memory board snapshot (HDB-119): it identifies the same
+//! operations in dependency order, the same closure gaps and the
+//! same cycles on the same revision, with no disk, receipt or
+//! effect access; apply folds durable operation receipts into
+//! the applied ledger before validating, so resuming after an
+//! interruption never replays a confirmed operation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -4042,16 +4049,20 @@ fn plan_revision_of(task: &Task) -> Result<Option<String>, PlanError> {
     }
 }
 
-/// Deterministic fingerprint of the visible board at one instant:
-/// SHA-256 over the sorted `id|revision` lines of every task.
-fn plan_board_fingerprint(tasks: &[Task]) -> Result<String, PlanError> {
-    let mut lines: Vec<String> = Vec::with_capacity(tasks.len());
-    for task in tasks {
-        let revision = plan_revision_of(task)?.unwrap_or_else(|| "<missing>".to_string());
-        lines.push(format!("{}|{revision}", task.id));
+/// Deterministic fingerprint of one visible board snapshot:
+/// SHA-256 over the sorted `id|revision` lines of every entry,
+/// with `<missing>` for an entry whose file was not readable.
+fn plan_board_fingerprint(entries: &[PlanBoardEntry]) -> String {
+    let mut lines: Vec<String> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let revision = entry
+            .revision
+            .clone()
+            .unwrap_or_else(|| "<missing>".to_string());
+        lines.push(format!("{}|{revision}", entry.id));
     }
     lines.sort();
-    Ok(sha256_hex(lines.join("\n").as_bytes()))
+    sha256_hex(lines.join("\n").as_bytes())
 }
 
 fn plan_targets(plan: &StoredPlan) -> Vec<PreviewTargetBinding> {
@@ -4441,6 +4452,637 @@ mod plan_ordering_tests {
     }
 }
 
+/// In-memory snapshot of one visible board task consumed by the
+/// pure plan validation: identity, title, archived flag,
+/// canonical dependencies and the revision observed when the
+/// snapshot was taken. Building the snapshot is the only step
+/// that touches disk (reading each task file once for its
+/// revision); [`validate_plan_selection`] itself reads no file,
+/// receipt store or database and runs no effect.
+struct PlanBoardEntry {
+    /// Canonical board task id.
+    id: String,
+    /// Task title as loaded.
+    title: String,
+    /// Whether the task is archived.
+    archived: bool,
+    /// Canonical dependencies (board ids or creation client
+    /// refs), deduplicated in first-seen order.
+    dependencies: Vec<String>,
+    /// SHA-256 of the task file bytes when read, else `None`.
+    revision: Option<String>,
+}
+
+/// One duplicate-creation finding of the pure validation: the
+/// creation key whose normalized title matches a visible board
+/// task (`matches_task_id`), a sibling remaining creation
+/// (`matches_key`), or whose client ref collides with a board
+/// id (`matches_task_id` again). Simulation reports every
+/// finding; apply refuses only the board-title and sibling
+/// matches (see `duplicate_keys` in [`PlanValidation`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct PlanDuplicateCandidate {
+    /// Creation key carrying the finding.
+    key: String,
+    /// Creation title as proposed.
+    title: String,
+    /// Board task matched by title or by client-ref collision.
+    matches_task_id: Option<String>,
+    /// Sibling creation matched by normalized title.
+    matches_key: Option<String>,
+}
+
+impl PlanDuplicateCandidate {
+    /// JSON shape stored in the plan draft and reported by the
+    /// simulation, unchanged since HDB-92.
+    fn to_json(&self) -> Value {
+        match (&self.matches_task_id, &self.matches_key) {
+            (Some(task_id), _) => json!({
+                "key": self.key,
+                "title": self.title,
+                "matchesTaskId": task_id,
+            }),
+            (None, Some(sibling)) => json!({
+                "key": self.key,
+                "title": self.title,
+                "matchesKey": sibling,
+            }),
+            (None, None) => json!({
+                "key": self.key,
+                "title": self.title,
+            }),
+        }
+    }
+}
+
+/// One dependency reference of a remaining item that names
+/// neither a visible board task nor a creation of the plan.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct PlanUnknownDependency {
+    /// Plan key carrying the reference.
+    key: String,
+    /// Unresolved canonical reference.
+    reference: String,
+}
+
+/// Structured outcome of the pure plan validation over one
+/// in-memory revision (HDB-119). `selected` is the resolved
+/// selection in selection order and `remaining` the selected
+/// keys not yet applied; `ordered` orders `remaining` through
+/// the shared DT-06 `plan_dependency_order`, with `unordered`
+/// holding its leftover. `cycles` are the remaining keys inside
+/// a cycle of the full proposed graph and `cyclic_all` every
+/// cyclic node of that graph. The remaining fields collect the
+/// closure gaps (`missing_closure`, sorted), the edit keys
+/// whose snapshot revision moved (`stale`), the creation keys
+/// duplicating a board or sibling title (`duplicate_keys`)
+/// and the detailed simulation findings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PlanValidation {
+    /// Resolved selection in selection order.
+    selected: Vec<String>,
+    /// Selected keys not in the applied set, in selection order.
+    remaining: Vec<String>,
+    /// `remaining` in dependency order (the prefix that ordered).
+    ordered: Vec<String>,
+    /// Remaining keys the ordering could not emit, in pending order.
+    unordered: Vec<String>,
+    /// Remaining keys inside a cycle of the proposed graph.
+    cycles: Vec<String>,
+    /// Every cyclic node of the full proposed graph.
+    cyclic_all: BTreeSet<String>,
+    /// Sorted references closing neither against the applied
+    /// set, the remaining subset nor the board snapshot.
+    missing_closure: Vec<String>,
+    /// Remaining edit keys whose expected revision is stale.
+    stale: Vec<String>,
+    /// Remaining creation keys duplicating a board task title
+    /// or a sibling remaining creation title.
+    duplicate_keys: Vec<String>,
+    /// Detailed duplicate findings over the remaining creations.
+    duplicate_candidates: Vec<PlanDuplicateCandidate>,
+    /// Unresolved references of the remaining items.
+    unknown_dependencies: Vec<PlanUnknownDependency>,
+}
+
+/// Builds the in-memory board snapshot from already-loaded
+/// tasks: canonicalizes every dependency against the board and
+/// the plan creation keys, and reads each task file once for
+/// its revision. `revision_ids` bounds those reads: `None`
+/// reads every revision (the simulation fingerprint needs
+/// them all), while `apply_plan` passes only its remaining
+/// edit targets, the sole entries whose revision the stale
+/// gate compares. This builder is the IO boundary of the pure
+/// validation; callers pass the snapshot to
+/// [`validate_plan_selection`] and never read files inside it.
+fn plan_board_snapshot(
+    board: &[Task],
+    create_keys: &BTreeSet<String>,
+    prefix: &str,
+    revision_ids: Option<&BTreeSet<String>>,
+) -> Result<Vec<PlanBoardEntry>, PlanError> {
+    let mut entries = Vec::with_capacity(board.len());
+    for task in board {
+        let mut dependencies: Vec<String> = Vec::new();
+        for raw in plan_split_refs(&task.dependencies) {
+            let resolved = plan_canonical_ref(&raw, board, create_keys, prefix);
+            if !dependencies.contains(&resolved) {
+                dependencies.push(resolved);
+            }
+        }
+        let revision = match revision_ids {
+            Some(ids) if !ids.contains(&task.id) => None,
+            _ => plan_revision_of(task)?,
+        };
+        entries.push(PlanBoardEntry {
+            id: task.id.clone(),
+            title: task.title.clone(),
+            archived: task.archived,
+            dependencies,
+            revision,
+        });
+    }
+    Ok(entries)
+}
+
+/// Resolves a presented selection against the plan items: an
+/// empty selection names every item in stored order; otherwise
+/// each key is trimmed, must name a plan item and is kept once
+/// in first-seen order. Shared by receipt folding (which runs
+/// before validation) and by the pure validation itself.
+fn plan_resolve_selection(
+    items: &[StoredPlanItem],
+    selected_keys: &[String],
+) -> Result<Vec<String>, PlanError> {
+    if selected_keys.is_empty() {
+        return Ok(items.iter().map(|item| item.key.clone()).collect());
+    }
+    let known: BTreeSet<&str> = items.iter().map(|item| item.key.as_str()).collect();
+    let mut out: Vec<String> = Vec::new();
+    for key in selected_keys {
+        let trimmed = key.trim().to_string();
+        if !known.contains(trimmed.as_str()) {
+            return Err(PlanError::Invalid(format!(
+                "unknown plan key {trimmed} in selection"
+            )));
+        }
+        if !out.contains(&trimmed) {
+            out.push(trimmed);
+        }
+    }
+    Ok(out)
+}
+
+/// Pure validation of one plan selection over one in-memory
+/// board revision (HDB-119), shared by [`simulate_plan`] and
+/// [`apply_plan`] so both identify the same operations, closure
+/// gaps and cycles on the same revision. The function reads only
+/// `items`, `board` and `applied_keys`: no file, receipt store
+/// or database access and no effect. `applied_keys` is plain
+/// data (the caller folds durable receipts into the applied
+/// ledger before calling); an empty `selected_keys` selects
+/// every item. Gate precedence is the caller's; every finding
+/// is collected here in the orders the HDB-92 gates reported:
+/// selection order for `remaining`, `stale` and
+/// `duplicate_keys`, sorted order for `missing_closure`, and
+/// the DT-06 dependency order for `ordered`.
+fn validate_plan_selection(
+    items: &[StoredPlanItem],
+    board: &[PlanBoardEntry],
+    applied_keys: &BTreeSet<String>,
+    selected_keys: &[String],
+    prefix: &str,
+) -> Result<PlanValidation, PlanError> {
+    let by_key: BTreeMap<&str, &StoredPlanItem> =
+        items.iter().map(|item| (item.key.as_str(), item)).collect();
+    let selected = plan_resolve_selection(items, selected_keys)?;
+    let remaining: Vec<String> = selected
+        .iter()
+        .filter(|key| !applied_keys.contains(*key))
+        .cloned()
+        .collect();
+    let remaining_set: BTreeSet<String> = remaining.iter().cloned().collect();
+    let create_keys: BTreeSet<String> = items
+        .iter()
+        .filter(|item| item.kind == "create")
+        .map(|item| item.key.clone())
+        .collect();
+    let board_ids: BTreeSet<String> = board.iter().map(|entry| entry.id.clone()).collect();
+    // Proposed dependency graph: current board edges overridden
+    // by every plan item, plus one node per proposed creation.
+    // Edges are restricted to graph nodes through the same
+    // `plan_within_set_edges` rule the DT-06 ordering uses, so
+    // an edge to an unknown reference never closes a cycle.
+    let mut graph_keys: BTreeSet<String> = board_ids.clone();
+    for item in items {
+        match &item.task_id {
+            Some(task_id) => {
+                graph_keys.insert(task_id.clone());
+            }
+            None => {
+                graph_keys.insert(item.key.clone());
+            }
+        }
+    }
+    let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for entry in board {
+        let edges = plan_within_set_edges(&entry.dependencies, &graph_keys);
+        graph.insert(entry.id.clone(), edges);
+    }
+    for item in items {
+        let edges = plan_within_set_edges(&item.effective_dependencies, &graph_keys);
+        match &item.task_id {
+            Some(task_id) => {
+                graph.insert(task_id.clone(), edges);
+            }
+            None => {
+                graph.insert(item.key.clone(), edges);
+            }
+        }
+    }
+    let cyclic_all = cyclic_dependencies(&graph);
+    let cycles: Vec<String> = remaining
+        .iter()
+        .filter(|key| cyclic_all.contains(*key))
+        .cloned()
+        .collect();
+    // Dependency closure of the remaining subset: a reference
+    // closes against an applied creation, a remaining creation
+    // or a task of the snapshot (prefix-insensitive id match,
+    // as the board lookup of HDB-92 did).
+    let mut missing: BTreeSet<String> = BTreeSet::new();
+    for key in &remaining {
+        let item = by_key[key.as_str()];
+        let mut refs: Vec<String> = item.effective_dependencies.clone();
+        if let Some(parent_ref) = &item.parent_ref {
+            refs.push(parent_ref.clone());
+        }
+        for reference in refs {
+            if create_keys.contains(&reference) {
+                if !applied_keys.contains(&reference) && !remaining_set.contains(&reference) {
+                    missing.insert(reference);
+                }
+            } else if !board_ids
+                .iter()
+                .any(|id| task::task_ids_equal(&reference, id, prefix))
+            {
+                missing.insert(reference);
+            }
+        }
+    }
+    // Stale base: every remaining edit must still sit on the
+    // revision the snapshot carries for its target.
+    let mut stale: Vec<String> = Vec::new();
+    for key in &remaining {
+        let item = by_key[key.as_str()];
+        if item.kind != "edit" {
+            continue;
+        }
+        let task_id = item.task_id.clone().unwrap_or_default();
+        let current = board
+            .iter()
+            .find(|entry| entry.id == task_id)
+            .and_then(|entry| entry.revision.clone());
+        if current.as_deref() != Some(item.expected_revision.as_str()) {
+            stale.push(key.clone());
+        }
+    }
+    // Duplicate creations over the remaining subset: detailed
+    // findings (board title, client-ref collision, sibling
+    // title) plus the refusal keys (board and sibling titles).
+    // Normalized titles are computed once per board entry and
+    // once per remaining creation, never per comparison pair.
+    let board_titles: Vec<String> = board
+        .iter()
+        .map(|entry| plan_normalize_title(&entry.title))
+        .collect();
+    let remaining_titles: BTreeMap<&str, String> = remaining
+        .iter()
+        .filter_map(|key| {
+            by_key[key.as_str()]
+                .create
+                .as_ref()
+                .map(|create| (key.as_str(), plan_normalize_title(&create.title)))
+        })
+        .collect();
+    let mut duplicate_candidates: Vec<PlanDuplicateCandidate> = Vec::new();
+    let mut duplicate_keys: Vec<String> = Vec::new();
+    for key in &remaining {
+        let item = by_key[key.as_str()];
+        let Some(create) = &item.create else {
+            continue;
+        };
+        let normalized = &remaining_titles[key.as_str()];
+        let mut board_title_hit = false;
+        for (entry, board_title) in board.iter().zip(&board_titles) {
+            if !entry.archived && board_title == normalized {
+                board_title_hit = true;
+                duplicate_candidates.push(PlanDuplicateCandidate {
+                    key: key.clone(),
+                    title: create.title.clone(),
+                    matches_task_id: Some(entry.id.clone()),
+                    matches_key: None,
+                });
+            }
+            if task::task_ids_equal(&item.key, &entry.id, prefix) {
+                duplicate_candidates.push(PlanDuplicateCandidate {
+                    key: key.clone(),
+                    title: create.title.clone(),
+                    matches_task_id: Some(entry.id.clone()),
+                    matches_key: None,
+                });
+            }
+        }
+        let mut sibling_hit = false;
+        for sibling_key in &remaining {
+            if sibling_key == key {
+                continue;
+            }
+            if remaining_titles.get(sibling_key.as_str()) == Some(normalized) {
+                sibling_hit = true;
+                duplicate_candidates.push(PlanDuplicateCandidate {
+                    key: key.clone(),
+                    title: create.title.clone(),
+                    matches_task_id: None,
+                    matches_key: Some(sibling_key.clone()),
+                });
+            }
+        }
+        if board_title_hit || sibling_hit {
+            duplicate_keys.push(key.clone());
+        }
+    }
+    duplicate_candidates.sort();
+    duplicate_candidates.dedup();
+    // Unknown references of the remaining items, in remaining
+    // order with effective dependencies before the parent.
+    let mut unknown_dependencies: Vec<PlanUnknownDependency> = Vec::new();
+    for key in &remaining {
+        let item = by_key[key.as_str()];
+        for reference in &item.effective_dependencies {
+            if !board_ids.contains(reference) && !create_keys.contains(reference) {
+                unknown_dependencies.push(PlanUnknownDependency {
+                    key: key.clone(),
+                    reference: reference.clone(),
+                });
+            }
+        }
+        if let Some(parent_ref) = &item.parent_ref {
+            if !board_ids.contains(parent_ref) && !create_keys.contains(parent_ref) {
+                unknown_dependencies.push(PlanUnknownDependency {
+                    key: key.clone(),
+                    reference: parent_ref.clone(),
+                });
+            }
+        }
+    }
+    // Dependency order over the remaining subset through the
+    // shared DT-06 ordering (HDB-118).
+    let dependencies_by_key: BTreeMap<String, Vec<String>> = remaining
+        .iter()
+        .map(|key| {
+            (
+                key.clone(),
+                by_key[key.as_str()].effective_dependencies.clone(),
+            )
+        })
+        .collect();
+    let order = plan_dependency_order(&remaining, &dependencies_by_key);
+    Ok(PlanValidation {
+        selected,
+        remaining,
+        ordered: order.ordered,
+        unordered: order.leftover,
+        cycles,
+        cyclic_all,
+        missing_closure: missing.into_iter().collect(),
+        stale,
+        duplicate_keys,
+        duplicate_candidates,
+        unknown_dependencies,
+    })
+}
+
+#[cfg(test)]
+mod plan_validation_tests {
+    use super::*;
+
+    fn create_stored(key: &str, title: &str, dependencies: &[&str]) -> StoredPlanItem {
+        let refs: Vec<String> = dependencies.iter().map(|value| value.to_string()).collect();
+        StoredPlanItem {
+            key: key.to_string(),
+            kind: "create".to_string(),
+            source: "test".to_string(),
+            task_id: None,
+            create: Some(PlanCreateTask {
+                client_ref: key.to_string(),
+                title: title.to_string(),
+                dependencies: refs.clone(),
+                ..PlanCreateTask::default()
+            }),
+            edit: None,
+            parent_ref: None,
+            expected_revision: PLAN_ZERO_REVISION.to_string(),
+            proposed_revision: "proposed".to_string(),
+            original_content: None,
+            proposed_content: None,
+            exact_preview: false,
+            changed_fields: vec!["title".to_string()],
+            effective_dependencies: refs,
+            claim: ClaimSnapshot::from_record(None, 0),
+        }
+    }
+
+    fn edit_stored(key: &str, dependencies: &[&str], expected_revision: &str) -> StoredPlanItem {
+        StoredPlanItem {
+            key: key.to_string(),
+            kind: "edit".to_string(),
+            source: "test".to_string(),
+            task_id: Some(key.to_string()),
+            create: None,
+            edit: Some(ChangeEdit::default()),
+            parent_ref: None,
+            expected_revision: expected_revision.to_string(),
+            proposed_revision: "proposed".to_string(),
+            original_content: None,
+            proposed_content: None,
+            exact_preview: true,
+            changed_fields: vec!["dependencies".to_string()],
+            effective_dependencies: dependencies.iter().map(|value| value.to_string()).collect(),
+            claim: ClaimSnapshot::from_record(None, 0),
+        }
+    }
+
+    fn board_entry(
+        id: &str,
+        title: &str,
+        dependencies: &[&str],
+        revision: Option<&str>,
+    ) -> PlanBoardEntry {
+        PlanBoardEntry {
+            id: id.to_string(),
+            title: title.to_string(),
+            archived: false,
+            dependencies: dependencies.iter().map(|value| value.to_string()).collect(),
+            revision: revision.map(str::to_string),
+        }
+    }
+
+    fn keys(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    fn applied_set(values: &[&str]) -> BTreeSet<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn pure_validation_orders_diamond_and_resolves_empty_selection() {
+        let items = vec![
+            create_stored("d", "D", &["b", "c"]),
+            create_stored("c", "C", &["a"]),
+            create_stored("b", "B", &["a"]),
+            create_stored("a", "A", &[]),
+        ];
+        let board = vec![board_entry("TASK-1", "Alpha", &[], Some("rev-1"))];
+        let outcome = validate_plan_selection(&items, &board, &BTreeSet::new(), &[], "task")
+            .expect("pure validation succeeds");
+        assert_eq!(outcome.selected, keys(&["d", "c", "b", "a"]));
+        assert_eq!(outcome.remaining, keys(&["d", "c", "b", "a"]));
+        assert_eq!(outcome.ordered, keys(&["a", "c", "b", "d"]));
+        assert!(outcome.unordered.is_empty());
+        assert!(outcome.cycles.is_empty());
+        assert!(outcome.missing_closure.is_empty());
+        assert!(outcome.unknown_dependencies.is_empty());
+    }
+
+    #[test]
+    fn pure_validation_reports_closure_gaps_and_unknown_refs() {
+        let mut follower = create_stored("b", "B", &["a"]);
+        follower.parent_ref = Some("TASK-98".to_string());
+        let mut orphan = create_stored("c", "C", &["TASK-99"]);
+        orphan.parent_ref = Some("ghost-parent".to_string());
+        let items = vec![create_stored("a", "A", &[]), follower, orphan];
+        let board = vec![board_entry("TASK-1", "Alpha", &[], Some("rev-1"))];
+        // Selecting b without its creation a leaves a gap; the
+        // unknown parent and board refs are reported too.
+        let outcome =
+            validate_plan_selection(&items, &board, &BTreeSet::new(), &keys(&["b", "c"]), "task")
+                .expect("pure validation succeeds");
+        assert_eq!(
+            outcome.missing_closure,
+            vec![
+                "TASK-98".to_string(),
+                "TASK-99".to_string(),
+                "a".to_string(),
+                "ghost-parent".to_string()
+            ]
+        );
+        assert_eq!(
+            outcome.unknown_dependencies,
+            vec![
+                PlanUnknownDependency {
+                    key: "b".to_string(),
+                    reference: "TASK-98".to_string()
+                },
+                PlanUnknownDependency {
+                    key: "c".to_string(),
+                    reference: "TASK-99".to_string()
+                },
+                PlanUnknownDependency {
+                    key: "c".to_string(),
+                    reference: "ghost-parent".to_string()
+                },
+            ]
+        );
+        // An applied creation closes the omitted dependency.
+        let closed =
+            validate_plan_selection(&items, &board, &applied_set(&["a"]), &keys(&["b"]), "task")
+                .expect("pure validation succeeds");
+        assert_eq!(closed.missing_closure, vec!["TASK-98".to_string()]);
+        assert_eq!(closed.ordered, keys(&["b"]));
+        // An unknown selection key is the typed refusal.
+        let refused =
+            validate_plan_selection(&items, &board, &BTreeSet::new(), &keys(&["ghost"]), "task");
+        match refused {
+            Err(PlanError::Invalid(message)) => {
+                assert!(message.contains("unknown plan key ghost"), "got {message}");
+            }
+            other => panic!("expected invalid selection, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pure_validation_separates_cycle_members_from_ordering_leftover() {
+        let items = vec![
+            create_stored("a", "A", &["b"]),
+            create_stored("b", "B", &["a"]),
+            create_stored("c", "C", &["a"]),
+        ];
+        let outcome = validate_plan_selection(&items, &[], &BTreeSet::new(), &[], "task")
+            .expect("pure validation succeeds");
+        assert_eq!(outcome.cyclic_all, applied_set(&["a", "b"]));
+        assert_eq!(outcome.cycles, keys(&["a", "b"]));
+        assert_eq!(outcome.unordered, keys(&["a", "b", "c"]));
+        assert!(outcome.ordered.is_empty());
+        // A self-dependent creation cycles alone.
+        let selfish = vec![create_stored("a", "A", &["a"])];
+        let outcome = validate_plan_selection(&selfish, &[], &BTreeSet::new(), &[], "task")
+            .expect("pure validation succeeds");
+        assert_eq!(outcome.cycles, keys(&["a"]));
+        assert_eq!(outcome.unordered, keys(&["a"]));
+    }
+
+    #[test]
+    fn pure_validation_flags_stale_and_duplicate_creations() {
+        let mut archived = board_entry("TASK-3", "Archived Beta", &[], Some("rev-3"));
+        archived.archived = true;
+        let board = vec![
+            board_entry("TASK-1", "Alpha", &[], Some("rev-1")),
+            board_entry("TASK-2", "Beta", &[], Some("rev-2")),
+            archived,
+        ];
+        let items = vec![
+            edit_stored("TASK-1", &[], "rev-1"),
+            edit_stored("TASK-2", &[], "stale-rev"),
+            create_stored("new-a", "  alpha ", &[]),
+            create_stored("new-b", "New Title", &[]),
+            create_stored("new-c", "new   TITLE", &[]),
+            create_stored("new-d", "Archived Beta", &[]),
+        ];
+        let outcome = validate_plan_selection(&items, &board, &BTreeSet::new(), &[], "task")
+            .expect("pure validation succeeds");
+        assert_eq!(outcome.stale, keys(&["TASK-2"]));
+        assert_eq!(outcome.duplicate_keys, keys(&["new-a", "new-b", "new-c"]));
+        assert!(outcome
+            .duplicate_candidates
+            .iter()
+            .any(|candidate| candidate.key == "new-a"
+                && candidate.matches_task_id.as_deref() == Some("TASK-1")));
+        assert!(outcome
+            .duplicate_candidates
+            .iter()
+            .any(|candidate| candidate.key == "new-b"
+                && candidate.matches_key.as_deref() == Some("new-c")));
+        // Already-applied creations leave the remaining set, so
+        // their own titles stop counting as duplicates.
+        let resumed = validate_plan_selection(
+            &items,
+            &board,
+            &applied_set(&["new-a", "TASK-1"]),
+            &[],
+            "task",
+        )
+        .expect("pure validation succeeds");
+        assert_eq!(
+            resumed.remaining,
+            keys(&["TASK-2", "new-b", "new-c", "new-d"])
+        );
+        assert!(resumed.stale.iter().all(|key| key != "TASK-1"));
+        assert!(!resumed.duplicate_keys.contains(&"new-a".to_string()));
+    }
+}
+
 /// Pure logical simulation of one versioned multi-task plan
 /// proposal (HDB-92 / DIST-PLAN1). It computes the creations,
 /// edits and effective dependencies of every item, fixes each
@@ -4458,7 +5100,13 @@ mod plan_ordering_tests {
 /// to a plan creation, a self-dependency or a joint cycle), the
 /// remaining fields are previewed with dependencies set aside and
 /// the dependency diff is computed logically, which the item
-/// output exposes through `exactPreview`.
+/// output exposes through `exactPreview`. The shared pure
+/// validation of [`validate_plan_selection`] fixes the
+/// dependency order (`orderedKeys`, with `unorderedKeys` as
+/// its leftover), the closure gaps (`missingDependencies`)
+/// and the cycle findings over the simulated revision, so
+/// simulation and apply identify the same operations before
+/// any effect runs.
 #[allow(clippy::too_many_arguments)]
 pub fn simulate_plan(
     project: &ProjectContext,
@@ -4685,115 +5333,35 @@ pub fn simulate_plan(
             claim,
         });
     }
-    // Proposed dependency graph: current board edges overridden
-    // by edit items, plus one node per proposed creation. Edges
-    // are restricted to graph nodes through the same
-    // `plan_within_set_edges` rule apply ordering uses, so an
-    // edge to an unknown reference never closes a cycle here
-    // either (which `cyclic_dependencies` would skip anyway).
-    let mut graph_keys: BTreeSet<String> = board.iter().map(|task| task.id.clone()).collect();
-    for item in &stored_items {
-        match &item.task_id {
-            Some(task_id) => {
-                graph_keys.insert(task_id.clone());
-            }
-            None => {
-                graph_keys.insert(item.key.clone());
-            }
-        }
-    }
-    let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for task in &board {
-        let mut edges: Vec<String> = Vec::new();
-        for raw in plan_split_refs(&task.dependencies) {
-            let resolved = plan_canonical_ref(&raw, &board, &create_keys, &prefix);
-            if !edges.contains(&resolved) {
-                edges.push(resolved);
-            }
-        }
-        let edges = plan_within_set_edges(&edges, &graph_keys);
-        graph.insert(task.id.clone(), edges);
-    }
-    for item in &stored_items {
-        let edges = plan_within_set_edges(&item.effective_dependencies, &graph_keys);
-        match &item.task_id {
-            Some(task_id) => {
-                graph.insert(task_id.clone(), edges);
-            }
-            None => {
-                graph.insert(item.key.clone(), edges);
-            }
-        }
-    }
-    let cyclic_all = cyclic_dependencies(&graph);
-    let cycles: Vec<String> = stored_items
+    // Shared pure validation over the simulated revision
+    // (HDB-119): one in-memory snapshot plus the stored items
+    // identify the operations in DT-06 order, the closure gaps,
+    // the cycles and the duplicate/unknown findings exactly as
+    // `apply_plan` will see them on this same revision. The
+    // snapshot builder is the only step reading task files.
+    let snapshot = plan_board_snapshot(&board, &create_keys, &prefix, None)?;
+    let validation =
+        validate_plan_selection(&stored_items, &snapshot, &BTreeSet::new(), &[], &prefix)?;
+    let cyclic_all = validation.cyclic_all.clone();
+    let cycles: Vec<String> = validation.cycles.clone();
+    // Duplicate candidates and unknown references come from
+    // the same pure validation (remaining is every item here,
+    // so the findings match the HDB-92 simulation listings).
+    let duplicate_candidates: Vec<Value> = validation
+        .duplicate_candidates
         .iter()
-        .map(|item| item.key.clone())
-        .filter(|key| cyclic_all.contains(key))
+        .map(|candidate| candidate.to_json())
         .collect();
-    // Duplicate creation candidates: normalized title against
-    // visible board tasks and sibling creations, plus client
-    // refs colliding with a board id.
-    let mut duplicate_candidates: Vec<Value> = Vec::new();
-    for item in &stored_items {
-        let Some(create) = &item.create else {
-            continue;
-        };
-        let normalized = plan_normalize_title(&create.title);
-        for task in &board {
-            if !task.archived && plan_normalize_title(&task.title) == normalized {
-                duplicate_candidates.push(json!({
-                    "key": item.key,
-                    "title": create.title,
-                    "matchesTaskId": task.id,
-                }));
-            }
-            if task::task_ids_equal(&item.key, &task.id, &prefix) {
-                duplicate_candidates.push(json!({
-                    "key": item.key,
-                    "title": create.title,
-                    "matchesTaskId": task.id,
-                }));
-            }
-        }
-        for sibling in &stored_items {
-            if sibling.key == item.key {
-                continue;
-            }
-            if let Some(other) = &sibling.create {
-                if plan_normalize_title(&other.title) == normalized {
-                    duplicate_candidates.push(json!({
-                        "key": item.key,
-                        "title": create.title,
-                        "matchesKey": sibling.key,
-                    }));
-                }
-            }
-        }
-    }
-    duplicate_candidates.sort_by(|left, right| left.to_string().cmp(&right.to_string()));
-    duplicate_candidates.dedup();
-    // Unknown references and impact accounting.
-    let board_ids: BTreeSet<String> = board.iter().map(|task| task.id.clone()).collect();
-    let mut unknown_dependencies: Vec<Value> = Vec::new();
-    for item in &stored_items {
-        for reference in &item.effective_dependencies {
-            if !board_ids.contains(reference) && !create_keys.contains(reference) {
-                unknown_dependencies.push(json!({
-                    "key": item.key,
-                    "reference": reference,
-                }));
-            }
-        }
-        if let Some(parent_ref) = &item.parent_ref {
-            if !board_ids.contains(parent_ref) && !create_keys.contains(parent_ref) {
-                unknown_dependencies.push(json!({
-                    "key": item.key,
-                    "reference": parent_ref,
-                }));
-            }
-        }
-    }
+    let unknown_dependencies: Vec<Value> = validation
+        .unknown_dependencies
+        .iter()
+        .map(|unknown| {
+            json!({
+                "key": unknown.key,
+                "reference": unknown.reference,
+            })
+        })
+        .collect();
     let duplicate_keys: BTreeSet<String> = duplicate_candidates
         .iter()
         .filter_map(|entry| entry.get("key").and_then(Value::as_str).map(str::to_string))
@@ -4821,7 +5389,7 @@ pub fn simulate_plan(
         "plan-{}",
         &sha256_hex(format!("{token}|{keys_seed}").as_bytes())[..32]
     );
-    let board_fingerprint = plan_board_fingerprint(&board)?;
+    let board_fingerprint = plan_board_fingerprint(&snapshot);
     let plan = StoredPlan {
         schema_version: PLAN_SCHEMA_VERSION,
         plan_id: plan_id.clone(),
@@ -4936,6 +5504,9 @@ pub fn simulate_plan(
         },
         "cycles": cycles,
         "cyclicTaskIds": cyclic_all.into_iter().collect::<Vec<_>>(),
+        "orderedKeys": validation.ordered,
+        "unorderedKeys": validation.unordered,
+        "missingDependencies": validation.missing_closure,
         "duplicateCandidates": duplicate_candidates,
         "unknownDependencies": unknown_dependencies,
     }))
@@ -5031,18 +5602,26 @@ fn plan_preserve_item_draft(
 }
 
 /// Applies a subset of one stored plan proposal (HDB-92). An
-/// empty selection applies every not-yet-applied item. Before
-/// any effect, the subset must close its dependencies (against
-/// already-applied creations or the current board), must not
-/// cycle through its own keys, must still hold the base revision
-/// fixed at simulation for every edit, and must not duplicate a
-/// current board title with a creation; any refusal is typed
-/// and leaves the stored plan draft intact and reusable.
-/// Effects then run per item in dependency order with a receipt
-/// per item and no global atomicity across sources. Repeating
-/// the confirmation (same deterministic batch unless an explicit
-/// `batch_id` is presented) reuses the applied ledger and the
-/// stored operation receipts, so no creation is duplicated.
+/// empty selection applies every not-yet-applied item. Durable
+/// operation receipts are folded into the applied ledger
+/// before validation (HDB-119), so an interruption after any
+/// completed operation resumes without replaying it: the prior
+/// receipts, not the possibly stale ledger, decide what is
+/// already applied. The shared pure validation of
+/// [`validate_plan_selection`] then runs over the current
+/// board snapshot; before any effect, the subset must close
+/// its dependencies (against already-applied creations or the
+/// current board), must not cycle through its own keys, must
+/// still hold the base revision fixed at simulation for every
+/// edit, and must not duplicate a current board or sibling
+/// title with a creation; any refusal is typed, stops the
+/// conditional effects and preserves every prior receipt and
+/// the stored plan draft. Effects then run per item in
+/// dependency order with a receipt per item and no global
+/// atomicity across sources. Repeating the confirmation (same
+/// deterministic batch unless an explicit `batch_id` is
+/// presented) reuses the applied ledger and the stored
+/// operation receipts, so no creation is duplicated.
 #[allow(clippy::too_many_arguments)]
 pub fn apply_plan(
     project: &ProjectContext,
@@ -5063,29 +5642,52 @@ pub fn apply_plan(
         .iter()
         .map(|item| (item.key.clone(), item.clone()))
         .collect();
-    let selected: Vec<String> = if selected_keys.is_empty() {
-        plan.items.iter().map(|item| item.key.clone()).collect()
-    } else {
-        let mut out: Vec<String> = Vec::new();
-        for key in selected_keys {
-            let trimmed = key.trim().to_string();
-            if !by_key.contains_key(&trimmed) {
-                return Err(PlanError::Invalid(format!(
-                    "unknown plan key {trimmed} in selection"
-                )));
-            }
-            if !out.contains(&trimmed) {
-                out.push(trimmed);
-            }
-        }
-        out
-    };
+    let selected = plan_resolve_selection(&plan.items, selected_keys)?;
     let create_keys: BTreeSet<String> = plan
         .items
         .iter()
         .filter(|item| item.kind == "create")
         .map(|item| item.key.clone())
         .collect();
+    // Fold durable operation receipts into the applied ledger
+    // BEFORE any validation gate (HDB-119): an interruption
+    // after a completed operation and before the final
+    // `plan_save` leaves the ledger stale but the per-item
+    // operation receipt durable, and the receipts are the
+    // authority for what was already applied. Without this
+    // fold the stale/duplicate gates would refuse the resume
+    // (the interrupted creation now matches its own title on
+    // the board; the interrupted edit no longer sits on its
+    // expected revision) before reconciliation could run.
+    let mut folded_any = false;
+    for key in &selected {
+        if plan.applied.contains_key(key) {
+            continue;
+        }
+        let item = &by_key[key];
+        let operation_id = item_operation_id(&batch, key, &item.expected_revision);
+        let prior = store
+            .load_operation(&operation_id)
+            .map_err(|error| PlanError::Store(error.to_string()))?;
+        let prior_receipt = prior
+            .as_ref()
+            .and_then(|record| record.receipt.clone())
+            .filter(|receipt| receipt.is_confirmed_with_receipt());
+        if let Some(receipt) = prior_receipt {
+            plan.applied.insert(
+                key.clone(),
+                StoredPlanApplied {
+                    task_id: receipt.task_id.clone(),
+                    operation_id,
+                    receipt,
+                },
+            );
+            folded_any = true;
+        }
+    }
+    if folded_any {
+        plan_save(project, &plan)?;
+    }
     let mut remaining: Vec<String> = Vec::new();
     let mut results: BTreeMap<String, ItemReceipt> = BTreeMap::new();
     for key in &selected {
@@ -5097,87 +5699,49 @@ pub fn apply_plan(
         }
     }
     if !remaining.is_empty() {
-        let remaining_set: BTreeSet<String> = remaining.iter().cloned().collect();
+        // One board snapshot, read once at the IO boundary,
+        // then the shared pure validation over that revision
+        // (HDB-119): the same identification `simulate_plan`
+        // reported, now over the current board. A revision
+        // that moved since simulation surfaces as `stale` here
+        // and stops every conditional effect below; prior
+        // receipts stay untouched because no effect has run.
         let current_board = plan_visible_tasks(project, visible_ids)?;
-        let board_exists = |reference: &str| -> bool {
-            current_board
-                .iter()
-                .any(|task| task::task_ids_equal(reference, &task.id, &prefix))
-        };
+        let revision_ids: BTreeSet<String> = remaining
+            .iter()
+            .filter_map(|key| by_key[key].task_id.clone())
+            .collect();
+        let snapshot =
+            plan_board_snapshot(&current_board, &create_keys, &prefix, Some(&revision_ids))?;
+        let applied_keys: BTreeSet<String> = plan.applied.keys().cloned().collect();
+        let validation =
+            validate_plan_selection(&plan.items, &snapshot, &applied_keys, &selected, &prefix)?;
         // Dependency closure gate.
-        let mut missing: BTreeSet<String> = BTreeSet::new();
-        for key in &remaining {
-            let item = &by_key[key];
-            let mut refs: Vec<String> = item.effective_dependencies.clone();
-            if let Some(parent_ref) = &item.parent_ref {
-                refs.push(parent_ref.clone());
-            }
-            for reference in refs {
-                if create_keys.contains(&reference) {
-                    if !plan.applied.contains_key(&reference) && !remaining_set.contains(&reference)
-                    {
-                        missing.insert(reference);
-                    }
-                } else if !board_exists(&reference) {
-                    missing.insert(reference);
-                }
-            }
-        }
-        if !missing.is_empty() {
+        if !validation.missing_closure.is_empty() {
             return Err(PlanError::DependencyClosure {
-                missing: missing.into_iter().collect(),
+                missing: validation.missing_closure.clone(),
             });
         }
-        // Cycle gate over the simulated findings.
-        let cyclic_selected: Vec<String> = remaining
-            .iter()
-            .filter(|key| plan.cycles.contains(key))
-            .cloned()
-            .collect();
-        if !cyclic_selected.is_empty() {
+        // Cycle gate over the proposed graph of this revision.
+        if !validation.cycles.is_empty() {
             return Err(PlanError::CyclicDependencies {
-                keys: cyclic_selected,
+                keys: validation.cycles.clone(),
             });
         }
         // Stale-base gate: every selected edit must still hash to
         // the revision fixed at simulation.
-        let mut stale: Vec<String> = Vec::new();
-        for key in &remaining {
-            let item = &by_key[key];
-            if item.kind != "edit" {
-                continue;
-            }
-            let current = match current_board
-                .iter()
-                .find(|task| task.id == item.task_id.clone().unwrap_or_default())
-            {
-                Some(task) => plan_revision_of(task)?,
-                None => None,
-            };
-            if current.as_deref() != Some(item.expected_revision.as_str()) {
-                stale.push(key.clone());
-            }
+        if !validation.stale.is_empty() {
+            return Err(PlanError::StaleBase {
+                keys: validation.stale.clone(),
+            });
         }
-        if !stale.is_empty() {
-            return Err(PlanError::StaleBase { keys: stale });
-        }
-        // Duplicate-now gate for creations.
-        let mut duplicates: Vec<String> = Vec::new();
-        for key in &remaining {
-            let item = &by_key[key];
-            let Some(create) = &item.create else {
-                continue;
-            };
-            let normalized = plan_normalize_title(&create.title);
-            let hit = current_board
-                .iter()
-                .any(|task| !task.archived && plan_normalize_title(&task.title) == normalized);
-            if hit {
-                duplicates.push(key.clone());
-            }
-        }
-        if !duplicates.is_empty() {
-            return Err(PlanError::DuplicateCandidate { keys: duplicates });
+        // Duplicate-now gate for creations: board titles and
+        // sibling titles inside the remaining subset, the same
+        // identification the simulation reports as candidates.
+        if !validation.duplicate_keys.is_empty() {
+            return Err(PlanError::DuplicateCandidate {
+                keys: validation.duplicate_keys.clone(),
+            });
         }
         // Dependency order over the remaining subset: a creation
         // runs after every creation it references that is also
@@ -5186,17 +5750,12 @@ pub fn apply_plan(
         // reproduce the previous sweep order and tie-breaks in
         // linear edge visits; a leftover cycle here refuses
         // before effects with the same keys in pending order.
-        let dependencies_by_key: BTreeMap<String, Vec<String>> = remaining
-            .iter()
-            .map(|key| (key.clone(), by_key[key].effective_dependencies.clone()))
-            .collect();
-        let order = plan_dependency_order(&remaining, &dependencies_by_key);
-        if !order.leftover.is_empty() {
+        if !validation.unordered.is_empty() {
             return Err(PlanError::CyclicDependencies {
-                keys: order.leftover,
+                keys: validation.unordered.clone(),
             });
         }
-        remaining = order.ordered;
+        remaining = validation.ordered.clone();
     }
     // Effects, per item in dependency order. A failed item keeps
     // its own receipt; already-applied items are never replayed.
