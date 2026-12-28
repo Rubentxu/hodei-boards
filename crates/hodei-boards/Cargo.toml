@@ -52,6 +52,9 @@ tonic-build = { version = "=0.13.1", default-features = false, features = ["pros
 
 [dev-dependencies]
 async-trait = "0.1"
+# Paused Tokio time for the HDB-121 controlled-clock recovery
+# tests (dev-only; never in the shipped binary features).
+tokio = { version = "1", features = ["test-util"] }
 futures-util = "0.3"
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }

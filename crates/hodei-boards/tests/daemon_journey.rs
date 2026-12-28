@@ -413,6 +413,76 @@ fn cursor_recovery_survives_restart_and_reconnect() {
     assert_eq!(metrics["recovery_failures_total"], json!(0));
 }
 
+/// AC3 (HDB-121): a real CLI start/stop cycle leaves no socket
+/// behind and preserves the DT-07 (HDB-120) surface over the
+/// wire: the configured concurrency budget caps the observed
+/// active recoveries, the pending gauge drains to zero, and the
+/// separated counters (cancelled, worker failures, interrupted
+/// cycles) stay distinct from completed cycles and cursor reads.
+#[test]
+fn cli_start_stop_leaves_socket_clean_and_preserves_dt07_metrics() {
+    let fx = Fixture::new("dt08clean");
+    let src = source("acme", "src-dt08clean");
+    fx.start(&[
+        "--recovery-interval-ms",
+        "200",
+        "--recovery-concurrency",
+        "2",
+    ]);
+    assert!(fx.socket.exists(), "socket must exist after start");
+    let mut client = fx.client();
+    let applied = client.call_ok(&recover_request(
+        "acme",
+        &src,
+        1,
+        vec![upsert(1, "HDB-1", "doc")],
+    ));
+    assert_eq!(applied["decision"], json!("apply"));
+
+    // Wait for at least one periodic recovery cycle over the
+    // real socket, then read the DT-07 gauges from status.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut cycles = 0_u64;
+    while Instant::now() < deadline {
+        let status = fx.status().expect("status");
+        cycles = status["metrics"]["recovery_cycles"].as_u64().unwrap_or(0);
+        if cycles >= 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(cycles >= 1, "periodic recovery must cycle");
+    let status = fx.status().expect("status");
+    let metrics = &status["metrics"];
+    assert!(
+        metrics["recovery_active_max"].as_u64().unwrap_or(u64::MAX) <= 2,
+        "configured budget of 2 must cap active recoveries: {metrics}"
+    );
+    assert_eq!(
+        metrics["recovery_pending"],
+        json!(0),
+        "the admission gauge must drain after the cycle: {metrics}"
+    );
+    assert_eq!(metrics["recovery_tasks_cancelled_total"], json!(0));
+    assert_eq!(metrics["recovery_worker_failures_total"], json!(0));
+    assert_eq!(metrics["recovery_cycles_interrupted_total"], json!(0));
+    assert!(
+        metrics["cursor_reads_total"].as_u64().unwrap_or(0) >= 1,
+        "periodic cycles must read the durable cursor: {metrics}"
+    );
+    assert_eq!(
+        metrics["recoveries_total"],
+        json!(0),
+        "the CLI daemon registers no page provider, so a cursor read is no recovery: {metrics}"
+    );
+
+    fx.stop();
+    assert!(
+        !fx.socket.exists(),
+        "stop must leave the socket path clean for the next start"
+    );
+}
+
 #[test]
 fn offline_project_never_fetches() {
     let fx = Fixture::new("offline");
