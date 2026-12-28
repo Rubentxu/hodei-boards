@@ -1728,9 +1728,15 @@ impl FabricService {
     }
 
     /// Digest of the spec actually executed for one linked run:
-    /// the latest accepted start attempt naming that run.
-    /// `None` when no Boards start admitted it (observed link or
-    /// a pre-pilot attempt), so sharing cannot contrast a spec.
+    /// every accepted start attempt naming that run must agree
+    /// on one digest. A retry with the same spec replays the
+    /// same digest, so legitimate retries still contrast;
+    /// distinct accepted digests for one run are contradictory
+    /// evidence (for example a second start under another
+    /// pipeline answered with the first admitted run) and fail
+    /// closed to `None`, so no observer shares through poisoned
+    /// evidence. `None` also when no Boards start admitted the
+    /// run (observed link or a pre-pilot attempt).
     async fn executed_spec_hash(
         &self,
         request_id: &str,
@@ -1739,7 +1745,7 @@ impl FabricService {
         let count = self
             .count_versions(request_id, FABRIC_START_KIND, start_key)
             .await?;
-        let mut executed: Option<String> = None;
+        let mut digests: BTreeSet<String> = BTreeSet::new();
         for version in 1..=count {
             if let Some(attempt) = self
                 .read_json::<FabricStartAttempt>(&start_key(request_id, version), FABRIC_START_KIND)
@@ -1748,11 +1754,15 @@ impl FabricService {
                 if attempt.accepted_run_id.as_deref() == Some(fabric_run_id)
                     && !attempt.spec_hash.is_empty()
                 {
-                    executed = Some(attempt.spec_hash);
+                    digests.insert(attempt.spec_hash);
                 }
             }
         }
-        Ok(executed)
+        if digests.len() == 1 {
+            Ok(digests.into_iter().next())
+        } else {
+            Ok(None)
+        }
     }
 
     /// Journals an active share binding, or replays the identical
@@ -1823,9 +1833,12 @@ impl FabricService {
     /// is `NotEquivalent` before any binding is written, an owner
     /// with no linked run is `NoRunLinked`, and the observer spec
     /// must digest-match the spec persisted on the owner's
-    /// accepted start attempt: a run admitted elsewhere (no
-    /// executed spec to contrast) or under a different pipeline,
-    /// parameters or tolerance refuses as `NotEquivalent` too.
+    /// accepted start attempts: a run admitted elsewhere (no
+    /// executed spec to contrast), under a different pipeline,
+    /// parameters or tolerance, or with contradictory accepted
+    /// digests for the same run, refuses as `NotEquivalent` too
+    /// (fail-closed B2 residual: poisoned evidence shares with
+    /// nobody, while same-spec retries keep sharing).
     /// A locally executed owner link (`via="local-shared"`) is
     /// refused here as well: local sharing goes through
     /// [`FabricService::run_local_shared`], never relabelled.

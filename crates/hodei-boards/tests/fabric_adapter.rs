@@ -2210,3 +2210,155 @@ async fn corrupt_share_receipt_is_refused_on_read() {
         Err(FabricServiceError::Storage(_))
     ));
 }
+
+/// B2 residual regression (HDB-148 re-review), fail-closed
+/// variant: distinct accepted digests for one run are
+/// contradictory evidence and share with nobody. Reproduces the
+/// reviewer sequence with the public API — owner starts pipe-1
+/// (run-1), then starts pipe-999 on the same request and the
+/// driver returns run-1 again (same command identity, first
+/// admitted run) — then asserts both directions plus the
+/// legitimate same-spec retry control.
+#[tokio::test]
+async fn contradictory_accepted_specs_poison_sharing_fail_closed() {
+    let (executions, store, fabric) = services();
+    issued(
+        &executions,
+        &sample_request("exec-seq-owner", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    issued(
+        &executions,
+        &sample_request("exec-seq-observer", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    fabric.register("exec-seq-owner").await.expect("register");
+    fabric
+        .register("exec-seq-observer")
+        .await
+        .expect("register");
+
+    let mut value = fixture_value(None);
+    value["start_reply"]["accepted_run_id"] = serde_json::json!("run-1");
+    let driver = JsonFixtureFabricDriver::from_json(&value).expect("driver");
+    // First start: pipe-1 admits run-1 and is observed.
+    let first = fabric
+        .start_run("exec-seq-owner", &allowed(), start_spec(), &driver)
+        .await
+        .expect("start pipe-1");
+    assert_eq!(first.accepted_run_id.as_deref(), Some("run-1"));
+    assert!(first.linked);
+    fabric
+        .observe_all("exec-seq-owner", &driver, 10, 10)
+        .await
+        .expect("observe run-1");
+    // Second start on the same request under pipe-999: the same
+    // command identity returns the first admitted run again.
+    let mut poisoned_spec = start_spec();
+    poisoned_spec.pipeline_key = "pipe-999".to_string();
+    let second = fabric
+        .start_run("exec-seq-owner", &allowed(), poisoned_spec.clone(), &driver)
+        .await
+        .expect("start pipe-999");
+    assert_eq!(second.accepted_run_id.as_deref(), Some("run-1"));
+    assert_eq!(second.rpc, "StartRun");
+
+    let owner_projection = fabric.projection("exec-seq-owner").await.expect("owner");
+    assert_eq!(owner_projection.start_attempts.len(), 2);
+    assert_eq!(
+        owner_projection.start_attempts[0]
+            .accepted_run_id
+            .as_deref(),
+        Some("run-1")
+    );
+    assert_eq!(
+        owner_projection.start_attempts[1]
+            .accepted_run_id
+            .as_deref(),
+        Some("run-1")
+    );
+    assert!(!owner_projection.start_attempts[0].spec_hash.is_empty());
+    assert_ne!(
+        owner_projection.start_attempts[0].spec_hash,
+        owner_projection.start_attempts[1].spec_hash
+    );
+
+    // Direction 1: pipe-999 NEVER shares the run created by pipe-1.
+    assert_eq!(
+        fabric
+            .share_run("exec-seq-observer", "exec-seq-owner", &poisoned_spec)
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-seq-observer".to_string(),
+            owner_request_id: "exec-seq-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-seq-observer:1")
+        .await
+        .expect("store")
+        .is_none());
+    // Direction 2 (declared fail-closed variant): contradictory
+    // digests poison the evidence, so even pipe-1 refuses.
+    assert_eq!(
+        fabric
+            .share_run("exec-seq-observer", "exec-seq-owner", &start_spec())
+            .await,
+        Err(FabricServiceError::NotEquivalent {
+            observer_request_id: "exec-seq-observer".to_string(),
+            owner_request_id: "exec-seq-owner".to_string(),
+        })
+    );
+    assert!(store
+        .operational_receipt("fabric-share:exec-seq-observer:1")
+        .await
+        .expect("store")
+        .is_none());
+    assert_eq!(
+        fabric
+            .projection("exec-seq-observer")
+            .await
+            .expect("projection")
+            .fabric_run_id,
+        None
+    );
+
+    // Control: a second start with the SAME spec is a legitimate
+    // retry — digests agree and sharing works normally.
+    let (executions2, _store2, fabric2) = services();
+    issued(
+        &executions2,
+        &sample_request("exec-retry-owner", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    issued(
+        &executions2,
+        &sample_request("exec-retry-observer", ExecutionRoute::ExternalRunner),
+    )
+    .await;
+    fabric2
+        .register("exec-retry-owner")
+        .await
+        .expect("register");
+    fabric2
+        .register("exec-retry-observer")
+        .await
+        .expect("register");
+    let mut value2 = fixture_value(None);
+    value2["start_reply"]["accepted_run_id"] = serde_json::json!("run-1");
+    let driver2 = JsonFixtureFabricDriver::from_json(&value2).expect("driver2");
+    for _ in 0..2 {
+        let started = fabric2
+            .start_run("exec-retry-owner", &allowed(), start_spec(), &driver2)
+            .await
+            .expect("retry start");
+        assert_eq!(started.accepted_run_id.as_deref(), Some("run-1"));
+    }
+    let report = fabric2
+        .share_run("exec-retry-observer", "exec-retry-owner", &start_spec())
+        .await
+        .expect("same-spec retry shares");
+    assert_eq!(report.fabric_run_id, "run-1");
+    assert_eq!(report.mode, "fabric");
+    assert_eq!(report.executions_avoided, 1);
+}
