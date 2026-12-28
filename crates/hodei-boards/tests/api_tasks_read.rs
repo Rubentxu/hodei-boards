@@ -25,7 +25,14 @@ fn fixture_root() -> PathBuf {
             .unwrap_or_default()
     ));
     let backlog = root.join("backlog");
-    for dir in ["tasks", "drafts", "docs", "decisions", "milestones", "archive/tasks"] {
+    for dir in [
+        "tasks",
+        "drafts",
+        "docs",
+        "decisions",
+        "milestones",
+        "archive/tasks",
+    ] {
         std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
     }
     std::fs::write(backlog.join("config.yml"), FIXTURE).expect("config");
@@ -61,9 +68,7 @@ fn request(
     use std::io::{Read, Write};
     let mut stream = std::net::TcpStream::connect(address).expect("connect");
     let host = host.unwrap_or("127.0.0.1");
-    let mut payload = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
-    );
+    let mut payload = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
     for header in extra_headers {
         payload.push_str(header);
         payload.push_str("\r\n");
@@ -163,8 +168,8 @@ fn read_sequence(address: SocketAddr) -> Vec<(u16, String, Value)> {
     .iter()
     .map(|path| {
         let (status, content_type, body) = request(address, "GET", path, None, &[]);
-        let parsed = serde_json::from_str::<Value>(&body)
-            .unwrap_or_else(|_| Value::String(body.clone()));
+        let parsed =
+            serde_json::from_str::<Value>(&body).unwrap_or_else(|_| Value::String(body.clone()));
         (status, content_type, normalize(parsed))
     })
     .collect()
@@ -187,7 +192,11 @@ async fn task_read_matrix_preserves_routes_codes_headers_and_filters() {
     // First status parameter wins; filters combine as before.
     let cases: [(&str, u16, &[&str]); 8] = [
         ("/api/tasks?status=Done", 200, &["TASK-2"]),
-        ("/api/tasks?status=To%20Do&status=Done", 200, &["TASK-1", "TASK-3"]),
+        (
+            "/api/tasks?status=To%20Do&status=Done",
+            200,
+            &["TASK-1", "TASK-3"],
+        ),
         ("/api/tasks?label=one", 200, &["TASK-1"]),
         ("/api/tasks?label=one&label=two", 200, &["TASK-1", "TASK-2"]),
         ("/api/tasks?priority=High", 200, &["TASK-1"]),
@@ -210,7 +219,10 @@ async fn task_read_matrix_preserves_routes_codes_headers_and_filters() {
     assert!(body.contains("Invalid priority filter"), "{body}");
     let (status, _, body) = request(address, "GET", "/api/tasks?excludeStatus=Bogus", None, &[]);
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Invalid excludeStatus filter: Bogus"), "{body}");
+    assert!(
+        body.contains("Invalid excludeStatus filter: Bogus"),
+        "{body}"
+    );
     let (status, _, body) = request(address, "GET", "/api/tasks?parent=TASK-99", None, &[]);
     assert_eq!(status, 404, "{body}");
     assert!(body.contains("Parent task TASK-99 not found"), "{body}");
@@ -218,7 +230,11 @@ async fn task_read_matrix_preserves_routes_codes_headers_and_filters() {
     // This route carries no cursor/limit pagination contract: the
     // parameters are ignored today, and the extraction must keep
     // that observable behavior instead of inventing paging.
-    for path in ["/api/tasks?limit=1", "/api/tasks?limit=abc", "/api/tasks?cursor=x"] {
+    for path in [
+        "/api/tasks?limit=1",
+        "/api/tasks?limit=abc",
+        "/api/tasks?cursor=x",
+    ] {
         let (status, _, body) = request(address, "GET", path, None, &[]);
         assert_eq!(status, 200, "{path}: {body}");
         assert_eq!(ids(&body), ["TASK-1", "TASK-2", "TASK-3"], "{path}: {body}");
@@ -228,7 +244,14 @@ async fn task_read_matrix_preserves_routes_codes_headers_and_filters() {
     let (status, _, body) = request(address, "GET", "/api/tasks?crossBranch=false", None, &[]);
     assert_eq!(status, 200, "{body}");
     let tasks = serde_json::from_str::<Value>(&body).expect("tasks json");
-    assert!(tasks.as_array().expect("array").iter().all(|t| t.get("source").is_none()), "{body}");
+    assert!(
+        tasks
+            .as_array()
+            .expect("array")
+            .iter()
+            .all(|t| t.get("source").is_none()),
+        "{body}"
+    );
 
     // Detail by both spellings; archived and draft details resolve too.
     for path in ["/api/tasks/TASK-1", "/api/task/TASK-1"] {
@@ -276,7 +299,12 @@ async fn task_read_visibility_and_host_guard_hold_from_a_real_client() {
 
     // An untrusted authority sees nothing: the guard answers before
     // any task handler runs, on collection and detail alike.
-    for path in ["/api/tasks", "/api/tasks/TASK-1", "/api/tasks/archived", "/api/drafts"] {
+    for path in [
+        "/api/tasks",
+        "/api/tasks/TASK-1",
+        "/api/tasks/archived",
+        "/api/drafts",
+    ] {
         let (status, content_type, body) =
             request(address, "GET", path, Some("evil.example.com"), &[]);
         assert_eq!(status, 403, "{path}: {body}");
@@ -284,12 +312,22 @@ async fn task_read_visibility_and_host_guard_hold_from_a_real_client() {
         assert_eq!(body, "Forbidden", "{path}");
     }
     // A cross-origin Origin is refused even with a trusted Host.
-    let (status, _, body) =
-        request(address, "GET", "/api/tasks", None, &["Origin: http://evil.example.com"]);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/tasks",
+        None,
+        &["Origin: http://evil.example.com"],
+    );
     assert_eq!(status, 403, "{body}");
     // The matching Origin passes.
-    let (status, _, body) =
-        request(address, "GET", "/api/tasks", None, &["Origin: http://127.0.0.1"]);
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/tasks",
+        None,
+        &["Origin: http://127.0.0.1"],
+    );
     assert_eq!(status, 200, "{body}");
 
     std::fs::remove_dir_all(&root).ok();

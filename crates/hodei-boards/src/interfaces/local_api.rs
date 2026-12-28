@@ -61,6 +61,9 @@ use hodei_boards_backlog::task::{
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
+mod routes_tasks;
+mod task_read;
+
 /// Event emitted when the task corpus changed.
 pub const EVENT_TASKS_UPDATED: &str = "tasks-updated";
 /// Event emitted when a milestone changed.
@@ -1610,10 +1613,16 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/init", post(init_project))
         .route("/api/open", post(open_project))
         .route("/api/config", get(get_config).put(put_config))
-        .route("/api/tasks", get(list_tasks).post(create_task))
-        .route("/api/tasks/archived", get(list_archived_tasks))
-        .route("/api/task/{id}", get(get_task))
-        .route("/api/tasks/{id}", get(get_task).put(put_task))
+        .route(
+            "/api/tasks",
+            get(routes_tasks::list_tasks).post(create_task),
+        )
+        .route(
+            "/api/tasks/archived",
+            get(routes_tasks::list_archived_tasks),
+        )
+        .route("/api/task/{id}", get(routes_tasks::get_task))
+        .route("/api/tasks/{id}", get(routes_tasks::get_task).put(put_task))
         .route("/api/tasks/{id}/eligibility", get(get_task_eligibility))
         .route(
             "/api/tasks/{id}/semantic-explanation",
@@ -1685,7 +1694,7 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks/duplicates",
             get(get_duplicate_tasks).post(repair_duplicate_tasks),
         )
-        .route("/api/drafts", get(list_drafts))
+        .route("/api/drafts", get(routes_tasks::list_drafts))
         .route("/api/drafts/{id}/promote", post(promote_draft))
         .route(
             "/api/milestones",
@@ -3497,197 +3506,6 @@ fn ensure_prefix_like(id: &str) -> String {
     }
 }
 
-/// Lists the tasks of the project.
-async fn list_tasks(
-    State(state): State<LocalApiState>,
-    context: Option<Extension<VerifiedContext>>,
-    RawQuery(raw_query): RawQuery,
-) -> Response {
-    let pairs = query_pairs(raw_query.as_deref());
-    let project = state.project.read().expect("project lock");
-    let tasks = match task::load_tasks(&project) {
-        Ok(tasks) => tasks,
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
-    };
-    let mut tasks = tasks;
-    tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
-    let tasks = state.hosted_visible_tasks(&context, tasks);
-    let status = query_first(&pairs, "status").filter(|value| !value.is_empty());
-    let assignee = query_first(&pairs, "assignee").filter(|value| !value.is_empty());
-    let parent = query_first(&pairs, "parent").filter(|value| !value.is_empty());
-    let priority_param = query_first(&pairs, "priority").filter(|value| !value.is_empty());
-    let cross_branch = query_first(&pairs, "crossBranch").as_deref() != Some("false");
-    let exclude_params = collect_delimited_query(
-        &pairs,
-        &[
-            "excludeStatus",
-            "exclude-status",
-            "excludeStatuses",
-            "exclude-statuses",
-        ],
-    );
-    let mut label_params = query_all(&pairs, "label");
-    label_params.extend(query_all(&pairs, "labels"));
-    if let Some(csv) = query_first(&pairs, "labels") {
-        if !csv.is_empty() {
-            label_params.extend(csv.split(',').map(str::to_string));
-        }
-    }
-    let labels: Vec<String> = label_params
-        .into_iter()
-        .map(|label| label.trim().to_string())
-        .filter(|label| !label.is_empty())
-        .collect();
-
-    let priority_options = hodei_boards_backlog::config::priority_options(&project.config);
-    let valid_priority_labels = priority_options
-        .iter()
-        .map(|(label, _)| label.clone())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let priority = match priority_param {
-        Some(raw) => {
-            let normalized = normalize_priority(&raw);
-            let resolved = priority_options
-                .iter()
-                .find(|(_, value)| *value == normalized)
-                .map(|(_, value)| value.clone());
-            match resolved {
-                Some(value) => Some(value),
-                None => {
-                    return error_response(
-                        StatusCode::BAD_REQUEST,
-                        &format!(
-                            "Invalid priority filter. Valid values are: {valid_priority_labels}"
-                        ),
-                    )
-                }
-            }
-        }
-        None => None,
-    };
-
-    let statuses = configured_statuses(&project);
-    let exclude_status = if exclude_params.is_empty() {
-        Vec::new()
-    } else {
-        let (values, invalid, valid) = canonical_status_filters(&exclude_params, &statuses);
-        if !invalid.is_empty() {
-            return error_response(
-                StatusCode::BAD_REQUEST,
-                &format!(
-                    "Invalid excludeStatus filter: {}. Valid statuses are: {}",
-                    invalid.join(", "),
-                    valid.join(", ")
-                ),
-            );
-        }
-        values
-    };
-
-    let parent_task_id = match parent.as_deref() {
-        Some(raw) => {
-            let prefix = project.config.task_prefix.as_deref().unwrap_or("task");
-            match tasks
-                .iter()
-                .find(|task| task::task_ids_equal(&task.id, raw, prefix))
-            {
-                Some(task) => Some(task.id.clone()),
-                None => {
-                    return error_response(
-                        StatusCode::NOT_FOUND,
-                        &format!("Parent task {} not found", ensure_prefix_like(raw)),
-                    )
-                }
-            }
-        }
-        None => None,
-    };
-
-    let selected: Vec<&Task> = tasks
-        .iter()
-        .filter(|task| {
-            status
-                .as_deref()
-                .is_none_or(|value| task.status.trim().eq_ignore_ascii_case(value.trim()))
-        })
-        .filter(|task| {
-            exclude_status.is_empty()
-                || !exclude_status
-                    .iter()
-                    .any(|value| task.status.trim().eq_ignore_ascii_case(value.trim()))
-        })
-        .filter(|task| {
-            assignee.as_deref().is_none_or(|value| {
-                task.assignee
-                    .iter()
-                    .any(|entry| entry.trim().eq_ignore_ascii_case(value.trim()))
-            })
-        })
-        .filter(|task| {
-            priority.as_deref().is_none_or(|value| {
-                task.priority
-                    .as_deref()
-                    .is_some_and(|candidate| normalize_priority(candidate) == value)
-            })
-        })
-        .filter(|task| {
-            if labels.is_empty() {
-                return true;
-            }
-            let task_labels: Vec<String> = task
-                .labels
-                .iter()
-                .map(|label| label.trim().to_lowercase())
-                .collect();
-            labels
-                .iter()
-                .any(|label| task_labels.contains(&label.trim().to_lowercase()))
-        })
-        .filter(|task| {
-            parent_task_id.as_deref().is_none_or(|parent| {
-                task.parent_task_id.as_deref().is_some_and(|value| {
-                    task::task_ids_equal(
-                        value,
-                        parent,
-                        project.config.task_prefix.as_deref().unwrap_or("task"),
-                    )
-                })
-            })
-        })
-        .collect();
-    let metadata = state.service_read_metadata(&tasks);
-    let source = if cross_branch { Some("local") } else { None };
-    let prefix = project
-        .config
-        .task_prefix
-        .clone()
-        .unwrap_or_else(|| "task".to_string());
-    let visible_documents = state.hosted_visible_documents_in(&context, &project);
-    // Readiness resolves dependencies against the same visible
-    // corpus as the detail read (active plus archived tasks), so a
-    // task reports the same verdict in the list and in its detail.
-    let archived =
-        state.hosted_visible_tasks(&context, load_archived_tasks(&project).unwrap_or_default());
-    let mut corpus = tasks.clone();
-    corpus.extend(archived);
-    let body: Vec<Value> = selected
-        .iter()
-        .map(|task| {
-            let options = TaskJsonOptions {
-                last_modified: false,
-                source,
-            };
-            let mut value =
-                task_json_with_override(task, options, metadata.get(&task.id).map(String::as_str));
-            attach_task_readiness(&mut value, task, &corpus, &project.config);
-            state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
-            value
-        })
-        .collect();
-    json_response(StatusCode::OK, Value::Array(body))
-}
-
 /// Creates one task through the shared write protocol.
 async fn create_task(
     State(state): State<LocalApiState>,
@@ -3885,80 +3703,6 @@ async fn create_task(
             &format!("the task create stopped unexpectedly: {error}"),
         ),
     }
-}
-
-/// Reads one task or draft.
-async fn get_task(
-    State(state): State<LocalApiState>,
-    context: Option<Extension<VerifiedContext>>,
-    AxPath(id): AxPath<String>,
-) -> Response {
-    let project = state.project.read().expect("project lock");
-    let tasks = match task::load_tasks(&project) {
-        Ok(tasks) => tasks,
-        Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
-    };
-    let drafts = lifecycle::list_drafts(&project);
-    let archived = load_archived_tasks(&project).unwrap_or_default();
-    let tasks = state.hosted_visible_tasks(&context, tasks);
-    let archived = state.hosted_visible_tasks(&context, archived);
-    let drafts = state.hosted_visible_tasks(&context, drafts);
-    let mut corpus = tasks.clone();
-    corpus.extend(archived.clone());
-    let visible_documents = state.hosted_visible_documents_in(&context, &project);
-    let prefix = project
-        .config
-        .task_prefix
-        .clone()
-        .unwrap_or_else(|| "task".to_string());
-    if let Some(task) = tasks
-        .iter()
-        .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
-    {
-        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        let mut value = task_detail_json(
-            task,
-            &corpus,
-            &project.config,
-            Some("local"),
-            include_last_modified.as_deref(),
-        );
-        state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
-        return json_response(StatusCode::OK, value);
-    }
-    if let Some(task) = archived
-        .iter()
-        .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "task"))
-    {
-        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        let mut value = task_detail_json(
-            task,
-            &corpus,
-            &project.config,
-            Some("archived"),
-            include_last_modified.as_deref(),
-        );
-        state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
-        return json_response(StatusCode::OK, value);
-    }
-    if let Some(task) = drafts
-        .iter()
-        .find(|task| hodei_boards_backlog::task::task_ids_equal(&task.id, &id, "draft"))
-    {
-        let include_last_modified = state.detail_read_metadata(&tasks, &task.id);
-        let mut value = task_detail_json(
-            task,
-            &corpus,
-            &project.config,
-            None,
-            include_last_modified.as_deref(),
-        );
-        let mut draft_corpus = corpus.clone();
-        draft_corpus.extend(drafts.iter().cloned());
-        state.hosted_scrub_task_value(&mut value, &draft_corpus, &visible_documents, &prefix);
-        return json_response(StatusCode::OK, value);
-    }
-    error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found"))
 }
 
 /// Maps a hosted claim failure to an HTTP response without leaking
@@ -7507,35 +7251,6 @@ async fn delete_task(
     }
 }
 
-/// Lists the archived tasks of the project.
-async fn list_archived_tasks(
-    State(state): State<LocalApiState>,
-    context: Option<Extension<VerifiedContext>>,
-) -> Response {
-    let project = state.project.read().expect("project lock");
-    let archived = load_archived_tasks(&project).unwrap_or_default();
-    let mut tasks = state.hosted_visible_tasks(&context, archived);
-    tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
-    let prefix = project
-        .config
-        .task_prefix
-        .clone()
-        .unwrap_or_else(|| "task".to_string());
-    let mut corpus =
-        state.hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
-    corpus.extend(tasks.clone());
-    let visible_documents = state.hosted_visible_documents_in(&context, &project);
-    let body: Vec<Value> = tasks
-        .iter()
-        .map(|task| {
-            let mut value = task_json_with(task, TaskJsonOptions::updated());
-            state.hosted_scrub_task_value(&mut value, &corpus, &visible_documents, &prefix);
-            value
-        })
-        .collect();
-    json_response(StatusCode::OK, Value::Array(body))
-}
-
 /// Moves one task back to the drafts.
 async fn demote_task(
     State(state): State<LocalApiState>,
@@ -7640,35 +7355,6 @@ async fn demote_task(
         }
         Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
-}
-
-/// Lists the drafts of the project.
-async fn list_drafts(
-    State(state): State<LocalApiState>,
-    context: Option<Extension<VerifiedContext>>,
-) -> Response {
-    let project = state.project.read().expect("project lock");
-    let mut drafts = lifecycle::list_drafts(&project);
-    drafts.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
-    let drafts = state.hosted_visible_tasks(&context, drafts);
-    let mut scrub_corpus =
-        state.hosted_visible_tasks(&context, task::load_tasks(&project).unwrap_or_default());
-    scrub_corpus.extend(drafts.iter().cloned());
-    let visible_documents = state.hosted_visible_documents_in(&context, &project);
-    let prefix = project
-        .config
-        .task_prefix
-        .clone()
-        .unwrap_or_else(|| "task".to_string());
-    let body: Vec<Value> = drafts
-        .iter()
-        .map(|task| {
-            let mut value = task_json_with(task, TaskJsonOptions::draft());
-            state.hosted_scrub_task_value(&mut value, &scrub_corpus, &visible_documents, &prefix);
-            value
-        })
-        .collect();
-    json_response(StatusCode::OK, Value::Array(body))
 }
 
 /// Promotes one draft to a task.
