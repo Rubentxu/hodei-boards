@@ -3351,11 +3351,6 @@ pub fn sort_tasks(tasks: &[Task], sort_field: Option<&str>, config: &BacklogConf
     decorated.into_iter().map(|(_, task)| task).collect()
 }
 
-#[allow(dead_code)]
-fn _keep_hashmap_import() -> HashMap<(), ()> {
-    HashMap::new()
-}
-
 /// Groups ordered tasks into the sections the plain list prints.
 #[must_use]
 pub fn section_tasks(
