@@ -16,10 +16,30 @@
   var summary = document.getElementById('summary');
   var lanesRoot = document.getElementById('lanes');
   var detailRoot = document.getElementById('detail');
+  var backToBoardLink = document.getElementById('back-to-board');
+  var navBoardLink = document.getElementById('nav-board');
+  var navToggle = document.getElementById('nav-toggle');
+  var navLinks = document.getElementById('nav-links');
   var storageKeys = {
     actor: 'hodei-boards:parallel-work:actor',
     roots: 'hodei-boards:parallel-work:roots',
-    selected: 'hodei-boards:parallel-work:selected'
+    selected: 'hodei-boards:parallel-work:selected',
+    nav: 'hodei-boards:parallel-work:nav'
+  };
+  var allowedReturnRoutes = [
+    '/', '/board', '/tasks', '/my-work',
+    '/documentation', '/decisions', '/milestones', '/archived'
+  ];
+  var filterParamKeys = [
+    'status', 'assignee', 'label', 'milestone',
+    'text', 'team', 'workType', 'iteration', 'unassigned'
+  ];
+  var navState = {
+    from: '/board',
+    filter: {},
+    task: '',
+    key: '',
+    focus: ''
   };
   var generation = 0;
   var detailGeneration = 0;
@@ -61,10 +81,99 @@
     return isCurrentRequest(requestGen, requestScope) && requestDetailGen === detailGeneration;
   }
 
+  function sanitizeReturnRoute(candidate) {
+    if (!candidate) return '/board';
+    var trimmed = String(candidate).trim();
+    var path = trimmed.split('?')[0].split('#')[0];
+    if (!path || path.charAt(0) !== '/' || path.indexOf('//') === 0 || path.indexOf('\\') >= 0) {
+      return '/board';
+    }
+    return allowedReturnRoutes.indexOf(path) >= 0 ? path : '/board';
+  }
+
+  function readNavFromStorage() {
+    var raw = storageGet(storageKeys.nav);
+    if (!raw) return null;
+    try {
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function persistNavState() {
+    storageSet(storageKeys.nav, JSON.stringify(navState));
+  }
+
+  function buildReturnHref(state) {
+    var base = sanitizeReturnRoute(state.from);
+    var params = new URLSearchParams();
+    if (state.task) params.set('task', state.task);
+    if (state.key) params.set('key', state.key);
+    if (state.focus) params.set('focus', state.focus);
+    var filter = state.filter || {};
+    filterParamKeys.forEach(function (name) {
+      if (filter[name]) params.set(name, filter[name]);
+    });
+    var qs = params.toString();
+    return qs ? (base + '?' + qs) : base;
+  }
+
+  function updateReturnLinks() {
+    var href = buildReturnHref(navState);
+    if (backToBoardLink) backToBoardLink.setAttribute('href', href);
+    if (navBoardLink) navBoardLink.setAttribute('href', href);
+  }
+
+  function initNavState() {
+    var stored = readNavFromStorage();
+    if (stored) {
+      navState.from = sanitizeReturnRoute(stored.from);
+      navState.filter = (stored.filter && typeof stored.filter === 'object') ? stored.filter : {};
+      navState.task = stored.task ? String(stored.task) : '';
+      navState.key = stored.key ? String(stored.key) : '';
+      navState.focus = stored.focus ? String(stored.focus) : '';
+    }
+    var search = (window.location && typeof window.location.search === 'string') ? window.location.search : '';
+    if (search) {
+      var params = new URLSearchParams(search);
+      if (params.has('from')) {
+        navState.from = sanitizeReturnRoute(params.get('from'));
+      }
+      var hasFilter = false;
+      var urlFilter = {};
+      filterParamKeys.forEach(function (name) {
+        var val = params.get(name);
+        if (val) {
+          urlFilter[name] = val;
+          hasFilter = true;
+        }
+      });
+      if (hasFilter) navState.filter = urlFilter;
+      if (params.has('task')) navState.task = (params.get('task') || '').trim();
+      if (params.has('key')) navState.key = (params.get('key') || '').trim();
+      if (params.has('focus')) navState.focus = (params.get('focus') || '').trim();
+      if (params.has('actor') && actorInput) {
+        actorInput.value = (params.get('actor') || '').trim();
+      }
+      var urlRoots = params.getAll('project').concat(params.getAll('source')).map(function (v) { return v.trim(); }).filter(Boolean);
+      if (urlRoots.length > 0 && rootsInput) {
+        rootsInput.value = urlRoots.join('\n');
+      }
+      persistNavState();
+    }
+    updateReturnLinks();
+  }
+
   function projectsQuery() {
     var params = new URLSearchParams();
     params.set('actor', actor());
     roots().forEach(function (root) { params.append('project', root); });
+    var filter = navState.filter || {};
+    filterParamKeys.forEach(function (name) {
+      if (filter[name]) params.set(name, filter[name]);
+    });
     return params.toString();
   }
 
@@ -185,6 +294,11 @@
       })
       .then(function (task) {
         if (!isCurrentDetail(requestGen, requestDetailGen, requestScope)) return;
+        navState.key = task.stableKey;
+        navState.task = task.taskId;
+        navState.focus = task.taskId;
+        persistNavState();
+        updateReturnLinks();
         renderDetail(task, { focus: true });
         showSummary('Detalle abierto en su ámbito autorizado: ' + task.accessibleLabel);
       })
@@ -274,6 +388,15 @@
   }
 
   function loadProjects() {
+    if (!actor()) {
+      generation += 1;
+      detailGeneration += 1;
+      activeScopeKey = scopeKey();
+      clearScopeViews();
+      showSummary('Indica un actor antes de cargar los proyectos.');
+      if (actorInput && typeof actorInput.focus === 'function') actorInput.focus();
+      return Promise.resolve();
+    }
     var nextScope = scopeKey();
     var scopeChanged = nextScope !== activeScopeKey;
     invalidateScope(nextScope, !scopeChanged);
@@ -290,7 +413,7 @@
       });
       var total = lanes.reduce(function (acc, lane) { return acc + (lane.tasks || []).length; }, 0);
       showSummary(lanes.length + ' proyecto(s), ' + total + ' tarea(s) para ' + actor() + '.');
-      var selected = storageGet(storageKeys.selected);
+      var selected = storageGet(storageKeys.selected) || navState.key;
       if (selected) {
         var exists = lanes.some(function (lane) {
           return (lane.tasks || []).some(function (task) { return task.stableKey === selected; });
@@ -298,8 +421,19 @@
         if (exists) {
           return openTask(selected, { restore: true });
         }
-        renderDetail(null);
       }
+      if (navState.task) {
+        var matches = [];
+        lanes.forEach(function (lane) {
+          (lane.tasks || []).forEach(function (task) {
+            if (task.taskId === navState.task) matches.push(task.stableKey);
+          });
+        });
+        if (matches.length === 1) {
+          return openTask(matches[0], { restore: true });
+        }
+      }
+      renderDetail(null);
     }).catch(function (error) {
       if (!isCurrentRequest(requestGen, requestScope)) return;
       clearScopeViews();
@@ -333,12 +467,25 @@
     rootsInput.addEventListener('input', handleScopeChange);
     rootsInput.addEventListener('change', handleScopeChange);
   }
+  if (navToggle && navLinks) {
+    navToggle.addEventListener('click', function () {
+      var expanded = navToggle.getAttribute('aria-expanded') === 'true';
+      navToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+      navLinks.hidden = expanded;
+    });
+  }
+
   document.getElementById('load').addEventListener('click', loadProjects);
 
   var savedActor = storageGet(storageKeys.actor);
   if (savedActor && actorInput) actorInput.value = savedActor;
   var savedRoots = storageGet(storageKeys.roots);
   if (savedRoots && rootsInput) rootsInput.value = savedRoots;
+  initNavState();
   activeScopeKey = scopeKey();
-  if (actor()) loadProjects();
+  if (actor()) {
+    loadProjects();
+  } else if (navState.task || navState.key || Object.keys(navState.filter || {}).length > 0) {
+    showSummary('Indica un actor antes de cargar los proyectos.');
+  }
 })();

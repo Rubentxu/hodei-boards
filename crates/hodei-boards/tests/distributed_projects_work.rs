@@ -637,3 +637,65 @@ async fn lane_pinned_deep_link_never_opens_the_wrong_homonym() {
     assert_eq!(body["item"]["title"], json!("Beta work"));
     assert_eq!(body["item"]["deepLink"], json!(link_b));
 }
+
+#[test]
+fn navigation_return_state_preserves_filter_selection_and_safe_links() {
+    use hodei_boards::work_experience::{
+        build_return_href, sanitize_return_route, workspace_nav_links, NavigationReturnState,
+    };
+
+    assert_eq!(sanitize_return_route(None), "/board");
+    assert_eq!(sanitize_return_route(Some("/tasks?tab=1")), "/tasks");
+    assert_eq!(
+        sanitize_return_route(Some("https://evil.example/board")),
+        "/board"
+    );
+    assert_eq!(sanitize_return_route(Some("//evil.example")), "/board");
+    assert_eq!(sanitize_return_route(Some("/unknown")), "/board");
+
+    let state = NavigationReturnState {
+        return_to: "/board".to_string(),
+        filter: WorkFilter {
+            statuses: vec!["To Do".to_string()],
+            text: Some("beta".to_string()),
+            label: Some("ux".to_string()),
+            ..WorkFilter::default()
+        },
+        selected_task: Some("TASK-2".to_string()),
+        stable_key: Some("local/git/Acme/lane-b/TASK-2".to_string()),
+        focus: Some("TASK-2".to_string()),
+        scope: None,
+    };
+
+    let href = build_return_href(&state);
+    assert!(href.starts_with("/board?"), "{href}");
+    assert!(href.contains("task=TASK-2"), "{href}");
+    assert!(
+        href.contains("key=local%2Fgit%2FAcme%2Flane-b%2FTASK-2"),
+        "{href}"
+    );
+    assert!(href.contains("focus=TASK-2"), "{href}");
+    assert!(href.contains("status=To%20Do"), "{href}");
+    assert!(href.contains("text=beta"), "{href}");
+    assert!(href.contains("label=ux"), "{href}");
+
+    let links = workspace_nav_links(&state);
+    let ids: Vec<&str> = links.iter().map(|l| l.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        vec![
+            "board",
+            "my-work",
+            "docs",
+            "decisions",
+            "milestones",
+            "trash",
+            "projects"
+        ]
+    );
+    assert_eq!(links[0].href, href);
+    assert_eq!(links[2].href, "/documentation");
+    assert_eq!(links[3].href, "/decisions");
+    assert_eq!(links[4].href, "/milestones");
+    assert_eq!(links[5].href, "/archived");
+}

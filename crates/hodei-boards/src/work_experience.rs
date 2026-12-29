@@ -654,3 +654,217 @@ pub fn refresh_parallel_lane_local(
         .find(|lane| lane.lane_id == lane_id)
         .ok_or(WorkError::NotFound)
 }
+
+// ---------------------------------------------------------------------------
+// Shared optional navigation / return state (HDB-232 / UXLAB-H):
+// preserves the origin board view, active filter, selected task,
+// pinned homonym stable key, focus marker and authorized scope across
+// board <-> parallel projects navigation without reloading the corpus
+// or inventing a fallback actor.
+// ---------------------------------------------------------------------------
+
+const ALLOWED_RETURN_ROUTES: &[&str] = &[
+    "/",
+    "/board",
+    "/tasks",
+    "/my-work",
+    "/documentation",
+    "/decisions",
+    "/milestones",
+    "/archived",
+    "/hodei/projects",
+];
+
+/// Return context carried between board and parallel-projects views.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NavigationReturnState {
+    /// Sanitized local origin route (defaults to `/board`).
+    pub return_to: String,
+    /// Active filter preserved across navigation.
+    pub filter: WorkFilter,
+    /// Optional task identifier selected on the board.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_task: Option<String>,
+    /// Optional pinned parallel stable key (disambiguates homonyms).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stable_key: Option<String>,
+    /// Optional focus target marker to restore on return.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    /// Authorized scope context when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ExperienceScope>,
+}
+
+impl Default for NavigationReturnState {
+    fn default() -> Self {
+        Self {
+            return_to: "/board".to_string(),
+            filter: WorkFilter::default(),
+            selected_task: None,
+            stable_key: None,
+            focus: None,
+            scope: None,
+        }
+    }
+}
+
+/// One destination entry in the shared optional workspace navigation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceNavLink {
+    /// Stable identifier (`board`, `my-work`, `docs`, `decisions`, `milestones`, `trash`, `projects`).
+    pub id: String,
+    /// User-facing label.
+    pub label: String,
+    /// Safe local relative href.
+    pub href: String,
+}
+
+fn pct_encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Sanitizes a candidate return route to a known local application path.
+/// External URLs, protocol-relative paths, backslashes and control characters
+/// fail closed to `/board`.
+#[must_use]
+pub fn sanitize_return_route(candidate: Option<&str>) -> String {
+    let Some(raw) = candidate.map(str::trim).filter(|value| !value.is_empty()) else {
+        return "/board".to_string();
+    };
+    let before_query = raw.split_once('?').map_or(raw, |(head, _)| head);
+    let path = before_query
+        .split_once('#')
+        .map_or(before_query, |(head, _)| head);
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || path.contains('\\')
+        || path.chars().any(char::is_control)
+    {
+        return "/board".to_string();
+    }
+    if ALLOWED_RETURN_ROUTES.contains(&path) {
+        path.to_string()
+    } else {
+        "/board".to_string()
+    }
+}
+
+/// Builds a safe relative return URL carrying the preserved filter,
+/// selected task, pinned stable key and focus marker.
+#[must_use]
+pub fn build_return_href(state: &NavigationReturnState) -> String {
+    let base = sanitize_return_route(Some(&state.return_to));
+    let mut params: Vec<(&str, String)> = Vec::new();
+    if let Some(task) = state
+        .selected_task
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        params.push(("task", task.to_string()));
+    }
+    if let Some(key) = state
+        .stable_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        params.push(("key", key.to_string()));
+    }
+    if let Some(focus) = state
+        .focus
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        params.push(("focus", focus.to_string()));
+    }
+    if !state.filter.statuses.is_empty() {
+        params.push(("status", state.filter.statuses.join(",")));
+    }
+    for (name, value) in [
+        ("assignee", &state.filter.assignee),
+        ("label", &state.filter.label),
+        ("milestone", &state.filter.milestone),
+        ("text", &state.filter.text),
+        ("team", &state.filter.team),
+        ("workType", &state.filter.work_type),
+        ("iteration", &state.filter.iteration),
+    ] {
+        if let Some(v) = value.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            params.push((name, v.to_string()));
+        }
+    }
+    if state.filter.unassigned_iteration_only {
+        params.push(("unassigned", "1".to_string()));
+    }
+    if params.is_empty() {
+        return base;
+    }
+    let query = params
+        .into_iter()
+        .map(|(k, v)| format!("{}={}", pct_encode_query(k), pct_encode_query(&v)))
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{base}?{query}")
+}
+
+/// Returns the shared optional workspace navigation preserving access
+/// to board, my work, documentation, decisions, milestones, trash and
+/// parallel projects.
+#[must_use]
+pub fn workspace_nav_links(state: &NavigationReturnState) -> Vec<WorkspaceNavLink> {
+    let return_href = build_return_href(state);
+    let board_href = match sanitize_return_route(Some(&state.return_to)).as_str() {
+        "/" | "/board" | "/tasks" => return_href,
+        _ => "/board".to_string(),
+    };
+    vec![
+        WorkspaceNavLink {
+            id: "board".to_string(),
+            label: "Tablero".to_string(),
+            href: board_href,
+        },
+        WorkspaceNavLink {
+            id: "my-work".to_string(),
+            label: "Mi trabajo".to_string(),
+            href: "/my-work".to_string(),
+        },
+        WorkspaceNavLink {
+            id: "docs".to_string(),
+            label: "Documentos".to_string(),
+            href: "/documentation".to_string(),
+        },
+        WorkspaceNavLink {
+            id: "decisions".to_string(),
+            label: "Decisiones".to_string(),
+            href: "/decisions".to_string(),
+        },
+        WorkspaceNavLink {
+            id: "milestones".to_string(),
+            label: "Hitos".to_string(),
+            href: "/milestones".to_string(),
+        },
+        WorkspaceNavLink {
+            id: "trash".to_string(),
+            label: "Papelera".to_string(),
+            href: "/archived".to_string(),
+        },
+        WorkspaceNavLink {
+            id: "projects".to_string(),
+            label: "Proyectos".to_string(),
+            href: "/hodei/projects".to_string(),
+        },
+    ]
+}

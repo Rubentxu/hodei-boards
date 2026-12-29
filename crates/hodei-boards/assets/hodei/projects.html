@@ -19,10 +19,27 @@ textarea{width:min(42rem,100%);min-height:4rem;font-family:ui-monospace,monospac
 .homonym{font-size:.8rem;background:#fff3cd;border:1px solid #d9a400;border-radius:4px;padding:.1rem .4rem}
 .task-open[aria-current="true"]{background:#dceaff;font-weight:600}
 .detail{border:2px solid #005fcc;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#f2f7ff}
+.workspace-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem;padding:.5rem .75rem;border:1px solid #d5dbe3;border-radius:6px;background:#fff}
+.workspace-nav a{color:#0b4f9c;text-decoration:none;padding:.25rem .5rem;border-radius:4px}
+.workspace-nav a:hover,.workspace-nav a:focus-visible{background:#eef4ff;text-decoration:underline;outline:2px solid #005fcc;outline-offset:1px}
+.nav-links{display:flex;flex-wrap:wrap;gap:.35rem}
+.nav-links[hidden]{display:none}
 </style>
 </head>
 <body>
 <main id="hodei-projects-app" data-testid="hodei-projects-app" data-capability="hodei-boards/parallel-work@1">
+<nav id="workspace-nav" class="workspace-nav" data-testid="workspace-nav" aria-label="Navegación del espacio">
+<a id="back-to-board" data-testid="nav-back-board" href="/board">Volver al tablero</a>
+<button id="nav-toggle" data-testid="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Navegación</button>
+<div id="nav-links" class="nav-links" data-testid="nav-links" hidden>
+<a id="nav-board" data-testid="nav-board" href="/board">Tablero</a>
+<a data-testid="nav-my-work" href="/my-work">Mi trabajo</a>
+<a data-testid="nav-docs" href="/documentation">Documentos</a>
+<a data-testid="nav-decisions" href="/decisions">Decisiones</a>
+<a data-testid="nav-milestones" href="/milestones">Hitos</a>
+<a data-testid="nav-trash" href="/archived">Papelera</a>
+</div>
+</nav>
 <header>
 <h1>Mi trabajo en paralelo</h1>
 <p class="meta">Un carril por proyecto: repositorio, tarea, sesión y worktree, con el estado de Git y el de Boards siempre por separado. Cada destino se anuncia con su ámbito completo (cuenta, fuente, proyecto y carril), también entre proyectos homónimos. Abrir una tarea fija ese ámbito: el detalle nunca salta al homónimo.</p>
