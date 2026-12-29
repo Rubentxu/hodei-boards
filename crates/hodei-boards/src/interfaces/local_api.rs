@@ -61,8 +61,11 @@ use hodei_boards_backlog::task::{
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
+mod read_coalescer;
 mod routes_tasks;
 mod task_read;
+
+pub use read_coalescer::ReadCoalescerMetrics;
 
 /// Event emitted when the task corpus changed.
 pub const EVENT_TASKS_UPDATED: &str = "tasks-updated";
@@ -194,6 +197,9 @@ pub struct LocalApiState {
     /// purges every derived entry so no previous-scope data can be
     /// served by the work routes afterwards.
     shell: Arc<Mutex<hodei_boards_core::ShellState>>,
+    /// HDB-233 in-flight GET request coalescer scoped by `(scope, session,
+    /// revision, target)`.
+    read_coalescer: read_coalescer::ReadCoalescer,
 }
 
 /// Cached metadata of the oracle content store.
@@ -252,6 +258,7 @@ impl LocalApiState {
             project_id: None,
             hosted: None,
             shell,
+            read_coalescer: read_coalescer::ReadCoalescer::new(),
         }
     }
 
@@ -293,6 +300,7 @@ impl LocalApiState {
             project_id: None,
             hosted: None,
             shell,
+            read_coalescer: read_coalescer::ReadCoalescer::new(),
         }
     }
 
@@ -345,6 +353,7 @@ impl LocalApiState {
             ..TaskMetadataState::default()
         };
         *self.shell.lock().expect("shell lock") = hodei_boards_core::ShellState::new(scope, "");
+        self.invalidate_read_flights();
         true
     }
 
@@ -539,6 +548,39 @@ impl LocalApiState {
     /// Emits one event to every attached client.
     pub fn emit(&self, event: &str) {
         let _ = self.events.send(event.to_string());
+    }
+
+    /// Bumps the read-coalescing revision and clears in-flight read flights
+    /// so subsequent reads never join pre-invalidation work.
+    pub fn invalidate_read_flights(&self) {
+        self.read_coalescer.invalidate();
+    }
+
+    /// Snapshot of the read coalescer's runtime counters.
+    #[must_use]
+    pub fn read_coalescer_metrics(&self) -> ReadCoalescerMetrics {
+        self.read_coalescer.metrics()
+    }
+
+    /// Computes the logical scope key isolating in-flight reads across
+    /// projects, roots, initialization states, and hosted scopes.
+    fn read_scope_key(&self) -> String {
+        let project_root = self
+            .project
+            .read()
+            .expect("project lock")
+            .root
+            .to_string_lossy()
+            .into_owned();
+        let initialized = self.is_initialized();
+        let project_id = self.project_id.as_deref().unwrap_or("");
+        let hosted_scope = self
+            .hosted
+            .as_ref()
+            .map(|gate| gate.scope().source_hrn().to_string())
+            .unwrap_or_default();
+        let material = format!("{project_id}\0{project_root}\0{initialized}\0{hosted_scope}");
+        sha256_hex(material.as_bytes())
     }
 
     /// Enables the HST-03 hosted gate on this state: the compat API
@@ -2103,6 +2145,76 @@ async fn guard_host(
         }
         return response;
     }
+    let request_path = request.uri().path().to_string();
+    let request_method = request.method().clone();
+    let is_mutation = matches!(
+        request_method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) && is_api_path(effective_page_path(&request_path));
+    if is_mutation {
+        state.invalidate_read_flights();
+        let mut response = next.run(request).await;
+        state.invalidate_read_flights();
+        if state.hosted.is_some() {
+            add_hosted_security_headers(&mut response);
+        }
+        return response;
+    }
+
+    let asks_websocket = headers
+        .get(header::UPGRADE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
+    let can_coalesce = request_method == Method::GET
+        && !asks_websocket
+        && read_coalescer::is_coalescible_read_path(effective_page_path(&request_path));
+    if can_coalesce {
+        let query = request
+            .uri()
+            .query()
+            .map(|q| format!("?{q}"))
+            .unwrap_or_default();
+        let flight_key = read_coalescer::ReadFlightKey {
+            scope: state.read_scope_key(),
+            session: read_coalescer::session_isolation_key(
+                &headers,
+                request.extensions().get::<VerifiedContext>(),
+            ),
+            revision: state.read_coalescer.revision(),
+            target: format!("GET {request_path}{query}"),
+        };
+        let mut response = match state.read_coalescer.acquire(flight_key) {
+            read_coalescer::FlightLease::Leader(guard) => {
+                let raw = next.run(request).await;
+                match read_coalescer::buffer_response(raw).await {
+                    Ok(snapshot) => {
+                        guard.complete(snapshot.clone());
+                        snapshot.into_response()
+                    }
+                    Err(err_response) => {
+                        drop(guard);
+                        err_response
+                    }
+                }
+            }
+            read_coalescer::FlightLease::Follower(rx) => {
+                match read_coalescer::ReadCoalescer::wait(rx).await {
+                    read_coalescer::FollowerResult::Response(snapshot) => snapshot.into_response(),
+                    read_coalescer::FollowerResult::Aborted => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                        "Concurrent read aborted; retry",
+                    )
+                        .into_response(),
+                }
+            }
+        };
+        if state.hosted.is_some() {
+            add_hosted_security_headers(&mut response);
+        }
+        return response;
+    }
+
     let mut response = next.run(request).await;
     if state.hosted.is_some() {
         add_hosted_security_headers(&mut response);
@@ -11862,6 +11974,7 @@ pub fn spawn_watcher(state: LocalApiState) -> std::thread::JoinHandle<()> {
                 EVENT_TASKS_UPDATED
             };
             previous = current;
+            state.invalidate_read_flights();
             state.emit(event);
         }
     })
