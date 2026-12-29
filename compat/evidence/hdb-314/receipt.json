@@ -1381,7 +1381,7 @@
           "rect": {
             "x": 480,
             "y": 175.140625,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "fontFamily": "Inter, Arial, sans-serif",
@@ -1395,7 +1395,7 @@
           "webkitFontSmoothing": "antialiased",
           "paddingTop": "3px",
           "paddingLeft": "7px",
-          "text": "Revisión b9829f2c"
+          "text": "Revisión a50083e9"
         },
         "_fonts": {
           "faces": [
@@ -1433,10 +1433,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/detalle-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/detalle-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.582,
-        "pixels_over": 22770,
+        "pct_over_threshold": 2.587,
+        "pixels_over": 22820,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -1454,8 +1454,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.963,
-            "pixels_over": 1425
+            "pct_over_threshold": 0.997,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 219,
@@ -1556,7 +1556,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -1567,7 +1567,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -2028,9 +2028,10 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 19110,
-          "region_pixels_over": 22770,
-          "remainder_pixels_over": 3660
+          "sum_pixels_over": 19160,
+          "region_pixels_over": 22820,
+          "remainder_pixels_over": 3660,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -2039,7 +2040,7 @@
             1419,
             887
           ],
-          "pixels": 22770
+          "pixels": 22820
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 4.0,
@@ -2268,7 +2269,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -2410,6 +2411,14 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -2417,7 +2426,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/nueva-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/nueva-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/nueva-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.065,
         "pixels_over": 573,
@@ -2956,7 +2965,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 573,
           "region_pixels_over": 573,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -3306,6 +3316,12 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -3313,10 +3329,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/detalle-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/detalle-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.517,
-        "pixels_over": 10703,
+        "pct_over_threshold": 1.524,
+        "pixels_over": 10753,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -3334,8 +3350,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.963,
-            "pixels_over": 1425
+            "pct_over_threshold": 0.997,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 219,
@@ -3436,7 +3452,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -3447,7 +3463,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -3898,9 +3914,10 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 8098,
-          "region_pixels_over": 10703,
-          "remainder_pixels_over": 2605
+          "sum_pixels_over": 8148,
+          "region_pixels_over": 10753,
+          "remainder_pixels_over": 2605,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -3909,7 +3926,7 @@
             1256,
             687
           ],
-          "pixels": 10703
+          "pixels": 10753
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 4.0,
@@ -4138,7 +4155,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -4280,6 +4297,16 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "crit_rows"
+          ],
+          "note_candidate_present": false
         }
       },
       {
@@ -4287,7 +4314,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/nueva-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/nueva-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/nueva-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.1,
         "pixels_over": 708,
@@ -4826,7 +4853,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 708,
           "region_pixels_over": 708,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -5176,6 +5204,12 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -5183,10 +5217,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/detalle-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/detalle-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.149,
-        "pixels_over": 3782,
+        "pct_over_threshold": 1.164,
+        "pixels_over": 3832,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -5204,8 +5238,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 2.076,
-            "pixels_over": 1425
+            "pct_over_threshold": 2.149,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 238,
@@ -5306,7 +5340,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -5317,7 +5351,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -5748,18 +5782,19 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 3317,
-          "region_pixels_over": 3782,
-          "remainder_pixels_over": 465
+          "sum_pixels_over": 3367,
+          "region_pixels_over": 3832,
+          "remainder_pixels_over": 465,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
             15,
             162,
-            362,
+            367,
             843
           ],
-          "pixels": 3782
+          "pixels": 3832
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 6.0,
@@ -5971,7 +6006,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -6113,6 +6148,22 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "desc",
+            "desc_label",
+            "crit_head",
+            "crit_rows",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "note_candidate_present": false
         }
       },
       {
@@ -6120,7 +6171,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/nueva-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run1/nueva-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run1/nueva-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.173,
         "pixels_over": 571,
@@ -6649,7 +6700,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 571,
           "region_pixels_over": 571,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -6982,6 +7034,19 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "desc",
+            "desc_label",
+            "crit_head",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "note_candidate_present": false
         }
       }
     ],
@@ -6991,10 +7056,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/detalle-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/detalle-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.582,
-        "pixels_over": 22770,
+        "pct_over_threshold": 2.587,
+        "pixels_over": 22820,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -7012,8 +7077,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.963,
-            "pixels_over": 1425
+            "pct_over_threshold": 0.997,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 219,
@@ -7114,7 +7179,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -7125,7 +7190,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -7586,9 +7651,10 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 19110,
-          "region_pixels_over": 22770,
-          "remainder_pixels_over": 3660
+          "sum_pixels_over": 19160,
+          "region_pixels_over": 22820,
+          "remainder_pixels_over": 3660,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -7597,7 +7663,7 @@
             1419,
             887
           ],
-          "pixels": 22770
+          "pixels": 22820
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 4.0,
@@ -7826,7 +7892,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -7968,6 +8034,14 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -7975,7 +8049,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/nueva-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/nueva-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/nueva-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.065,
         "pixels_over": 573,
@@ -8514,7 +8588,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 573,
           "region_pixels_over": 573,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -8864,6 +8939,12 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -8871,10 +8952,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/detalle-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/detalle-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.517,
-        "pixels_over": 10703,
+        "pct_over_threshold": 1.524,
+        "pixels_over": 10753,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -8892,8 +8973,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.963,
-            "pixels_over": 1425
+            "pct_over_threshold": 0.997,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 219,
@@ -8994,7 +9075,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -9005,7 +9086,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -9456,9 +9537,10 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 8098,
-          "region_pixels_over": 10703,
-          "remainder_pixels_over": 2605
+          "sum_pixels_over": 8148,
+          "region_pixels_over": 10753,
+          "remainder_pixels_over": 2605,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -9467,7 +9549,7 @@
             1256,
             687
           ],
-          "pixels": 10703
+          "pixels": 10753
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 4.0,
@@ -9696,7 +9778,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -9838,6 +9920,16 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "crit_rows"
+          ],
+          "note_candidate_present": false
         }
       },
       {
@@ -9845,7 +9937,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/nueva-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/nueva-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/nueva-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.1,
         "pixels_over": 708,
@@ -10384,7 +10476,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 708,
           "region_pixels_over": 708,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -10734,6 +10827,12 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [],
+          "note_candidate_present": false
         }
       },
       {
@@ -10741,10 +10840,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/detalle-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/detalle-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.149,
-        "pixels_over": 3782,
+        "pct_over_threshold": 1.164,
+        "pixels_over": 3832,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -10762,8 +10861,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 2.076,
-            "pixels_over": 1425
+            "pct_over_threshold": 2.149,
+            "pixels_over": 1475
           },
           "pestanas": {
             "y0": 238,
@@ -10864,7 +10963,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1425
+                  "pixels_over": 1475
                 }
               ],
               "candidate_rects": [
@@ -10875,7 +10974,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1425
+              "pixels_over": 1475
             },
             "pestanas": {
               "rects": [
@@ -11306,18 +11405,19 @@
           "note_present_prototype": true,
           "note_present_candidate": false,
           "desc_dy_candidate_minus_prototype_px": -59.0,
-          "sum_pixels_over": 3317,
-          "region_pixels_over": 3782,
-          "remainder_pixels_over": 465
+          "sum_pixels_over": 3367,
+          "region_pixels_over": 3832,
+          "remainder_pixels_over": 465,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
             15,
             162,
-            362,
+            367,
             843
           ],
-          "pixels": 3782
+          "pixels": 3832
         },
         "edge_max_delta": 59.0,
         "edge_tolerance_px": 6.0,
@@ -11529,7 +11629,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 117,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -11671,6 +11771,22 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [
+            "note"
+          ],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "desc",
+            "desc_label",
+            "crit_head",
+            "crit_rows",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "note_candidate_present": false
         }
       },
       {
@@ -11678,7 +11794,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/nueva-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb314-p9nuq0i4/runs/run2/nueva-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/runs/run2/nueva-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.173,
         "pixels_over": 571,
@@ -12207,7 +12323,8 @@
           "desc_dy_candidate_minus_prototype_px": 0.0,
           "sum_pixels_over": 571,
           "region_pixels_over": 571,
-          "remainder_pixels_over": 0
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -12540,6 +12657,19 @@
             "w": 85,
             "h": 36.84375
           }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "desc",
+            "desc_label",
+            "crit_head",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "note_candidate_present": false
         }
       }
     ],
@@ -12662,7 +12792,7 @@
                   1420,
                   205
                 ],
-                "pixels_over": 1425
+                "pixels_over": 1475
               }
             ],
             "candidate_rects": [
@@ -12673,7 +12803,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1425
+            "pixels_over": 1475
           },
           "pestanas": {
             "rects": [
@@ -13134,9 +13264,10 @@
         "note_present_prototype": true,
         "note_present_candidate": false,
         "desc_dy_candidate_minus_prototype_px": -59.0,
-        "sum_pixels_over": 19110,
-        "region_pixels_over": 22770,
-        "remainder_pixels_over": 3660
+        "sum_pixels_over": 19160,
+        "region_pixels_over": 22820,
+        "remainder_pixels_over": 3660,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
       "nueva-1440": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/rejilla/nota/descripcion/criterios/pie with a claimed mask",
@@ -13628,7 +13759,8 @@
         "desc_dy_candidate_minus_prototype_px": 0.0,
         "sum_pixels_over": 573,
         "region_pixels_over": 573,
-        "remainder_pixels_over": 0
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
       "detalle-1280": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/rejilla/nota/descripcion/criterios/pie with a claimed mask",
@@ -13704,7 +13836,7 @@
                   1260,
                   205
                 ],
-                "pixels_over": 1425
+                "pixels_over": 1475
               }
             ],
             "candidate_rects": [
@@ -13715,7 +13847,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1425
+            "pixels_over": 1475
           },
           "pestanas": {
             "rects": [
@@ -14166,9 +14298,10 @@
         "note_present_prototype": true,
         "note_present_candidate": false,
         "desc_dy_candidate_minus_prototype_px": -59.0,
-        "sum_pixels_over": 8098,
-        "region_pixels_over": 10703,
-        "remainder_pixels_over": 2605
+        "sum_pixels_over": 8148,
+        "region_pixels_over": 10753,
+        "remainder_pixels_over": 2605,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
       "nueva-1280": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/rejilla/nota/descripcion/criterios/pie with a claimed mask",
@@ -14660,7 +14793,8 @@
         "desc_dy_candidate_minus_prototype_px": 0.0,
         "sum_pixels_over": 708,
         "region_pixels_over": 708,
-        "remainder_pixels_over": 0
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
       "detalle-390": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/rejilla/nota/descripcion/criterios/pie with a claimed mask",
@@ -14736,7 +14870,7 @@
                   376,
                   224
                 ],
-                "pixels_over": 1425
+                "pixels_over": 1475
               }
             ],
             "candidate_rects": [
@@ -14747,7 +14881,7 @@
                 "h": 67.859375
               }
             ],
-            "pixels_over": 1425
+            "pixels_over": 1475
           },
           "pestanas": {
             "rects": [
@@ -15178,9 +15312,10 @@
         "note_present_prototype": true,
         "note_present_candidate": false,
         "desc_dy_candidate_minus_prototype_px": -59.0,
-        "sum_pixels_over": 3317,
-        "region_pixels_over": 3782,
-        "remainder_pixels_over": 465
+        "sum_pixels_over": 3367,
+        "region_pixels_over": 3832,
+        "remainder_pixels_over": 465,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
       "nueva-390": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/rejilla/nota/descripcion/criterios/pie with a claimed mask",
@@ -15662,7 +15797,8 @@
         "desc_dy_candidate_minus_prototype_px": 0.0,
         "sum_pixels_over": 571,
         "region_pixels_over": 571,
-        "remainder_pixels_over": 0
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (misma cascada en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       }
     }
   },
@@ -15699,6 +15835,8 @@
     "nota_bloqueo_en_tienda": {
       "result": "PASS",
       "detail": {
+        "opened_seed_key": "HOD-116",
+        "opened_task_id": "HOD-104.1",
         "note_text": "Blocked by HOD-101"
       }
     },
@@ -15715,14 +15853,14 @@
     "volver_scroll_foco": {
       "result": "PASS",
       "detail": {
-        "task_id": "HOD-104",
+        "task_id": "HOD-105",
         "scroll_before": 150.0,
         "scroll_after": 150.0,
         "active_after_escape": {
           "tag": "A",
           "testid": null,
           "className": "studio-board-tasktitle",
-          "text": "Comprobar el orden del diff"
+          "text": "Recuperar el borrador al volver"
         }
       }
     },
@@ -15771,6 +15909,589 @@
     },
     "_page_errors": []
   },
+  "dependencies_dump": {
+    "HOD-101": {
+      "allocated_id": "HOD-101",
+      "api": {
+        "revision": "a50083e94d335bf16a048a6a4dc44f351e32bba82924fc7f5eca178350202d73",
+        "id": "HOD-101",
+        "title": "Validar el destino de cada propuesta",
+        "status": "Pendiente",
+        "assignee": [
+          "Ilargia"
+        ],
+        "createdDate": "2026-12-29T23:12:05Z",
+        "updatedDate": "2026-12-29T23:12:05Z",
+        "dueDate": "2027-01-08",
+        "labels": [
+          "Contratos"
+        ],
+        "milestone": "m-0",
+        "dependencies": [],
+        "references": [
+          "https://github.com/Rubentxu/hodei-boards"
+        ],
+        "documentation": [
+          "doc-1",
+          "decision-1"
+        ],
+        "modifiedFiles": [
+          "crates/hodei-boards/src/work_experience.rs"
+        ],
+        "rawContent": "## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nComprobar que la cuenta, la fuente y el proyecto coinciden antes de aplicar una propuesta. Ensayar con proyectos homónimos.\n<!-- SECTION:DESCRIPTION:END -->\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Confirmar el resultado al reabrir\n- [ ] #2 Comprobar el caso de error\n<!-- AC:END -->\n\n## Definition of Done\n<!-- DOD:BEGIN -->\n- [ ] #1 Pruebas reproducibles\n- [ ] #2 Revisión independiente\n<!-- DOD:END -->\n\n## Implementation Plan\n\n<!-- SECTION:PLAN:BEGIN -->\nAbrir dos proyectos homónimos y comparar sus claves estables.\n<!-- SECTION:PLAN:END -->",
+        "acceptanceCriteriaItems": [
+          {
+            "checked": false,
+            "text": "Confirmar el resultado al reabrir",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Comprobar el caso de error",
+            "index": 2
+          }
+        ],
+        "definitionOfDoneItems": [
+          {
+            "checked": false,
+            "text": "Pruebas reproducibles",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Revisión independiente",
+            "index": 2
+          }
+        ],
+        "description": "Comprobar que la cuenta, la fuente y el proyecto coinciden antes de aplicar una propuesta. Ensayar con proyectos homónimos.",
+        "implementationPlan": "Abrir dos proyectos homónimos y comparar sus claves estables.",
+        "comments": [],
+        "priority": "alta",
+        "ordinal": 1000,
+        "filePath": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/run1-seed/project-hod/backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+        "source": "local",
+        "dependencyGraph": {
+          "rootId": "HOD-101",
+          "nodes": [
+            {
+              "id": "HOD-101",
+              "title": "Validar el destino de cada propuesta",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            },
+            {
+              "id": "HOD-104.1",
+              "title": "Comprobar el orden del diff",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": null,
+              "dependentDepth": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "HOD-104.1",
+              "to": "HOD-101"
+            }
+          ]
+        },
+        "readiness": {
+          "isReady": true,
+          "isBlocked": false,
+          "blockingDependencies": [],
+          "missingDependencies": []
+        }
+      },
+      "cli": {
+        "id": "HOD-101",
+        "title": "Validar el destino de cada propuesta",
+        "status": "Pendiente",
+        "archived": false,
+        "type": null,
+        "priority": "alta",
+        "project": null,
+        "assignees": [
+          "Ilargia"
+        ],
+        "reporter": null,
+        "labels": [
+          "Contratos"
+        ],
+        "milestone": "m-0",
+        "parentTaskId": null,
+        "acceptanceCriteriaCompleted": 0,
+        "acceptanceCriteriaCount": 2,
+        "dependencies": [],
+        "references": [
+          "https://github.com/Rubentxu/hodei-boards"
+        ],
+        "modifiedFiles": [
+          "crates/hodei-boards/src/work_experience.rs"
+        ],
+        "ordinal": 1000,
+        "createdAt": "2026-12-29T23:12:05Z",
+        "updatedAt": "2026-12-29T23:12:05Z",
+        "dueDate": "2027-01-08",
+        "isReady": true,
+        "needsFeedback": false,
+        "path": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+        "description": "Comprobar que la cuenta, la fuente y el proyecto coinciden antes de aplicar una propuesta. Ensayar con proyectos homónimos.",
+        "dependencyGraph": {
+          "root": "HOD-101",
+          "nodes": [
+            {
+              "id": "HOD-101",
+              "title": "Validar el destino de cada propuesta",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            },
+            {
+              "id": "HOD-104.1",
+              "title": "Comprobar el orden del diff",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": null,
+              "dependentDepth": 1
+            }
+          ],
+          "edges": [
+            {
+              "from": "HOD-104.1",
+              "to": "HOD-101"
+            }
+          ]
+        },
+        "readiness": {
+          "isReady": true,
+          "isBlocked": false,
+          "blockingDependencies": [],
+          "missingDependencies": []
+        },
+        "documentation": [
+          "doc-1",
+          "decision-1"
+        ],
+        "subtasks": [],
+        "acceptanceCriteria": [
+          {
+            "index": 1,
+            "text": "Confirmar el resultado al reabrir",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "Comprobar el caso de error",
+            "checked": false
+          }
+        ],
+        "definitionOfDone": [
+          {
+            "index": 1,
+            "text": "Pruebas reproducibles",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "Revisión independiente",
+            "checked": false
+          }
+        ],
+        "implementationPlan": "Abrir dos proyectos homónimos y comparar sus claves estables.",
+        "implementationNotes": null,
+        "comments": [],
+        "questions": [],
+        "finalSummary": null
+      }
+    },
+    "HOD-104": {
+      "allocated_id": "HOD-104",
+      "api": {
+        "revision": "bfaf5b0f445baf82605c7dcb1196991f298f687f845665188239d6de1d65617a",
+        "id": "HOD-104",
+        "title": "Comparar cambios antes de confirmar",
+        "status": "En curso",
+        "assignee": [
+          "Ada"
+        ],
+        "createdDate": "2026-12-29T23:12:05Z",
+        "updatedDate": "2026-12-29T23:12:05Z",
+        "dueDate": "2027-01-08",
+        "labels": [
+          "Agentes"
+        ],
+        "milestone": "m-0",
+        "dependencies": [],
+        "references": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "modifiedFiles": [],
+        "rawContent": "## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nMostrar la versión original, la vigente y el cambio sugerido antes de guardar.\n<!-- SECTION:DESCRIPTION:END -->\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [x] #1 Confirmar el resultado al reabrir\n- [ ] #2 Comprobar el caso de error\n<!-- AC:END -->\n\n## Definition of Done\n<!-- DOD:BEGIN -->\n- [ ] #1 Pruebas reproducibles\n- [ ] #2 Revisión independiente\n<!-- DOD:END -->\n\n## Comments\n\n<!-- COMMENTS:BEGIN -->\nauthor: Ada\ncreated: 2026-12-29T23:12:05Z\n\n---\n\nHe preparado una propuesta para revisar el título.\n\n---\n<!-- COMMENTS:END -->",
+        "acceptanceCriteriaItems": [
+          {
+            "checked": true,
+            "text": "Confirmar el resultado al reabrir",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Comprobar el caso de error",
+            "index": 2
+          }
+        ],
+        "definitionOfDoneItems": [
+          {
+            "checked": false,
+            "text": "Pruebas reproducibles",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Revisión independiente",
+            "index": 2
+          }
+        ],
+        "description": "Mostrar la versión original, la vigente y el cambio sugerido antes de guardar.",
+        "comments": [
+          {
+            "index": 1,
+            "body": "He preparado una propuesta para revisar el título.",
+            "createdDate": "2026-12-29T23:12:05Z",
+            "author": "Ada"
+          }
+        ],
+        "priority": "alta",
+        "ordinal": 4000,
+        "filePath": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/run1-seed/project-hod/backlog/tasks/hod-104 - Comparar-cambios-antes-de-confirmar.md",
+        "source": "local",
+        "dependencyGraph": {
+          "rootId": "HOD-104",
+          "nodes": [
+            {
+              "id": "HOD-104",
+              "title": "Comparar cambios antes de confirmar",
+              "status": "En curso",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            }
+          ],
+          "edges": []
+        },
+        "readiness": {
+          "isReady": false,
+          "isBlocked": false,
+          "blockingDependencies": [],
+          "missingDependencies": []
+        }
+      },
+      "cli": {
+        "id": "HOD-104",
+        "title": "Comparar cambios antes de confirmar",
+        "status": "En curso",
+        "archived": false,
+        "type": null,
+        "priority": "alta",
+        "project": null,
+        "assignees": [
+          "Ada"
+        ],
+        "reporter": null,
+        "labels": [
+          "Agentes"
+        ],
+        "milestone": "m-0",
+        "parentTaskId": null,
+        "acceptanceCriteriaCompleted": 1,
+        "acceptanceCriteriaCount": 2,
+        "dependencies": [],
+        "references": [],
+        "modifiedFiles": [],
+        "ordinal": 4000,
+        "createdAt": "2026-12-29T23:12:05Z",
+        "updatedAt": "2026-12-29T23:12:05Z",
+        "dueDate": "2027-01-08",
+        "isReady": false,
+        "needsFeedback": false,
+        "path": "backlog/tasks/hod-104 - Comparar-cambios-antes-de-confirmar.md",
+        "description": "Mostrar la versión original, la vigente y el cambio sugerido antes de guardar.",
+        "dependencyGraph": {
+          "root": "HOD-104",
+          "nodes": [
+            {
+              "id": "HOD-104",
+              "title": "Comparar cambios antes de confirmar",
+              "status": "En curso",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            }
+          ],
+          "edges": []
+        },
+        "readiness": {
+          "isReady": false,
+          "isBlocked": false,
+          "blockingDependencies": [],
+          "missingDependencies": []
+        },
+        "documentation": [
+          "doc-1"
+        ],
+        "subtasks": [
+          {
+            "id": "HOD-104.1",
+            "title": "Comprobar el orden del diff"
+          }
+        ],
+        "acceptanceCriteria": [
+          {
+            "index": 1,
+            "text": "Confirmar el resultado al reabrir",
+            "checked": true
+          },
+          {
+            "index": 2,
+            "text": "Comprobar el caso de error",
+            "checked": false
+          }
+        ],
+        "definitionOfDone": [
+          {
+            "index": 1,
+            "text": "Pruebas reproducibles",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "Revisión independiente",
+            "checked": false
+          }
+        ],
+        "implementationPlan": null,
+        "implementationNotes": null,
+        "comments": [
+          {
+            "index": 1,
+            "body": "He preparado una propuesta para revisar el título.",
+            "createdAt": "2026-12-29T23:12:05Z",
+            "author": "Ada"
+          }
+        ],
+        "questions": [],
+        "finalSummary": null
+      }
+    },
+    "HOD-116": {
+      "allocated_id": "HOD-104.1",
+      "api": {
+        "revision": "3ee3d27d217f6e72d319d2077790e8dbe4171bacb3514e3f0dec2584a1faaa7d",
+        "id": "HOD-104.1",
+        "title": "Comprobar el orden del diff",
+        "status": "Pendiente",
+        "assignee": [
+          "Unai"
+        ],
+        "createdDate": "2026-12-29T23:12:06Z",
+        "updatedDate": "2026-12-29T23:12:06Z",
+        "dueDate": "2027-01-08",
+        "labels": [
+          "Calidad"
+        ],
+        "milestone": "m-0",
+        "dependencies": [
+          "HOD-101"
+        ],
+        "references": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "modifiedFiles": [],
+        "rawContent": "## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nValidar el recorrido en Hodei Boards y documentar el resultado.\n<!-- SECTION:DESCRIPTION:END -->\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Confirmar el resultado al reabrir\n- [ ] #2 Comprobar el caso de error\n<!-- AC:END -->\n\n## Definition of Done\n<!-- DOD:BEGIN -->\n- [ ] #1 Pruebas reproducibles\n- [ ] #2 Revisión independiente\n<!-- DOD:END -->",
+        "acceptanceCriteriaItems": [
+          {
+            "checked": false,
+            "text": "Confirmar el resultado al reabrir",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Comprobar el caso de error",
+            "index": 2
+          }
+        ],
+        "definitionOfDoneItems": [
+          {
+            "checked": false,
+            "text": "Pruebas reproducibles",
+            "index": 1
+          },
+          {
+            "checked": false,
+            "text": "Revisión independiente",
+            "index": 2
+          }
+        ],
+        "description": "Validar el recorrido en Hodei Boards y documentar el resultado.",
+        "comments": [],
+        "parentTaskId": "HOD-104",
+        "priority": "alta",
+        "ordinal": 10000,
+        "filePath": "/tmp/muse-811dc235fc1b/hdb314-vw6v8du6/run1-seed/project-hod/backlog/tasks/hod-104.1 - Comprobar-el-orden-del-diff.md",
+        "source": "local",
+        "dependencyGraph": {
+          "rootId": "HOD-104.1",
+          "nodes": [
+            {
+              "id": "HOD-104.1",
+              "title": "Comprobar el orden del diff",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            },
+            {
+              "id": "HOD-101",
+              "title": "Validar el destino de cada propuesta",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 1,
+              "dependentDepth": null
+            }
+          ],
+          "edges": [
+            {
+              "from": "HOD-104.1",
+              "to": "HOD-101"
+            }
+          ]
+        },
+        "readiness": {
+          "isReady": false,
+          "isBlocked": true,
+          "blockingDependencies": [
+            "HOD-101"
+          ],
+          "missingDependencies": []
+        }
+      },
+      "cli": {
+        "id": "HOD-104.1",
+        "title": "Comprobar el orden del diff",
+        "status": "Pendiente",
+        "archived": false,
+        "type": null,
+        "priority": "alta",
+        "project": null,
+        "assignees": [
+          "Unai"
+        ],
+        "reporter": null,
+        "labels": [
+          "Calidad"
+        ],
+        "milestone": "m-0",
+        "parentTaskId": "HOD-104",
+        "acceptanceCriteriaCompleted": 0,
+        "acceptanceCriteriaCount": 2,
+        "dependencies": [
+          "HOD-101"
+        ],
+        "references": [],
+        "modifiedFiles": [],
+        "ordinal": 10000,
+        "createdAt": "2026-12-29T23:12:06Z",
+        "updatedAt": "2026-12-29T23:12:06Z",
+        "dueDate": "2027-01-08",
+        "isReady": false,
+        "needsFeedback": false,
+        "path": "backlog/tasks/hod-104.1 - Comprobar-el-orden-del-diff.md",
+        "description": "Validar el recorrido en Hodei Boards y documentar el resultado.",
+        "dependencyGraph": {
+          "root": "HOD-104.1",
+          "nodes": [
+            {
+              "id": "HOD-104.1",
+              "title": "Comprobar el orden del diff",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 0,
+              "dependentDepth": 0
+            },
+            {
+              "id": "HOD-101",
+              "title": "Validar el destino de cada propuesta",
+              "status": "Pendiente",
+              "state": "resolved",
+              "completed": false,
+              "dependencyDepth": 1,
+              "dependentDepth": null
+            }
+          ],
+          "edges": [
+            {
+              "from": "HOD-104.1",
+              "to": "HOD-101"
+            }
+          ]
+        },
+        "readiness": {
+          "isReady": false,
+          "isBlocked": true,
+          "blockingDependencies": [
+            "HOD-101"
+          ],
+          "missingDependencies": []
+        },
+        "documentation": [
+          "doc-1"
+        ],
+        "subtasks": [],
+        "acceptanceCriteria": [
+          {
+            "index": 1,
+            "text": "Confirmar el resultado al reabrir",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "Comprobar el caso de error",
+            "checked": false
+          }
+        ],
+        "definitionOfDone": [
+          {
+            "index": 1,
+            "text": "Pruebas reproducibles",
+            "checked": false
+          },
+          {
+            "index": 2,
+            "text": "Revisión independiente",
+            "checked": false
+          }
+        ],
+        "implementationPlan": null,
+        "implementationNotes": null,
+        "comments": [],
+        "questions": [],
+        "finalSummary": null
+      }
+    }
+  },
   "negatives_api": {
     "stale_revision_update": {
       "http_status": 409,
@@ -15793,7 +16514,7 @@
   "exceptions": [
     "Region entregada = la hoja ancha (R9-07). El rail es R9-02, la barra superior R9-03 y la superficie bajo el fondo R9-04; no se comparan.",
     "Pestanas reservadas: Ejecucion llega con R9-08, Conversacion con R9-10 y Expediente con R9-11 (slots nombrados, sin simular). Relaciones reserva dependencias, documentos y adjuntos para R9-09 y entrega solo la creacion de subtareas al guardar, exigida por AC2. El boton «Proponer cambio» queda reservado a R9-20: no existe endpoint de lista de propuestas en el producto y la semilla no importa propuestas; al pulsarlo, la hoja lo declara sin inventar datos.",
-    "Nota de bloqueo ausente en HOD-101 (dato ausente, misma causa que la excepcion 4 de HDB-311): su dependencia cruzada ND-101 no esta importada en la tienda de la semilla (GET /api/task/HOD-101 devuelve dependencies=[] y la CLI confirma parentTaskId/dependencies vacios). La nota si se dibuja con dependencias dentro de la tienda (recorrido HOD-104 → HOD-101 en la misma tienda). Su coste en pixeles, el punto plano note_peach (delta 32 medido) y la cascada sobre descripcion, criterios y pie estan descompuestos por elemento en element_slices de cada caso detalle; es la causa de que detalle supere el 1% en los tres tamanos.",
+    "Nota de bloqueo ausente en HOD-101 (dato ausente, misma causa que la excepcion 4 de HDB-311), acotada a HOD-101 en los tres tamanos «detalle»: su dependencia cruzada ND-101 no esta importada en la tienda de la semilla. Volcado crudo persistido en dependencies_dump (API y CLI de HOD-101, HOD-104 y HOD-104.1 en la copia run1 pristina): HOD-101 dependencies=[] en ambos canales; HOD-104 dependencies=[] en ambos; HOD-104.1 (semilla HOD-116) dependencies=[HOD-101], el ejemplo en-tienda del recorrido. La nota no es un control interactivo sino un elemento informativo ausente que dispara pixeles, bordes y planos: la clausula AC5 «sin controles ausentes» no lo cubre como control y esta excepcion acota su coste medido a HOD-101 «detalle». Coste: texto de la nota (slice nota: 2062 px a 1440/1280 y 1380 px a 390), punto plano note_peach (delta 32 medido: [255,241,223] frente a [255,255,255]) y cascada exacta de −59 px (45 px de nota + 14 px de gap; desc_dy −59,0 medido en los tres tamanos) solo en descripcion/criterios y en el pie a 390 (dy −59,0 in-flow en los tres: pie static). A 1440 el pie NO sigue esa cascada: dy −7,27 px (830,891 candidato frente a 838,156 prototipo) y slice pie de 5676 px por desplazamiento sticky in-flow, no por la cascada de −59. Triangulacion medida: pie candidate sticky bottom 0; hueco in-flow tras criterios 59,844 px identico en candidato-1440, prototipo-390 y candidato-390; prototipo-1440 pegado a ras (stuck) con hueco 8,109 px; con la nota presente el pie in-flow del candidato quedaria en y=889,89 px y el sticky lo pegaria a y=838,15625 px = prototipo exacto. A 1280 el pie ya esta a dy=0 en ambos (pegado en ambos). Cierre: importar dependencias cruzadas en la semilla (HDB-308/R9-09).",
     "Nombres de estado configurados «Pendiente/En curso/Terminada» (autoridad Rust) frente a los fijos del prototipo «Por hacer/En curso/Hecho»; AC3 prohibe perder estados configurados. Su coste son los glifos de la rejilla y de la tarjeta bajo el fondo.",
     "Pildora de revision: el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero (campo revision de la API) frente al «Revision 1» del prototipo. Coste medido en la banda de titulo/meta.",
     "Fecha: el orden de segmentos del input date nativo sigue la locale del Chromium anfitrion (dd/mm/aaaa en este equipo) frente a mm/dd/yyyy y 01/08/2027 del kit; el valor subyacente 2027-01-08 coincide en ambos lados y el render local del prototipo en este Chromium produce los mismos angulos que el candidato. Coste medido en el slice de rejilla (control de fecha).",
@@ -15819,6 +16540,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": " M compat/runner/hdb314_receipt.py",
+      "repo_status_after_excluding_evidence": " M compat/runner/hdb314_receipt.py",
       "ok": true
     }
   },
@@ -15826,5 +16549,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "69c4913b068d0ad2a1ccdfdf2fb50d6db5f0a3d3df992283b168d876195653f2"
+  "receipt_sha256": "6b82ea2a718fd239dae1e253e45dca8bad70cfdfe39415a0b48249b4ff167733"
 }

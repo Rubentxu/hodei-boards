@@ -236,6 +236,9 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int],
 		"sum_pixels_over": total,
 		"region_pixels_over": region_total,
 		"remainder_pixels_over": region_total - total,
+		"remainder_note": (
+			"El resto no atribuido a rects del prototipo es inferencia causal (misma cascada "
+			"en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."),
 	}
 
 
@@ -451,8 +454,14 @@ def render_prototype(browser: Any, kit_root: Path, workdir: Path) -> dict[str, A
 
 
 def _open_candidate_detalle(page: Any, allocated_id: str) -> None:
-	card = page.locator('[data-testid="studio-task-card"]').filter(has_text=allocated_id).first
-	card.locator(".studio-board-tasktitle").click(timeout=10000)
+	# Exact opener by the card title's aria-label ("Open <id>: ..."): a plain
+	# substring match on the card also matches subtask cards (HOD-104 matches
+	# HOD-104.1), which silently opened the subtask instead of the parent.
+	opener = page.locator(f'a[aria-label^="Open {allocated_id}:"]').first
+	if opener.count() == 0:
+		card = page.locator('[data-testid="studio-task-card"]').filter(has_text=allocated_id).first
+		opener = card.locator(".studio-board-tasktitle")
+	opener.click(timeout=10000)
 	page.wait_for_selector('[data-testid="studio-task-panel"]', timeout=15000)
 	page.wait_for_timeout(1100)
 
@@ -461,6 +470,45 @@ def _open_candidate_nueva(page: Any) -> None:
 	page.locator('[data-testid="task-create-open"]').first.click(timeout=10000)
 	page.wait_for_selector('[data-testid="studio-task-panel"]', timeout=15000)
 	page.wait_for_timeout(900)
+
+
+def _control_inventory(proto: dict[str, Any], cand: dict[str, Any],
+                       box: tuple[int, int, int, int]) -> dict[str, Any]:
+	"""Measured absent/outside-region inventory per case.
+
+	Absent = prototype rect present while the candidate landmark is null.
+	Outside-region = candidate rect crossing the delivered region box
+	(scrollable content below the fold lands here; it is not a clipped
+	control, it is simply not in the captured viewport).
+	"""
+	absent: list[str] = []
+	for key, proto_val in proto.items():
+		if proto_val is None:
+			continue
+		cand_val = cand.get(key)
+		if isinstance(proto_val, list):
+			if not isinstance(cand_val, list) or any(c is None for c in cand_val) or len(cand_val) != len(proto_val):
+				absent.append(key)
+		elif cand_val is None:
+			absent.append(key)
+	interactive_absent = [
+		key for key in absent
+		if key in ("title", "tabs", "tab_detalle", "save", "discard") or key.startswith("grid")
+	]
+	outside: list[str] = []
+	for key, cand_val in cand.items():
+		rects = cand_val if isinstance(cand_val, list) else ([cand_val] if cand_val else [])
+		for rect in rects:
+			if rect and (rect["x"] < box[0] or rect["y"] < box[1]
+			             or rect["x"] + rect["w"] > box[2] or rect["y"] + rect["h"] > box[3]):
+				outside.append(key)
+				break
+	return {
+		"absent_candidate_vs_prototype": absent,
+		"absent_interactive_controls": interactive_absent,
+		"candidate_rects_outside_region": outside,
+		"note_candidate_present": cand.get("note") is not None,
+	}
 
 
 def capture_cases(browser: Any, server: WsServer, kit_root: Path, proto: dict[str, Any],
@@ -522,6 +570,7 @@ def capture_cases(browser: Any, server: WsServer, kit_root: Path, proto: dict[st
 				"flat_pass": flats["pass"],
 				"flat_points": flats["points"],
 				"candidate_landmarks": cand_landmarks,
+				"control_inventory": _control_inventory(proto_landmarks, cand_landmarks, box),
 			})
 			page.close()
 		context.close()
@@ -753,16 +802,19 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 		return {"parent_id": parent_id, "child_id": str(child["id"]),
 		        "child_parent": child.get("parentTaskId"), "parent_subtasks_cli": sub_ids}
 
-	# The blocker note renders from real in-store dependencies (HOD-104 waits on HOD-101).
+	# The blocker note renders from real in-store dependencies: HOD-104.1
+	# (seed HOD-116) depends on HOD-101, both in the HOD store. HOD-104
+	# itself has dependencies=[] in API and CLI (see dependencies_dump).
 	def journey_blocker_note() -> dict[str, Any]:
-		open_task("HOD-104")
+		task_id = open_task("HOD-116")
 		page.wait_for_timeout(600)
 		note = page.locator(".studio-task-note")
-		assert note.count() == 1, "blocker note not rendered for HOD-104"
+		assert note.count() == 1, f"blocker note not rendered for {task_id}"
 		text = note.text_content() or ""
+		assert "HOD-101" in text, text
 		page.keyboard.press("Escape")
 		close_panel()
-		return {"note_text": text.strip()}
+		return {"opened_seed_key": "HOD-116", "opened_task_id": task_id, "note_text": text.strip()}
 
 	# AC2: edit responsable, dates, priority, labels and criteria on HOD-102.
 	def journey_edit_fields() -> dict[str, Any]:
@@ -797,9 +849,10 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 	def journey_back_scroll_focus() -> dict[str, Any]:
 		_set_scroller_top(page, 150)
 		before = _find_scroller_top(page)
-		# HOD-104's title is fully inside the scrolled viewport, so returning
-		# focus to it needs no browser scroll adjustment.
-		task_id = open_task("HOD-104")
+		# HOD-105's title is fully inside the scrolled viewport at scroll 150,
+		# so returning focus to it needs no browser scroll adjustment (the
+		# first card's title sits on the fold edge and focus() nudges by 14px).
+		task_id = open_task("HOD-105")
 		page.keyboard.press("Escape")
 		close_panel()
 		after = _find_scroller_top(page)
@@ -919,6 +972,30 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 	return results
 
 
+def dependencies_dump(server: WsServer, binary: Path, project_dir: Path,
+                      allocated: dict[str, str]) -> dict[str, Any]:
+	"""Raw API + CLI dumps for the blocker-note exception evidence.
+
+	Captured on the pristine run1 copy before any journey mutates it, so the
+	receipt carries the measured ``dependencies`` of HOD-101 (cross-project
+	dep ND-101), HOD-104 and its subtask HOD-104.1 (seed HOD-116, dep
+	HOD-101 in store) instead of a hardcoded claim in the exception text.
+	"""
+	out: dict[str, Any] = {}
+	for seed_key in ("HOD-101", "HOD-104", "HOD-116"):
+		task_id = allocated[seed_key]
+		with urllib.request.urlopen(
+			server.address + f"/projects/hod/api/task/{task_id}", timeout=20
+		) as resp:
+			api_task = json.loads(resp.read().decode("utf-8"))
+		out[seed_key] = {
+			"allocated_id": task_id,
+			"api": api_task,
+			"cli": cli_task_view(binary, project_dir, task_id),
+		}
+	return out
+
+
 def api_negatives(server: WsServer, binary: Path, project_dir: Path) -> dict[str, Any]:
 	"""Direct API negatives without mutating seeds (bogus update revision)."""
 	out: dict[str, Any] = {}
@@ -958,8 +1035,7 @@ def _repo_status_excluding_evidence() -> str:
 EXCEPTIONS = [
 	"Region entregada = la hoja ancha (R9-07). El rail es R9-02, la barra superior R9-03 y la superficie bajo el fondo R9-04; no se comparan.",
 	"Pestanas reservadas: Ejecucion llega con R9-08, Conversacion con R9-10 y Expediente con R9-11 (slots nombrados, sin simular). Relaciones reserva dependencias, documentos y adjuntos para R9-09 y entrega solo la creacion de subtareas al guardar, exigida por AC2. El boton «Proponer cambio» queda reservado a R9-20: no existe endpoint de lista de propuestas en el producto y la semilla no importa propuestas; al pulsarlo, la hoja lo declara sin inventar datos.",
-	"Nota de bloqueo ausente en HOD-101 (dato ausente, misma causa que la excepcion 4 de HDB-311): su dependencia cruzada ND-101 no esta importada en la tienda de la semilla (GET /api/task/HOD-101 devuelve dependencies=[] y la CLI confirma parentTaskId/dependencies vacios). La nota si se dibuja con dependencias dentro de la tienda (recorrido HOD-104 → HOD-101 en la misma tienda). Su coste en pixeles, el punto plano note_peach (delta 32 medido) y la cascada sobre descripcion, criterios y pie estan descompuestos por elemento en element_slices de cada caso detalle; es la causa de que detalle supere el 1% en los tres tamanos.",
-	"Nombres de estado configurados «Pendiente/En curso/Terminada» (autoridad Rust) frente a los fijos del prototipo «Por hacer/En curso/Hecho»; AC3 prohibe perder estados configurados. Su coste son los glifos de la rejilla y de la tarjeta bajo el fondo.",
+	"Nota de bloqueo ausente en HOD-101 (dato ausente, misma causa que la excepcion 4 de HDB-311), acotada a HOD-101 en los tres tamanos «detalle»: su dependencia cruzada ND-101 no esta importada en la tienda de la semilla. Volcado crudo persistido en dependencies_dump (API y CLI de HOD-101, HOD-104 y HOD-104.1 en la copia run1 pristina): HOD-101 dependencies=[] en ambos canales; HOD-104 dependencies=[] en ambos; HOD-104.1 (semilla HOD-116) dependencies=[HOD-101], el ejemplo en-tienda del recorrido. La nota no es un control interactivo sino un elemento informativo ausente que dispara pixeles, bordes y planos: la clausula AC5 «sin controles ausentes» no lo cubre como control y esta excepcion acota su coste medido a HOD-101 «detalle». Coste: texto de la nota (slice nota: 2062 px a 1440/1280 y 1380 px a 390), punto plano note_peach (delta 32 medido: [255,241,223] frente a [255,255,255]) y cascada exacta de −59 px (45 px de nota + 14 px de gap; desc_dy −59,0 medido en los tres tamanos) solo en descripcion/criterios y en el pie a 390 (dy −59,0 in-flow en los tres: pie static). A 1440 el pie NO sigue esa cascada: dy −7,27 px (830,891 candidato frente a 838,156 prototipo) y slice pie de 5676 px por desplazamiento sticky in-flow, no por la cascada de −59. Triangulacion medida: pie candidate sticky bottom 0; hueco in-flow tras criterios 59,844 px identico en candidato-1440, prototipo-390 y candidato-390; prototipo-1440 pegado a ras (stuck) con hueco 8,109 px; con la nota presente el pie in-flow del candidato quedaria en y=889,89 px y el sticky lo pegaria a y=838,15625 px = prototipo exacto. A 1280 el pie ya esta a dy=0 en ambos (pegado en ambos). Cierre: importar dependencias cruzadas en la semilla (HDB-308/R9-09).",	"Nombres de estado configurados «Pendiente/En curso/Terminada» (autoridad Rust) frente a los fijos del prototipo «Por hacer/En curso/Hecho»; AC3 prohibe perder estados configurados. Su coste son los glifos de la rejilla y de la tarjeta bajo el fondo.",
 	"Pildora de revision: el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero (campo revision de la API) frente al «Revision 1» del prototipo. Coste medido en la banda de titulo/meta.",
 	"Fecha: el orden de segmentos del input date nativo sigue la locale del Chromium anfitrion (dd/mm/aaaa en este equipo) frente a mm/dd/yyyy y 01/08/2027 del kit; el valor subyacente 2027-01-08 coincide en ambos lados y el render local del prototipo en este Chromium produce los mismos angulos que el candidato. Coste medido en el slice de rejilla (control de fecha).",
 	"Subtarea en creacion: el campo «Nueva subtarea» vive en Relaciones de una tarea ya guardada; al crear una tarea nueva no se acepta subtarea en el mismo guardado (AC2 se cumple con dos recorridos: crear tarea y crear subtarea desde la ficha).",
@@ -1007,6 +1083,7 @@ def full_run(args: argparse.Namespace) -> int:
 	run2_cases: list[dict[str, Any]] = []
 	cli_run1: dict[str, Any] = {}
 	cli_run2: dict[str, Any] = {}
+	deps_dump: dict[str, Any] = {}
 	candidate_styles: dict[str, Any] = {}
 	try:
 		visual_rows, manifest = load_visual(kit_root)
@@ -1097,6 +1174,7 @@ def full_run(args: argparse.Namespace) -> int:
 				candidate_styles = style_probe(spage, CANDIDATE_STYLE_SELECTORS)
 				styles_ctx.close()
 				project_dir1 = copy1 / id_map["projects"]["HOD"]["dir"]
+				deps_dump = dependencies_dump(server1, Path(binary), project_dir1, allocated)
 				journeys = run_journeys(browser, server1, Path(binary), project_dir1, allocated)
 				negatives_api = api_negatives(server1, Path(binary), project_dir1)
 			server1.stop()
@@ -1151,6 +1229,7 @@ def full_run(args: argparse.Namespace) -> int:
 			for case in run1_cases
 		}
 		receipt["journeys"] = journeys
+		receipt["dependencies_dump"] = deps_dump
 		receipt["negatives_api"] = negatives_api
 		receipt["seed_cli"] = {"run1": {k: cli_run1.get(k) for k in ("checked", "mismatches") if k in cli_run1},
 		                       "run2": {k: cli_run2.get(k) for k in ("checked", "mismatches") if k in cli_run2}}
@@ -1207,6 +1286,8 @@ def full_run(args: argparse.Namespace) -> int:
 		"workdir_removed": not work_root.exists(),
 		"user_backlog_unchanged": user_backlog_before == user_backlog_after,
 		"repo_status_excluding_evidence_unchanged": repo_status_before == _repo_status_excluding_evidence(),
+		"repo_status_before_excluding_evidence": repo_status_before[:2000],
+		"repo_status_after_excluding_evidence": _repo_status_excluding_evidence()[:2000],
 		"ok": isolation_ok,
 	}
 	if not isolation_ok:

@@ -1,7 +1,7 @@
 # HDB-314 — Marco de ficha y pestaña Detalle (R9-07)
 
 **Veredicto de producto: FAIL numérico en los tres casos «detalle»
-(2,582 % / 1,517 % / 1,149 % frente al ≤1 % de AC5), pendiente de la
+(2,587 % / 1,524 % / 1,164 % frente al ≤1 % de AC5), pendiente de la
 revisión independiente como excepción justificada acotada a la nota de
 bloqueo ausente como dato.**
 **Integridad del arnés: PASS** (referencias verificadas, semilla/CLI sin
@@ -10,8 +10,12 @@ detectados). Los tres casos «nueva» cumplen AC5 (0,065 % / 0,100 % /
 0,173 %, bordes y planos a 0). El exceso de «detalle» está descompuesto
 por elemento en el recibo (`element_slices`): la dependencia cruzada
 ND-101 no está importada en la tienda de la semilla (misma causa que la
-excepción 4 de HDB-311), por lo que la nota «Espera a ND-101» no se
-dibuja y todo lo que sigue sube 59 px.
+excepción 4 de HDB-311; volcado crudo API+CLI en `dependencies_dump`),
+por lo que la nota «Espera a ND-101» no se dibuja. La cascada es exacta
+(−59 px = 45 px de nota + 14 px de gap) en descripción/criterios y en
+el pie a 390; a 1440 el pie se desplaza −7,27 px por quedar *in-flow*
+frente al *sticky* pegado del prototipo (triangulación en la excepción
+3) y a 1280 el pie ya está a dy = 0 en ambos lados.
 
 ## Qué se entrega (parches `0031` a `0037` sobre `src/web`)
 
@@ -77,50 +81,62 @@ Porcentaje por código en cada caso (`visual.run1[].bands` y
 
 | Caso | Región | cabecera | título | pestañas | campos | criterios | pie | Veredicto |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| detalle 1440×900 | 2,582 % | 0,000 % | 0,000 % | 0,000 % | 0,650 % | 2,236 % | 7,610 % | DIFERENCIA |
-| nueva 1440×900 | 0,065 % | 0,000 % | 0,000 % | 0,000 % | 0,109 % | 0,000 % | 0,003 % | REQUIERE_REVISIÓN |
-| detalle 1280×720 | 1,517 % | 0,000 % | 0,000 % | 0,000 % | 0,655 % | 3,592 % | 0,000 % | DIFERENCIA |
-| nueva 1280×720 | 0,100 % | 0,000 % | 0,000 % | 0,000 % | 0,133 % | 0,000 % | 0,193 % | REQUIERE_REVISIÓN |
-| detalle 390×844 | 1,149 % | 0,000 % | 0,000 % | 0,000 % | 0,959 % | 0,000 % | 0,000 % | DIFERENCIA |
-| nueva 390×844 | 0,173 % | 0,000 % | 0,000 % | 0,000 % | 0,174 % | 0,000 % | 0,000 % | REQUIERE_REVISIÓN |
+| detalle 1440×900 | 2,587 % | 0,000 % | 0,997 % | 0,000 % | 2,681 % | 3,519 % | 9,342 % | DIFERENCIA |
+| nueva 1440×900 | 0,065 % | 0,000 % | 0,000 % | 0,000 % | 0,157 % | 0,000 % | 0,001 % | REQUIERE_REVISIÓN |
+| detalle 1280×720 | 1,524 % | 0,000 % | 0,997 % | 0,000 % | 2,197 % | 0,000 % | 0,003 % | DIFERENCIA |
+| nueva 1280×720 | 0,100 % | 0,000 % | 0,000 % | 0,000 % | 0,157 % | 0,000 % | 0,225 % | REQUIERE_REVISIÓN |
+| detalle 390×844 | 1,164 % | 0,000 % | 2,149 % | 0,000 % | 1,202 % | 0,000 % | 0,000 % | DIFERENCIA |
+| nueva 390×844 | 0,173 % | 0,000 % | 0,000 % | 0,000 % | 0,267 % | 0,000 % | 0,000 % | REQUIERE_REVISIÓN |
 
-Bordes: `edge_max_delta = 59,0` px en detalle (solo la descripción y, en
-móvil, el pie arrastrado por la misma cascada) y `0,0` px en nueva.
-Planos: `flat_max_delta = 32` en detalle (punto `note_peach`: melocotón
-del prototipo frente a blanco sin nota) y `0` en nueva. Sin controles
-recortados en ningún caso; los únicos ausentes son los cubiertos por
-las excepciones 2 y 3.
+Bordes: `edge_max_delta = 59,0` px en detalle — descripción (dy −59,0
+en los tres tamaños: cascada exacta de la nota) y, solo a 390,
+pie/guardar/descartar con el mismo dy −59,0 *in-flow*; a 1440
+pie/guardar/descartar quedan a dy −7,27 px (slice de pie de 5 676 px
+por desplazamiento *sticky* *in-flow*, no por la cascada: ver excepción
+3) y a 1280 el pie está a dy = 0 — y `0,0` px en nueva. Planos:
+`flat_max_delta = 32` en detalle (punto `note_peach`: melocotón del
+prototipo frente a blanco sin nota) y `0` en nueva. Inventario medido
+por caso (`control_inventory` en el recibo): el único landmark
+candidato nulo frente a prototipo presente es `note` en los tres
+«detalle» (en «nueva» la nota no existe en ningún lado) y ningún
+control interactivo está ausente en los seis casos. Fuera de la región
+solo hay contenido bajo el *fold* en móvil (`desc`, `crit_head`,
+`foot`, `save`, `discard` y `crit_rows` según el caso) y `crit_rows` a
+1280: elementos desplazables no capturados en el *viewport*, no
+recortes.
 
 Descomposición de «detalle» (suma de grupos + resto = total de la
 región, persistida en `element_slices`):
 
 | Grupo | 1440×900 | 1280×720 | 390×844 |
 | --- | ---: | ---: | ---: |
-| Meta (píldora de revisión con huella real) | 1 425 | 1 425 | 1 425 |
+| Meta (píldora de revisión con huella real) | 1 475 | 1 475 | 1 475 |
 | Rejilla (estado configurado + fecha por locale) | 512 | 512 | 512 |
 | Nota de bloqueo ausente (texto) | 2 062 | 2 062 | 1 380 |
 | Descripción y su etiqueta (cascada −59 px) | 5 106 | 4 099 | 0 |
-| Criterios (cascada) | 4 329 | 0 | 0 |
-| Pie (cascada) | 5 676 | 0 | 0 |
-| Resto en huecos entre rects (misma cascada) | 3 660 | 2 605 | 465 |
-| **Total** | **22 770** | **10 703** | **3 782** |
+| Criterios (cascada exacta −59 px) | 4 329 | 0 | 0 |
+| Pie (a 1440: desplazamiento *sticky* *in-flow* dy −7,27; a 390: cascada −59 *in-flow*) | 5 676 | 0 | 0 |
+| Resto en huecos entre rects (inferencia causal: misma cascada −59; no medido por el *slicer*) | 3 660 | 2 605 | 465 |
+| **Total** | **22 820** | **10 753** | **3 832** |
 
 En «nueva» todo el residuo es la rejilla (571 px: palabra de estado
 configurado y segmento de fecha por locale de la casa) más 0–137 px de
 pie. La nota de bloqueo sí se dibuja cuando la dependencia está en la
-tienda (recorrido «nota_bloqueo_en_tienda»: HOD-104 muestra
+tienda (recorrido «nota_bloqueo_en_tienda»: HOD-104.1 muestra
 «Blocked by HOD-101»); en HOD-101 la dependencia cruzada ND-101 no está
-en la tienda (`dependencies=[]` por API y por CLI), así que no hay dato
+en la tienda — el volcado crudo `dependencies_dump` (API y CLI sobre la
+copia prístina) da `dependencies=[]` para HOD-101 y para HOD-104 en
+ambos canales y `['HOD-101']` para HOD-104.1 —, así que no hay dato
 honesto que pintar.
 
 ## Recorridos (reales, con relectura CLI y MCP)
 
 | Recorrido | Resultado | Evidencia medida |
 | --- | --- | --- |
-| Crear tarea desde la hoja (HOD-116) | PASS | Título, responsable «Mikel», fecha 2027-03-15, prioridad Baja, etiquetas «Contratos, Calidad» y criterio marcado; CLI y MCP coinciden campo a campo |
+| Crear tarea desde la hoja (HOD-116) | PASS | Título, responsable «Mikel», fecha 2027-03-15, prioridad Baja, etiquetas «Contratos, Calidad» y criterio marcado; por CLI, campo a campo; por MCP se asertó que `task_view` contiene el título y el responsable |
 | Crear subtarea desde Relaciones (HOD-103.1) | PASS | «Subtarea creada desde Relaciones» guardada con `parentTaskId = HOD-103`; la CLI la lista bajo el padre |
-| Nota de bloqueo con dependencia en tienda | PASS | HOD-104 muestra la nota «Blocked by HOD-101» en Detalle |
-| Editar responsable/fechas/prioridad/etiquetas/criterios (HOD-102) | PASS | Cambios guardados y releídos por CLI y MCP (responsable, 2027-05-20, Baja, etiquetas, criterio marcado) |
+| Nota de bloqueo con dependencia en tienda | PASS | HOD-104.1 (semilla HOD-116) muestra la nota «Blocked by HOD-101» en Detalle; HOD-104 no tiene dependencias (volcado en `dependencies_dump`) |
+| Editar responsable/fechas/prioridad/etiquetas/criterios (HOD-102) | PASS | Cambios guardados y releídos campo a campo por CLI (responsable, 2027-05-20, Baja, etiquetas, criterio marcado); por MCP se asertó que `task_view` contiene el responsable |
 | Volver por Escape conserva scroll y foco | PASS | Scroll del tablero 150 → 150; foco devuelto al título de la tarjeta que abrió la ficha |
 | Edición paralela sin sobrescribir (HOD-106) | PASS | Con el borrador abierto, la CLI cambia el título; al Guardar aparece «La versión guardada cambió. Se conserva tu edición.», el borrador se conserva, la CLI mantiene su título, Escape lo restaura al reabrir y Descartar (con confirmación) lo pierde recuperando el foco |
 | Negativo: título vacío al crear | PASS | Error «Escribe un título antes de guardar.», la hoja permanece abierta y el conteo API no cambia (12 → 12) |
@@ -152,12 +168,29 @@ sin cambios fuera de la evidencia temporal) PASS.
    propuestas y la semilla no importa propuestas. Mapeo a AC5 («sin
    controles ausentes»): estos controles visibles abren su declaración
    en vez de simular la superficie, acotado a esta tarea.
-3. **Nota de bloqueo ausente en HOD-101 (dato ausente)**: la dependencia
-   cruzada ND-101 no está importada en la tienda de la semilla (alcance
-   de HDB-308); `dependencies=[]` por API y CLI. Es la causa del exceso
-   de «detalle» en los tres tamaños (descompuesto arriba) y del punto
-   plano `note_peach` (Δ32). Con la dependencia en tienda la nota se
-   dibuja (recorrido HOD-104).
+3. **Nota de bloqueo ausente en HOD-101 (dato ausente), acotada a
+   HOD-101 en los tres tamaños «detalle»**: la dependencia cruzada
+   ND-101 no está importada en la tienda de la semilla (alcance de
+   HDB-308; volcado crudo API+CLI en `dependencies_dump`: HOD-101 y
+   HOD-104 con `dependencies=[]` en ambos canales, HOD-104.1 con
+   `['HOD-101']`). La nota no es un control interactivo sino un elemento
+   informativo ausente que dispara píxeles, bordes y planos: la cláusula
+   AC5 «sin controles ausentes» no lo cubre como control, y esta
+   excepción acota su coste medido a HOD-101 «detalle» — texto de la
+   nota (2 062 px a 1440/1280, 1 380 px a 390), punto plano `note_peach`
+   (Δ32) y cascada exacta de −59,0 px (45 px de nota + 14 px de gap;
+   `desc_dy` medido) en descripción/criterios y en el pie a 390. **A 1440
+   el pie no sigue la cascada**: dy −7,27 px (830,891 candidato frente a
+   838,156 prototipo) y slice de pie de 5 676 px por desplazamiento
+   *sticky* *in-flow*, no por los −59 px. Triangulación medida: pie
+   *sticky; bottom: 0*; hueco *in-flow* tras criterios de 59,844 px
+   idéntico en candidato-1440, prototipo-390 y candidato-390;
+   prototipo-1440 pegado a ras (*stuck*) con hueco de 8,109 px; con la
+   nota presente, el pie *in-flow* del candidato quedaría en
+   y = 889,89 px y el *sticky* lo pegaría a y = 838,15625 px = prototipo
+   exacto. A 1280 el pie ya está a dy = 0 en ambos lados. Cierre:
+   importar dependencias cruzadas en la semilla (HDB-308/R9-09). Con la
+   dependencia en tienda la nota se dibuja (recorrido HOD-104.1).
 4. **Nombres de estado configurados**: «Pendiente/En curso/Terminada»
    (autoridad Rust) frente a «Por hacer»/«En curso»/«Hecho»
    del prototipo; AC3 prohíbe perder estados configurados.
@@ -179,7 +212,7 @@ sin cambios fuera de la evidencia temporal) PASS.
 ## Riesgos
 
 - El veredicto numérico es FAIL solo por los tres casos «detalle»
-  (1,149 %–2,582 %): la causa no es de presentación sino el dato ausente
+  (1,164 %–2,587 %): la causa no es de presentación sino el dato ausente
   de la dependencia cruzada en la semilla; «nueva» cumple AC5 con margen
   en los tres tamaños (bordes y planos a 0). El trabajo restante para
   cerrar el número es importar dependencias entre proyectos en la
