@@ -1,0 +1,996 @@
+{
+  "task": "HDB-267",
+  "title": "[Boards][SALUD-04] Separar el resultado funcional de conflictos de la relacion entre dos cronometros",
+  "baseRevision": "5cf71babb21ec19d506c18fd8482e9917f675ce3",
+  "benchRevision": "2f9b19ca01ae34c7cc315b35df68fc6be6bab5c4",
+  "machine": {
+    "os": "Linux x86_64",
+    "cpuModel": "Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz",
+    "logicalCpus": 64,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "profile": "release"
+  },
+  "commands": [
+    "HDB267_SERIES=1 cargo test --release --offline -p hodei-boards --test proposal_conflict_tiers tier_paired_perf_trial -- --ignored --nocapture",
+    "HDB267_SERIES=2 cargo test --release --offline -p hodei-boards --test proposal_conflict_tiers tier_paired_perf_trial -- --ignored --nocapture"
+  ],
+  "design": {
+    "trial": "crates/hodei-boards/tests/proposal_conflict_tiers.rs::tier_paired_perf_trial (#[ignore], explicit)",
+    "paired": "15 pairs per series; each pair measures pure, degraded_2x, slow-control and simulate arms in rotating order",
+    "warmupDiscardedPerSeries": "5 pure batches, 1 slow batch, 1 degraded batch, 2 simulates",
+    "corpusByArm": {
+      "pure_merge_diff": "divergent Alpha trio, merge+diff per op, batch=20 ops -- side A (clean) of the homogeneous comparison",
+      "degraded_2x": "SAME divergent Alpha trio, SAME merge+diff, SAME batch=20 ops as pure, plus 5000 spin iterations per op injected in the trial arm only -- side B (candidate) of the homogeneous comparison",
+      "slow_control": "same trio/batch as pure plus 50000 spin iterations per op, trial arm only; sensitivity control",
+      "simulate_plan": "2-task project + same 3-item plan per sample, ops=1; descriptive per-phase measure only, excluded from the regression rule",
+      "apply_first": "one first apply per series (single sample, descriptive only)"
+    },
+    "homogeneousComparison": "pure_merge_diff vs degraded_2x: same operation, same corpus, same batch size on both sides; degraded_2x is the same arm with an injected ~2x degradation that lives only in the trial",
+    "slowControl": "same pure corpus/batch plus 50000 spin iterations per op (10x the degraded dose), trial arm only, never production code",
+    "statistics": "median and Tukey quartiles/IQR and range per arm per series; Rust summary cross-checked against recomputation here; script aborts without writing evidence if any cross-check is false",
+    "predeclaredRule": "signal(series) := median(degraded_2x) >= 1.5x median(pure_merge_diff) on the same operation/corpus/batch; sustained := signal in BOTH independent series; exactly one series := variation_between_series; none := rule_insensitive_trial_invalid",
+    "sensitivity": "threshold 1.5x on the homogeneous pair, so an injected order-2x degradation fires the signal; the previous round's pure-vs-simulate rule (~63x effective) is retired and simulate is descriptive only",
+    "supersedes": "replaces entirely the previous hdb267-evidence.json (benchRevision 40b12bef0aaef5f837d852c8e213a01e966e8dcd, pure-vs-simulate rule); revisions are not mixed",
+    "previousFailure": "single samples under load: 200 pure ops 19.02 ms vs one apply 11.84 ms (task text); focused reruns passed"
+  },
+  "series": [
+    {
+      "series": 1,
+      "exitCode": 0,
+      "meta": {
+        "series": "1",
+        "profile": "release",
+        "pairs": "15",
+        "batch_ops": "20",
+        "warmup_pure_batches": "5",
+        "warmup_simulate": "2",
+        "warmup_slow_batches": "1",
+        "warmup_degraded_batches": "1",
+        "slow_spin_iterations": "50000",
+        "degraded_spin_iterations": "5000",
+        "corpus": "pure/degraded_2x/slow_control=divergent-alpha-trio(merge+diff),batch=20ops(same-op-candidate-side=degraded_2x);simulate=2-task-project+3-item-plan,ops=1,descriptive-only;apply=first-apply-of-trial-plan,single-sample-descriptive"
+      },
+      "samples": [
+        {
+          "arm": "pure_merge_diff",
+          "pair": 1,
+          "elapsedUs": 408,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 1,
+          "elapsedUs": 4032,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 1,
+          "elapsedUs": 755,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 1,
+          "elapsedUs": 846,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 2,
+          "elapsedUs": 4057,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 2,
+          "elapsedUs": 747,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 2,
+          "elapsedUs": 740,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 2,
+          "elapsedUs": 251,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 3,
+          "elapsedUs": 609,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 3,
+          "elapsedUs": 888,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 3,
+          "elapsedUs": 331,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 3,
+          "elapsedUs": 4028,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 4,
+          "elapsedUs": 956,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 4,
+          "elapsedUs": 234,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 4,
+          "elapsedUs": 3838,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 4,
+          "elapsedUs": 580,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 5,
+          "elapsedUs": 218,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 5,
+          "elapsedUs": 3708,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 5,
+          "elapsedUs": 564,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 5,
+          "elapsedUs": 758,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 6,
+          "elapsedUs": 3937,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 6,
+          "elapsedUs": 580,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 6,
+          "elapsedUs": 759,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 6,
+          "elapsedUs": 381,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 7,
+          "elapsedUs": 639,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 7,
+          "elapsedUs": 1076,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 7,
+          "elapsedUs": 353,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 7,
+          "elapsedUs": 3906,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 8,
+          "elapsedUs": 721,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 8,
+          "elapsedUs": 225,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 8,
+          "elapsedUs": 3704,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 8,
+          "elapsedUs": 560,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 9,
+          "elapsedUs": 210,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 9,
+          "elapsedUs": 3935,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 9,
+          "elapsedUs": 711,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 9,
+          "elapsedUs": 1040,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 10,
+          "elapsedUs": 4057,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 10,
+          "elapsedUs": 687,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 10,
+          "elapsedUs": 973,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 10,
+          "elapsedUs": 408,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 11,
+          "elapsedUs": 750,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 11,
+          "elapsedUs": 760,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 11,
+          "elapsedUs": 250,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 11,
+          "elapsedUs": 4060,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 12,
+          "elapsedUs": 1086,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 12,
+          "elapsedUs": 306,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 12,
+          "elapsedUs": 3929,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 12,
+          "elapsedUs": 654,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 13,
+          "elapsedUs": 291,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 13,
+          "elapsedUs": 3922,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 13,
+          "elapsedUs": 594,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 13,
+          "elapsedUs": 931,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 14,
+          "elapsedUs": 3902,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 14,
+          "elapsedUs": 709,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 14,
+          "elapsedUs": 994,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 14,
+          "elapsedUs": 296,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 15,
+          "elapsedUs": 620,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 15,
+          "elapsedUs": 768,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 15,
+          "elapsedUs": 239,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 15,
+          "elapsedUs": 3951,
+          "ops": 20
+        }
+      ],
+      "arms": {
+        "degraded_2x": {
+          "n": 15,
+          "medianUs": 639,
+          "q1Us": 580,
+          "q3Us": 711,
+          "iqrUs": 131,
+          "minUs": 560,
+          "maxUs": 755,
+          "rangeUs": 195,
+          "opsPerSample": 20,
+          "medianUsPerOp": 31.95,
+          "rustSummaryCrossCheck": {
+            "medianUs": 639,
+            "q1Us": 580,
+            "q3Us": 711,
+            "minUs": 560,
+            "maxUs": 755,
+            "matchesRecomputed": true
+          }
+        },
+        "pure_merge_diff": {
+          "n": 15,
+          "medianUs": 291,
+          "q1Us": 234,
+          "q3Us": 353,
+          "iqrUs": 119,
+          "minUs": 210,
+          "maxUs": 408,
+          "rangeUs": 198,
+          "opsPerSample": 20,
+          "medianUsPerOp": 14.55,
+          "rustSummaryCrossCheck": {
+            "medianUs": 291,
+            "q1Us": 234,
+            "q3Us": 353,
+            "minUs": 210,
+            "maxUs": 408,
+            "matchesRecomputed": true
+          }
+        },
+        "simulate_plan": {
+          "n": 15,
+          "medianUs": 888,
+          "q1Us": 759,
+          "q3Us": 994,
+          "iqrUs": 235,
+          "minUs": 721,
+          "maxUs": 1086,
+          "rangeUs": 365,
+          "opsPerSample": 1,
+          "medianUsPerOp": 888.0,
+          "rustSummaryCrossCheck": {
+            "medianUs": 888,
+            "q1Us": 759,
+            "q3Us": 994,
+            "minUs": 721,
+            "maxUs": 1086,
+            "matchesRecomputed": true
+          }
+        },
+        "slow_control": {
+          "n": 15,
+          "medianUs": 3935,
+          "q1Us": 3902,
+          "q3Us": 4032,
+          "iqrUs": 130,
+          "minUs": 3704,
+          "maxUs": 4060,
+          "rangeUs": 356,
+          "opsPerSample": 20,
+          "medianUsPerOp": 196.75,
+          "rustSummaryCrossCheck": {
+            "medianUs": 3935,
+            "q1Us": 3902,
+            "q3Us": 4032,
+            "minUs": 3704,
+            "maxUs": 4060,
+            "matchesRecomputed": true
+          }
+        }
+      },
+      "applyFirstUs": 77130,
+      "slowControlDetected": true,
+      "slowControlRatioVsPure": 13.52233676975945,
+      "degradedRatioVsPure": 2.195876288659794,
+      "degradationSignal": true,
+      "descriptivePurePerOpGtSimulatePerOp": false,
+      "descriptivePure200MedianUs": 2910.0,
+      "descriptivePure200GtApplyFirst": false
+    },
+    {
+      "series": 2,
+      "exitCode": 0,
+      "meta": {
+        "series": "2",
+        "profile": "release",
+        "pairs": "15",
+        "batch_ops": "20",
+        "warmup_pure_batches": "5",
+        "warmup_simulate": "2",
+        "warmup_slow_batches": "1",
+        "warmup_degraded_batches": "1",
+        "slow_spin_iterations": "50000",
+        "degraded_spin_iterations": "5000",
+        "corpus": "pure/degraded_2x/slow_control=divergent-alpha-trio(merge+diff),batch=20ops(same-op-candidate-side=degraded_2x);simulate=2-task-project+3-item-plan,ops=1,descriptive-only;apply=first-apply-of-trial-plan,single-sample-descriptive"
+      },
+      "samples": [
+        {
+          "arm": "pure_merge_diff",
+          "pair": 1,
+          "elapsedUs": 252,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 1,
+          "elapsedUs": 3745,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 1,
+          "elapsedUs": 582,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 1,
+          "elapsedUs": 758,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 2,
+          "elapsedUs": 3750,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 2,
+          "elapsedUs": 575,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 2,
+          "elapsedUs": 747,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 2,
+          "elapsedUs": 251,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 3,
+          "elapsedUs": 597,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 3,
+          "elapsedUs": 740,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 3,
+          "elapsedUs": 250,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 3,
+          "elapsedUs": 3746,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 4,
+          "elapsedUs": 741,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 4,
+          "elapsedUs": 243,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 4,
+          "elapsedUs": 3699,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 4,
+          "elapsedUs": 564,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 5,
+          "elapsedUs": 215,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 5,
+          "elapsedUs": 3712,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 5,
+          "elapsedUs": 561,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 5,
+          "elapsedUs": 751,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 6,
+          "elapsedUs": 3718,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 6,
+          "elapsedUs": 565,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 6,
+          "elapsedUs": 746,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 6,
+          "elapsedUs": 248,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 7,
+          "elapsedUs": 567,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 7,
+          "elapsedUs": 737,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 7,
+          "elapsedUs": 233,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 7,
+          "elapsedUs": 3705,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 8,
+          "elapsedUs": 739,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 8,
+          "elapsedUs": 225,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 8,
+          "elapsedUs": 3688,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 8,
+          "elapsedUs": 559,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 9,
+          "elapsedUs": 210,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 9,
+          "elapsedUs": 3696,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 9,
+          "elapsedUs": 553,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 9,
+          "elapsedUs": 740,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 10,
+          "elapsedUs": 3715,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 10,
+          "elapsedUs": 565,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 10,
+          "elapsedUs": 731,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 10,
+          "elapsedUs": 253,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 11,
+          "elapsedUs": 570,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 11,
+          "elapsedUs": 748,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 11,
+          "elapsedUs": 253,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 11,
+          "elapsedUs": 3708,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 12,
+          "elapsedUs": 748,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 12,
+          "elapsedUs": 227,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 12,
+          "elapsedUs": 3695,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 12,
+          "elapsedUs": 559,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 13,
+          "elapsedUs": 213,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 13,
+          "elapsedUs": 3712,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 13,
+          "elapsedUs": 575,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 13,
+          "elapsedUs": 744,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 14,
+          "elapsedUs": 3714,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 14,
+          "elapsedUs": 578,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 14,
+          "elapsedUs": 722,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 14,
+          "elapsedUs": 255,
+          "ops": 20
+        },
+        {
+          "arm": "degraded_2x",
+          "pair": 15,
+          "elapsedUs": 575,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 15,
+          "elapsedUs": 753,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 15,
+          "elapsedUs": 239,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 15,
+          "elapsedUs": 3708,
+          "ops": 20
+        }
+      ],
+      "arms": {
+        "degraded_2x": {
+          "n": 15,
+          "medianUs": 567,
+          "q1Us": 561,
+          "q3Us": 575,
+          "iqrUs": 14,
+          "minUs": 553,
+          "maxUs": 597,
+          "rangeUs": 44,
+          "opsPerSample": 20,
+          "medianUsPerOp": 28.35,
+          "rustSummaryCrossCheck": {
+            "medianUs": 567,
+            "q1Us": 561,
+            "q3Us": 575,
+            "minUs": 553,
+            "maxUs": 597,
+            "matchesRecomputed": true
+          }
+        },
+        "pure_merge_diff": {
+          "n": 15,
+          "medianUs": 243,
+          "q1Us": 225,
+          "q3Us": 252,
+          "iqrUs": 27,
+          "minUs": 210,
+          "maxUs": 255,
+          "rangeUs": 45,
+          "opsPerSample": 20,
+          "medianUsPerOp": 12.15,
+          "rustSummaryCrossCheck": {
+            "medianUs": 243,
+            "q1Us": 225,
+            "q3Us": 252,
+            "minUs": 210,
+            "maxUs": 255,
+            "matchesRecomputed": true
+          }
+        },
+        "simulate_plan": {
+          "n": 15,
+          "medianUs": 744,
+          "q1Us": 739,
+          "q3Us": 748,
+          "iqrUs": 9,
+          "minUs": 722,
+          "maxUs": 758,
+          "rangeUs": 36,
+          "opsPerSample": 1,
+          "medianUsPerOp": 744.0,
+          "rustSummaryCrossCheck": {
+            "medianUs": 744,
+            "q1Us": 739,
+            "q3Us": 748,
+            "minUs": 722,
+            "maxUs": 758,
+            "matchesRecomputed": true
+          }
+        },
+        "slow_control": {
+          "n": 15,
+          "medianUs": 3712,
+          "q1Us": 3699,
+          "q3Us": 3718,
+          "iqrUs": 19,
+          "minUs": 3688,
+          "maxUs": 3750,
+          "rangeUs": 62,
+          "opsPerSample": 20,
+          "medianUsPerOp": 185.6,
+          "rustSummaryCrossCheck": {
+            "medianUs": 3712,
+            "q1Us": 3699,
+            "q3Us": 3718,
+            "minUs": 3688,
+            "maxUs": 3750,
+            "matchesRecomputed": true
+          }
+        }
+      },
+      "applyFirstUs": 78210,
+      "slowControlDetected": true,
+      "slowControlRatioVsPure": 15.275720164609053,
+      "degradedRatioVsPure": 2.3333333333333335,
+      "degradationSignal": true,
+      "descriptivePurePerOpGtSimulatePerOp": false,
+      "descriptivePure200MedianUs": 2430.0,
+      "descriptivePure200GtApplyFirst": false
+    }
+  ],
+  "verdict": {
+    "slowControlDetectedInEverySeries": true,
+    "degradationSignalBySeries": [
+      true,
+      true
+    ],
+    "degradedRatioVsPureBySeries": [
+      2.195876288659794,
+      2.3333333333333335
+    ],
+    "descriptivePurePerOpGtSimulatePerOpBySeries": [
+      false,
+      false
+    ],
+    "descriptivePure200GtApplyFirstBySeries": [
+      false,
+      false
+    ],
+    "classification": "sustained_detection_of_injected_degradation_both_series"
+  }
+}

@@ -102,6 +102,12 @@
 //!   (this file) printing `HDB125_METRIC` lines: the pure phase
 //!   runs in memory; the integration phases create a real
 //!   temporary project, simulate cold, simulate hot and apply.
+//!   That test keeps its effect oracles deterministic and only
+//!   prints the per-phase measures (HDB-267): no ordering between
+//!   two clock samples is asserted there. The temporal
+//!   comparison lives in the ignored, repeated, paired trial
+//!   `tier_paired_perf_trial` (this file), run explicitly in
+//!   `--release` over several independent series.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -239,7 +245,7 @@ const INVENTORY: &[GuaranteeRow] = &[
     },
     GuaranteeRow {
         id: "timing-cold-hot-by-phase",
-        guarantee: "cold/hot time compared per phase (pure vs integration)",
+        guarantee: "cold/hot time measured per phase (pure vs integration); ordering compared only in the HDB-267 paired trial",
         substitute: "tier_timing_cold_hot_by_phase",
         level: Level::Integration,
     },
@@ -553,11 +559,14 @@ fn tier_create_item(client_ref: &str, title: &str, dependencies: &[&str]) -> Pla
 /// project on disk: cold project creation, a first (cold)
 /// simulation, a second (hot) simulation over the warm project,
 /// and the first apply with its real effects and receipts.
-/// Timings print as `HDB125_METRIC` lines; the only orderings
-/// asserted are the wide-margin per-phase ones (hot pure per-op
-/// below cold simulate; the 200-iteration pure loop below one
-/// apply), so the comparison stays evidence without flaking on
-/// scheduler noise. This test spawns no process and no server.
+/// Timings print as `HDB125_METRIC` lines. Since HDB-267 this
+/// test asserts no ordering between clock samples: its oracles
+/// are the deterministic effects (one conflict per pure
+/// iteration, three confirmed receipts on apply), so its
+/// verdict never depends on one clock sample. The temporal
+/// comparison moved to `tier_paired_perf_trial` below, a
+/// repeated paired trial with medians and dispersion. This
+/// test spawns no process and no server.
 #[test]
 fn tier_timing_cold_hot_by_phase() {
     // Pure phase, hot: in-memory merge + diff of a divergent trio.
@@ -657,20 +666,343 @@ fn tier_timing_cold_hot_by_phase() {
         apply_first.as_micros()
     );
 
-    // Per-operation comparison (the loop total over 200
-    // iterations is not a phase): one hot pure merge+diff must
-    // cost far less than one start-to-finish simulation over a
-    // real project, and the whole loop less than one apply with
-    // real effects. Margins observed on the delivery machine are
-    // two and one orders of magnitude respectively.
-    let pure_per_op = pure_hot / PURE_ITERATIONS as u32;
-    assert!(
-        pure_per_op < simulate_cold,
-        "hot pure per-op ({pure_per_op:?}) must stay below cold simulate ({simulate_cold:?})"
+    // HDB-267: the former per-operation assertions compared one
+    // clock sample of a 200-iteration pure loop against single
+    // samples of a cold simulate and of one apply (mixed units:
+    // a loop total against one-shot phases). Under load they
+    // failed (19.02 ms vs 11.84 ms) while focused reruns passed,
+    // so the functional verdict depended on a clock sample. The
+    // measures above stay as printed evidence; the ordering is
+    // asserted only by the repeated paired trial below.
+    let _ = (project_cold, simulate_cold, simulate_hot, apply_first);
+}
+
+// ---------------------------------------------------------------------
+// HDB-267 paired performance trial (ignored in the default suite).
+//
+// Design (HDB-267 correction round, option b): homogeneous,
+// repeated, paired. Per arm, corpus and batch differ and are
+// never conflated:
+// - `pure_merge_diff`: divergent Alpha trio, one merge+diff per
+//   op, batch of TRIAL_BATCH_OPS ops. This is side A of the
+//   homogeneous comparison.
+// - `degraded_2x`: the SAME operation, SAME trio, SAME batch
+//   size as pure, plus a fixed spin dose per op injected only
+//   in this trial arm (calibrated from the previous round:
+//   50k spins gave ~16x, so 5k targets an order-2x slowdown).
+//   This is side B, the candidate side of the homogeneous
+//   comparison.
+// - `slow_control`: same trio/batch as pure with a 10x larger
+//   spin dose; sensitivity control only.
+// - `simulate_plan`: a different job (one simulate_plan over a
+//   2-task project with the same 3-item plan, ops=1). Kept as a
+//   descriptive per-phase measure; it never takes part in the
+//   regression rule.
+// Predeclared rule (fixed before measuring): a series shows the
+// degradation signal when median(degraded_2x) >= 1.5x
+// median(pure) over the same corpus/batch, so a ~2x degradation
+// fires it. Sustained = signal in BOTH independent series;
+// signal in exactly one series = variation between series.
+// Arms alternate pair by pair with a rotating order so slow load
+// drift hits every arm in the same windows. Warm-up batches run
+// first and are discarded (declared in the META line). The trial
+// asserts both injected arms are detected, otherwise it proves
+// nothing about sensitivity. One process invocation is one
+// independent series, labelled via HDB267_SERIES;
+// scripts/hdb267_perf_trial.py runs two series in --release and
+// publishes every sample. No production code is slowed down:
+// the extra work exists only in these trial arms.
+// ---------------------------------------------------------------------
+
+const TRIAL_PAIRS: usize = 15;
+const TRIAL_BATCH_OPS: u64 = 20;
+const TRIAL_WARMUP_PURE_BATCHES: usize = 5;
+const TRIAL_WARMUP_SIMULATE: usize = 2;
+const TRIAL_WARMUP_SLOW_BATCHES: usize = 1;
+const TRIAL_WARMUP_DEGRADED_BATCHES: usize = 1;
+const TRIAL_SLOW_SPIN_ITERATIONS: u64 = 50_000;
+const TRIAL_DEGRADED_SPIN_ITERATIONS: u64 = 5_000;
+const TRIAL_CORPUS: &str = "pure/degraded_2x/slow_control=divergent-alpha-trio(merge+diff),batch=20ops(same-op-candidate-side=degraded_2x);simulate=2-task-project+3-item-plan,ops=1,descriptive-only;apply=first-apply-of-trial-plan,single-sample-descriptive";
+
+fn trial_median(sorted: &[u64]) -> u64 {
+    let mid = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        sorted[mid]
+    } else {
+        sorted[mid - 1] / 2 + sorted[mid] / 2
+    }
+}
+
+/// Tukey quartiles (median of the lower/upper halves; the median
+/// element is excluded for odd lengths).
+fn trial_quartiles(sorted: &[u64]) -> (u64, u64) {
+    let mid = sorted.len() / 2;
+    let lower = &sorted[..mid];
+    let upper = if sorted.len() % 2 == 1 {
+        &sorted[mid + 1..]
+    } else {
+        &sorted[mid..]
+    };
+    (trial_median(lower), trial_median(upper))
+}
+
+fn trial_extra_work(spin_iterations: u64) {
+    let mut value: u64 = 0x9e37_79b9_7f4a_7c15;
+    for index in 0..spin_iterations {
+        value = value
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .rotate_left(23)
+            ^ index;
+        value = std::hint::black_box(value);
+    }
+    std::hint::black_box(value);
+}
+
+#[derive(Clone, Copy)]
+enum TrialArm {
+    Pure,
+    SlowControl,
+    Degraded2x,
+    Simulate,
+}
+
+impl TrialArm {
+    fn label(self) -> &'static str {
+        match self {
+            TrialArm::Pure => "pure_merge_diff",
+            TrialArm::SlowControl => "slow_control",
+            TrialArm::Degraded2x => "degraded_2x",
+            TrialArm::Simulate => "simulate_plan",
+        }
+    }
+
+    fn ops(self) -> u64 {
+        match self {
+            TrialArm::Pure | TrialArm::SlowControl | TrialArm::Degraded2x => TRIAL_BATCH_OPS,
+            TrialArm::Simulate => 1,
+        }
+    }
+}
+
+fn trial_pure_batch(
+    base: &MergeTask,
+    local: &MergeTask,
+    remote: &MergeTask,
+    spin_iterations: u64,
+) -> u64 {
+    let mut conflicts = 0_u64;
+    for _ in 0..TRIAL_BATCH_OPS {
+        match merge_tasks(Some(base), local, Some(remote)) {
+            MergeOutcome::Conflicted(found) => conflicts += found.len() as u64,
+            other => panic!("expected conflict in trial batch, got {other:?}"),
+        }
+        let _ = std::hint::black_box(diff_fields(Some(base), local, Some(remote)));
+        if spin_iterations > 0 {
+            trial_extra_work(spin_iterations);
+        }
+    }
+    conflicts
+}
+
+/// Repeated paired trial for HDB-267. Run explicitly, e.g.:
+/// `cargo test --release --offline -p hodei-boards \
+///   --test proposal_conflict_tiers tier_paired_perf_trial \
+///   -- --ignored --nocapture`
+/// with `HDB267_SERIES=1` (then `=2`) per independent series.
+/// Prints every sample as `HDB267_SAMPLE` and one
+/// `HDB267_SUMMARY` per arm with median and Tukey quartiles.
+#[test]
+#[ignore = "HDB-267 paired perf trial: run explicitly twice (HDB267_SERIES=1,2) in --release"]
+fn tier_paired_perf_trial() {
+    let series = std::env::var("HDB267_SERIES").unwrap_or_else(|_| "unspecified".to_string());
+    let profile = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    println!(
+        "HDB267_META series={series} profile={profile} pairs={TRIAL_PAIRS} \
+         batch_ops={TRIAL_BATCH_OPS} warmup_pure_batches={TRIAL_WARMUP_PURE_BATCHES} \
+         warmup_simulate={TRIAL_WARMUP_SIMULATE} warmup_slow_batches={TRIAL_WARMUP_SLOW_BATCHES} \
+         warmup_degraded_batches={TRIAL_WARMUP_DEGRADED_BATCHES} \
+         slow_spin_iterations={TRIAL_SLOW_SPIN_ITERATIONS} \
+         degraded_spin_iterations={TRIAL_DEGRADED_SPIN_ITERATIONS} corpus={TRIAL_CORPUS}"
     );
-    assert!(
-        pure_hot < apply_first,
-        "hot pure loop total ({pure_hot:?}) must stay below first apply ({apply_first:?})"
+
+    // Per-arm corpora (same fixtures as the phase test, used by
+    // different arms): divergent Alpha trio for the pure-family
+    // arms (pure/degraded_2x/slow_control); 2-task project and
+    // 3-item plan (2 creates, 1 edit) for the simulate arm.
+    let base = merge_task("Alpha", "To Do", "Body");
+    let local = merge_task("Alpha local", "To Do", "Body");
+    let remote = merge_task("Alpha remote", "To Do", "Body");
+
+    let guard = TempGuard::new("trial");
+    let root = guard.path.clone();
+    for dir in [
+        "backlog/tasks",
+        "backlog/archive/tasks",
+        "backlog/milestones",
+        "backlog/archive/milestones",
+        "backlog/drafts",
+        "backlog/docs",
+        "backlog/decisions",
+    ] {
+        fs::create_dir_all(root.join(dir)).expect("create trial dir");
+    }
+    fs::write(
+        root.join("backlog/config.yml"),
+        "\"project_name\": \"Tier Timing\"\\ndefault_status: \"To Do\"\\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\\nlabels: []\\ndate_format: \"yyyy-mm-dd\"\\ntask_prefix: \"task\"\\nauto_commit: false\\nfilesystem_only: true\\n",
+    )
+    .expect("write trial config");
+    write_board_task(&root, "TASK-1", "Alpha");
+    write_board_task(&root, "TASK-2", "Beta");
+    let project = ProjectContext::open(&root).expect("open trial project");
+    let binding = local_binding(&project, "alice");
+    let claims = FileClaimSource::for_project(&project);
+    let items = vec![
+        tier_create_item("new-a", "Tier A", &[]),
+        tier_create_item("new-b", "Tier B", &["new-a"]),
+        PlanItemRequest {
+            source: "tier-timing".to_string(),
+            task_id: Some("TASK-1".to_string()),
+            edit: Some(hodei_boards::task_changes::ChangeEdit {
+                title: Some("Alpha v2".to_string()),
+                ..hodei_boards::task_changes::ChangeEdit::default()
+            }),
+            create: None,
+        },
+    ];
+
+    // Declared warm-up, discarded: pure, slow and degraded
+    // batches and simulates (the last simulate also yields the
+    // trial plan applied at the end).
+    let mut plan_id = String::new();
+    for _ in 0..TRIAL_WARMUP_PURE_BATCHES {
+        let _ = trial_pure_batch(&base, &local, &remote, 0);
+    }
+    for _ in 0..TRIAL_WARMUP_SLOW_BATCHES {
+        let _ = trial_pure_batch(&base, &local, &remote, TRIAL_SLOW_SPIN_ITERATIONS);
+    }
+    for _ in 0..TRIAL_WARMUP_DEGRADED_BATCHES {
+        let _ = trial_pure_batch(&base, &local, &remote, TRIAL_DEGRADED_SPIN_ITERATIONS);
+    }
+    for _ in 0..TRIAL_WARMUP_SIMULATE {
+        let simulation =
+            simulate_plan(&project, &binding, &items, &claims, NOW, None).expect("warmup simulate");
+        plan_id = simulation["planId"].as_str().expect("plan id").to_string();
+    }
+
+    let mut samples: Vec<(TrialArm, u64)> = Vec::new();
+    let mut total_conflicts = 0_u64;
+    const ARMS: [TrialArm; 4] = [
+        TrialArm::Pure,
+        TrialArm::SlowControl,
+        TrialArm::Degraded2x,
+        TrialArm::Simulate,
+    ];
+    for pair in 0..TRIAL_PAIRS {
+        // Rotating order: each pair measures all arms in the same
+        // load window, and no arm always runs first.
+        let mut order = ARMS;
+        order.rotate_left(pair % ARMS.len());
+        for arm in order {
+            let elapsed_us = match arm {
+                TrialArm::Pure => {
+                    let started = Instant::now();
+                    total_conflicts += trial_pure_batch(&base, &local, &remote, 0);
+                    started.elapsed().as_micros() as u64
+                }
+                TrialArm::SlowControl => {
+                    let started = Instant::now();
+                    total_conflicts +=
+                        trial_pure_batch(&base, &local, &remote, TRIAL_SLOW_SPIN_ITERATIONS);
+                    started.elapsed().as_micros() as u64
+                }
+                TrialArm::Degraded2x => {
+                    let started = Instant::now();
+                    total_conflicts +=
+                        trial_pure_batch(&base, &local, &remote, TRIAL_DEGRADED_SPIN_ITERATIONS);
+                    started.elapsed().as_micros() as u64
+                }
+                TrialArm::Simulate => {
+                    let started = Instant::now();
+                    let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
+                        .expect("trial simulate");
+                    // Each simulate mints its own plan id; the
+                    // warm-up plan captured above is the one
+                    // applied at the end, as in the phase test.
+                    assert!(
+                        simulation["planId"]
+                            .as_str()
+                            .is_some_and(|id| !id.is_empty()),
+                        "simulate must return a plan id"
+                    );
+                    started.elapsed().as_micros() as u64
+                }
+            };
+            println!(
+                "HDB267_SAMPLE series={series} arm={} pair={} elapsed_us={elapsed_us} ops={}",
+                arm.label(),
+                pair + 1,
+                arm.ops()
+            );
+            samples.push((arm, elapsed_us));
+        }
+    }
+    assert_eq!(
+        total_conflicts,
+        3 * TRIAL_PAIRS as u64 * TRIAL_BATCH_OPS,
+        "every pure-family batch must find exactly one conflict per op"
     );
-    let _ = project_cold;
+
+    let mut medians: Vec<(TrialArm, u64)> = Vec::new();
+    for arm in ARMS {
+        let mut values: Vec<u64> = samples
+            .iter()
+            .filter(|(candidate, _)| candidate.label() == arm.label())
+            .map(|(_, elapsed)| *elapsed)
+            .collect();
+        values.sort_unstable();
+        let median = trial_median(&values);
+        let (q1, q3) = trial_quartiles(&values);
+        println!(
+            "HDB267_SUMMARY series={series} arm={} n={} median_us={median} q1_us={q1} \
+             q3_us={q3} min_us={} max_us={} ops_per_sample={}",
+            arm.label(),
+            values.len(),
+            values[0],
+            values[values.len() - 1],
+            arm.ops()
+        );
+        medians.push((arm, median));
+    }
+
+    // Sensitivity, homogeneous side (pure vs degraded_2x: same
+    // operation, same trio, same batch): the predeclared signal
+    // is median(degraded) >= 1.5x median(pure), so an injected
+    // order-2x degradation must fire it in this series.
+    let pure_median = medians[0].1;
+    let slow_median = medians[1].1;
+    let degraded_median = medians[2].1;
+    assert!(
+        degraded_median * 2 >= pure_median * 3,
+        "injected ~2x degradation not detected: degraded median {degraded_median}us must reach 1.5x pure median {pure_median}us"
+    );
+    // Slow control (10x spin dose of the degraded arm): the
+    // trial must also detect the deliberately slow arm, or it
+    // cannot distinguish anything.
+    assert!(
+        slow_median > pure_median * 3,
+        "slow control not detected: slow median {slow_median}us must exceed 3x pure median {pure_median}us"
+    );
+
+    // One first apply per series (single sample, descriptive):
+    // its effect oracle is deterministic, its time is evidence.
+    let started = Instant::now();
+    let applied = apply_plan(&project, &plan_id, &binding, &[], None, &claims, NOW, None)
+        .expect("apply trial plan");
+    let apply_us = started.elapsed().as_micros();
+    assert_eq!(applied["receipt"]["confirmed"], serde_json::json!(3));
+    println!("HDB267_APPLY series={series} elapsed_us={apply_us}");
 }
