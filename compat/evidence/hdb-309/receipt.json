@@ -1,30 +1,30 @@
 {
   "task": "HDB-309",
   "case": "R9-02",
-  "generated_at": "2026-12-29T21:05:40.946051+00:00",
-  "head": "806dea247c6e367f1ea19d740cdd60b79a54b1d1",
+  "generated_at": "2026-12-29T21:22:27.761698+00:00",
+  "head": "706ab5a9247eb9e0e5da0ee1007c7178390a3935",
   "binary": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "15886f4bb4cc79209f4055a5c987295e2bed0b5cb8f1828aa35bd31c513c98fb",
-    "size_bytes": 36716376,
-    "version_line": "hodei-boards 0.1.0 (revision 806dea247c6e, profile release)",
+    "sha256": "001e10ef43168c44a8f01cb8a7479d5d227a85f6c2c785ee54d42d312747bf1c",
+    "size_bytes": 37298008,
+    "version_line": "hodei-boards 0.1.0 (revision 706ab5a9247e, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "7ad6011d5eb92aab50d9b05d5804a16dd48c67937a4fb3d11f8313a80398576b",
-      "chunk-sv6qq5ky.js": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
-      "chunk-t03whq8k.css": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
+      "NOTICE.md": "53b00bba31e67ff4a974048165660fc6a816bd7660b65c5e7341928f10f90eb6",
+      "chunk-sv6qq5ky.js": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
+      "chunk-t03whq8k.css": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "ea5b27756ce52863b0ca2254f4b0a0ecb2f670599691005e08bd05f7ea248ee7",
+      "manifest.json": "cfb276b3b183f9f461f8288788eb23d80ebc18fc9c505471408bee4e55014af0",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
   "kit": {
-    "kit_dir_name": "muse-r9-hdb309-fix",
+    "kit_dir_name": "muse-r9-PeScm1",
     "location": "external kit via --kit; references are read by hash and never packaged into the binary/bundle",
     "sha256sums_sha256": "72b11fe8e0fc160ec960e17b9c51bac712e43f53312c158f85c2e3eb56dc16ed",
     "sha256sums_entries": 179,
@@ -506,7 +506,7 @@
         "candidate": "captures/run1/board-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "66bc51b7a2b522fe4d293f83222db4bfd8345d779793d89bc5e9618d12a22511",
+        "candidate_sha256": "c2e225033ca98038f2b37175709c8a1bde50fc224fcd9f52af16d3986cf1be81",
         "reference_size": [
           390,
           844
@@ -525,16 +525,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -543,8 +543,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -557,7 +557,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -577,8 +577,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "board",
@@ -589,7 +589,7 @@
         "candidate": "captures/run1/board-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "f87c39e318d6af4d8134f11943959ef03aa43043e8a711f22bb52272dbe9b0c2",
+        "candidate_sha256": "dab1ce84c005905bba13fe64e7ba9ba2068fec7f283dbe959d2d8c02f08d7008",
         "reference_size": [
           1280,
           720
@@ -598,28 +598,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.4655,
+        "pct_over_threshold": 0.0944,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1378
+            "pct_over_threshold": 0.1244
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 5.3176
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -645,13 +645,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -659,7 +659,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -731,8 +731,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "board",
@@ -897,7 +897,7 @@
         "candidate": "captures/run1/guide-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "e388d42f6579f9095f846b7e1a785c52b0c0b6b85ab2cd49ad5fff9a3974d2ae",
+        "candidate_sha256": "f96348590fe77c81e3b766d3bc8c6840ae73c8232f17fa533980dba868d50fee",
         "reference_size": [
           390,
           844
@@ -916,16 +916,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -934,8 +934,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -948,7 +948,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -968,8 +968,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -980,7 +980,7 @@
         "candidate": "captures/run1/guide-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "0b75e86e37a9fc0f80d166e66ca454cc1b388049eb6be7a79fe9909414d2a2c5",
+        "candidate_sha256": "d158de9ab00c8f858d2b7ec0e4e1a386c40dc1d8c54a65fa480b023fb113243c",
         "reference_size": [
           1280,
           720
@@ -989,28 +989,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.8584,
+        "pct_over_threshold": 0.0944,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1378
+            "pct_over_threshold": 0.1244
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 8.5324
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -1021,8 +1021,8 @@
           },
           "active_top": {
             "reference": 641,
-            "candidate": 644,
-            "delta": 3
+            "candidate": 641,
+            "delta": 0
           },
           "active_bottom": {
             "reference": 675,
@@ -1036,13 +1036,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -1050,7 +1050,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -1122,8 +1122,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -1134,7 +1134,7 @@
         "candidate": "captures/run1/guide-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "aa332f34050027f523a11a0e7e8b1dd909c353899c089ac9d58ebcf9ba609fcc",
+        "candidate_sha256": "9059c47c24cecc55023f6a84f479f40e4e1ad76da932cbe7f921d71feaeae2ff",
         "reference_size": [
           1440,
           900
@@ -1288,7 +1288,7 @@
         "candidate": "captures/run1/portfolio-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "d11fdd4de6c340f7628288bae8117a75b8ab665686753f96b55f41b13db3d9f1",
+        "candidate_sha256": "ac86ab749f3f37a62912c9dd2d676c1edd1d6213ef6bb6687fbee927126b2bce",
         "reference_size": [
           390,
           844
@@ -1307,16 +1307,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -1325,8 +1325,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -1339,7 +1339,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -1359,8 +1359,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -1371,7 +1371,7 @@
         "candidate": "captures/run1/portfolio-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "bce609f8ae3f37c2a56d4e10f0081f97014b4b85d128ed862ac5ad59707c9805",
+        "candidate_sha256": "d8c553f72a707f38d16f3080fd8740a1e60b0bbced083f9bedd15d82a0dbc1ba",
         "reference_size": [
           1280,
           720
@@ -1380,28 +1380,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.4969,
+        "pct_over_threshold": 0.1258,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1792
+            "pct_over_threshold": 0.1659
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 5.3176
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -1427,13 +1427,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -1441,7 +1441,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -1513,8 +1513,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -1525,7 +1525,7 @@
         "candidate": "captures/run1/portfolio-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "00b692fc4c9263ade60e0ee2ef54589b156ba1a98a571aa0bf0fafdfa5bca5f1",
+        "candidate_sha256": "9e7b142752e397aa690c98aa6899c5182410115c874f4fee4803fb2df53b5442",
         "reference_size": [
           1440,
           900
@@ -1681,7 +1681,7 @@
         "candidate": "captures/run2/board-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "66bc51b7a2b522fe4d293f83222db4bfd8345d779793d89bc5e9618d12a22511",
+        "candidate_sha256": "c2e225033ca98038f2b37175709c8a1bde50fc224fcd9f52af16d3986cf1be81",
         "reference_size": [
           390,
           844
@@ -1700,16 +1700,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -1718,8 +1718,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -1732,7 +1732,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -1752,8 +1752,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "board",
@@ -1764,7 +1764,7 @@
         "candidate": "captures/run2/board-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "f87c39e318d6af4d8134f11943959ef03aa43043e8a711f22bb52272dbe9b0c2",
+        "candidate_sha256": "dab1ce84c005905bba13fe64e7ba9ba2068fec7f283dbe959d2d8c02f08d7008",
         "reference_size": [
           1280,
           720
@@ -1773,28 +1773,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.4655,
+        "pct_over_threshold": 0.0944,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1378
+            "pct_over_threshold": 0.1244
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 5.3176
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -1820,13 +1820,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -1834,7 +1834,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -1906,8 +1906,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "board",
@@ -1918,7 +1918,7 @@
         "candidate": "captures/run2/board-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "d60a5365215b5d2f876d88e1fa69ecc787c3a302dc1ad9666bfe087755ad960f",
+        "candidate_sha256": "d88c894fcdc375b9c6d1eb188dfdfee64585f8089fcbf4f5c9f7ed1cfd097089",
         "reference_size": [
           1440,
           900
@@ -2072,7 +2072,7 @@
         "candidate": "captures/run2/guide-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "e388d42f6579f9095f846b7e1a785c52b0c0b6b85ab2cd49ad5fff9a3974d2ae",
+        "candidate_sha256": "f96348590fe77c81e3b766d3bc8c6840ae73c8232f17fa533980dba868d50fee",
         "reference_size": [
           390,
           844
@@ -2091,16 +2091,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -2109,8 +2109,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -2123,7 +2123,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -2143,8 +2143,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -2155,7 +2155,7 @@
         "candidate": "captures/run2/guide-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "0b75e86e37a9fc0f80d166e66ca454cc1b388049eb6be7a79fe9909414d2a2c5",
+        "candidate_sha256": "d158de9ab00c8f858d2b7ec0e4e1a386c40dc1d8c54a65fa480b023fb113243c",
         "reference_size": [
           1280,
           720
@@ -2164,28 +2164,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.8584,
+        "pct_over_threshold": 0.0944,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1378
+            "pct_over_threshold": 0.1244
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 8.5324
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -2196,8 +2196,8 @@
           },
           "active_top": {
             "reference": 641,
-            "candidate": 644,
-            "delta": 3
+            "candidate": 641,
+            "delta": 0
           },
           "active_bottom": {
             "reference": 675,
@@ -2211,13 +2211,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -2225,7 +2225,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -2297,8 +2297,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -2309,7 +2309,7 @@
         "candidate": "captures/run2/guide-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "9059c47c24cecc55023f6a84f479f40e4e1ad76da932cbe7f921d71feaeae2ff",
+        "candidate_sha256": "aa332f34050027f523a11a0e7e8b1dd909c353899c089ac9d58ebcf9ba609fcc",
         "reference_size": [
           1440,
           900
@@ -2463,7 +2463,7 @@
         "candidate": "captures/run2/portfolio-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "d11fdd4de6c340f7628288bae8117a75b8ab665686753f96b55f41b13db3d9f1",
+        "candidate_sha256": "ac86ab749f3f37a62912c9dd2d676c1edd1d6213ef6bb6687fbee927126b2bce",
         "reference_size": [
           390,
           844
@@ -2482,16 +2482,16 @@
         "cand_box": {
           "x0": 22,
           "x1": 79,
-          "y0": 22,
+          "y0": 23,
           "y1": 33
         },
         "union_box": {
           "x0": 22,
           "x1": 80,
-          "y0": 22,
+          "y0": 23,
           "y1": 34
         },
-        "pct_over_threshold": 19.3966,
+        "pct_over_threshold": 0.0,
         "edges": {
           "left": {
             "reference": 22,
@@ -2500,8 +2500,8 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 22,
-            "delta": -1
+            "candidate": 23,
+            "delta": 0
           },
           "right": {
             "reference": 79,
@@ -2514,7 +2514,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 1,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -2534,8 +2534,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -2546,7 +2546,7 @@
         "candidate": "captures/run2/portfolio-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "bce609f8ae3f37c2a56d4e10f0081f97014b4b85d128ed862ac5ad59707c9805",
+        "candidate_sha256": "d8c553f72a707f38d16f3080fd8740a1e60b0bbced083f9bedd15d82a0dbc1ba",
         "reference_size": [
           1280,
           720
@@ -2555,28 +2555,28 @@
           1280,
           720
         ],
-        "pct_over_threshold": 1.4969,
+        "pct_over_threshold": 0.1258,
         "bands": {
           "texto_nav": {
             "rows": [
               0,
               546
             ],
-            "pct_over_threshold": 0.1792
+            "pct_over_threshold": 0.1659
           },
           "paisaje": {
             "rows": [
               546,
               632
             ],
-            "pct_over_threshold": 5.9531
+            "pct_over_threshold": 0.0
           },
           "pie": {
             "rows": [
               632,
               720
             ],
-            "pct_over_threshold": 5.3176
+            "pct_over_threshold": 0.0
           }
         },
         "edges": {
@@ -2602,13 +2602,13 @@
           },
           "footer_border": {
             "reference": 632,
-            "candidate": 635,
-            "delta": 3
+            "candidate": 632,
+            "delta": 0
           },
           "sun_top": {
             "reference": 546,
-            "candidate": 549,
-            "delta": 3
+            "candidate": 546,
+            "delta": 0
           },
           "cloud_left": {
             "reference": 22,
@@ -2616,7 +2616,7 @@
             "delta": 0
           }
         },
-        "edge_max_delta": 3,
+        "edge_max_delta": 0,
         "edge_tolerance_px": 4,
         "flats": {
           "rail_bg": {
@@ -2688,8 +2688,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -2700,7 +2700,7 @@
         "candidate": "captures/run2/portfolio-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "00b692fc4c9263ade60e0ee2ef54589b156ba1a98a571aa0bf0fafdfa5bca5f1",
+        "candidate_sha256": "d56a7864f4fc096e637fc08bca598f67166d69b0d784f78ecca1952cd90507e9",
         "reference_size": [
           1440,
           900
@@ -3189,15 +3189,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -3209,12 +3209,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -3283,15 +3283,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -3303,12 +3303,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -3377,15 +3377,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -3397,12 +3397,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -4037,15 +4037,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -4057,12 +4057,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -4131,15 +4131,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -4151,12 +4151,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -4225,15 +4225,15 @@
         ],
         "landscape": {
           "x": 0,
-          "y": 543,
+          "y": 540.15625,
           "w": 234,
           "h": 92
         },
         "footer": {
           "x": 0,
-          "y": 635,
+          "y": 632.15625,
           "w": 234,
-          "h": 85
+          "h": 87.84375
         },
         "settingsRect": {
           "x": 12,
@@ -4245,12 +4245,12 @@
           "x": 0,
           "y": 50,
           "w": 234,
-          "h": 493
+          "h": 490.15625
         },
         "navScroll": {
           "scrollTop": 0,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "boardItem": {
           "x": 12,
@@ -4544,18 +4544,18 @@
     },
     "deterministic": true,
     "determinism_detail": [
-      "board-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
-      "board-1280: run1=DIFERENCIA/1.4655 run2=DIFERENCIA/1.4655 same=True",
+      "board-390: run1=REQUIERE_REVISION/0.0 run2=REQUIERE_REVISION/0.0 same=True",
+      "board-1280: run1=REQUIERE_REVISION/0.0944 run2=REQUIERE_REVISION/0.0944 same=True",
       "board-1440: run1=REQUIERE_REVISION/0.5014 run2=REQUIERE_REVISION/0.5014 same=True",
-      "guide-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
-      "guide-1280: run1=DIFERENCIA/1.8584 run2=DIFERENCIA/1.8584 same=True",
+      "guide-390: run1=REQUIERE_REVISION/0.0 run2=REQUIERE_REVISION/0.0 same=True",
+      "guide-1280: run1=REQUIERE_REVISION/0.0944 run2=REQUIERE_REVISION/0.0944 same=True",
       "guide-1440: run1=REQUIERE_REVISION/0.6064 run2=REQUIERE_REVISION/0.6064 same=True",
-      "portfolio-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
-      "portfolio-1280: run1=DIFERENCIA/1.4969 run2=DIFERENCIA/1.4969 same=True",
+      "portfolio-390: run1=REQUIERE_REVISION/0.0 run2=REQUIERE_REVISION/0.0 same=True",
+      "portfolio-1280: run1=REQUIERE_REVISION/0.1258 run2=REQUIERE_REVISION/0.1258 same=True",
       "portfolio-1440: run1=REQUIERE_REVISION/0.5266 run2=REQUIERE_REVISION/0.5266 same=True"
     ],
     "same_rasterizer": {
-      "html": "/tmp/muse-r9-hdb309-fix/referencia/Hodei-Boards-Studio-Montanas.html",
+      "html": "/tmp/muse-r9-PeScm1/referencia/Hodei-Boards-Studio-Montanas.html",
       "cases": {
         "board": {
           "pct_over_threshold": 0.5024,
@@ -5941,9 +5941,9 @@
         "footer": {
           "rect": {
             "x": 0,
-            "y": 635,
+            "y": 632.15625,
             "w": 234,
-            "h": 85
+            "h": 87.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "16px",
@@ -6151,9 +6151,9 @@
         "footer": {
           "rect": {
             "x": 0,
-            "y": 635,
+            "y": 632.15625,
             "w": 234,
-            "h": 85
+            "h": 87.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "16px",
@@ -6361,9 +6361,9 @@
         "footer": {
           "rect": {
             "x": 0,
-            "y": 635,
+            "y": 632.15625,
             "w": 234,
-            "h": 85
+            "h": 87.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "16px",
@@ -6413,7 +6413,7 @@
             "x": 0,
             "y": 0,
             "w": 390,
-            "h": 46
+            "h": 46.84375
           },
           "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
           "fontSize": "16px",
@@ -6425,27 +6425,27 @@
           "fontFeatureSettings": "\"liga\" 0",
           "webkitFontSmoothing": "antialiased",
           "paddingTop": "10px",
-          "paddingLeft": "12px",
+          "paddingLeft": "7.8px",
           "text": "Menú"
         },
         "menu_button": {
           "rect": {
-            "x": 12,
+            "x": 7.796875,
             "y": 10,
-            "w": 77,
-            "h": 36
+            "w": 85,
+            "h": 36.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "13px",
           "fontWeight": "550",
-          "lineHeight": "19.5px",
+          "lineHeight": "18.85px",
           "letterSpacing": "normal",
           "color": "rgb(23, 34, 57)",
           "backgroundColor": "rgba(0, 0, 0, 0)",
           "fontFeatureSettings": "normal",
           "webkitFontSmoothing": "auto",
-          "paddingTop": "0px",
-          "paddingLeft": "8px",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
           "text": "Menú"
         },
         "_fonts": {
@@ -6483,7 +6483,7 @@
             "x": 0,
             "y": 0,
             "w": 390,
-            "h": 46
+            "h": 46.84375
           },
           "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
           "fontSize": "16px",
@@ -6495,27 +6495,27 @@
           "fontFeatureSettings": "\"liga\" 0",
           "webkitFontSmoothing": "antialiased",
           "paddingTop": "10px",
-          "paddingLeft": "12px",
+          "paddingLeft": "7.8px",
           "text": "Menú"
         },
         "menu_button": {
           "rect": {
-            "x": 12,
+            "x": 7.796875,
             "y": 10,
-            "w": 77,
-            "h": 36
+            "w": 85,
+            "h": 36.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "13px",
           "fontWeight": "550",
-          "lineHeight": "19.5px",
+          "lineHeight": "18.85px",
           "letterSpacing": "normal",
           "color": "rgb(23, 34, 57)",
           "backgroundColor": "rgba(0, 0, 0, 0)",
           "fontFeatureSettings": "normal",
           "webkitFontSmoothing": "auto",
-          "paddingTop": "0px",
-          "paddingLeft": "8px",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
           "text": "Menú"
         },
         "_fonts": {
@@ -6553,7 +6553,7 @@
             "x": 0,
             "y": 0,
             "w": 390,
-            "h": 46
+            "h": 46.84375
           },
           "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
           "fontSize": "16px",
@@ -6565,27 +6565,27 @@
           "fontFeatureSettings": "\"liga\" 0",
           "webkitFontSmoothing": "antialiased",
           "paddingTop": "10px",
-          "paddingLeft": "12px",
+          "paddingLeft": "7.8px",
           "text": "Menú"
         },
         "menu_button": {
           "rect": {
-            "x": 12,
+            "x": 7.796875,
             "y": 10,
-            "w": 77,
-            "h": 36
+            "w": 85,
+            "h": 36.84375
           },
           "fontFamily": "Inter, Arial, sans-serif",
           "fontSize": "13px",
           "fontWeight": "550",
-          "lineHeight": "19.5px",
+          "lineHeight": "18.85px",
           "letterSpacing": "normal",
           "color": "rgb(23, 34, 57)",
           "backgroundColor": "rgba(0, 0, 0, 0)",
           "fontFeatureSettings": "normal",
           "webkitFontSmoothing": "auto",
-          "paddingTop": "0px",
-          "paddingLeft": "8px",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
           "text": "Menú"
         },
         "_fonts": {
@@ -7984,9 +7984,9 @@
           "footer": {
             "rect": {
               "x": 0,
-              "y": 635,
+              "y": 632.15625,
               "w": 234,
-              "h": 85
+              "h": 87.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "16px",
@@ -8194,9 +8194,9 @@
           "footer": {
             "rect": {
               "x": 0,
-              "y": 635,
+              "y": 632.15625,
               "w": 234,
-              "h": 85
+              "h": 87.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "16px",
@@ -8404,9 +8404,9 @@
           "footer": {
             "rect": {
               "x": 0,
-              "y": 635,
+              "y": 632.15625,
               "w": 234,
-              "h": 85
+              "h": 87.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "16px",
@@ -8456,7 +8456,7 @@
               "x": 0,
               "y": 0,
               "w": 390,
-              "h": 46
+              "h": 46.84375
             },
             "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
             "fontSize": "16px",
@@ -8468,27 +8468,27 @@
             "fontFeatureSettings": "\"liga\" 0",
             "webkitFontSmoothing": "antialiased",
             "paddingTop": "10px",
-            "paddingLeft": "12px",
+            "paddingLeft": "7.8px",
             "text": "Menú"
           },
           "menu_button": {
             "rect": {
-              "x": 12,
+              "x": 7.796875,
               "y": 10,
-              "w": 77,
-              "h": 36
+              "w": 85,
+              "h": 36.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "13px",
             "fontWeight": "550",
-            "lineHeight": "19.5px",
+            "lineHeight": "18.85px",
             "letterSpacing": "normal",
             "color": "rgb(23, 34, 57)",
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "fontFeatureSettings": "normal",
             "webkitFontSmoothing": "auto",
-            "paddingTop": "0px",
-            "paddingLeft": "8px",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
             "text": "Menú"
           },
           "_fonts": {
@@ -8526,7 +8526,7 @@
               "x": 0,
               "y": 0,
               "w": 390,
-              "h": 46
+              "h": 46.84375
             },
             "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
             "fontSize": "16px",
@@ -8538,27 +8538,27 @@
             "fontFeatureSettings": "\"liga\" 0",
             "webkitFontSmoothing": "antialiased",
             "paddingTop": "10px",
-            "paddingLeft": "12px",
+            "paddingLeft": "7.8px",
             "text": "Menú"
           },
           "menu_button": {
             "rect": {
-              "x": 12,
+              "x": 7.796875,
               "y": 10,
-              "w": 77,
-              "h": 36
+              "w": 85,
+              "h": 36.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "13px",
             "fontWeight": "550",
-            "lineHeight": "19.5px",
+            "lineHeight": "18.85px",
             "letterSpacing": "normal",
             "color": "rgb(23, 34, 57)",
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "fontFeatureSettings": "normal",
             "webkitFontSmoothing": "auto",
-            "paddingTop": "0px",
-            "paddingLeft": "8px",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
             "text": "Menú"
           },
           "_fonts": {
@@ -8596,7 +8596,7 @@
               "x": 0,
               "y": 0,
               "w": 390,
-              "h": 46
+              "h": 46.84375
             },
             "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
             "fontSize": "16px",
@@ -8608,27 +8608,27 @@
             "fontFeatureSettings": "\"liga\" 0",
             "webkitFontSmoothing": "antialiased",
             "paddingTop": "10px",
-            "paddingLeft": "12px",
+            "paddingLeft": "7.8px",
             "text": "Menú"
           },
           "menu_button": {
             "rect": {
-              "x": 12,
+              "x": 7.796875,
               "y": 10,
-              "w": 77,
-              "h": 36
+              "w": 85,
+              "h": 36.84375
             },
             "fontFamily": "Inter, Arial, sans-serif",
             "fontSize": "13px",
             "fontWeight": "550",
-            "lineHeight": "19.5px",
+            "lineHeight": "18.85px",
             "letterSpacing": "normal",
             "color": "rgb(23, 34, 57)",
             "backgroundColor": "rgba(0, 0, 0, 0)",
             "fontFeatureSettings": "normal",
             "webkitFontSmoothing": "auto",
-            "paddingTop": "0px",
-            "paddingLeft": "8px",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
             "text": "Menú"
           },
           "_fonts": {
@@ -8663,7 +8663,12 @@
       },
       "inter_woff2_sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
       "inter_woff2_bytes": 49084,
-      "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype)."
+      "inter_css_asset": "chunk-t03whq8k.css",
+      "inter_css_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
+      "prototype_inter_woff2_sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+      "prototype_inter_woff2_bytes": 49084,
+      "inter_matches_prototype": true,
+      "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. Candidate SHA-256/bytes are computed from the data URI in the served CSS (embedded asset proven byte-identical to the served route by the bundle manifest), prototype SHA-256/bytes from the kit HTML data URI; inter_matches_prototype records their equality. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype)."
     }
   },
   "frame_dom": {
@@ -8779,13 +8784,13 @@
       "settings_reachable": {
         "focused_by_tab": true,
         "rect": {
-          "navBottom": 543,
-          "itemTop": 514.09375,
-          "itemBottom": 541.9375,
-          "landscapeTop": 543,
-          "scrollTop": 107,
+          "navBottom": 540.15625,
+          "itemTop": 511.09375,
+          "itemBottom": 538.9375,
+          "landscapeTop": 540.15625,
+          "scrollTop": 110,
           "scrollHeight": 600,
-          "clientHeight": 493
+          "clientHeight": 490
         },
         "inside_scrollport": true,
         "no_overlap_landscape": true
@@ -8794,16 +8799,16 @@
     "project_selector_keyboard": {
       "status": "PASS",
       "tab_from_mine_lands_on_selector": true,
-      "url_after_arrow": "http://127.0.0.1:60827/projects/pk/board",
+      "url_after_arrow": "http://127.0.0.1:45547/projects/pk/board",
       "selector_text_after": "PipelineK · PK"
     },
     "back_navigation": {
       "status": "PASS",
-      "url_after_back": "http://127.0.0.1:60827/projects/hod/board"
+      "url_after_back": "http://127.0.0.1:45547/projects/hod/board"
     },
     "activate_and_return": {
       "status": "PASS",
-      "docs_url": "http://127.0.0.1:60827/projects/hod/board",
+      "docs_url": "http://127.0.0.1:45547/projects/hod/board",
       "docs_current": [
         "docs"
       ]
@@ -8817,7 +8822,7 @@
         "mineChip": "3"
       },
       "after_reload": {
-        "url": "http://127.0.0.1:60827/projects/hod/board",
+        "url": "http://127.0.0.1:45547/projects/hod/board",
         "project": "Hodei Boards · HOD",
         "actor": "Ane"
       },
@@ -11003,13 +11008,13 @@
     "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
     "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
     "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
-    "Pixel threshold vs immutable PNGs: kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; FontFaceSet, computed styles and DOM rects for both sides recorded in visual.font_isolation). Band percentages (texto_nav/paisaje/pie, code-computed in each case) are recorded per case in visual.run1[].bands. Any residual above 1% with identical font file, styles and rects is the declared rasterization exception for independent review (AC5); see README for the per-case table."
+    "Pixel threshold vs immutable PNGs: kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; SHA-256 computed from the served CSS data URI in visual.font_isolation, FontFaceSet, computed styles and DOM rects for both sides recorded in visual.font_isolation). Band percentages (texto_nav/paisaje/pie, code-computed in each case) are recorded per case in visual.run1[].bands. Any residual above 1% with identical font file, styles and rects is the declared rasterization exception for independent review (AC5); see README for the per-case table."
   ],
-  "verdict": "FAIL",
-  "verdict_detail": "frame diverges from Studio or a journey failed; see visual cases, journeys and exceptions (harness integrity is separate)",
+  "verdict": "PASS",
+  "verdict_detail": "frame regions within R9-02 tolerances and journeys pass",
   "harness_integrity": {
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "2fc4b30486f92c4cb729c6093a933d4c761cfb67131aa88f026c21a2c7006ddb"
+  "receipt_sha256": "278dd857803b91eed5413f3525777ef89d5375cbdc860673f4c76dd5dc0ec2ac"
 }
