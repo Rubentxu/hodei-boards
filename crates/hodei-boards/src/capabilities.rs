@@ -736,28 +736,38 @@ pub fn sanitize_webmcp_error(raw: &str) -> String {
     let mut sanitized_tokens = Vec::new();
     let mut redact_next = false;
     for token in trimmed.split_whitespace() {
+        let lower = token.to_ascii_lowercase();
         if redact_next {
+            if lower == "bearer" || lower == "basic" {
+                sanitized_tokens.push(token.to_string());
+                continue;
+            }
             sanitized_tokens.push("[redacted]".to_string());
             redact_next = false;
             continue;
         }
-        let lower = token.to_ascii_lowercase();
         if lower == "bearer" || lower == "basic" {
             sanitized_tokens.push(token.to_string());
             redact_next = true;
             continue;
         }
-        if let Some((key, _)) = token.split_once('=') {
+        if let Some((key, value)) = token.split_once('=') {
             let key_lower = key.to_ascii_lowercase();
             if is_sensitive_key(&key_lower) {
                 sanitized_tokens.push(format!("{key}=[redacted]"));
+                if value.is_empty() {
+                    redact_next = true;
+                }
                 continue;
             }
         }
-        if let Some((key, _)) = token.split_once(':') {
+        if let Some((key, value)) = token.split_once(':') {
             let key_lower = key.to_ascii_lowercase();
             if is_sensitive_key(&key_lower) {
                 sanitized_tokens.push(format!("{key}:[redacted]"));
+                if value.is_empty() {
+                    redact_next = true;
+                }
                 continue;
             }
         }
@@ -2732,6 +2742,29 @@ mod tests {
         assert!(!diagnostic.contains("super-secret-token-999"), "{diagnostic}");
         assert!(!diagnostic.contains("abc123"), "{diagnostic}");
         assert!(diagnostic.contains("[redacted]"), "{diagnostic}");
+    }
+
+    #[test]
+    fn webmcp_sanitize_redacts_secrets_after_space() {
+        let cases = [
+            ("password: s3cr3t", "s3cr3t"),
+            ("x-api-key: key123", "key123"),
+            ("Authorization: raw-token", "raw-token"),
+            ("Cookie: sid=abc", "sid=abc"),
+            ("Authorization: Bearer super-secret-token-999", "super-secret-token-999"),
+            ("token= my-tok-42", "my-tok-42"),
+        ];
+        for (raw, secret) in cases {
+            let sanitized = sanitize_webmcp_error(raw);
+            assert!(
+                !sanitized.contains(secret),
+                "secret leaked for {raw:?}: {sanitized:?}"
+            );
+            assert!(
+                sanitized.contains("[redacted]"),
+                "expected [redacted] for {raw:?}: {sanitized:?}"
+            );
+        }
     }
 
     #[test]
