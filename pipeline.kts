@@ -36,8 +36,15 @@ pipeline {
         // revision/profile against clean HEAD and writes the receipt
         // under target/ (committed copy: compat/evidence/hdb-279/).
         // Later stages reuse this binary; they never rebuild identity.
+        // The lane passes --expect-sha: $HDB279_EXPECT_SHA when set,
+        // otherwise the HEAD resolved at lane start. That binds the
+        // build to the revision the lane began with -- drift between
+        // lane start and build aborts as unknown-sha. The lane
+        // invents no external SHA it does not know; the unknown-SHA
+        // negative itself is exercised through the CLI by
+        // scripts/test_build_once.py.
         stage("build-once") {
-            sh("python3 scripts/build_once.py")
+            sh("set -eu; expected=\"\${HDB279_EXPECT_SHA:-\$(git rev-parse HEAD)}\"; python3 scripts/build_once.py --expect-sha \"\$expected\"")
             sh("python3 scripts/test_build_once.py")
         }
         stage("impact-selection") {
@@ -68,17 +75,21 @@ pipeline {
         stage("workspace-tests") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite workspace-tests)\" || decision=\"HDB141-GATE suite=workspace-tests decision=run-full reason=gate-command-failed\"; echo \"HDB141 workspace-tests: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=workspace-tests decision=omit-justified reason=\"*) echo \"OMITTED workspace-tests: accredited pilot evidence already covers the full workspace suite\";; \"HDB141-GATE suite=workspace-tests decision=run-pilot-subset reason=\"*) echo \"NARROWED workspace-tests to the pilot subset\"; cargo test --locked --offline -p hodei-boards --test task_edit_command --test task_content_edit --test cli;; *) cargo test --locked --offline --workspace;; esac")
         }
+        // HDB-279: build-once already compiled the release binary
+        // exactly once. This stage never invokes cargo build again;
+        // run-full only proves the build-once artifact exists and
+        // reports its digest. A missing artifact fails the lane.
         stage("release-build") {
-            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite release-build)\" || decision=\"HDB141-GATE suite=release-build decision=run-full reason=gate-command-failed\"; echo \"HDB141 release-build: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=release-build decision=omit-justified reason=\"*) echo \"OMITTED release-build: accredited pilot evidence already covers this suite\";; *) cargo build --locked --offline --release --target x86_64-unknown-linux-gnu;; esac")
+            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite release-build)\" || decision=\"HDB141-GATE suite=release-build decision=run-full reason=gate-command-failed\"; echo \"HDB141 release-build: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=release-build decision=omit-justified reason=\"*) echo \"OMITTED release-build: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\"; test -f \"\$bin\"; echo \"REUSED build-once artifact \$bin sha256=\$(sha256sum \"\$bin\" | cut -d' ' -f1)\";; esac")
         }
         stage("binary-identity") {
-            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite binary-identity)\" || decision=\"HDB141-GATE suite=binary-identity decision=run-full reason=gate-command-failed\"; echo \"HDB141 binary-identity: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=binary-identity decision=omit-justified reason=\"*) echo \"OMITTED binary-identity: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\"; \"\$bin\" --version; \"\$bin\" --help;; esac")
+            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite binary-identity)\" || decision=\"HDB141-GATE suite=binary-identity decision=run-full reason=gate-command-failed\"; echo \"HDB141 binary-identity: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=binary-identity decision=omit-justified reason=\"*) echo \"OMITTED binary-identity: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\"; \"\$bin\" --version; \"\$bin\" --help;; esac")
         }
         stage("ops-chart") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-chart)\" || decision=\"HDB141-GATE suite=ops-chart decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-chart: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-chart decision=omit-justified reason=\"*) echo \"OMITTED ops-chart: accredited pilot evidence already covers this suite\";; *) helm lint deploy/helm/hodei-boards && helm template hodei-boards deploy/helm/hodei-boards --namespace hodei-boards > /tmp/hodei-boards-rendered.yaml && grep -q 'kind: Deployment' /tmp/hodei-boards-rendered.yaml && grep -q 'kind: NetworkPolicy' /tmp/hodei-boards-rendered.yaml;; esac")
         }
         stage("ops-image") {
-            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; stage_dir=\$(mktemp -d); cp \"\$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\" \"\$stage_dir/hodei-boards\"; podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 \"\$stage_dir\"; rm -rf \"\$stage_dir\";; esac")
+            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; stage_dir=\$(mktemp -d); cp \"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\" \"\$stage_dir/hodei-boards\"; podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 \"\$stage_dir\"; rm -rf \"\$stage_dir\";; esac")
         }
     }
 }

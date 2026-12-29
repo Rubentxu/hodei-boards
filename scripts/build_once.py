@@ -30,7 +30,11 @@ pin, Cargo.lock SHA-256 and the glibc floor detected in the binary).
 The binary itself is never committed; the receipt is the durable
 evidence. ``glibc_required`` is the highest ``GLIBC_x.y`` symbol
 version the binary references (its proven floor); ``glibc_build_env``
-is only the build machine context, reported separately.
+is only the build machine context, reported separately. The receipt
+states the basis honestly in ``glibc_required_basis``: symbol
+inspection alone, or symbol inspection corroborated by runtime
+probes (``--glibc-runtime-images``) that execute the binary inside
+container images bracketing the floor.
 
 Run ``python3 scripts/build_once.py --check-only`` to exercise every
 identity precondition without building.
@@ -41,6 +45,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -250,6 +255,35 @@ def glibc_build_env():
     return match.group(1) if match else None
 
 
+def runtime_probe(binary, image):
+    """Run the binary's --version inside a container image.
+
+    Records the image's own glibc (from its ldd) and the probe exit
+    code, so a receipt can show the floor was exercised at runtime
+    -- for example failure under glibc 2.36 and success under 2.39 --
+    instead of only inspected from symbol versions. A missing runner
+    or image is recorded as data, never dressed up as a pass.
+    """
+    runner = shutil.which("podman") or shutil.which("docker")
+    if runner is None:
+        return {"image": image, "glibc": None, "exit_code": None, "output": "no container runner found"}
+    _, ldd_out, _ = run_command([runner, "run", "--rm", "--entrypoint", "ldd", image, "--version"])
+    first = ldd_out.strip().splitlines()[0] if ldd_out.strip() else ""
+    match = re.search(r"(\d+\.\d+)", first)
+    glibc = match.group(1) if match else None
+    spec = f"{Path(binary).resolve()}:/probe-bin:ro"
+    code, out, err = run_command(
+        [runner, "run", "--rm", "-v", spec, "--entrypoint", "/probe-bin", image, "--version"]
+    )
+    lines = (out or err).strip().splitlines()
+    return {
+        "image": image,
+        "glibc": glibc,
+        "exit_code": code,
+        "output": lines[0] if lines else "",
+    }
+
+
 def check_preconditions(repo, expect_sha, triple):
     """Every identity gate, in order, before cargo may run.
 
@@ -295,6 +329,7 @@ def check_preconditions(repo, expect_sha, triple):
         raise BuildOnceError("lock-cache-mismatch", cache_error)
     return {
         "source_sha": source_sha,
+        "expect_sha": expect_sha.strip().lower() if expect_sha else None,
         "toolchain_pin": pin,
         "rustc_release": release,
         "cargo_lock_sha256": lock_sha,
@@ -302,7 +337,7 @@ def check_preconditions(repo, expect_sha, triple):
     }
 
 
-def build_and_receipt(repo, facts, triple, receipt_path):
+def build_and_receipt(repo, facts, triple, receipt_path, runtime_images=()):
     """Locked offline release build, identity proof and receipt."""
     code, out, err = run_command(
         ["cargo", "build", "--locked", "--offline", "--release", "--target", triple],
@@ -312,7 +347,6 @@ def build_and_receipt(repo, facts, triple, receipt_path):
         tail = (err or out).strip().splitlines()[-1:] or ["cargo failed without output"]
         raise BuildOnceError("build-failed", tail[0])
     target_dir = facts["target_dir"]
-    write_lock_marker(target_dir, triple, facts["cargo_lock_sha256"])
     binary = target_dir / triple / "release" / ARTIFACT_NAME
     if not binary.is_file():
         raise BuildOnceError("artifact-missing", f"{binary} was not produced")
@@ -337,10 +371,16 @@ def build_and_receipt(repo, facts, triple, receipt_path):
             "glibc-undetected",
             "no GLIBC symbol version found in the binary; refusing to guess a floor",
         )
+    probes = [runtime_probe(binary, image) for image in runtime_images]
+    # The cache marker is written only now: a build whose artifact
+    # failed identity or glibc verification must not bless this cache
+    # for the current lock.
+    write_lock_marker(target_dir, triple, facts["cargo_lock_sha256"])
     receipt = {
         "task": "HDB-279",
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source_sha": facts["source_sha"],
+        "expect_sha": facts.get("expect_sha"),
         "version": identity["version"],
         "profile": identity["profile"],
         "target": triple,
@@ -354,6 +394,10 @@ def build_and_receipt(repo, facts, triple, receipt_path):
         "toolchain_pin": facts["toolchain_pin"],
         "cargo_lock_sha256": facts["cargo_lock_sha256"],
         "glibc_required": glibc_required,
+        "glibc_required_basis": (
+            "symbol-versions+runtime-probes" if probes else "symbol-versions"
+        ),
+        "glibc_runtime_probes": probes,
         "glibc_build_env": glibc_build_env(),
         "dirty": False,
     }
@@ -385,6 +429,11 @@ def main(argv=None):
         action="store_true",
         help="run identity preconditions without building",
     )
+    parser.add_argument(
+        "--glibc-runtime-images",
+        default=os.environ.get("HDB279_GLIBC_RUNTIME_IMAGES", ""),
+        help="comma-separated container images to probe the built binary in",
+    )
     args = parser.parse_args(argv)
     repo = Path(args.repo)
     receipt_path = (
@@ -402,8 +451,13 @@ def main(argv=None):
             f"rustc={facts['rustc_release']} pin={facts['toolchain_pin']}"
         )
         return 0
+    runtime_images = [
+        image.strip() for image in args.glibc_runtime_images.split(",") if image.strip()
+    ]
     try:
-        receipt = build_and_receipt(repo, facts, args.target, receipt_path)
+        receipt = build_and_receipt(
+            repo, facts, args.target, receipt_path, runtime_images=runtime_images
+        )
     except BuildOnceError as exc:
         print(f"HDB279-FAIL reason={exc.reason} detail={exc.detail}", file=sys.stderr)
         return 1

@@ -104,7 +104,7 @@ class PilotSelectionTest(unittest.TestCase):
         self.assertEqual(len(plan["selectedSuites"]), 1)
         self.assertIn("claims", plan["selectedSuites"][0])
         decision = plan["decisions"][-1]
-        self.assertIn("cargo test --offline -p hodei-boards --test claims",
+        self.assertIn("cargo test --locked --offline -p hodei-boards --test claims",
                       decision["command"])
 
 
@@ -134,7 +134,7 @@ class QuestionsFamilySelectionTest(unittest.TestCase):
             self.assertTrue(decision["selected"], suite)
             self.assertEqual(
                 decision["command"],
-                f"cargo test --offline -p hodei-boards --test {binary}",
+                f"cargo test --locked --offline -p hodei-boards --test {binary}",
                 suite,
             )
             self.assertIn(f"questions-family:{self.MODULE}", decision["reasons"])
@@ -1503,7 +1503,7 @@ class PipelineGuardConsumptionTest(unittest.TestCase):
     )
     PILOT_FILE = "crates/hodei-boards/src/task_edit_command.rs"
     NARROWED_COMMAND = (
-        "cargo test --offline -p hodei-boards --test task_edit_command "
+        "cargo test --locked --offline -p hodei-boards --test task_edit_command "
         "--test task_content_edit --test cli"
     )
 

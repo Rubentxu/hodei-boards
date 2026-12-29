@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -193,6 +194,76 @@ class TestParsing(unittest.TestCase):
 
     def test_max_glibc_absent_returns_none(self):
         self.assertIsNone(bo.max_glibc_in_text("no versioned symbols here"))
+
+
+class TestMarkerTiming(unittest.TestCase):
+    def _facts(self, target_dir):
+        return {
+            "source_sha": "a" * 40,
+            "expect_sha": None,
+            "toolchain_pin": None,
+            "rustc_release": "1.99.0",
+            "cargo_lock_sha256": "b" * 64,
+            "target_dir": target_dir,
+        }
+
+    def _fake_runner(self, version_line):
+        def fake(cmd, cwd=None, env=None):
+            if cmd and str(cmd[0]).endswith("hodei-boards"):
+                return 0, version_line + "\n", ""
+            if cmd and cmd[0] == "cargo":
+                return 0, "", ""
+            if cmd and cmd[0] == "objdump":
+                return 0, "x@GLIBC_2.39\n", ""
+            if cmd and cmd[0] == "ldd":
+                return 0, "ldd (GNU libc) 2.44\n", ""
+            return 0, "", ""
+
+        return fake
+
+    def _plant_binary(self, target_dir):
+        release = target_dir / TRIPLE / "release"
+        release.mkdir(parents=True)
+        (release / "hodei-boards").write_text("fake")
+
+    def test_marker_not_written_when_identity_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target_dir = Path(tmp)
+            self._plant_binary(target_dir)
+            dirty = "hodei-boards 0.1.0 (revision aaaaaaaaaaaa-dirty, profile release)"
+            with mock.patch.object(bo, "run_command", self._fake_runner(dirty)):
+                with self.assertRaises(bo.BuildOnceError) as ctx:
+                    bo.build_and_receipt(
+                        target_dir, self._facts(target_dir), TRIPLE, target_dir / "r.json"
+                    )
+            self.assertEqual(ctx.exception.reason, "identity-mismatch")
+            self.assertFalse(bo.marker_path(target_dir, TRIPLE).exists())
+
+    def test_marker_written_after_identity_ok(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target_dir = Path(tmp)
+            self._plant_binary(target_dir)
+            clean = "hodei-boards 0.1.0 (revision aaaaaaaaaaaa, profile release)"
+            with mock.patch.object(bo, "run_command", self._fake_runner(clean)):
+                receipt = bo.build_and_receipt(
+                    target_dir, self._facts(target_dir), TRIPLE, target_dir / "r.json"
+                )
+            self.assertEqual(receipt["glibc_required"], "2.39")
+            self.assertEqual(receipt["glibc_required_basis"], "symbol-versions")
+            self.assertTrue(bo.marker_path(target_dir, TRIPLE).is_file())
+
+    def test_runtime_probe_shapes_result(self):
+        def fake(cmd, cwd=None, env=None):
+            if "ldd" in cmd:
+                return 0, "ldd (Ubuntu GLIBC 2.39) 2.39\n", ""
+            return 0, "hodei-boards 0.1.0 (revision aaaaaaaaaaaa, profile release)\n", ""
+
+        with mock.patch.object(bo.shutil, "which", return_value="podman"), mock.patch.object(
+            bo, "run_command", fake
+        ):
+            probe = bo.runtime_probe(Path("/tmp/hodei-boards"), "img:tag")
+        self.assertEqual(probe["glibc"], "2.39")
+        self.assertEqual(probe["exit_code"], 0)
 
 
 class TestRealBinary(unittest.TestCase):
