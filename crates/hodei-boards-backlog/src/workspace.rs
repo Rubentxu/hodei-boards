@@ -21,7 +21,10 @@ pub use dirs::{
     CREDENTIAL_SERVICE,
 };
 #[cfg(test)]
-pub(crate) use dirs::{lookup_with_program, map_secret_tool_output, parse_instance_aliases};
+pub(crate) use dirs::{
+    lookup_with_program, map_secret_tool_output, map_secret_tool_write_output,
+    parse_instance_aliases, store_with_program,
+};
 pub use discovery::{
     count_tasks_by_status, current_git_branch, find_backlog_context, find_workspace_file_upwards,
     open_project_readonly, read_project_counts, read_workspace_project_summary,
@@ -360,6 +363,17 @@ mod tests {
             credential_account("hodei.example", "acme", "boards"),
             "hodei.example/acme/boards"
         );
+        // Write outcomes map the same way (HDB-287): success is Ok,
+        // an unreachable Secret Service is typed Unavailable, and an
+        // empty secret is refused before any program runs.
+        assert_eq!(map_secret_tool_write_output(true, "").expect("stored"), ());
+        let unavailable =
+            map_secret_tool_write_output(false, "secret-tool: The name is not activatable\n")
+                .expect_err("unavailable store");
+        assert!(matches!(unavailable, CredentialError::Unavailable(_)));
+        let refused = store_with_program("secret-tool", "hodei-boards", "a/b", "label", "")
+            .expect_err("empty");
+        assert!(matches!(refused, CredentialError::Invalid(_)));
     }
 
     fn import_preview_scratch(tag: &str) -> PathBuf {

@@ -734,6 +734,29 @@ pub trait CredentialStore {
     /// Returns the credential for (service, account), or `None` when
     /// the store holds none. Absence is never filled from disk.
     fn get(&self, service: &str, account: &str) -> Result<Option<String>, CredentialError>;
+
+    /// Stores `secret` under (service, account). The default keeps
+    /// a read-only store read-only: an unavailable or read-only
+    /// store is a typed refusal, never a plaintext file fallback.
+    fn store(
+        &self,
+        _service: &str,
+        _account: &str,
+        _label: &str,
+        _secret: &str,
+    ) -> Result<(), CredentialError> {
+        Err(CredentialError::Unavailable(
+            "credential store is read-only".to_string(),
+        ))
+    }
+
+    /// Removes the credential under (service, account). Forgetting
+    /// an absent credential is a no-op in the system store.
+    fn forget(&self, _service: &str, _account: &str) -> Result<(), CredentialError> {
+        Err(CredentialError::Unavailable(
+            "credential store is read-only".to_string(),
+        ))
+    }
 }
 
 /// Account name under which a scope's credential is stored:
@@ -795,6 +818,106 @@ pub(crate) fn lookup_with_program(
     )
 }
 
+fn validate_credential_names(service: &str, account: &str) -> Result<(), CredentialError> {
+    if service.is_empty()
+        || account.is_empty()
+        || service.chars().any(|ch| ch.is_control())
+        || account.chars().any(|ch| ch.is_control())
+    {
+        return Err(CredentialError::Invalid(
+            "service and account must be non-empty without control characters".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Maps one `secret-tool store`/`clear` outcome. Success is `Ok`;
+/// a Secret Service activation failure is `Unavailable`, and any
+/// other refusal detail is carried typed (never the secret itself,
+/// which only ever travels on stdin).
+pub(crate) fn map_secret_tool_write_output(
+    success: bool,
+    stderr: &str,
+) -> Result<(), CredentialError> {
+    if success {
+        return Ok(());
+    }
+    let detail = stderr.trim();
+    if detail.contains("not activatable")
+        || detail.contains("Cannot autolaunch")
+        || detail.contains("Failed to connect")
+    {
+        return Err(CredentialError::Unavailable(detail.to_string()));
+    }
+    Err(CredentialError::Unavailable(if detail.is_empty() {
+        "secret-tool refused the credential write".to_string()
+    } else {
+        detail.to_string()
+    }))
+}
+
+pub(crate) fn store_with_program(
+    program: &str,
+    service: &str,
+    account: &str,
+    label: &str,
+    secret: &str,
+) -> Result<(), CredentialError> {
+    validate_credential_names(service, account)?;
+    if secret.is_empty() {
+        return Err(CredentialError::Invalid(
+            "credential secret must not be empty".to_string(),
+        ));
+    }
+    let mut child = Command::new(program)
+        .args([
+            "store",
+            &format!("--label={label}"),
+            "service",
+            service,
+            "account",
+            account,
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| CredentialError::Unavailable(format!("cannot run {program}: {error}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        use std::io::Write as _;
+        if let Err(error) = stdin.write_all(secret.as_bytes()) {
+            drop(stdin);
+            let _ = child.wait();
+            return Err(CredentialError::Unavailable(format!(
+                "cannot write credential to {program}: {error}"
+            )));
+        }
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|error| CredentialError::Unavailable(format!("cannot run {program}: {error}")))?;
+    map_secret_tool_write_output(
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stderr),
+    )
+}
+
+pub(crate) fn clear_with_program(
+    program: &str,
+    service: &str,
+    account: &str,
+) -> Result<(), CredentialError> {
+    validate_credential_names(service, account)?;
+    let output = Command::new(program)
+        .args(["clear", "service", service, "account", account])
+        .output()
+        .map_err(|error| CredentialError::Unavailable(format!("cannot run {program}: {error}")))?;
+    map_secret_tool_write_output(
+        output.status.success(),
+        &String::from_utf8_lossy(&output.stderr),
+    )
+}
+
 /// Credential store backed by the operating system's Secret Service
 /// via `secret-tool` on Unix. On platforms without Secret Service
 /// support it reports `Unavailable` instead of ever reading a
@@ -807,6 +930,40 @@ impl CredentialStore for SystemCredentialStore {
         #[cfg(unix)]
         {
             lookup_with_program("secret-tool", service, account)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (service, account);
+            Err(CredentialError::Unavailable(
+                "no Secret Service backend is wired for this platform".to_string(),
+            ))
+        }
+    }
+
+    fn store(
+        &self,
+        service: &str,
+        account: &str,
+        label: &str,
+        secret: &str,
+    ) -> Result<(), CredentialError> {
+        #[cfg(unix)]
+        {
+            store_with_program("secret-tool", service, account, label, secret)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (service, account, label, secret);
+            Err(CredentialError::Unavailable(
+                "no Secret Service backend is wired for this platform".to_string(),
+            ))
+        }
+    }
+
+    fn forget(&self, service: &str, account: &str) -> Result<(), CredentialError> {
+        #[cfg(unix)]
+        {
+            clear_with_program("secret-tool", service, account)
         }
         #[cfg(not(unix))]
         {

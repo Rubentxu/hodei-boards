@@ -69,6 +69,15 @@ use crate::registry::{RegisterProject, RegisterSource, RegistryService};
 use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
 use hodei_boards_store::registry::InMemoryRegistryStore;
 
+/// Remote-client protocol version spoken by this server (HDB-287).
+/// The header is additive: pre-HDB-287 servers send none and
+/// clients treat its absence as this version (the legacy contract),
+/// which is what makes the N/N-1 check meaningful.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Response header carrying [`PROTOCOL_VERSION`] on the public router.
+pub const PROTOCOL_HEADER: &str = "x-hodei-boards-protocol";
+
 /// Help text for `serve-team`.
 pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
 
@@ -686,6 +695,22 @@ pub async fn compose(
 
     let public_router =
         local_router(local_state.clone()).merge(crate::interfaces::http::router(http_state));
+    // Additive protocol negotiation for the remote CLI (HDB-287):
+    // every public response names the version, older servers send
+    // no header and clients read that as this same version.
+    let public_router = public_router.layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            let mut response = next.run(request).await;
+            response.headers_mut().insert(
+                PROTOCOL_HEADER,
+                PROTOCOL_VERSION
+                    .to_string()
+                    .parse()
+                    .expect("protocol header value"),
+            );
+            response
+        },
+    ));
     Ok(TeamComposition {
         public_router,
         admin_router: admin_router(Arc::clone(&identities), Arc::clone(&authorizer), config),
