@@ -1,0 +1,5358 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "creationInfo": {
+    "created": "2026-12-29T21:18:18Z",
+    "creators": [
+      "Tool: scripts/sign_artifacts.py (HDB-291)"
+    ]
+  },
+  "dataLicense": "CC0-1.0",
+  "documentDescribes": [
+    "SPDXRef-Package-hodei-boards-binary"
+  ],
+  "documentNamespace": "urn:hodei-boards:sbom:7b0ba2811caa3441afa54047b82d98dcd2a80153",
+  "name": "hodei-boards-0.1.0-7b0ba2811caa",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Package-hodei-boards-binary",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "name": "oci-image-descriptor.json",
+      "supplier": "Organization: Hodei Boards release pipeline",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-0-aho-corasick-1.1.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/aho-corasick@1.1.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "aho-corasick",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-1-allocator-api2-0.2.22",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/allocator-api2@0.2.22",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "allocator-api2",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.22"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-2-anyhow-1.0.105",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/anyhow@1.0.105",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "anyhow",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.105"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-3-ar-archive-writer-0.5.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ar_archive_writer@0.5.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 WITH LLVM-exception",
+      "name": "ar_archive_writer",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-4-arc-swap-1.9.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/arc-swap@1.9.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "arc-swap",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.9.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-5-arrayvec-0.5.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "23b62fc65de8e4e7f52534fb52b0f3ed04746ae267519eef2a83941e8085068b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/arrayvec@0.5.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "arrayvec",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-6-ascii-canvas-4.0.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ef1e3e699d84ab1b0911a1010c5c106aa34ae89aeac103be5ce0c3859db1e891"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ascii-canvas@4.0.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0/MIT",
+      "name": "ascii-canvas",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.0.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-7-async-trait-0.1.92",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/async-trait@0.1.92",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "async-trait",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.92"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-8-atomic-waker-1.1.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/atomic-waker@1.1.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "atomic-waker",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-9-autocfg-1.5.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/autocfg@1.5.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "autocfg",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.5.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-10-axum-0.8.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/axum@0.8.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "axum",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-11-axum-core-0.5.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/axum-core@0.5.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "axum-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-12-axum-macros-0.5.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7aa268c23bfbbd2c4363b9cd302a4f504fb2a9dfe7e3451d66f35dd392e20aca"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/axum-macros@0.5.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "axum-macros",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-13-axum-server-0.7.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "c1ab4a3ec9ea8a657c72d99a03a824af695bd0fb5ec639ccbd9cd3543b41a5f9"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/axum-server@0.7.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "axum-server",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.7.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-14-base64-0.22.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/base64@0.22.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "base64",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.22.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-15-base64-0.23.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/base64@0.23.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "base64",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-16-bit-set-0.11.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "56d87354e4229f54a44f7bf2435906a4656dba36026ab6eaca629a2c436a691c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/bit-set@0.11.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "bit-set",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.11.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-17-bit-vec-0.10.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/bit-vec@0.10.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "bit-vec",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-18-bitflags-2.13.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/bitflags@2.13.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "bitflags",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.13.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-19-block-buffer-0.10.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/block-buffer@0.10.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "block-buffer",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-20-borsh-1.9.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/borsh@1.9.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "borsh",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.9.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-21-bs58-0.5.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/bs58@0.5.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "bs58",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-22-bytes-1.12.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/bytes@1.12.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "bytes",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.12.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-23-cassowary-0.3.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "df8670b8c7b9dae1793364eafadf7239c40d669904660c5960d74cfd80b46a53"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cassowary@0.3.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT / Apache-2.0",
+      "name": "cassowary",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-24-castaway-0.2.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "dec551ab6e7578819132c713a93c022a05d60159dc86e7a7050223577484c55a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/castaway@0.2.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "castaway",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-25-cc-1.14.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cc@1.14.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "cc",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.14.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-26-cedar-policy-4.16.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0133c16e9aa589a85f421b127b5bcc50f9a67aeb53bf7e7f7928b59b187cc528"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cedar-policy@4.16.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "cedar-policy",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.16.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-27-cedar-policy-core-4.16.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e29a1aa8dc3605a1b77f5b91c1d13505dd1badec104ec539b7900ab12fc7228d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cedar-policy-core@4.16.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "cedar-policy-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.16.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-28-cedar-policy-formatter-4.16.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "37944980bc02adb777e724870c4d85185a05fe92baa70ab555f6ac59d487ff10"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cedar-policy-formatter@4.16.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "cedar-policy-formatter",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.16.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-29-cfg-if-1.0.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cfg-if@1.0.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "cfg-if",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-30-cfg-aliases-0.2.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/cfg_aliases@0.2.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "cfg_aliases",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-31-chrono-0.4.46",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/chrono@0.4.46",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "chrono",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.46"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-32-compact-str-0.8.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7fd622ebbb56a5b2ccb651b32b911cdeb2a9b4b11776b2473bf26a26a286244e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/compact_str@0.8.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "compact_str",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-33-crossterm-0.28.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "829d955a0bb380ef178a640b91779e3987da38c9aea133b20614cfed8cdea9c6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/crossterm@0.28.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "crossterm",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.28.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-34-crypto-common-0.1.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/crypto-common@0.1.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "crypto-common",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-35-crypto-common-0.2.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/crypto-common@0.2.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "crypto-common",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-36-darling-0.23.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "25ae13da2f202d56bd7f91c25fba009e7717a1e4a1cc98a76d844b65ae912e9d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling@0.23.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-37-darling-0.24.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling@0.24.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.24.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-38-darling-core-0.23.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9865a50f7c335f53564bb694ef660825eb8610e0a53d3e11bf1b0d3df31e03b0"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling_core@0.23.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling_core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-39-darling-core-0.24.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling_core@0.24.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling_core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.24.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-40-darling-macro-0.23.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ac3984ec7bd6cfa798e62b4a642426a5be0e68f9401cfc2a01e3fa9ea2fcdb8d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling_macro@0.23.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling_macro",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-41-darling-macro-0.24.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/darling_macro@0.24.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "darling_macro",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.24.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-42-data-encoding-2.11.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/data-encoding@2.11.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "data-encoding",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.11.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-43-deranged-0.5.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/deranged@0.5.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "deranged",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-44-digest-0.10.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/digest@0.10.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "digest",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-45-digest-0.11.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/digest@0.11.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "digest",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.11.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-46-dyn-clone-1.0.20",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/dyn-clone@1.0.20",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "dyn-clone",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.20"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-47-educe-0.8.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a00371d2607edea062396ef1ce6ade65c8e915ac7a1277daa198208420f682c6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/educe@0.8.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "educe",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-48-either-1.19.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/either@1.19.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "either",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.19.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-49-ena-0.14.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ena@0.14.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "ena",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.14.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-50-enum-ordinalize-4.4.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "89dd01549b09589510cf0647475075d12071456586d70f5c75c98ae2a5537677"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/enum-ordinalize@4.4.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "enum-ordinalize",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.4.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-51-enum-ordinalize-derive-4.4.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a65863d15a4ce2888bd2f0f543cc963d3879c3a022c8ee43f6141d479a3ac815"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/enum-ordinalize-derive@4.4.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "enum-ordinalize-derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "4.4.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-52-equivalent-1.0.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/equivalent@1.0.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "equivalent",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-53-fallible-iterator-0.3.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fallible-iterator@0.3.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "fallible-iterator",
+      "versionInfo": "0.3.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-54-fallible-streaming-iterator-0.1.9",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fallible-streaming-iterator@0.1.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "fallible-streaming-iterator",
+      "versionInfo": "0.1.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-55-fastrand-2.5.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fastrand@2.5.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "fastrand",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.5.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-56-find-msvc-tools-0.1.18",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/find-msvc-tools@0.1.18",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "find-msvc-tools",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.18"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-57-fixedbitset-0.5.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fixedbitset@0.5.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "fixedbitset",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-58-fnv-1.0.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fnv@1.0.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 / MIT",
+      "name": "fnv",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-59-foldhash-0.1.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/foldhash@0.1.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Zlib",
+      "name": "foldhash",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-60-foldhash-0.2.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/foldhash@0.2.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Zlib",
+      "name": "foldhash",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-61-form-urlencoded-1.2.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/form_urlencoded@1.2.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "form_urlencoded",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.2.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-62-fs-err-3.3.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b5c95b673b8f6f7235229ae11c5642d81b04c2e64c1e2fb417bc0cf73ca45f29"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/fs-err@3.3.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "fs-err",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "3.3.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-63-futures-channel-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-channel@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-channel",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-64-futures-core-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-core@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-65-futures-io-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-io@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-io",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-66-futures-macro-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-macro@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-macro",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-67-futures-sink-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-sink@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-sink",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-68-futures-task-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-task@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-task",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-69-futures-util-0.3.34",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/futures-util@0.3.34",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "futures-util",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.34"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-70-generic-array-0.14.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/generic-array@0.14.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "generic-array",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.14.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-71-getrandom-0.2.17",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/getrandom@0.2.17",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "getrandom",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.17"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-72-getrandom-0.3.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "899def5c37c4fd7b2664648c28120ecec138e4d395b459e5ca34f9cce2dd77fd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/getrandom@0.3.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "getrandom",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-73-h2-0.4.20",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7d29020232d6aa3fb1daca64c1127cf662cf97f254ae16c18c05b8ab635fc118"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/h2@0.4.20",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "h2",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.20"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-74-hashbrown-0.12.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hashbrown@0.12.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hashbrown",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-75-hashbrown-0.15.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hashbrown@0.15.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hashbrown",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.15.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-76-hashbrown-0.17.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hashbrown@0.17.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hashbrown",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.17.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-77-heck-0.5.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/heck@0.5.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "heck",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-78-hex-0.4.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hex@0.4.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hex",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-79-hodei-authz-0.1.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "fae015420cdb13edd8be6cc948142730edb6d426159dd45192d2e795a0772cea"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-authz@0.1.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hodei-authz",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-80-hodei-authz-axum-0.2.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6bf6bf2e0359f40852894de472ac3f38b504d4e36ce4b10377a65bffb0feb335"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-authz-axum@0.2.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hodei-authz-axum",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-81-hodei-boards-0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hodei-boards",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-82-hodei-boards-backlog-0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards-backlog@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hodei-boards-backlog",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-83-hodei-boards-core-0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards-core@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hodei-boards-core",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-84-hodei-boards-fs-0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards-fs@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hodei-boards-fs",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-85-hodei-boards-store-0.1.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-boards-store@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hodei-boards-store",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-86-hodei-derive-0.1.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "67f3fda5ecdad8397666e0590bae84b3f8fbabb7c889c7b602ab101af8b7e710"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-derive@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hodei-derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-87-hodei-hrn-0.2.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e5daa11b688d05393bfaca4fdec74ac4d4434b847889c16383de73095ce3d398"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hodei-hrn@0.2.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hodei-hrn",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-88-http-1.6.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/http@1.6.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "http",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.6.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-89-http-body-1.1.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/http-body@1.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "http-body",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-90-http-body-util-0.1.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/http-body-util@0.1.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "http-body-util",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-91-httparse-1.10.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/httparse@1.10.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "httparse",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.10.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-92-httpdate-1.0.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/httpdate@1.0.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "httpdate",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-93-hybrid-array-0.4.16",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hybrid-array@0.4.16",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "hybrid-array",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.16"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-94-hyper-1.13.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hyper@1.13.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hyper",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.13.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-95-hyper-util-0.1.22",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "94af64f0498600fb68aac31ebe9a148489f3f12b989fc22072be2b82368e268a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/hyper-util@0.1.22",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "hyper-util",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.22"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-96-ident-case-1.0.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ident_case@1.0.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "ident_case",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-97-indexmap-1.9.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bd070e393353796e801d209ad339e89596eb4c8d430d18ede6a1cced8fafbd99"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/indexmap@1.9.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "indexmap",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.9.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-98-indexmap-2.15.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/indexmap@2.15.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "indexmap",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.15.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-99-indoc-2.0.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "79cf5c93f93228cf8efb3ba362535fb11199ac548a09ce117c9b1adc3030d706"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/indoc@2.0.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "indoc",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-100-instability-0.3.12",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5eb2d60ef19920a3a9193c3e371f726ec1dafc045dac788d0fb3704272458971"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/instability@0.3.12",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "instability",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.12"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-101-inventory-0.3.26",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2f6a34cdc93c0207f6866c9d06c997c5d1dba66f39aac2866d351f5911f67da1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/inventory@0.3.26",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "inventory",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.26"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-102-itertools-0.13.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "413ee7dfc52ee1a4949ceeb7dbc8a33f2d6c088194d9f922fb8318faf1f01186"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/itertools@0.13.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "itertools",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-103-itertools-0.15.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/itertools@0.15.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "itertools",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.15.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-104-itoa-1.0.19",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/itoa@1.0.19",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "itoa",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.19"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-105-jiff-0.2.46",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/jiff@0.2.46",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "jiff",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.46"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-106-jiff-1.1.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/jiff@1.1.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "jiff",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-107-jiff-core-0.1.8",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/jiff-core@0.1.8",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "jiff-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.8"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-108-jiff-core-1.1.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/jiff-core@1.1.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "jiff-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-109-keccak-0.2.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "28996985e93b439ec41d932c04b414f8cdfacc0d6b7e98814eee1fe68f1eceb8"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/keccak@0.2.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "keccak",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-110-lalrpop-0.23.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6d315a5ee87f679f2e7caead474b08ec8de60de01a08c942248d4e3c2754565d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/lalrpop@0.23.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "lalrpop",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-111-lalrpop-util-0.23.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/lalrpop-util@0.23.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "lalrpop-util",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-112-libc-0.2.191",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/libc@0.2.191",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "libc",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.191"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-113-linked-hash-map-0.5.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0717cef1bc8b636c6e1c1bbdefc09e6322da8a9321966e8928ef80d20f7f770f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/linked-hash-map@0.5.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "linked-hash-map",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-114-linked-hash-set-0.1.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "984fb35d06508d1e69fc91050cceba9c0b748f983e6739fa2c7a9237154c52c8"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/linked_hash_set@0.1.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "linked_hash_set",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-115-lock-api-0.4.14",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/lock_api@0.4.14",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "lock_api",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.14"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-116-log-0.4.35",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/log@0.4.35",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "log",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.35"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-117-logos-0.16.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "43aa7fd33c3475f72ae40d32be4e4b317123328ccd0d82bc6e5d201255b43a2b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/logos@0.16.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "logos",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.16.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-118-logos-codegen-0.16.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5b90b35c1a21797fd0906d863686fb868f7320207e4181c0806ed35492a8524a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/logos-codegen@0.16.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "logos-codegen",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.16.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-119-logos-derive-0.16.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8b915f4c80ef3d8d1108ceb52f698129f02f7d9c1b30b82b2c57b7aa391b4735"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/logos-derive@0.16.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "logos-derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.16.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-120-lru-0.12.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "234cf4f4a04dc1f57e24b96cc0cd600cf2af460d4161ac5ecdd0af8e1f3b2a38"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/lru@0.12.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "lru",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-121-matchit-0.8.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/matchit@0.8.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT AND BSD-3-Clause",
+      "name": "matchit",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-122-memchr-2.8.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/memchr@2.8.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense OR MIT",
+      "name": "memchr",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.8.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-123-miette-7.6.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5f98efec8807c63c752b5bd61f862c165c115b0a35685bdcfd9238c7aeb592b7"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/miette@7.6.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "miette",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "7.6.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-124-miette-derive-7.6.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "db5b29714e950dbb20d5e6f74f9dcec4edbcc1067bb7f8ed198c097b8c1a818b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/miette-derive@7.6.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "miette-derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "7.6.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-125-mime-0.3.18",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/mime@0.3.18",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "mime",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.18"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-126-mio-1.2.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/mio@1.2.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "mio",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.2.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-127-multimap-0.10.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/multimap@0.10.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "multimap",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-128-new-debug-unreachable-1.0.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/new_debug_unreachable@1.0.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "new_debug_unreachable",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-129-nix-0.31.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/nix@0.31.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "nix",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.31.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-130-nonempty-0.12.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9737e026353e5cd0736f98eddae28665118eb6f6600902a7f50db585621fecb6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/nonempty@0.12.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "nonempty",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-131-num-conv-0.2.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/num-conv@0.2.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "num-conv",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-132-num-traits-0.2.19",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/num-traits@0.2.19",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "num-traits",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.19"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-133-object-0.39.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/object@0.39.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "object",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.39.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-134-once-cell-1.21.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/once_cell@1.21.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "once_cell",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.21.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-135-parking-lot-0.12.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/parking_lot@0.12.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "parking_lot",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-136-parking-lot-core-0.9.12",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/parking_lot_core@0.9.12",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "parking_lot_core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.12"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-137-paste-1.0.15",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/paste@1.0.15",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "paste",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.15"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-138-percent-encoding-2.3.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/percent-encoding@2.3.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "percent-encoding",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.3.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-139-petgraph-0.7.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3672b37090dbd86368a4145bc067582552b29c27377cad4e0a306c97f9bd7772"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/petgraph@0.7.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "petgraph",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.7.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-140-petgraph-0.8.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/petgraph@0.8.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "petgraph",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-141-phf-shared-0.14.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/phf_shared@0.14.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "phf_shared",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.14.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-142-pico-args-0.5.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/pico-args@0.5.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "pico-args",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-143-pin-project-lite-0.2.19",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/pin-project-lite@0.2.19",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "pin-project-lite",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.19"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-144-powerfmt-0.2.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/powerfmt@0.2.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "powerfmt",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-145-ppv-lite86-0.2.21",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ppv-lite86@0.2.21",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "ppv-lite86",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.21"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-146-precomputed-hash-0.1.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/precomputed-hash@0.1.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "precomputed-hash",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-147-pretty-0.12.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0d22152487193190344590e4f30e219cf3fe140d9e7a3fdb683d82aa2c5f4156"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/pretty@0.12.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "pretty",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-148-prettyplease-0.2.37",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/prettyplease@0.2.37",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "prettyplease",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.37"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-149-proc-macro2-1.0.107",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/proc-macro2@1.0.107",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "proc-macro2",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.107"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-150-prost-0.13.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "2796faa41db3ec313a31f7624d9286acf277b52de526150b7e69f3debf891ee5"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/prost@0.13.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "prost",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-151-prost-build-0.13.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "be769465445e8c1474e9c5dac2018218498557af32d9ed057325ec9a41ae81bf"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/prost-build@0.13.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "prost-build",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-152-prost-derive-0.13.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8a56d757972c98b346a9b766e3f02746cde6dd1cd1d1d563472929fdd74bec4d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/prost-derive@0.13.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "prost-derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-153-prost-types-0.13.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "52c2c1bf36ddb1a1c396b3601a3cec27c2462e45f07c386894ec3ccf5332bd16"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/prost-types@0.13.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "prost-types",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-154-psm-0.1.32",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/psm@0.1.32",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "psm",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.32"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-155-quote-1.0.47",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/quote@1.0.47",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "quote",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.47"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-156-rand-0.9.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rand@0.9.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "rand",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-157-rand-chacha-0.9.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rand_chacha@0.9.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "rand_chacha",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-158-rand-core-0.9.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rand_core@0.9.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "rand_core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-159-ratatui-0.29.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "eabd94c2f37801c20583fc49dd5cd6b0ba68c716787c2dd6ed18571e1e63117b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ratatui@0.29.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "ratatui",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.29.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-160-ref-cast-1.0.27",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7e440fb4e4b4147295338efb76001ab9e4efc0e5839df2c47fc5ac2381d365c3"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ref-cast@1.0.27",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "ref-cast",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.27"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-161-ref-cast-impl-1.0.27",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ref-cast-impl@1.0.27",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "ref-cast-impl",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.27"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-162-regex-1.13.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/regex@1.13.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "regex",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.13.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-163-regex-automata-0.4.19",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/regex-automata@0.4.19",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "regex-automata",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.19"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-164-regex-syntax-0.8.12",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/regex-syntax@0.8.12",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "regex-syntax",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.12"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-165-ring-0.17.14",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ring@0.17.14",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 AND ISC",
+      "name": "ring",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.17.14"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-166-rusqlite-0.41.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rusqlite@0.41.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "rusqlite",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.41.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-167-rustc-literal-escaper-0.0.8",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bfe6f213fb658c8fb95baabd5420393438cf5a98d707f5dd701d9197c705f71e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustc-literal-escaper@0.0.8",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "rustc-literal-escaper",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.0.8"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-168-rustls-0.23.49",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustls@0.23.49",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR ISC OR MIT",
+      "name": "rustls",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.23.49"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-169-rustls-pemfile-2.2.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustls-pemfile@2.2.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR ISC OR MIT",
+      "name": "rustls-pemfile",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.2.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-170-rustls-pki-types-1.16.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustls-pki-types@1.16.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "rustls-pki-types",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.16.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-171-rustls-webpki-0.103.17",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustls-webpki@0.103.17",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "name": "rustls-webpki",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.103.17"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-172-rustversion-1.0.23",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/rustversion@1.0.23",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "rustversion",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.23"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-173-ryu-1.0.23",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/ryu@1.0.23",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR BSL-1.0",
+      "name": "ryu",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.23"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-174-same-file-1.0.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/same-file@1.0.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense/MIT",
+      "name": "same-file",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-175-schemars-0.9.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/schemars@0.9.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "schemars",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-176-schemars-1.2.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/schemars@1.2.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "schemars",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.2.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-177-scopeguard-1.2.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/scopeguard@1.2.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "scopeguard",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.2.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-178-semver-1.0.28",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/semver@1.0.28",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "semver",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.28"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-179-serde-1.0.230",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde@1.0.230",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.230"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-180-serde-core-1.0.230",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_core@1.0.230",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.230"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-181-serde-derive-1.0.230",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_derive@1.0.230",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_derive",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.230"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-182-serde-json-1.0.157",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_json@1.0.157",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_json",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.157"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-183-serde-path-to-error-0.1.20",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_path_to_error@0.1.20",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_path_to_error",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.20"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-184-serde-urlencoded-0.7.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_urlencoded@0.7.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "serde_urlencoded",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.7.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-185-serde-with-3.25.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_with@3.25.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_with",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "3.25.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-186-serde-with-macros-3.25.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cff15a7c864bbec77d9586ca6822bc7c369bdf19e9243134a62b0b51ce26b31f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/serde_with_macros@3.25.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "serde_with_macros",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "3.25.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-187-sha1-0.10.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/sha1@0.10.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "sha1",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-188-sha2-0.10.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/sha2@0.10.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "sha2",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.10.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-189-sha3-0.12.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "bc9bad02c26382724b2d2692c6f179285e4b54eeecd7968f52a50059c3c11759"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/sha3@0.12.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "sha3",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.12.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-190-shlex-2.0.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/shlex@2.0.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "shlex",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-191-siphasher-1.0.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/siphasher@1.0.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "siphasher",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-192-slab-0.4.12",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/slab@0.4.12",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "slab",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.4.12"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-193-smallvec-1.16.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/smallvec@1.16.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "smallvec",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.16.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-194-smol-str-0.3.7",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/smol_str@0.3.7",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "smol_str",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.7"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-195-sponge-cursor-0.1.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/sponge-cursor@0.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "sponge-cursor",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-196-stacker-0.1.25",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "707f49d46706bacf8a2b00d51dace3f9de527c13eec3778f570c411f89e69967"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/stacker@0.1.25",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "stacker",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.25"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-197-static-assertions-1.1.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/static_assertions@1.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "static_assertions",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-198-string-cache-0.11.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ffa8a5dbe8b3f0bbe29d4c3225daafaeead63afdc1b65fc4c01a1384166038e6"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/string_cache@0.11.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "string_cache",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.11.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-199-strsim-0.11.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/strsim@0.11.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "strsim",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.11.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-200-strum-0.26.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/strum@0.26.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "strum",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.26.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-201-strum-macros-0.26.4",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4c6bee85a5a24955dc440386795aa378cd9cf82acd5f764469152d2270e581be"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/strum_macros@0.26.4",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "strum_macros",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.26.4"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-202-subtle-2.6.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/subtle@2.6.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-3-Clause",
+      "name": "subtle",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.6.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-203-syn-2.0.119",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/syn@2.0.119",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "syn",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.119"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-204-syn-3.0.10",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/syn@3.0.10",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "syn",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "3.0.10"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-205-sync-wrapper-1.0.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/sync_wrapper@1.0.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0",
+      "name": "sync_wrapper",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-206-tempfile-3.27.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tempfile@3.27.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "tempfile",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "3.27.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-207-term-1.2.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/term@1.2.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "term",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.2.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-208-thiserror-2.0.21",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/thiserror@2.0.21",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "thiserror",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.21"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-209-thiserror-impl-2.0.21",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/thiserror-impl@2.0.21",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "thiserror-impl",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.21"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-210-time-0.3.55",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/time@0.3.55",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "time",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.55"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-211-time-core-0.1.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/time-core@0.1.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "time-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-212-time-macros-0.2.32",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/time-macros@0.2.32",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "time-macros",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.32"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-213-tinyvec-1.13.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tinyvec@1.13.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Zlib OR Apache-2.0 OR MIT",
+      "name": "tinyvec",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.13.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-214-tokio-1.54.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tokio@1.54.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tokio",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.54.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-215-tokio-macros-2.7.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tokio-macros@2.7.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tokio-macros",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.7.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-216-tokio-rustls-0.26.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tokio-rustls@0.26.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "tokio-rustls",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.26.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-217-tokio-tungstenite-0.29.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tokio-tungstenite@0.29.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tokio-tungstenite",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.29.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-218-tokio-util-0.7.20",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tokio-util@0.7.20",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tokio-util",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.7.20"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-219-tonic-build-0.13.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "eac6f67be712d12f0b41328db3137e0d0757645d8904b4cb7d51cd9c2279e847"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tonic-build@0.13.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tonic-build",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.13.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-220-tower-0.5.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ebe5ef63511595f1344e2d5cfa636d973292adc0eec1f0ad45fae9f0851ab1d4"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tower@0.5.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tower",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-221-tower-layer-0.3.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "121c2a6cda46980bb0fcd1647ffaf6cd3fc79a013de288782836f6df9c48780e"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tower-layer@0.3.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tower-layer",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-222-tower-service-0.3.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tower-service@0.3.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tower-service",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.3.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-223-tracing-0.1.45",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tracing@0.1.45",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tracing",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.45"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-224-tracing-attributes-0.1.32",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tracing-attributes@0.1.32",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tracing-attributes",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.32"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-225-tracing-core-0.1.37",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tracing-core@0.1.37",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "tracing-core",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.37"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-226-tungstenite-0.29.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/tungstenite@0.29.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "tungstenite",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.29.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-227-typed-arena-2.0.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "6af6ae20167a9ece4bcb41af5b80f8a1f1df981f6391189ce00fd257af04126a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/typed-arena@2.0.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "typed-arena",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.0.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-228-typenum-1.20.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/typenum@1.20.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "typenum",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.20.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-229-unicode-ident-1.0.27",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-ident@1.0.27",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "name": "unicode-ident",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.27"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-230-unicode-normalization-0.1.26",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-normalization@0.1.26",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "name": "unicode-normalization",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.26"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-231-unicode-script-0.5.9",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-script@0.5.9",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-script",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.5.9"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-232-unicode-security-0.1.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "4a23f3d0a5f302dbfdc8c5303c943c325e67cb478611bf1f44fb4c1520c64eb7"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-security@0.1.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "unicode-security",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-233-unicode-segmentation-1.13.3",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-segmentation@1.13.3",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-segmentation",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.13.3"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-234-unicode-truncate-1.1.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b3644627a5af5fa321c95b9b235a72fd24cd29c648c2c379431e6628655627bf"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-truncate@1.1.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-truncate",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.1.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-235-unicode-width-0.1.14",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-width@0.1.14",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-width",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.1.14"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-236-unicode-width-0.2.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1fc81956842c57dac11422a97c3b8195a1ff727f06e85c84ed2e8aa277c9a0fd"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-width@0.2.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-width",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-237-unicode-xid-0.2.6",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/unicode-xid@0.2.6",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "name": "unicode-xid",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.2.6"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-238-untrusted-0.9.0",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/untrusted@0.9.0",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "ISC",
+      "name": "untrusted",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.0"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-239-version-check-0.9.5",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/version_check@0.9.5",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT/Apache-2.0",
+      "name": "version_check",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.9.5"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-240-walkdir-2.5.1",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/walkdir@2.5.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Unlicense/MIT",
+      "name": "walkdir",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "2.5.1"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-241-zerocopy-0.8.66",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/zerocopy@0.8.66",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "name": "zerocopy",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "0.8.66"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-242-zeroize-1.9.2",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/zeroize@1.9.2",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "Apache-2.0 OR MIT",
+      "name": "zeroize",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.9.2"
+    },
+    {
+      "SPDXID": "SPDXRef-pkg-243-zmij-1.0.23",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+        }
+      ],
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:cargo/zmij@1.0.23",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "name": "zmij",
+      "sourceInfo": "source: registry+https://github.com/rust-lang/crates.io-index",
+      "versionInfo": "1.0.23"
+    }
+  ],
+  "spdxVersion": "SPDX-2.3"
+}

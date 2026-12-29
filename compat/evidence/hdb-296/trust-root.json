@@ -1,0 +1,7 @@
+{
+  "basis": "continuation of the HDB-291 exercise: the HDB-291 ephemeral private key was destroyed after signing, so HDB-296 generated a NEW ephemeral cosign pair, pin only in this evidence directory, private key destroyed after signing; the pinned HDB-291 root in security/signing/ is untouched; production trust root (KMS/keyless OIDC or operator key) NOT_RUN",
+  "issuer": "hodei-boards pipelinek build-once signer",
+  "public_key_file": "compat/evidence/hdb-296/trust-root.pub",
+  "public_key_sha256": "d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97",
+  "task": "HDB-296"
+}

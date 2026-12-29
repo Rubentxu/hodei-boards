@@ -99,6 +99,22 @@ pipeline {
             sh("python3 scripts/verify_provenance.py --provenance-only --provenance compat/evidence/hdb-291/provenance-package.json --signature compat/evidence/hdb-291/provenance-package.json.bundle.json")
             sh("python3 scripts/verify_provenance.py --provenance-only --provenance compat/evidence/hdb-291/provenance-oci.json --signature compat/evidence/hdb-291/provenance-oci.json.bundle.json")
         }
+        // HDB-296: staging publish lane. Starts a real registry:2
+        // container plus the Bearer token server on loopback
+        // (publisher pull+push+delete scoped to hdb296/*, consumer
+        // pull-only, both enforced by the registry), signs synthetic
+        // artifacts through the HDB-291 CLI pair, publishes an
+        // immutable candidate index and verifies it from the consumer
+        // principal under a dead proxy. Negatives: identical retry is
+        // a no-op, same version with a different hash aborts, a lost
+        // signature blob aborts the consumer, an unknown index digest
+        // aborts, a consumer-token publish is rejected (401) and GC
+        // deletes only an orphan blob. Exit 2 (BLOCKED, stage fails)
+        // when podman or the cached registry:2 image is unavailable;
+        // nothing here contacts a network beyond loopback.
+        stage("publish-staging") {
+            sh("python3 scripts/test_publish_staging.py")
+        }
         stage("compat") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite compat)\" || decision=\"HDB141-GATE suite=compat decision=run-full reason=gate-command-failed\"; echo \"HDB141 compat: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=compat decision=omit-justified reason=\"*) echo \"OMITTED compat: accredited pilot evidence already covers this suite\";; *) python3 compat/runner/run_compat.py self-test;; esac")
         }
