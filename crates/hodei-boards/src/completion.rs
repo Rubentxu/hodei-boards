@@ -195,7 +195,7 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
             "--workspace-file",
             "--workspace-project",
         ]),
-        ["doctor"] => out.extend(["--fix", "--yes"]),
+        ["doctor"] => out.extend(["--fix", "--support", "--yes"]),
         ["worktree"] => out.extend(["--help", "--json", "--plain"]),
         ["worktree", "start"] => out.extend([
             "--actor",

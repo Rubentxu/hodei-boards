@@ -132,7 +132,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes]      Diagnose and repair the corpus without losing records\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -12628,7 +12628,7 @@ fn run_worktree(args: &[String]) -> ExitCode {
         )),
     }
 }
-const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n";
+const DOCTOR_HELP: &str = "Usage: hodei-boards doctor [--fix] [--yes] [--support]\n\nDiagnose duplicate task, document and decision identities, self-referential and cyclic\ndependencies, archived task files stored outside the archive folder, and task files that\ncannot be read.\n\nOptions:\n  --fix   Apply the displayed duplicate task ID repair and archived task move\n  --yes   Confirm --fix without an interactive prompt\n  --support  Print a redacted support bundle for an issue report (HDB-302): versions,\n        platform/glibc, project and config paths, record counts, corpus finding\n        counts and local channel health. Task titles, task bodies, file names inside\n        the corpus and secrets are never included. Cannot combine with --fix/--yes.\n  -h, --help  Display this help\n\nEffects:\n  Without --fix the command only reads the corpus. With --fix and --yes it renames the\n  duplicate task files that the preview named, rewrites their identity and moves the\n  archived task files into the archive folder, creating that folder when the corpus\n  does not have it. Records that are not named by the preview are never rewritten,\n  and a corpus that changed after the preview is left untouched and reported.\n  Exit 1 when the corpus holds findings that make lookups unreliable.\n  With --support the bundle is printed and the command exits 0 when a project was\n  resolved (corpus findings are reported as counts, not as failure), or 1 when no\n  project resolves (the bundle still prints what could be collected).\n";
 
 const CLEANUP_HELP: &str = "Usage: hodei-boards cleanup [--age <days>] [--yes] [--dry-run]\n\nArchive the tasks that are in the terminal status, optionally filtered by age.\n\nOptions:\n  --age <days>  Minimum age in days (0 accepts any age, default 0)\n  --yes         Confirm the selection and archive it\n  --dry-run     Show the selection without archiving anything\n  -h, --help    Display this help\n\nEffects:\n  Without --yes nothing is archived: the run is cancelled before any write, so a\n  routine cleanup never empties the board.\n";
 
@@ -12636,13 +12636,22 @@ const CLEANUP_HELP: &str = "Usage: hodei-boards cleanup [--age <days>] [--yes] [
 fn run_doctor(args: &[String]) -> ExitCode {
     let mut fix = false;
     let mut yes = false;
+    let mut support = false;
     for arg in args {
         match arg.as_str() {
             "-h" | "--help" => return print_help(DOCTOR_HELP),
             "--fix" => fix = true,
             "--yes" => yes = true,
+            "--support" => support = true,
             other => return fail(&format!("error: unexpected argument '{other}'")),
         }
+    }
+    if support && (fix || yes) {
+        eprintln!("--support cannot be combined with --fix or --yes.");
+        return ExitCode::from(1);
+    }
+    if support {
+        return run_doctor_support();
     }
     if yes && !fix {
         eprintln!("--yes can only be used together with --fix.");
@@ -12655,11 +12664,11 @@ fn run_doctor(args: &[String]) -> ExitCode {
     let handlers = DoctorHandlers::new(project);
     let report = match handlers.diagnose() {
         Ok(report) => report,
-        Err(error) => return fail(&error.to_string()),
+        Err(error) => return fail(&support_redact(&error.to_string())),
     };
     let plan = match handlers.preview_repair() {
         Ok(plan) => plan,
-        Err(error) => return fail(&error.to_string()),
+        Err(error) => return fail(&support_redact(&error.to_string())),
     };
     if let Some(prefix) = report.reserved_task_prefix.as_deref() {
         eprintln!(
@@ -12726,7 +12735,11 @@ fn run_doctor(args: &[String]) -> ExitCode {
     };
     let repair_failed = !outcome.failures.is_empty();
     for failure in &outcome.failures {
-        eprintln!("Repair of {} failed: {}", failure.path, failure.reason);
+        eprintln!(
+            "Repair of {} failed: {}",
+            failure.path,
+            support_redact(&failure.reason)
+        );
     }
     if !outcome.repaired.is_empty() {
         println!(
@@ -12863,7 +12876,10 @@ fn print_duplicate_repair_plan(report: &DoctorReport, plan: &RepairPlan) {
                 reference.ids.join(", ")
             );
             if !reference.text.is_empty() {
-                println!("    {}", reference.text);
+                // HDB-302: reference lines come from corpus files and may
+                // carry secrets; redact credential-looking values before
+                // printing. Ordinary review text passes through unchanged.
+                println!("    {}", support_redact(&reference.text));
             }
         }
         println!(
@@ -12889,7 +12905,11 @@ fn print_unreadable_task_report(report: &DoctorReport) {
     }
     println!("\nUnreadable task files or directories:");
     for record in &report.unreadable_tasks {
-        println!("  - {} ({})", record.path, record.reason);
+        println!(
+            "  - {} ({})",
+            record.path,
+            support_redact(&record.reason)
+        );
     }
     println!("Repair the file contents or its permissions; identity could not be checked for these tasks.");
 }
@@ -13046,6 +13066,462 @@ fn archive_directory(handlers: &DoctorHandlers) -> String {
     path.strip_prefix(&project.root)
         .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|_| path.to_string_lossy().to_string())
+}
+
+/// Runs `doctor --support` (HDB-302): a redacted bundle safe to attach to an
+/// issue. It reports versions, platform/glibc, project/config paths and
+/// record counts, corpus finding counts and local channel health. It never
+/// prints task titles or bodies, corpus file names, credential contents or
+/// secret values: dynamic strings pass through [`support_redact`], paths
+/// collapse `$HOME` to `~`, and corpus findings are counts only.
+fn run_doctor_support() -> ExitCode {
+    println!("hodei-boards support bundle (redacted; safe to attach to an issue)");
+    println!("version: {}", crate::build_info::version_line());
+    println!(
+        "platform: os={} arch={} target={} glibc={}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        support_target_triple(),
+        support_glibc()
+    );
+    match project_context() {
+        Ok(project) => {
+            print_support_project(&project);
+            ExitCode::SUCCESS
+        }
+        Err(code) => {
+            // project_context already reported the failure on stderr;
+            // the bundle still carries versions/platform/channels.
+            println!("project: unavailable (see stderr; no project resolved)");
+            print_support_channels();
+            print_support_env();
+            println!(
+                "note: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~."
+            );
+            let _ = code;
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn print_support_project(project: &hodei_boards_backlog::project::ProjectContext) {
+    println!(
+        "project.root: {}",
+        support_redact(&support_collapse_home(&project.root))
+    );
+    println!(
+        "project.backlog: {}",
+        support_redact(&support_collapse_home(&project.backlog_path))
+    );
+    println!(
+        "project.config: {}",
+        support_redact(&support_collapse_home(&project.config_path))
+    );
+    println!(
+        "project.task_prefix: {}",
+        support_redact(project.config.task_prefix.as_deref().unwrap_or("<unset>"))
+    );
+    println!(
+        "project.filesystem_only: {}",
+        support_bool(project.config.filesystem_only)
+    );
+    println!(
+        "project.auto_commit: {}",
+        support_bool(project.config.auto_commit)
+    );
+    println!(
+        "project.default_port: {}",
+        project
+            .config
+            .default_port
+            .as_ref()
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "<unset>".to_string())
+    );
+    println!("counts.tasks: {}", support_count_markdown(&project.tasks_dir()));
+    println!(
+        "counts.archived_tasks: {}",
+        support_count_markdown(&project.archived_tasks_dir())
+    );
+    println!(
+        "counts.drafts: {}",
+        support_count_markdown(&project.drafts_dir())
+    );
+    println!(
+        "counts.docs: {}",
+        support_count_markdown(&project.backlog_path.join("docs"))
+    );
+    println!(
+        "counts.decisions: {}",
+        support_count_markdown(&project.backlog_path.join("decisions"))
+    );
+    println!(
+        "counts.milestones: {}",
+        support_count_markdown(&project.backlog_path.join("milestones"))
+    );
+    let handlers = DoctorHandlers::new(project.clone());
+    match handlers.diagnose() {
+        Ok(report) => {
+            println!("corpus.healthy: {}", report.is_healthy());
+            println!(
+                "corpus.findings.duplicate_tasks: {}",
+                report.duplicate_tasks.len()
+            );
+            println!(
+                "corpus.findings.unreadable_tasks: {}",
+                report.unreadable_tasks.len()
+            );
+            println!(
+                "corpus.findings.self_dependencies: {}",
+                report.self_dependencies.len()
+            );
+            println!(
+                "corpus.findings.dependency_cycles: {}",
+                report.dependency_cycles.len()
+            );
+            println!(
+                "corpus.findings.missing_dependencies: {}",
+                report.missing_dependencies.len()
+            );
+            println!(
+                "corpus.findings.duplicate_documents: {}",
+                report.duplicate_documents.len()
+            );
+            println!(
+                "corpus.findings.unreadable_documents: {}",
+                report.unreadable_documents.len()
+            );
+            println!(
+                "corpus.findings.duplicate_decisions: {}",
+                report.duplicate_decisions.len()
+            );
+            println!(
+                "corpus.findings.unreadable_decisions: {}",
+                report.unreadable_decisions.len()
+            );
+            println!(
+                "corpus.findings.duplicate_drafts: {}",
+                report.duplicate_drafts.len()
+            );
+            println!(
+                "corpus.findings.archived_outside: {}",
+                report.archived_outside.len() + report.blocked_archived.len()
+            );
+        }
+        Err(error) => {
+            println!(
+                "corpus.healthy: false (diagnose failed: {})",
+                support_redact(&error.to_string())
+            );
+        }
+    }
+    print_support_channels();
+    print_support_env();
+    println!(
+        "note: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~."
+    );
+}
+
+fn print_support_channels() {
+    let (active, installed) = support_installed_channels();
+    match active {
+        Some(label) => println!(
+            "channels.installed: current -> versions/{label} (versioned prefix install)"
+        ),
+        None => println!(
+            "channels.installed: source build (binary not under a versions/<label>/ prefix)"
+        ),
+    }
+    if installed.is_empty() {
+        println!("channels.installed_versions: none detected beside this binary");
+    } else {
+        println!(
+            "channels.installed_versions: {}",
+            installed
+                .iter()
+                .map(|label| support_redact(label))
+                .collect::<Vec<String>>()
+                .join(", ")
+        );
+    }
+    println!("channels.external_releases: pending (not published; no download link is offered)");
+    println!("channels.npm: pending (not published; no download link is offered)");
+    println!("channels.staging_rc_stable: not queried by this bundle (operator registry; see docs/perfiles.md)");
+}
+
+fn print_support_env() {
+    match std::env::var("BACKLOG_CWD") {
+        Ok(value) if !value.trim().is_empty() => println!(
+            "env.BACKLOG_CWD: set ({})",
+            support_redact(&support_collapse_home(Path::new(value.trim())))
+        ),
+        _ => println!("env.BACKLOG_CWD: unset"),
+    }
+    println!(
+        "env.HODEI_BOARDS_HOSTED_MODE: {}",
+        if std::env::var_os("HODEI_BOARDS_HOSTED_MODE").is_some() {
+            "set"
+        } else {
+            "unset"
+        }
+    );
+}
+
+fn support_bool(value: Option<bool>) -> &'static str {
+    match value {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "<unset>",
+    }
+}
+
+/// `<arch>-unknown-<os>` in the packaging triple vocabulary.
+fn support_target_triple() -> String {
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x86_64",
+        "aarch64" => "aarch64",
+        other => other,
+    };
+    let os = match std::env::consts::OS {
+        "linux" => "linux",
+        "macos" => "apple-darwin",
+        other => other,
+    };
+    if os == "apple-darwin" {
+        format!("{arch}-apple-darwin")
+    } else {
+        format!("{arch}-unknown-{os}")
+    }
+}
+
+/// Host glibc version from `ldd --version`, or `unknown` off Linux.
+fn support_glibc() -> String {
+    let Ok(output) = std::process::Command::new("ldd")
+        .arg("--version")
+        .output()
+    else {
+        return "unknown".to_string();
+    };
+    if !output.status.success() {
+        return "unknown".to_string();
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let first = text.lines().next().unwrap_or_default();
+    let mut digits = String::new();
+    for ch in first.chars() {
+        if ch.is_ascii_digit() || ch == '.' {
+            digits.push(ch);
+        } else if !digits.is_empty() {
+            break;
+        }
+    }
+    let digits = digits.trim_matches('.');
+    if digits.is_empty() {
+        "unknown".to_string()
+    } else {
+        digits.to_string()
+    }
+}
+
+/// Collapses a leading `$HOME` prefix to `~` so bundles do not publish the
+/// account name embedded in absolute home paths.
+fn support_collapse_home(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    if let Ok(home) = std::env::var("HOME") {
+        let home = home.replace('\\', "/");
+        if !home.is_empty() {
+            if text == home {
+                return "~".to_string();
+            }
+            if let Some(rest) = text.strip_prefix(&format!("{home}/")) {
+                return format!("~/{rest}");
+            }
+        }
+    }
+    text
+}
+
+/// Counts Markdown records in one directory without naming any file.
+fn support_count_markdown(directory: &Path) -> usize {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "md")
+        })
+        .count()
+}
+
+/// Active version label and installed labels beside this binary, when it
+/// runs from the versioned prefix layout of `packaging/install.sh`
+/// (`<prefix>/versions/<label>/bin/hodei-boards`).
+fn support_installed_channels() -> (Option<String>, Vec<String>) {
+    let Ok(exe) = std::env::current_exe() else {
+        return (None, Vec::new());
+    };
+    let components: Vec<String> = exe
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().to_string())
+        .collect();
+    let Some(position) = components.iter().position(|part| part == "versions") else {
+        return (None, Vec::new());
+    };
+    let Some(label) = components.get(position + 1) else {
+        return (None, Vec::new());
+    };
+    let mut versions_dir = PathBuf::new();
+    for component in exe.components().take(position + 1) {
+        versions_dir.push(component.as_os_str());
+    }
+    let mut installed = Vec::new();
+    if let Ok(entries) = fs::read_dir(&versions_dir) {
+        for entry in entries.flatten() {
+            if entry.path().is_dir() {
+                if let Some(name) = entry.file_name().to_str() {
+                    installed.push(name.to_string());
+                }
+            }
+        }
+    }
+    installed.sort();
+    (Some(label.clone()), installed)
+}
+
+/// Redacts credential-looking values from one diagnostic line (HDB-302).
+///
+/// Covers `Authorization`/Bearer headers, `token=`/`password:`/
+/// `api_key`-style assignments, URL userinfo passwords and PEM blocks.
+/// Ordinary prose (including task references without credentials) passes
+/// through unchanged, so the corpus doctor keeps its review output.
+fn support_redact(text: &str) -> String {
+    const SECRET_KEYS: [&str; 7] = [
+        "authorization",
+        "proxy-authorization",
+        "token",
+        "password",
+        "passwd",
+        "secret",
+        "api_key",
+    ];
+    let without_pem = redact_pem_blocks(text);
+    let cleaned = redact_url_userinfo(&without_pem);
+    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let mut index = 0usize;
+    while index < words.len() {
+        let word = words[index];
+        let lower = word.to_ascii_lowercase();
+        let core = lower.trim_end_matches([':', '=', ',', ';', '"', '\'']);
+        // `key: <value>`, `key <value>` and `Bearer <value>` across words:
+        // the value is the next word, skipping a Bearer scheme word.
+        if SECRET_KEYS.contains(&core) || core == "bearer" || core == "apikey" {
+            out.push(word.to_string());
+            index += 1;
+            if index < words.len()
+                && words[index]
+                    .trim_end_matches([':', ','])
+                    .eq_ignore_ascii_case("bearer")
+            {
+                out.push(words[index].to_string());
+                index += 1;
+            }
+            if index < words.len() {
+                out.push("<redacted>".to_string());
+                index += 1;
+            }
+            continue;
+        }
+        // `key=value`, `key:value` and `Bearer:value` inside one word.
+        if let Some(masked) = redact_word_value(word, &lower, &SECRET_KEYS) {
+            out.push(masked);
+            index += 1;
+            continue;
+        }
+        out.push(word.to_string());
+        index += 1;
+    }
+    out.join(" ")
+}
+
+/// Masks the value inside one word such as `token=abc`, `password:abc`
+/// or `Bearer:abc`; returns `None` when the word carries no credential.
+fn redact_word_value(word: &str, lower: &str, secret_keys: &[&str]) -> Option<String> {
+    for key in secret_keys.iter().chain(std::iter::once(&"apikey")) {
+        if let Some(at) = lower.find(key) {
+            let after_key = at + key.len();
+            if let Some(sep) = word[after_key..].find(['=', ':']) {
+                let value_start = after_key + sep + 1;
+                if value_start < word.len() {
+                    return Some(format!(
+                        "{}<redacted>",
+                        &word[..value_start]
+                    ));
+                }
+            }
+        }
+    }
+    if lower.starts_with("bearer") {
+        if let Some(sep) = word.find(['=', ':']) {
+            if sep + 1 < word.len() {
+                return Some(format!("{}<redacted>", &word[..sep + 1]));
+            }
+        }
+    }
+    None
+}
+
+fn redact_pem_blocks(text: &str) -> String {
+    const BEGIN: &str = "-----BEGIN";
+    if !text.contains(BEGIN) {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(BEGIN) {
+        out.push_str(&rest[..start]);
+        out.push_str("<redacted>");
+        match rest[start..].find("-----END") {
+            Some(end) => {
+                let after = &rest[start + end..];
+                match after.find("-----") {
+                    Some(close) => rest = &after[close + 5..],
+                    None => {
+                        rest = "";
+                        break;
+                    }
+                }
+            }
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn redact_url_userinfo(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(scheme_end) = rest.find("://") {
+        let after = &rest[scheme_end + 3..];
+        match after.find('@') {
+            Some(at) if !after[..at].contains('/') => {
+                out.push_str(&rest[..scheme_end + 3]);
+                out.push_str("<redacted>@");
+                rest = &after[at + 1..];
+            }
+            _ => break,
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Runs the cleanup command over the local corpus.
