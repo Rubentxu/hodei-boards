@@ -190,3 +190,220 @@ async fn api_portfolio_multi_source_degrades_partial_and_keeps_homonyms_distinct
     let _ = fs::remove_dir_all(&alpha);
     let _ = fs::remove_dir_all(&beta);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_match_reopened_portfolio_queries_for_status_team_and_impediments() {
+    let root = unique_project("hdb251-ac1");
+    write_project(&root, "StatsProject");
+    fs::write(
+        root.join("backlog/tasks/task-1 - Anchor.md"),
+        "---\nid: TASK-1\ntitle: Anchor task\nstatus: To Do\nassignee:\n  - ilargia\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nhodei:\n  schemaVersion: 1\n  planning:\n    schemaVersion: 1\n    team: core\n---\n\n## Description\n\nAnchor.\n",
+    )
+    .expect("write task 1");
+    fs::write(
+        root.join("backlog/tasks/task-2 - Blocked.md"),
+        "---\nid: TASK-2\ntitle: Blocked task\nstatus: In Progress\nassignee:\n  - ane\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-1\nhodei:\n  schemaVersion: 1\n  planning:\n    schemaVersion: 1\n    team: ux\n---\n\n## Description\n\nBlocked.\n",
+    )
+    .expect("write task 2");
+    fs::write(
+        root.join("backlog/tasks/task-3 - UnknownDep.md"),
+        "---\nid: TASK-3\ntitle: Unknown dependency task\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-999\nhodei:\n  schemaVersion: 1\n  planning:\n    schemaVersion: 1\n    team: core\n---\n\n## Description\n\nMissing dep.\n",
+    )
+    .expect("write task 3");
+    fs::write(
+        root.join("backlog/tasks/task-4 - DoneItem.md"),
+        "---\nid: TASK-4\ntitle: Done task\nstatus: Done\nassignee:\n  - ilargia\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nCompleted.\n",
+    )
+    .expect("write task 4");
+
+    let project = ProjectContext::open(&root).expect("project");
+    let state = LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let address = start_server(state).await;
+
+    let (status, body) = http_request(address, "GET", "/api/statistics", None);
+    assert_eq!(status, 200, "{body}");
+    let stats: Value = serde_json::from_str(&body).expect("stats json");
+
+    assert_eq!(stats["coverageStatus"], "complete", "{stats}");
+    assert_eq!(stats["partial"], false, "{stats}");
+    assert_eq!(stats["failedSources"], 0, "{stats}");
+    assert_eq!(stats["aggregateRequests"], 1, "{stats}");
+    assert_eq!(stats["totalTasks"], 4, "{stats}");
+    assert!(
+        stats["reviewedAt"]
+            .as_str()
+            .is_some_and(|value| value.ends_with('Z') && value.len() == 20),
+        "{stats}"
+    );
+    assert!(
+        stats["reviewedAtUnix"].as_i64().unwrap_or(0) > 0,
+        "{stats}"
+    );
+
+    // Every status bucket query reopens the exact matching count in portfolio.
+    for bucket in stats["statusBreakdown"].as_array().expect("statusBreakdown") {
+        let query = bucket["query"].as_str().expect("query");
+        let expected = bucket["count"].as_u64().expect("count");
+        let (st, qb) = http_request(address, "GET", query, None);
+        assert_eq!(st, 200, "{query}: {qb}");
+        let view: Value = serde_json::from_str(&qb).expect("portfolio json");
+        assert_eq!(
+            view["totalItems"].as_u64().expect("totalItems"),
+            expected,
+            "status mismatch for {query}: {view}"
+        );
+    }
+
+    // Every team bucket (including unassigned) matches its portfolio query directly.
+    for bucket in stats["teamBreakdown"].as_array().expect("teamBreakdown") {
+        let query = bucket["query"].as_str().expect("query");
+        let expected = bucket["count"].as_u64().expect("count");
+        let (st, qb) = http_request(address, "GET", query, None);
+        assert_eq!(st, 200, "{query}: {qb}");
+        let view: Value = serde_json::from_str(&qb).expect("portfolio json");
+        assert_eq!(
+            view["totalItems"].as_u64().expect("totalItems"),
+            expected,
+            "team mismatch for {query}: {view}"
+        );
+    }
+
+    // Every assignee bucket (including unassigned) matches its portfolio query directly.
+    for bucket in stats["assigneeBreakdown"]
+        .as_array()
+        .expect("assigneeBreakdown")
+    {
+        let query = bucket["query"].as_str().expect("query");
+        let expected = bucket["count"].as_u64().expect("count");
+        let (st, qb) = http_request(address, "GET", query, None);
+        assert_eq!(st, 200, "{query}: {qb}");
+        let view: Value = serde_json::from_str(&qb).expect("portfolio json");
+        assert_eq!(
+            view["totalItems"].as_u64().expect("totalItems"),
+            expected,
+            "assignee mismatch for {query}: {view}"
+        );
+    }
+
+    // Impediment buckets match portfolio queries and never double-count.
+    for bucket in stats["impedimentBreakdown"]
+        .as_array()
+        .expect("impedimentBreakdown")
+    {
+        let query = bucket["query"].as_str().expect("query");
+        let expected = bucket["count"].as_u64().expect("count");
+        let (st, qb) = http_request(address, "GET", query, None);
+        assert_eq!(st, 200, "{query}: {qb}");
+        let view: Value = serde_json::from_str(&qb).expect("portfolio json");
+        assert_eq!(
+            view["totalItems"].as_u64().expect("totalItems"),
+            expected,
+            "impediment mismatch for {query}: {view}"
+        );
+    }
+
+    let impediments = stats["impediments"].as_array().expect("impediments");
+    assert_eq!(impediments.len(), 2, "{stats}");
+    for item in impediments {
+        let query = item["query"].as_str().expect("query");
+        let (st, qb) = http_request(address, "GET", query, None);
+        assert_eq!(st, 200, "{query}: {qb}");
+        let view: Value = serde_json::from_str(&qb).expect("portfolio json");
+        assert_eq!(view["totalItems"], 1, "{view}");
+        assert_eq!(
+            view["entries"][0]["canonicalKey"], item["canonicalKey"],
+            "{view}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_partial_source_is_not_zero_hides_other_actor_and_read_failure_is_retryable() {
+    let (alpha, _beta) = two_projects("hdb251-ac2");
+    let missing = alpha
+        .parent()
+        .expect("parent")
+        .join("missing-stats-hdb251");
+    let project = ProjectContext::open(&alpha).expect("project");
+    let state = LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let address = start_server(state).await;
+
+    // Switch to a foreign shell scope: never shows another actor's aggregates or zeros.
+    let (status, shell_body) = http_request(address, "GET", "/api/work/shell?actor=alice", None);
+    assert_eq!(status, 200, "{shell_body}");
+    let shell: Value = serde_json::from_str(&shell_body).expect("shell json");
+    let switch = serde_json::json!({
+        "account": "other-tenant",
+        "projectId": "proj-b",
+        "sourceId": "src-b",
+        "actor": "bob",
+    })
+    .to_string();
+    let (status, _) = http_request(address, "POST", "/api/work/scope", Some(&switch));
+    assert_eq!(status, 200);
+
+    let (status, body) = http_request(address, "GET", "/api/statistics", None);
+    assert_eq!(status, 200, "{body}");
+    let foreign: Value = serde_json::from_str(&body).expect("foreign json");
+    assert_eq!(foreign["coverageStatus"], "unknown", "{foreign}");
+    assert_eq!(foreign["partial"], true, "{foreign}");
+    assert_eq!(foreign["withheldSources"], 1, "{foreign}");
+    assert!(foreign["totalTasks"].is_null(), "{foreign}");
+    assert_eq!(foreign["impediments"], serde_json::json!([]));
+    assert!(!body.contains("Alpha one"), "{body}");
+
+    // Restore original scope.
+    let restore = serde_json::json!({
+        "account": shell["scope"]["account"],
+        "projectId": shell["scope"]["projectId"],
+        "sourceId": shell["scope"]["sourceId"],
+        "actor": "alice",
+    })
+    .to_string();
+    let (status, _) = http_request(address, "POST", "/api/work/scope", Some(&restore));
+    assert_eq!(status, 200);
+
+    // Partial multi-source statistics mark partial coverage and remain retryable.
+    let partial_path = format!(
+        "/api/statistics?source={}&source={}",
+        alpha.display(),
+        missing.display()
+    );
+    let (status, body) = http_request(address, "GET", &partial_path, None);
+    assert_eq!(status, 200, "{body}");
+    let partial: Value = serde_json::from_str(&body).expect("partial json");
+    assert_eq!(partial["coverageStatus"], "partial", "{partial}");
+    assert_eq!(partial["partial"], true, "{partial}");
+    assert_eq!(partial["failedSources"], 1, "{partial}");
+    assert_eq!(partial["retryable"], true, "{partial}");
+
+    // Unreadable tasks directory returns 503 retryable (never totalTasks: 0).
+    let tasks_dir = alpha.join("backlog/tasks");
+    let backup_dir = alpha.join("backlog/tasks-backup-hdb251");
+    fs::rename(&tasks_dir, &backup_dir).expect("move tasks dir");
+    fs::write(&tasks_dir, "not a directory").expect("write blocking file");
+
+    let (status, body) = http_request(address, "GET", "/api/statistics", None);
+    assert_eq!(status, 503, "{body}");
+    let failed: Value = serde_json::from_str(&body).expect("failed json");
+    assert_eq!(failed["coverageStatus"], "unknown", "{failed}");
+    assert_eq!(failed["partial"], true, "{failed}");
+    assert_eq!(failed["failedSources"], 1, "{failed}");
+    assert_eq!(failed["retryable"], true, "{failed}");
+    assert!(failed["totalTasks"].is_null(), "{failed}");
+
+    // Restoring the directory lets a retry succeed with real counts.
+    fs::remove_file(&tasks_dir).expect("remove blocking file");
+    fs::rename(&backup_dir, &tasks_dir).expect("restore tasks dir");
+    let (status, body) = http_request(address, "GET", "/api/statistics", None);
+    assert_eq!(status, 200, "{body}");
+    let retried: Value = serde_json::from_str(&body).expect("retried json");
+    assert_eq!(retried["coverageStatus"], "complete", "{retried}");
+    assert_eq!(retried["partial"], false, "{retried}");
+    assert_eq!(retried["totalTasks"], 6, "{retried}");
+
+    let _ = fs::remove_dir_all(&alpha);
+    let _ = fs::remove_dir_all(&_beta);
+}

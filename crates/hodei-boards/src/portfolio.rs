@@ -13,6 +13,7 @@
 //! as the receipt. The portfolio keeps no state of its own: no
 //! editable copies, no index files, no parallel journal.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -22,8 +23,9 @@ use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
     build_portfolio_view, open_portable_link, receipt_id, ExperienceScope, PortfolioEntry,
-    PortfolioError as CorePortfolioError, PortfolioSourceInput, PortfolioSourceState,
-    PortfolioTaskInput, PortfolioView, SourceRevision, WorkFilter, DEFAULT_MAX_SOURCE_AGE_SECS,
+    PortfolioError as CorePortfolioError, PortfolioSourceCoverage, PortfolioSourceInput,
+    PortfolioSourceState, PortfolioTaskInput, PortfolioView, SourceRevision, WorkFilter,
+    DEFAULT_MAX_SOURCE_AGE_SECS, ENTRY_BLOCKED, ENTRY_BLOCKED_UNKNOWN, ENTRY_UNKNOWN,
     PORTFOLIO_SCHEMA_VERSION,
 };
 use serde::Serialize;
@@ -655,4 +657,318 @@ pub fn render_portfolio_edit_plain(report: &PortfolioEditReport) -> String {
         report.revision,
         report.file_revision
     )
+}
+
+/// DTO schema version emitted by navigable portfolio statistics (HDB-251 / S21).
+pub const STATISTICS_SCHEMA_VERSION: u32 = 1;
+
+/// One navigable indicator bucket inside [`PortfolioStatistics`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsBucket {
+    /// Canonical dimension value (status, assignee, team, priority or impediment kind).
+    pub key: String,
+    /// Human-readable label matching the indicator card.
+    pub label: String,
+    /// Number of visible items matching this bucket.
+    pub count: usize,
+    /// Authorized query path that opens the exact items behind this indicator.
+    pub query: String,
+}
+
+/// One active impediment derived from the authorized portfolio view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsImpediment {
+    /// Complete canonical key of the impeded task.
+    pub canonical_key: String,
+    /// Visible task identifier inside its owning source.
+    pub task_id: String,
+    /// Task title.
+    pub title: String,
+    /// Current status as written.
+    pub status: String,
+    /// Impediment class: `blocked`, `blocked-unknown` or `unknown`.
+    pub kind: String,
+    /// Unique visible unresolved blocker canonical keys.
+    pub blocker_keys: Vec<String>,
+    /// Number of unresolved, withheld or unreadable dependencies in the closure.
+    pub unknown_dependency_count: usize,
+    /// Authorized query path to inspect this task's source entry.
+    pub query: String,
+}
+
+/// Single-aggregate navigable statistics projection over an authorized
+/// [`PortfolioView`] (HDB-251 / S21). Always produced in one pass per scope
+/// with explicit coverage and review timestamp so partial or failed sources
+/// are never misinterpreted as zero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortfolioStatistics {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Coverage status (`complete`, `partial` or `unknown`).
+    pub coverage_status: String,
+    /// True whenever any source is unavailable, stale, dirty, limited or denied.
+    pub partial: bool,
+    /// Sources that failed to read or hit a limit.
+    pub failed_sources: usize,
+    /// Sources withheld from the caller by authorization.
+    pub withheld_sources: usize,
+    /// Review instant (Unix seconds) when this aggregate was computed.
+    pub reviewed_at_unix: i64,
+    /// Review instant formatted in UTC RFC-3339 (`YYYY-MM-DDTHH:MM:SSZ`).
+    pub reviewed_at: String,
+    /// True when the caller may retry after a partial or failed read.
+    pub retryable: bool,
+    /// Number of backend aggregates read for this scope (always 1).
+    pub aggregate_requests: usize,
+    /// Base authorized query path to reopen the full collection.
+    pub base_query: String,
+    /// Breakdown by status in configured order (plus any extra observed statuses).
+    pub status_breakdown: Vec<StatisticsBucket>,
+    /// Breakdown by assignee (sorted; `unassigned` included when present).
+    pub assignee_breakdown: Vec<StatisticsBucket>,
+    /// Breakdown by planning team (sorted; `unassigned` included when present).
+    pub team_breakdown: Vec<StatisticsBucket>,
+    /// Breakdown by impediment class (`blocked`, `blocked-unknown`, `unknown`).
+    pub impediment_breakdown: Vec<StatisticsBucket>,
+    /// Active impediments requiring attention (no double counting).
+    pub impediments: Vec<StatisticsImpediment>,
+    /// Per-source coverage metadata inherited from the portfolio view.
+    pub sources: Vec<PortfolioSourceCoverage>,
+}
+
+fn pct_encode_query_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Formats a Unix timestamp in seconds as UTC `YYYY-MM-DDTHH:MM:SSZ`
+/// without external date crates.
+#[must_use]
+pub fn format_unix_rfc3339(unix_secs: i64) -> String {
+    let days = unix_secs.div_euclid(86_400);
+    let secs_of_day = unix_secs.rem_euclid(86_400);
+    let hour = secs_of_day / 3_600;
+    let minute = (secs_of_day % 3_600) / 60;
+    let second = secs_of_day % 60;
+
+    // Howard Hinnant's civil-from-days algorithm.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn append_query_param(base: &str, key: &str, value: &str) -> String {
+    let sep = if base.contains('?') { '&' } else { '?' };
+    format!("{base}{sep}{key}={}", pct_encode_query_value(value))
+}
+
+/// Builds a single-aggregate navigable statistics projection over an already
+/// authorized [`PortfolioView`].
+///
+/// `assignee_index` maps `(task_id)` or `(source_id, task_id)` to the task's
+/// assignees so assignee counts match the visible corpus in one pass without
+/// re-reading files or issuing per-card queries.
+/// `extra_failed_sources` captures partial read failures outside the portfolio
+/// loader (for example, an unreadable archive directory).
+#[must_use]
+pub fn build_portfolio_statistics(
+    view: &PortfolioView,
+    configured_statuses: &[String],
+    tasks: &[Task],
+    base_query: &str,
+    reviewed_at_unix: i64,
+    extra_failed_sources: usize,
+) -> PortfolioStatistics {
+    let failed_sources = view.failed_sources + extra_failed_sources;
+    let partial = view.partial || extra_failed_sources > 0;
+    let coverage_status = if extra_failed_sources > 0 && view.coverage_status == "complete" {
+        "partial".to_string()
+    } else {
+        view.coverage_status.clone()
+    };
+    let retryable = partial || coverage_status != "complete";
+
+    // Build status breakdown preserving configured statuses first.
+    let mut status_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for entry in &view.entries {
+        let canonical = configured_statuses
+            .iter()
+            .find(|status| status.trim().eq_ignore_ascii_case(entry.status.trim()))
+            .cloned()
+            .unwrap_or_else(|| entry.status.clone());
+        *status_counts.entry(canonical).or_insert(0) += 1;
+    }
+    let mut status_breakdown = Vec::new();
+    for status in configured_statuses {
+        let count = status_counts.remove(status).unwrap_or(0);
+        status_breakdown.push(StatisticsBucket {
+            key: status.clone(),
+            label: status.clone(),
+            count,
+            query: append_query_param(base_query, "status", status),
+        });
+    }
+    for (status, count) in status_counts {
+        status_breakdown.push(StatisticsBucket {
+            key: status.clone(),
+            label: status.clone(),
+            count,
+            query: append_query_param(base_query, "status", &status),
+        });
+    }
+
+    // Build assignee breakdown from the visible corpus matching portfolio entries.
+    let mut task_assignees: BTreeMap<&str, &[String]> = BTreeMap::new();
+    for task in tasks {
+        task_assignees.insert(task.id.as_str(), task.assignee.as_slice());
+    }
+    let mut assignee_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut unassigned_count = 0usize;
+    for entry in &view.entries {
+        match task_assignees.get(entry.task_id.as_str()) {
+            Some(assignees) if !assignees.is_empty() => {
+                for raw in *assignees {
+                    let trimmed = raw.trim();
+                    if !trimmed.is_empty() {
+                        *assignee_counts.entry(trimmed.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+            _ => unassigned_count += 1,
+        }
+    }
+    let mut assignee_breakdown: Vec<StatisticsBucket> = assignee_counts
+        .into_iter()
+        .map(|(assignee, count)| StatisticsBucket {
+            query: append_query_param(base_query, "assignee", &assignee),
+            label: assignee.clone(),
+            key: assignee,
+            count,
+        })
+        .collect();
+    if unassigned_count > 0 {
+        assignee_breakdown.push(StatisticsBucket {
+            key: "unassigned".to_string(),
+            label: "Unassigned".to_string(),
+            count: unassigned_count,
+            query: append_query_param(base_query, "unassignedAssignee", "true"),
+        });
+    }
+
+    // Build team breakdown from planning metadata carried by PortfolioEntry.
+    let mut team_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut no_team_count = 0usize;
+    for entry in &view.entries {
+        match entry.team.as_deref().map(str::trim) {
+            Some(team) if !team.is_empty() => {
+                *team_counts.entry(team.to_string()).or_insert(0) += 1;
+            }
+            _ => no_team_count += 1,
+        }
+    }
+    let mut team_breakdown: Vec<StatisticsBucket> = team_counts
+        .into_iter()
+        .map(|(team, count)| StatisticsBucket {
+            query: append_query_param(base_query, "team", &team),
+            label: team.clone(),
+            key: team,
+            count,
+        })
+        .collect();
+    if no_team_count > 0 && !team_breakdown.is_empty() {
+        team_breakdown.push(StatisticsBucket {
+            key: "unassigned".to_string(),
+            label: "Unassigned".to_string(),
+            count: no_team_count,
+            query: append_query_param(base_query, "unassignedTeam", "true"),
+        });
+    }
+
+    // Build impediment breakdown and list directly from PortfolioView entries.
+    let mut blocked_count = 0usize;
+    let mut blocked_unknown_count = 0usize;
+    let mut unknown_count = 0usize;
+    let mut impediments = Vec::new();
+    for entry in &view.entries {
+        let is_impediment = matches!(
+            entry.state.as_str(),
+            ENTRY_BLOCKED | ENTRY_BLOCKED_UNKNOWN | ENTRY_UNKNOWN
+        );
+        if !is_impediment {
+            continue;
+        }
+        match entry.state.as_str() {
+            ENTRY_BLOCKED => blocked_count += 1,
+            ENTRY_BLOCKED_UNKNOWN => blocked_unknown_count += 1,
+            ENTRY_UNKNOWN => unknown_count += 1,
+            _ => {}
+        }
+        impediments.push(StatisticsImpediment {
+            canonical_key: entry.canonical_key.clone(),
+            task_id: entry.task_id.clone(),
+            title: entry.title.clone(),
+            status: entry.status.clone(),
+            kind: entry.state.clone(),
+            blocker_keys: entry.transitive_blocker_keys.clone(),
+            unknown_dependency_count: entry.transitive_unknown_count,
+            query: append_query_param(base_query, "key", &entry.canonical_key),
+        });
+    }
+    let impediment_breakdown = vec![
+        StatisticsBucket {
+            key: ENTRY_BLOCKED.to_string(),
+            label: "Blocked".to_string(),
+            count: blocked_count,
+            query: append_query_param(base_query, "impediment", ENTRY_BLOCKED),
+        },
+        StatisticsBucket {
+            key: ENTRY_BLOCKED_UNKNOWN.to_string(),
+            label: "Blocked (unknown dependency)".to_string(),
+            count: blocked_unknown_count,
+            query: append_query_param(base_query, "impediment", ENTRY_BLOCKED_UNKNOWN),
+        },
+        StatisticsBucket {
+            key: ENTRY_UNKNOWN.to_string(),
+            label: "Unknown dependency state".to_string(),
+            count: unknown_count,
+            query: append_query_param(base_query, "impediment", ENTRY_UNKNOWN),
+        },
+    ];
+
+    PortfolioStatistics {
+        schema_version: STATISTICS_SCHEMA_VERSION,
+        coverage_status,
+        partial,
+        failed_sources,
+        withheld_sources: view.withheld_sources,
+        reviewed_at_unix,
+        reviewed_at: format_unix_rfc3339(reviewed_at_unix),
+        retryable,
+        aggregate_requests: 1,
+        base_query: base_query.to_string(),
+        status_breakdown,
+        assignee_breakdown,
+        team_breakdown,
+        impediment_breakdown,
+        impediments,
+        sources: view.sources.clone(),
+    }
 }
