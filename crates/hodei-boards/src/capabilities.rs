@@ -139,7 +139,7 @@ impl Permission {
 /// this binary are local-profile surfaces: in hosted mode they refuse
 /// to serve records (HDB-27), so every catalogued capability is
 /// present but denied there, never silently absent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Profile {
     /// Local single-user filesystem profile.
     Local,
@@ -1645,8 +1645,8 @@ fn cli_only_capabilities() -> Vec<Capability> {
             }),
             mcp_tool: None,
             webmcp_tool: None,
-            required: Vec::new(),
-            properties: vec!["actor".to_string()],
+            required: vec!["id".to_string()],
+            properties: vec!["actor".to_string(), "id".to_string()],
             conditional_properties: Vec::new(),
             conditional_note: None,
             output: output_summary("read-only"),
@@ -1792,6 +1792,7 @@ fn capability_json(capability: &Capability) -> Value {
     }
     let mut document = json!({
         "id": capability.id,
+        "version": CATALOG_SCHEMA_VERSION,
         "title": capability.title,
         "description": capability.description,
         "permission": capability.permission.as_str(),
@@ -1839,7 +1840,379 @@ pub fn discover(request: &DiscoveryRequest) -> Value {
         "surface": request.surface.map(|s| s.as_str()),
         "count": count,
         "capabilities": listed,
+        "uncataloguedGaps": uncatalogued_gaps_json(),
     })
+}
+
+/// Real CLI command areas that have handlers in this binary but no
+/// catalog capability id or surface alias yet (HDB-235). Kept
+/// explicit so callers can see the gaps without inventing aliases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UncataloguedGap {
+    /// Command area name as exposed by the CLI.
+    pub area: &'static str,
+    /// Exact existing CLI command path.
+    pub cli_command: &'static str,
+    /// Factual reason no catalog alias is announced.
+    pub reason: &'static str,
+}
+
+/// Uncatalogued CLI areas: `work`, `plan`, `execution`, and `fabric`.
+pub const UNCATALOGUED_GAPS: &[UncataloguedGap] = &[
+    UncataloguedGap {
+        area: "work",
+        cli_command: "work <subcommand>",
+        reason: "CLI handler exists; no catalog capability id or MCP/WebMCP alias is declared.",
+    },
+    UncataloguedGap {
+        area: "plan",
+        cli_command: "plan <subcommand>",
+        reason: "CLI handler exists; no catalog capability id or MCP/WebMCP alias is declared.",
+    },
+    UncataloguedGap {
+        area: "execution",
+        cli_command: "task execution <operation> <id>",
+        reason: "CLI handler exists; no catalog capability id or MCP/WebMCP alias is declared.",
+    },
+    UncataloguedGap {
+        area: "fabric",
+        cli_command: "task fabric <operation> <id>",
+        reason: "CLI handler exists; no catalog capability id or MCP/WebMCP alias is declared.",
+    },
+];
+
+/// Returns the explicit inventory of uncatalogued CLI areas.
+#[must_use]
+pub fn uncatalogued_gaps() -> &'static [UncataloguedGap] {
+    UNCATALOGUED_GAPS
+}
+
+fn uncatalogued_gaps_json() -> Value {
+    Value::Array(
+        UNCATALOGUED_GAPS
+            .iter()
+            .map(|gap| {
+                json!({
+                    "area": gap.area,
+                    "cliCommand": gap.cli_command,
+                    "reason": gap.reason,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Active surface handler registry used to cross-check catalog
+/// declarations against handlers actually registered at runtime
+/// (HDB-235). Removing a handler from this registry causes discovery
+/// to omit the capability and registry description to return
+/// `unavailable` with reason `handler-unavailable`.
+#[derive(Debug, Clone, Default)]
+pub struct HandlerRegistry {
+    registered: std::collections::HashSet<(Surface, &'static str)>,
+}
+
+impl HandlerRegistry {
+    /// Builds a registry containing every handler declared in the
+    /// live catalog.
+    #[must_use]
+    pub fn from_catalog() -> Self {
+        let mut registered = std::collections::HashSet::new();
+        for capability in catalog() {
+            if let Some(cli) = capability.cli {
+                registered.insert((Surface::Cli, cli.command));
+            }
+            if let Some(tool) = capability.mcp_tool {
+                registered.insert((Surface::Mcp, tool));
+            }
+            if let Some(tool) = capability.webmcp_tool {
+                registered.insert((Surface::WebMcp, tool));
+            }
+        }
+        Self { registered }
+    }
+
+    /// Removes one handler handle from a surface registry.
+    pub fn remove(&mut self, surface: Surface, handle: &str) -> bool {
+        let target = self
+            .registered
+            .iter()
+            .copied()
+            .find(|(s, h)| *s == surface && *h == handle);
+        match target {
+            Some(entry) => self.registered.remove(&entry),
+            None => false,
+        }
+    }
+
+    /// Returns whether a capability has at least one registered
+    /// handler on the requested surface.
+    #[must_use]
+    pub fn has_handler(&self, capability: &Capability, surface: Option<Surface>) -> bool {
+        match surface {
+            None => {
+                capability
+                    .cli
+                    .is_some_and(|cli| self.registered.contains(&(Surface::Cli, cli.command)))
+                    || capability
+                        .mcp_tool
+                        .is_some_and(|tool| self.registered.contains(&(Surface::Mcp, tool)))
+                    || capability
+                        .webmcp_tool
+                        .is_some_and(|tool| self.registered.contains(&(Surface::WebMcp, tool)))
+            }
+            Some(Surface::Cli) => capability
+                .cli
+                .is_some_and(|cli| self.registered.contains(&(Surface::Cli, cli.command))),
+            Some(Surface::Mcp) => capability
+                .mcp_tool
+                .is_some_and(|tool| self.registered.contains(&(Surface::Mcp, tool))),
+            Some(Surface::WebMcp) => capability
+                .webmcp_tool
+                .is_some_and(|tool| self.registered.contains(&(Surface::WebMcp, tool))),
+        }
+    }
+}
+
+/// Availability verdict when crossing catalog declarations with
+/// profile, permission, and active handler registration (HDB-235).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolAvailability {
+    /// Declared, permitted for this actor/profile, and registered.
+    Available,
+    /// Declared and permitted, but no handler is registered on the
+    /// requested surface.
+    Unavailable,
+    /// Declared, but denied for this profile or presented permission.
+    Denied,
+    /// Unknown id, unsupported version, or absent from the surface.
+    Absent,
+}
+
+impl ToolAvailability {
+    /// Stable status string used in discovery/description documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Unavailable => "unavailable",
+            Self::Denied => "denied",
+            Self::Absent => "absent",
+        }
+    }
+}
+
+/// Result of describing one capability against an active
+/// [`HandlerRegistry`].
+#[derive(Debug, Clone)]
+pub struct RegistryDescription {
+    /// Four-way verdict including `unavailable`.
+    pub status: ToolAvailability,
+    /// Machine-readable reason code.
+    pub reason: &'static str,
+    /// Versioned description document.
+    pub document: Value,
+}
+
+/// Discovers capabilities available to `request` after cross-checking
+/// each catalog entry against `registry`. Capabilities whose handler
+/// was removed are omitted from `capabilities` and reported under
+/// `unavailable` with reason `handler-unavailable`.
+#[must_use]
+pub fn discover_with_registry(request: &DiscoveryRequest, registry: &HandlerRegistry) -> Value {
+    let permissions = request.effective_permissions();
+    let supported = request.version_supported();
+    let mut listed: Vec<Value> = Vec::new();
+    let mut unavailable: Vec<Value> = Vec::new();
+    if supported {
+        for capability in catalog() {
+            if !handles_on(capability, request.surface) {
+                continue;
+            }
+            if !permissions.contains(&capability.permission) {
+                continue;
+            }
+            if registry.has_handler(capability, request.surface) {
+                listed.push(capability_json(capability));
+            } else {
+                unavailable.push(json!({
+                    "id": capability.id,
+                    "status": ToolAvailability::Unavailable.as_str(),
+                    "reason": "handler-unavailable",
+                    "surface": request.surface.map(Surface::as_str),
+                }));
+            }
+        }
+    }
+    let count = listed.len();
+    json!({
+        "schemaVersion": CATALOG_SCHEMA_VERSION,
+        "kind": "capability-discovery",
+        "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "actor": request.actor,
+        "profile": request.profile.as_str(),
+        "requestedVersion": request.version,
+        "versionStatus": if supported { "supported" } else { "unsupported" },
+        "permissions": permissions.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
+        "surface": request.surface.map(|s| s.as_str()),
+        "count": count,
+        "capabilities": listed,
+        "unavailable": unavailable,
+        "uncataloguedGaps": uncatalogued_gaps_json(),
+    })
+}
+
+/// Describes one capability for `request` against `registry`.
+/// Distinguishes `absent`, `denied`, `unavailable`, and `available`.
+#[must_use]
+pub fn describe_with_registry(
+    id: &str,
+    request: &DiscoveryRequest,
+    registry: &HandlerRegistry,
+) -> RegistryDescription {
+    let (status, reason, capability) = match find_capability(id) {
+        None => (ToolAvailability::Absent, "unknown-capability", None),
+        Some(capability) => {
+            if !request.version_supported() {
+                (
+                    ToolAvailability::Absent,
+                    "unsupported-version",
+                    Some(capability),
+                )
+            } else if !handles_on(capability, request.surface) {
+                (ToolAvailability::Absent, "not-on-surface", Some(capability))
+            } else if request.profile == Profile::Hosted {
+                (ToolAvailability::Denied, "hosted-profile", Some(capability))
+            } else if !request
+                .effective_permissions()
+                .contains(&capability.permission)
+            {
+                (
+                    ToolAvailability::Denied,
+                    "permission-denied",
+                    Some(capability),
+                )
+            } else if !registry.has_handler(capability, request.surface) {
+                (
+                    ToolAvailability::Unavailable,
+                    "handler-unavailable",
+                    Some(capability),
+                )
+            } else {
+                (ToolAvailability::Available, "ok", Some(capability))
+            }
+        }
+    };
+    let shown = match status {
+        ToolAvailability::Available | ToolAvailability::Denied => capability,
+        ToolAvailability::Absent | ToolAvailability::Unavailable => None,
+    };
+    let document = json!({
+        "schemaVersion": CATALOG_SCHEMA_VERSION,
+        "kind": "capability-description",
+        "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "id": id,
+        "status": status.as_str(),
+        "reason": reason,
+        "actor": request.actor,
+        "profile": request.profile.as_str(),
+        "requestedVersion": request.version,
+        "surface": request.surface.map(|s| s.as_str()),
+        "capability": shown.map(capability_json),
+    });
+    RegistryDescription {
+        status,
+        reason,
+        document,
+    }
+}
+
+/// Context key for [`DiscoveryCache`]: one cached discovery load per
+/// `(profile, version, surface, actor, presented)`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DiscoveryCacheKey {
+    /// Serving profile.
+    pub profile: Profile,
+    /// Requested catalog version.
+    pub version: u32,
+    /// Requested surface filter.
+    pub surface: Option<Surface>,
+    /// Requesting actor identifier.
+    pub actor: Option<String>,
+    /// Presented permission filter.
+    pub presented: Option<Permission>,
+}
+
+impl From<&DiscoveryRequest> for DiscoveryCacheKey {
+    fn from(request: &DiscoveryRequest) -> Self {
+        Self {
+            profile: request.profile,
+            version: request.version,
+            surface: request.surface,
+            actor: request.actor.clone(),
+            presented: request.presented,
+        }
+    }
+}
+
+/// Single-entry cache keeping one discovery load per profile, version,
+/// surface, actor, and permission context, invalidating automatically
+/// whenever any part of the context changes (HDB-235).
+#[derive(Debug, Clone, Default)]
+pub struct DiscoveryCache {
+    key: Option<DiscoveryCacheKey>,
+    document: Option<Value>,
+    loads: usize,
+}
+
+impl DiscoveryCache {
+    /// Creates an empty discovery cache.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Number of discovery evaluations performed since creation.
+    #[must_use]
+    pub const fn loads(&self) -> usize {
+        self.loads
+    }
+
+    /// Explicitly invalidates the cached document.
+    pub fn invalidate(&mut self) {
+        self.key = None;
+        self.document = None;
+    }
+
+    /// Loads the discovery document for `request` using the full
+    /// catalog registry, reusing the cached document when the context
+    /// key matches and invalidating on any context change.
+    pub fn load(&mut self, request: &DiscoveryRequest) -> &Value {
+        let next_key = DiscoveryCacheKey::from(request);
+        if self.key.as_ref() != Some(&next_key) || self.document.is_none() {
+            self.document = Some(discover(request));
+            self.key = Some(next_key);
+            self.loads += 1;
+        }
+        self.document.as_ref().expect("cache populated")
+    }
+
+    /// Loads the discovery document for `request` against `registry`,
+    /// reusing the cached document when the context key matches and
+    /// invalidating on any context change.
+    pub fn load_with_registry(
+        &mut self,
+        request: &DiscoveryRequest,
+        registry: &HandlerRegistry,
+    ) -> &Value {
+        let next_key = DiscoveryCacheKey::from(request);
+        if self.key.as_ref() != Some(&next_key) || self.document.is_none() {
+            self.document = Some(discover_with_registry(request, registry));
+            self.key = Some(next_key);
+            self.loads += 1;
+        }
+        self.document.as_ref().expect("cache populated")
+    }
 }
 
 /// Verdict of a `describe` answer. `Absent` and `Denied` are distinct
@@ -2847,5 +3220,157 @@ mod tests {
             );
         }
         assert_eq!(validate_webmcp_create_title("  QA  "), Ok("QA".to_string()));
+    }
+
+    #[test]
+    fn catalog_every_operation_declares_version_fields_and_effect() {
+        let document = discover(&local_request());
+        let entries = document["capabilities"]
+            .as_array()
+            .expect("capabilities array");
+        assert_eq!(entries.len(), catalog().len());
+        for entry in entries {
+            let id = entry["id"].as_str().expect("id");
+            assert_eq!(
+                entry["version"],
+                json!(CATALOG_SCHEMA_VERSION),
+                "missing version on {id}"
+            );
+            assert!(entry["input"]["required"].is_array(), "required on {id}");
+            assert!(
+                entry["input"]["properties"].is_array(),
+                "properties on {id}"
+            );
+            let effects = entry["effects"].as_str().expect("effects");
+            assert!(
+                ["read-only", "write", "destructive"].contains(&effects),
+                "unexpected effect {effects} on {id}"
+            );
+        }
+        let why = describe("task.why", &local_request());
+        assert_eq!(why.status, DescribeStatus::Available);
+        assert_eq!(why.document["capability"]["version"], json!(CATALOG_SCHEMA_VERSION));
+        assert_eq!(why.document["capability"]["effects"], json!("read-only"));
+        assert_eq!(why.document["capability"]["input"]["required"], json!(["id"]));
+        assert_eq!(
+            why.document["capability"]["input"]["properties"],
+            json!(["actor", "id"])
+        );
+    }
+
+    #[test]
+    fn uncatalogued_gaps_map_work_plan_execution_and_fabric_without_aliases() {
+        let gaps = uncatalogued_gaps();
+        let areas: Vec<&str> = gaps.iter().map(|gap| gap.area).collect();
+        assert_eq!(areas, ["work", "plan", "execution", "fabric"]);
+        for gap in gaps {
+            assert!(!gap.cli_command.is_empty());
+            assert!(!gap.reason.is_empty());
+            assert!(
+                find_capability(gap.area).is_none(),
+                "must not invent catalog alias for {}",
+                gap.area
+            );
+        }
+        let document = discover(&local_request());
+        assert_eq!(
+            document["uncataloguedGaps"].as_array().expect("gaps").len(),
+            4
+        );
+    }
+
+    #[test]
+    fn handler_removal_reports_unavailable_with_reason_and_omits_from_discover() {
+        let mut registry = HandlerRegistry::from_catalog();
+        let mut request = local_request();
+        request.surface = Some(Surface::Mcp);
+        request.actor = Some("alice".to_string());
+
+        assert!(registry.remove(Surface::Mcp, "task_view"));
+        let discovered = discover_with_registry(&request, &registry);
+        let ids = listed_ids(&discovered);
+        assert!(!ids.contains(&"task.view".to_string()));
+        let unavailable = discovered["unavailable"]
+            .as_array()
+            .expect("unavailable array");
+        assert!(
+            unavailable
+                .iter()
+                .any(|entry| entry["id"] == json!("task.view")
+                    && entry["reason"] == json!("handler-unavailable")),
+            "{unavailable:?}"
+        );
+
+        let described = describe_with_registry("task.view", &request, &registry);
+        assert_eq!(described.status, ToolAvailability::Unavailable);
+        assert_eq!(described.reason, "handler-unavailable");
+        assert_eq!(described.document["status"], json!("unavailable"));
+        assert!(described.document["capability"].is_null());
+        assert_eq!(described.document["actor"], json!("alice"));
+    }
+
+    #[test]
+    fn permission_removal_reports_denied_and_never_announces_other_actor() {
+        let registry = HandlerRegistry::from_catalog();
+        let mut writer = local_request();
+        writer.actor = Some("alice".to_string());
+        writer.presented = Some(Permission::Write);
+        writer.surface = Some(Surface::Mcp);
+
+        let mut reader = local_request();
+        reader.actor = Some("bob".to_string());
+        reader.presented = Some(Permission::Read);
+        reader.surface = Some(Surface::Mcp);
+
+        let reader_doc = discover_with_registry(&reader, &registry);
+        assert_eq!(reader_doc["actor"], json!("bob"));
+        assert!(!listed_ids(&reader_doc).contains(&"task.create".to_string()));
+        assert!(listed_ids(&discover_with_registry(&writer, &registry))
+            .contains(&"task.create".to_string()));
+
+        let denied = describe_with_registry("task.create", &reader, &registry);
+        assert_eq!(denied.status, ToolAvailability::Denied);
+        assert_eq!(denied.reason, "permission-denied");
+        assert_eq!(denied.document["actor"], json!("bob"));
+    }
+
+    #[test]
+    fn discovery_cache_loads_once_per_context_and_invalidates_on_change() {
+        let mut cache = DiscoveryCache::new();
+        let mut alice = local_request();
+        alice.actor = Some("alice".to_string());
+        alice.presented = Some(Permission::Write);
+
+        let first_actor = cache.load(&alice)["actor"].clone();
+        assert_eq!(first_actor, json!("alice"));
+        assert_eq!(cache.loads(), 1);
+
+        // Same context reuses the cached load.
+        let _ = cache.load(&alice);
+        assert_eq!(cache.loads(), 1);
+
+        // Switching actor invalidates and reloads.
+        let mut bob = alice.clone();
+        bob.actor = Some("bob".to_string());
+        bob.presented = Some(Permission::Read);
+        let bob_doc = cache.load(&bob);
+        assert_eq!(bob_doc["actor"], json!("bob"));
+        assert!(!listed_ids(bob_doc).contains(&"task.create".to_string()));
+        assert_eq!(cache.loads(), 2);
+
+        // Switching profile invalidates and reloads.
+        let hosted = DiscoveryRequest::new(Profile::Hosted);
+        assert_eq!(cache.load(&hosted)["count"], json!(0));
+        assert_eq!(cache.loads(), 3);
+
+        // Switching version invalidates and reloads.
+        let mut v2 = alice.clone();
+        v2.version = CATALOG_SCHEMA_VERSION + 1;
+        assert_eq!(cache.load(&v2)["versionStatus"], json!("unsupported"));
+        assert_eq!(cache.loads(), 4);
+
+        cache.invalidate();
+        let _ = cache.load(&alice);
+        assert_eq!(cache.loads(), 5);
     }
 }

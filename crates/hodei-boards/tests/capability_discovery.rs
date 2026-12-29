@@ -522,7 +522,7 @@ const GOLDEN: &[&str] = &[
     "task.search|read|read-only|true|true|cli,mcp,webmcp|",
     "task.semantic-explain|read|read-only|true|true|cli,mcp|id",
     "task.view|read|read-only|true|true|cli,mcp|id",
-    "task.why|read|read-only|true|true|cli|",
+    "task.why|read|read-only|true|true|cli|id",
 ];
 
 /// Synthesizes one schema-valid value for a field, by its declared
