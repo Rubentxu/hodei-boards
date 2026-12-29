@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import {
   BOARDS_ERROR_CODES,
+  CAPABILITIES,
   CapabilitiesDescribeInput,
   CapabilitiesDiscoverInput,
   CapabilityManifestEntry,
@@ -227,6 +228,382 @@ function validateNextPreview(
  * uniqueness (via `context explain`) before any write, and the
  * catalog version (refused, never silently downgraded).
  */
+export type DeclarativeOutcomeStatus =
+  | "pending_confirmation"
+  | "succeeded"
+  | "rejected";
+
+export type DeclarativeProfile = "read" | "write";
+
+export type DeclarativeOperationKind =
+  | "read"
+  | "preview"
+  | "write"
+  | "destructive";
+
+export interface DeclarativeExample {
+  op: string;
+  payload: Record<string, unknown>;
+  contract: CapabilityManifestEntry;
+  operationKind: DeclarativeOperationKind;
+  requiresConfirmation: boolean;
+  mutatesState: boolean;
+  requiredFields: ReadonlyArray<string>;
+  description: string;
+}
+
+export interface DeclarativeInputIssue {
+  field: string;
+  code: "MISSING_REQUIRED_FIELD" | "INVALID_TYPE" | "EMPTY_VALUE";
+  message: string;
+}
+
+export interface DeclarativeValidationResult {
+  valid: boolean;
+  op: string;
+  missingFields: ReadonlyArray<string>;
+  issues: ReadonlyArray<DeclarativeInputIssue>;
+  contract: CapabilityManifestEntry | null;
+  operationKind: DeclarativeOperationKind | null;
+  requiresConfirmation: boolean;
+  mutatesState: boolean;
+}
+
+export interface DeclarativeOperationRequest {
+  op: string;
+  payload?: Record<string, unknown>;
+  profile?: DeclarativeProfile;
+  actor?: string;
+  surface?: "cli" | "mcp" | "webmcp";
+  version?: number;
+  confirmed?: boolean;
+  httpStatus?: number;
+}
+
+export interface DeclarativeOperationResult<T = unknown> {
+  status: DeclarativeOutcomeStatus;
+  op: string;
+  operationKind: DeclarativeOperationKind | null;
+  requiresConfirmation: boolean;
+  executed: boolean;
+  mutated: boolean;
+  code: string;
+  message: string;
+  missingFields: ReadonlyArray<string>;
+  httpStatus?: number;
+  exitStatus?: number;
+  contract: CapabilityManifestEntry | null;
+  data?: T;
+}
+
+const SENSITIVE_KEY_PATTERN =
+  /((?:"|')?(?:authorization|cookie|set-cookie|password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|private[_-]?key|credential|token)(?:"|')?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi;
+const BEARER_PATTERN = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gi;
+const KNOWN_SECRET_PREFIX_PATTERN =
+  /\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g;
+
+/**
+ * Redacts likely credentials and secret values from diagnostic
+ * messages while preserving field names and machine error codes.
+ */
+export function redactSensitiveText(text: string): string {
+  return text
+    .replace(BEARER_PATTERN, "$1 [REDACTED]")
+    .replace(KNOWN_SECRET_PREFIX_PATTERN, "[REDACTED]")
+    .replace(SENSITIVE_KEY_PATTERN, (_match, prefix: string) => {
+      if (prefix.includes('"')) {
+        return `${prefix}"[REDACTED]"`;
+      }
+      if (prefix.includes("'")) {
+        return `${prefix}'[REDACTED]'`;
+      }
+      return `${prefix}[REDACTED]`;
+    });
+}
+
+function isHttpSuccess(status: number): boolean {
+  return Number.isInteger(status) && status >= 200 && status < 300;
+}
+
+function extractResponseHttpStatus(value: unknown): number | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const candidate = value.httpStatus ?? value.statusCode;
+  return typeof candidate === "number" && Number.isFinite(candidate)
+    ? candidate
+    : undefined;
+}
+
+/** Looks up one capability contract in the generated catalog. */
+export function findCapabilityContract(
+  op: string,
+): CapabilityManifestEntry | null {
+  return CAPABILITIES.find((entry) => entry.id === op) ?? null;
+}
+
+/**
+ * Classifies one capability contract so callers explicitly
+ * distinguish `change.preview` (read-only preview token mint)
+ * from writing operations such as `task.edit` or destructive ones.
+ */
+export function classifyOperation(
+  entry: CapabilityManifestEntry,
+): DeclarativeOperationKind {
+  if (entry.id === "change.preview") {
+    return "preview";
+  }
+  if (entry.effects === "destructive") {
+    return "destructive";
+  }
+  if (entry.permission === "write" || entry.effects === "write") {
+    return "write";
+  }
+  return "read";
+}
+
+function operationRequiresConfirmation(
+  entry: CapabilityManifestEntry,
+): boolean {
+  return entry.permission === "write" || entry.effects !== "read-only";
+}
+
+function exampleValueForField(field: string, op: string): unknown {
+  switch (field) {
+    case "actor":
+      return "agent-1";
+    case "acceptBy":
+      return "reviewer-1";
+    case "title":
+      return `Example ${op}`;
+    case "id":
+      return op.startsWith("capabilities.") ? "task.view" : "TASK-1";
+    case "taskId":
+      return "TASK-1";
+    case "token":
+      return "<preview-token>";
+    case "items":
+      return op === "change.preview"
+        ? [{ taskId: "TASK-1", edit: { status: "In Progress" } }]
+        : ["criterion-1"];
+    case "number":
+      return 1;
+    case "generation":
+      return 1;
+    case "body":
+      return "Example message";
+    case "content":
+      return "Example document content";
+    case "query":
+      return "example";
+    case "name":
+      return "M1";
+    case "from":
+      return "M1";
+    case "to":
+      return "M2";
+    case "method":
+      return "test";
+    case "producer":
+      return "sdk-console";
+    case "result":
+      return "pass";
+    default:
+      return `<${field}>`;
+  }
+}
+
+/**
+ * Builds a pure, contract-derived example for `op` without
+ * calling the transport or mutating any state.
+ */
+export function buildContractExample(op: string): DeclarativeExample {
+  const contract = findCapabilityContract(op);
+  if (contract === null) {
+    throw new BoardsError(
+      "CAPABILITY_UNAVAILABLE",
+      `unknown capability contract: ${op}`,
+    );
+  }
+  const payload: Record<string, unknown> = {};
+  for (const field of contract.required) {
+    payload[field] = exampleValueForField(field, op);
+  }
+  const operationKind = classifyOperation(contract);
+  const requiresConfirmation = operationRequiresConfirmation(contract);
+  const description =
+    operationKind === "preview"
+      ? "Read-only preview: validates and mints a preview token without mutating tasks."
+      : operationKind === "read"
+        ? "Read-only query: never mutates state."
+        : operationKind === "destructive"
+          ? "Destructive write: requires explicit confirmation before execution."
+          : "Write operation: requires explicit confirmation before execution.";
+  return {
+    op: contract.id,
+    payload,
+    contract,
+    operationKind,
+    requiresConfirmation,
+    mutatesState: requiresConfirmation,
+    requiredFields: [...contract.required],
+    description,
+  };
+}
+
+/** Lists pure contract-derived examples for every catalogued capability. */
+export function listContractExamples(): ReadonlyArray<DeclarativeExample> {
+  return [...CAPABILITIES]
+    .sort((left, right) => left.id.localeCompare(right.id))
+    .map((entry) => buildContractExample(entry.id));
+}
+
+/**
+ * Validates declarative input against the generated capability
+ * contract. Reports exact missing fields without exposing secrets
+ * or executing any side effects.
+ */
+export function validateDeclarativeOperation(
+  op: string,
+  payload?: unknown,
+): DeclarativeValidationResult {
+  const contract = findCapabilityContract(op);
+  if (contract === null) {
+    return {
+      valid: false,
+      op,
+      missingFields: [],
+      issues: [
+        {
+          field: "op",
+          code: "INVALID_TYPE",
+          message: `unknown capability contract: ${op}`,
+        },
+      ],
+      contract: null,
+      operationKind: null,
+      requiresConfirmation: false,
+      mutatesState: false,
+    };
+  }
+  const operationKind = classifyOperation(contract);
+  const requiresConfirmation = operationRequiresConfirmation(contract);
+  const missingFields: string[] = [];
+  const issues: DeclarativeInputIssue[] = [];
+
+  if (payload !== undefined && !isJsonObject(payload)) {
+    issues.push({
+      field: "payload",
+      code: "INVALID_TYPE",
+      message: "payload must be a JSON object",
+    });
+    return {
+      valid: false,
+      op,
+      missingFields: [...contract.required],
+      issues,
+      contract,
+      operationKind,
+      requiresConfirmation,
+      mutatesState: requiresConfirmation,
+    };
+  }
+
+  const input = (payload ?? {}) as Record<string, unknown>;
+  for (const field of contract.required) {
+    const value = input[field];
+    if (!(field in input) || value === undefined || value === null) {
+      missingFields.push(field);
+      issues.push({
+        field,
+        code: "MISSING_REQUIRED_FIELD",
+        message: `missing required field: ${field}`,
+      });
+      continue;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+      missingFields.push(field);
+      issues.push({
+        field,
+        code: "EMPTY_VALUE",
+        message: `required field must not be empty: ${field}`,
+      });
+      continue;
+    }
+    if (field === "items" && (!Array.isArray(value) || value.length === 0)) {
+      issues.push({
+        field,
+        code: "INVALID_TYPE",
+        message: "required field items must be a non-empty array",
+      });
+    }
+  }
+
+  return {
+    valid: issues.length === 0,
+    op,
+    missingFields,
+    issues,
+    contract,
+    operationKind,
+    requiresConfirmation,
+    mutatesState: requiresConfirmation,
+  };
+}
+
+function pushStringFlag(args: string[], flag: string, value: unknown): void {
+  if (typeof value === "string" && value.trim() !== "") {
+    args.push(flag, value);
+  }
+}
+
+function buildDeclarativeCliArgs(
+  op: string,
+  payload: Record<string, unknown>,
+): string[] | null {
+  switch (op) {
+    case "task.create": {
+      const args = ["task", "create", String(payload.title)];
+      pushStringFlag(args, "--description", payload.description);
+      pushStringFlag(args, "--status", payload.status);
+      pushStringFlag(args, "--priority", payload.priority);
+      pushStringFlag(args, "--type", payload.type);
+      pushStringFlag(args, "--milestone", payload.milestone);
+      pushStringFlag(args, "--assignee", payload.assignee);
+      args.push("--json");
+      return args;
+    }
+    case "task.edit": {
+      const args = ["task", "edit", String(payload.id)];
+      pushStringFlag(args, "--title", payload.title);
+      pushStringFlag(args, "--description", payload.description);
+      pushStringFlag(args, "--status", payload.status);
+      pushStringFlag(args, "--priority", payload.priority);
+      pushStringFlag(args, "--type", payload.type);
+      pushStringFlag(args, "--milestone", payload.milestone);
+      pushStringFlag(args, "--assignee", payload.assignee);
+      pushStringFlag(args, "--expected-revision", payload.expectedRevision);
+      args.push("--json");
+      return args;
+    }
+    case "task.view":
+      return ["task", "view", String(payload.id), "--json"];
+    case "task.list": {
+      const args = ["task", "list"];
+      pushStringFlag(args, "--status", payload.status);
+      pushStringFlag(args, "--priority", payload.priority);
+      pushStringFlag(args, "--type", payload.type);
+      pushStringFlag(args, "--milestone", payload.milestone);
+      pushStringFlag(args, "--assignee", payload.assignee);
+      pushStringFlag(args, "--search", payload.search);
+      args.push("--json");
+      return args;
+    }
+    default:
+      return null;
+  }
+}
+
 export class BoardsClient {
   readonly transport: BoardsTransport;
   readonly projectRoot: string;
@@ -453,6 +830,339 @@ export class BoardsClient {
     }
     if (input.workspaceFile !== undefined) args.push("--workspace-file", input.workspaceFile);
     return this.runJson<Record<string, unknown>>(args);
+  }
+
+  /**
+   * Executes one contract-validated declarative operation with
+   * explicit separation between `pending_confirmation`, `succeeded`
+   * and `rejected`. Performs no automatic mutations when building
+   * examples, no blind retries, never reports success under a read
+   * profile for writing ops or with discordant HTTP status, and
+   * redacts sensitive values from diagnostic messages.
+   */
+  executeDeclarative(
+    request: DeclarativeOperationRequest,
+  ): DeclarativeOperationResult {
+    const requestedVersion = request.version ?? CATALOG_SCHEMA_VERSION;
+    const validation = validateDeclarativeOperation(request.op, request.payload);
+    const contract = validation.contract;
+
+    if (requestedVersion !== CATALOG_SCHEMA_VERSION) {
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed: false,
+        mutated: false,
+        code: "INCOMPATIBLE_VERSION",
+        message: `incompatible catalog version ${requestedVersion}; supported version is ${CATALOG_SCHEMA_VERSION}`,
+        missingFields: validation.missingFields,
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
+
+    if (contract === null) {
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: null,
+        requiresConfirmation: false,
+        executed: false,
+        mutated: false,
+        code: "CAPABILITY_UNAVAILABLE",
+        message: redactSensitiveText(`unknown capability contract: ${request.op}`),
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract: null,
+      };
+    }
+
+    if (!validation.valid) {
+      const detail =
+        validation.missingFields.length > 0
+          ? `missing required fields: ${validation.missingFields.join(", ")}`
+          : validation.issues.map((issue) => `${issue.field}: ${issue.message}`).join("; ");
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed: false,
+        mutated: false,
+        code: "INVALID_INPUT",
+        message: redactSensitiveText(detail),
+        missingFields: validation.missingFields,
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
+
+    if (request.profile === "read" && validation.requiresConfirmation) {
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: true,
+        executed: false,
+        mutated: false,
+        code: "READ_ONLY_PROFILE",
+        message: `operation ${request.op} has effect ${contract.effects} and is rejected under read profile`,
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
+
+    if (validation.requiresConfirmation && request.confirmed !== true) {
+      return {
+        status: "pending_confirmation",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: true,
+        executed: false,
+        mutated: false,
+        code: "CONFIRMATION_REQUIRED",
+        message: `confirmation required before executing ${validation.operationKind} operation ${request.op} (effect: ${contract.effects})`,
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
+
+    if (request.httpStatus !== undefined && !isHttpSuccess(request.httpStatus)) {
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed: false,
+        mutated: false,
+        code: "HTTP_STATUS_DISCORDANT",
+        message: `discordant HTTP status ${request.httpStatus}: operation was not marked as succeeded`,
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
+
+    const payload = (request.payload ?? {}) as Record<string, unknown>;
+    const actor =
+      typeof payload.actor === "string" ? payload.actor : request.actor;
+
+    try {
+      let data: unknown;
+      let exitStatus = 0;
+      let executed = true;
+
+      if (request.op === "change.preview") {
+        data = this.changePreview(
+          String(actor),
+          payload.items as PreviewItemRequestInput[],
+        );
+      } else if (request.op === "change.view") {
+        data = this.changeView(String(actor), String(payload.token));
+      } else if (request.op === "change.apply") {
+        data = this.changeApply(
+          String(actor),
+          String(payload.token),
+          typeof payload.batchId === "string" ? payload.batchId : undefined,
+        );
+      } else if (request.op === "capabilities.discover") {
+        data = this.discover({
+          actor,
+          permission: request.profile,
+          surface: request.surface,
+          version: requestedVersion,
+        });
+      } else if (request.op === "capabilities.describe") {
+        data = this.describeCapability(String(payload.id), {
+          id: String(payload.id),
+          actor,
+          permission: request.profile,
+          surface: request.surface,
+          version: requestedVersion,
+        });
+      } else if (request.op === "context.explain") {
+        data = this.explainDestination(
+          typeof payload.cwd === "string" ? payload.cwd : this.projectRoot,
+        );
+      } else if (request.op === "context.capsule") {
+        data = this.contextCapsule(
+          String(payload.id),
+          typeof payload.budget === "number" ? payload.budget : undefined,
+        );
+      } else if (request.op === "task.next") {
+        data =
+          payload.claim === true && request.confirmed === true
+            ? this.nextClaim(String(actor ?? "agent-1"))
+            : this.nextPreview();
+      } else if (request.op === "sync.run") {
+        data = this.syncRun(payload as SyncRunInput);
+      } else {
+        const cliArgs = buildDeclarativeCliArgs(request.op, payload);
+        if (cliArgs === null) {
+          executed = false;
+          return {
+            status: "rejected",
+            op: request.op,
+            operationKind: validation.operationKind,
+            requiresConfirmation: validation.requiresConfirmation,
+            executed,
+            mutated: false,
+            code: "CAPABILITY_UNAVAILABLE",
+            message: `no authorized SDK adapter bound for ${request.op}`,
+            missingFields: [],
+            httpStatus: request.httpStatus,
+            contract,
+          };
+        }
+        if (validation.mutatesState) {
+          this.requireUniqueDestination();
+        }
+        const raw = this.transport.run(cliArgs, this.projectRoot);
+        exitStatus = raw.status;
+        const parsed = parseJson(raw.stdout.trim());
+        const responseHttpStatus = extractResponseHttpStatus(parsed);
+        const effectiveHttpStatus = responseHttpStatus ?? request.httpStatus;
+
+        if (raw.status !== 0) {
+          const code = extractCode(raw.stdout, raw.stderr, parsed);
+          const rawMessage =
+            raw.stderr.trim() || raw.stdout.trim() || "command failed";
+          return {
+            status: "rejected",
+            op: request.op,
+            operationKind: validation.operationKind,
+            requiresConfirmation: validation.requiresConfirmation,
+            executed: true,
+            mutated: false,
+            code,
+            message: redactSensitiveText(rawMessage),
+            missingFields: [],
+            httpStatus: effectiveHttpStatus,
+            exitStatus: raw.status,
+            contract,
+          };
+        }
+
+        if (!isJsonObject(parsed)) {
+          return {
+            status: "rejected",
+            op: request.op,
+            operationKind: validation.operationKind,
+            requiresConfirmation: validation.requiresConfirmation,
+            executed: true,
+            mutated: false,
+            code: "INVALID_RESPONSE",
+            message: redactSensitiveText(
+              `expected a JSON document, got: ${raw.stdout.slice(0, 200)}`,
+            ),
+            missingFields: [],
+            httpStatus: effectiveHttpStatus,
+            exitStatus: raw.status,
+            contract,
+          };
+        }
+
+        if (
+          responseHttpStatus !== undefined &&
+          !isHttpSuccess(responseHttpStatus)
+        ) {
+          return {
+            status: "rejected",
+            op: request.op,
+            operationKind: validation.operationKind,
+            requiresConfirmation: validation.requiresConfirmation,
+            executed: true,
+            mutated: false,
+            code: "HTTP_STATUS_DISCORDANT",
+            message: redactSensitiveText(
+              `discordant HTTP status ${responseHttpStatus} with exit status ${raw.status}: ${String(parsed.message ?? "operation refused")}`,
+            ),
+            missingFields: [],
+            httpStatus: responseHttpStatus,
+            exitStatus: raw.status,
+            contract,
+          };
+        }
+
+        data = parsed;
+      }
+
+      const responseHttpStatus = extractResponseHttpStatus(data);
+      const effectiveHttpStatus = responseHttpStatus ?? request.httpStatus;
+      if (
+        responseHttpStatus !== undefined &&
+        !isHttpSuccess(responseHttpStatus)
+      ) {
+        return {
+          status: "rejected",
+          op: request.op,
+          operationKind: validation.operationKind,
+          requiresConfirmation: validation.requiresConfirmation,
+          executed,
+          mutated: false,
+          code: "HTTP_STATUS_DISCORDANT",
+          message: redactSensitiveText(
+            `discordant HTTP status ${responseHttpStatus} with exit status ${exitStatus}`,
+          ),
+          missingFields: [],
+          httpStatus: responseHttpStatus,
+          exitStatus,
+          contract,
+        };
+      }
+
+      return {
+        status: "succeeded",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed,
+        mutated: validation.mutatesState,
+        code: "OK",
+        message: validation.mutatesState
+          ? `operation ${request.op} succeeded`
+          : `read-only operation ${request.op} succeeded without mutation`,
+        missingFields: [],
+        httpStatus: effectiveHttpStatus,
+        exitStatus,
+        contract,
+        data,
+      };
+    } catch (error) {
+      if (error instanceof BoardsError) {
+        return {
+          status: "rejected",
+          op: request.op,
+          operationKind: validation.operationKind,
+          requiresConfirmation: validation.requiresConfirmation,
+          executed: true,
+          mutated: false,
+          code: error.code,
+          message: redactSensitiveText(error.message),
+          missingFields: [],
+          httpStatus: request.httpStatus,
+          contract,
+        };
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed: true,
+        mutated: false,
+        code: "CLI_ERROR",
+        message: redactSensitiveText(message),
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract,
+      };
+    }
   }
 }
 
