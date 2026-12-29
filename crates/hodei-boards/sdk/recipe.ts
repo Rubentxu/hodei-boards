@@ -231,3 +231,168 @@ export function confirmRecipe(
     receipt: applied.receipt,
   };
 }
+
+/** Explicit actor identity separating OS process from agent identity (HDB-243). */
+export interface ActorIdentity {
+  actor: string;
+  role: "human" | "agent";
+  processId: number;
+  agentId?: string;
+}
+
+/** Per-surface execution cost entry retained alongside receipts (HDB-243). */
+export interface SurfaceCostRecord {
+  surface: "cli" | "mcp" | "webmcp" | "sdk";
+  operation: string;
+  actor: string;
+  role: "human" | "agent";
+  processId: number;
+  agentId?: string;
+  durationMs: number;
+  command: string[];
+}
+
+/** Reopened cross-surface snapshot compared across person and agent turns (HDB-243). */
+export interface CrossSurfaceSnapshot {
+  id: string;
+  revision: string;
+  markdownSha256: string;
+  criteria: string[];
+  evidence: unknown[];
+  exportSha256: string;
+  receipts: unknown[];
+}
+
+/**
+ * Ensures actor/agent identity is explicit and not conflated with an OS process ID.
+ */
+export function assertDistinctActorIdentity(identity: ActorIdentity): void {
+  if (!identity.actor || identity.actor.trim() === "") {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      "actor is required to distinguish human and agent actions",
+    );
+  }
+  if (!Number.isInteger(identity.processId) || identity.processId <= 0) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      `valid positive processId is required, got ${identity.processId}`,
+    );
+  }
+  if (identity.role === "agent" && (!identity.agentId || identity.agentId.trim() === "")) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      "agentId is required when role is 'agent' so process and agent remain distinct",
+    );
+  }
+  if (
+    identity.agentId !== undefined &&
+    identity.agentId.trim() === String(identity.processId)
+  ) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      "agentId must identify the agent, not mirror the OS processId",
+    );
+  }
+}
+
+/**
+ * Fails loudly when an adapter/transport is disconnected or its binary cannot run.
+ */
+export function assertAdapterConnected(
+  result: { status: number; stdout: string; stderr: string; error?: string },
+  adapterLabel = "adapter",
+): void {
+  const combined = `${result.error ?? ""}\n${result.stderr}\n${result.stdout}`;
+  const looksDisconnected =
+    result.error !== undefined ||
+    result.status === 127 ||
+    /\b(ENOENT|ECONNREFUSED|EPIPE|ETIMEDOUT|disconnected)\b/i.test(combined);
+  if (looksDisconnected) {
+    throw new BoardsError(
+      "ADAPTER_DISCONNECTED",
+      `${adapterLabel} is disconnected or unreachable (status=${result.status}): ${(result.error || result.stderr || result.stdout).trim() || "no output"}`,
+    );
+  }
+}
+
+/**
+ * Fails loudly when a write reports success without mutating revision/Markdown or emitting a receipt.
+ */
+export function assertWriteHadEffect(
+  before: Pick<CrossSurfaceSnapshot, "revision" | "markdownSha256">,
+  after: Pick<CrossSurfaceSnapshot, "revision" | "markdownSha256">,
+  receipt?: unknown,
+): void {
+  const revisionChanged = before.revision !== after.revision;
+  const markdownChanged = before.markdownSha256 !== after.markdownSha256;
+  if (!revisionChanged && !markdownChanged) {
+    throw new BoardsError(
+      "WRITE_NO_EFFECT",
+      `write produced no observable change (revision=${after.revision}, markdownSha256=${after.markdownSha256})`,
+    );
+  }
+  if (receipt !== undefined && (receipt === null || (typeof receipt === "object" && Object.keys(receipt).length === 0))) {
+    throw new BoardsError(
+      "WRITE_NO_EFFECT",
+      "write returned an empty receipt",
+    );
+  }
+}
+
+/**
+ * Compares two reopened snapshots across identity, revision, Markdown hash,
+ * acceptance criteria, evidence, export hash, and receipts.
+ */
+export function compareCrossSurfaceSnapshots(
+  expected: CrossSurfaceSnapshot,
+  actual: CrossSurfaceSnapshot,
+): string[] {
+  const mismatches: string[] = [];
+  if (expected.id !== actual.id) {
+    mismatches.push(`id: expected=${expected.id} actual=${actual.id}`);
+  }
+  if (expected.revision !== actual.revision) {
+    mismatches.push(`revision: expected=${expected.revision} actual=${actual.revision}`);
+  }
+  if (expected.markdownSha256 !== actual.markdownSha256) {
+    mismatches.push(
+      `markdownSha256: expected=${expected.markdownSha256} actual=${actual.markdownSha256}`,
+    );
+  }
+  if (JSON.stringify(expected.criteria) !== JSON.stringify(actual.criteria)) {
+    mismatches.push(
+      `criteria: expected=${JSON.stringify(expected.criteria)} actual=${JSON.stringify(actual.criteria)}`,
+    );
+  }
+  if (JSON.stringify(expected.evidence) !== JSON.stringify(actual.evidence)) {
+    mismatches.push(
+      `evidence: expected=${JSON.stringify(expected.evidence)} actual=${JSON.stringify(actual.evidence)}`,
+    );
+  }
+  if (expected.exportSha256 !== actual.exportSha256) {
+    mismatches.push(
+      `exportSha256: expected=${expected.exportSha256} actual=${actual.exportSha256}`,
+    );
+  }
+  if (JSON.stringify(expected.receipts) !== JSON.stringify(actual.receipts)) {
+    mismatches.push(
+      `receipts: expected=${JSON.stringify(expected.receipts)} actual=${JSON.stringify(actual.receipts)}`,
+    );
+  }
+  return mismatches;
+}
+
+/** Throws CROSS_SURFACE_MISMATCH if any reopened snapshot field diverges. */
+export function assertCrossSurfaceParity(
+  expected: CrossSurfaceSnapshot,
+  actual: CrossSurfaceSnapshot,
+): void {
+  const mismatches = compareCrossSurfaceSnapshots(expected, actual);
+  if (mismatches.length > 0) {
+    throw new BoardsError(
+      "CROSS_SURFACE_MISMATCH",
+      `cross-surface parity mismatch: ${mismatches.join("; ")}`,
+    );
+  }
+}
