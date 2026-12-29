@@ -1,0 +1,218 @@
+{
+  "builds": {
+    "mcp": {
+      "frames": 2,
+      "protocolVersion": "2025-06-18",
+      "serverInfo": {
+        "name": "backlog.md",
+        "version": "1.57.4"
+      },
+      "stdoutProtocolOnly": true,
+      "tools": [
+        "get_backlog_instructions",
+        "task_create",
+        "task_list",
+        "task_search",
+        "task_edit",
+        "task_view",
+        "task_explain_eligibility",
+        "task_claim",
+        "task_renew",
+        "task_release",
+        "task_ask",
+        "task_answer",
+        "task_promote_answer",
+        "task_archive",
+        "task_delete",
+        "task_restore",
+        "milestone_list",
+        "milestone_add",
+        "milestone_rename",
+        "milestone_remove",
+        "milestone_archive",
+        "definition_of_done_defaults_get",
+        "definition_of_done_defaults_upsert",
+        "document_list",
+        "document_view",
+        "document_create",
+        "document_update",
+        "document_archive",
+        "document_restore",
+        "document_delete",
+        "document_search",
+        "decision_list",
+        "decision_view",
+        "decision_create",
+        "decision_update",
+        "task_evidence_list",
+        "task_evidence_add",
+        "task_evidence_accept",
+        "task_semantic_explain",
+        "task_context_capsule",
+        "context_bootstrap",
+        "task_change_preview",
+        "task_change_apply",
+        "task_change_view",
+        "task_change_draft",
+        "task_change_redo",
+        "capabilities_discover",
+        "capabilities_describe"
+      ]
+    },
+    "v1": {
+      "artifactSha256": "14b83b3d1251ab415b5737a9165386a2329609f0dd57a5e3d889712402c7c18b",
+      "glibcRequired": "2.39",
+      "packageManifestSha256": "fc914950841ca7294e351b6066367ae8fb5c3a6d3721248dfb3a39f4577754bd",
+      "platform": {
+        "arch": "x86_64",
+        "id": "linux/amd64",
+        "nativeTest": {
+          "evidence": "compat/evidence/hdb-303/receipt.json",
+          "result": "PASS",
+          "steps": [
+            "package",
+            "install",
+            "mcp",
+            "sdk-discover",
+            "rollback",
+            "uninstall"
+          ]
+        },
+        "os": "linux",
+        "platformsPolicy": "packaging/platforms.json (hdb303-platforms/1)",
+        "signingProduction": "none",
+        "status": "supported",
+        "targetTriple": "x86_64-unknown-linux-gnu"
+      },
+      "sourceSha": "4ca1abb26bf581e1c9b202f54c99d8efa261ee4d",
+      "tarballSha256": "8869960cd9bdfe44c11142975af05ffba3439543f84aad9ea11467a44d4f9334",
+      "versionLabel": "0.1.0-4ca1abb26bf5",
+      "versionLine": "hodei-boards 0.1.0 (revision 4ca1abb26bf5, profile release)"
+    },
+    "v2": {
+      "artifactSha256": "5392b34061e3dd4e2c53d4c84c5bf47cdf37ca78892815b74fad1bf5fbb98130",
+      "packageManifestSha256": "b51c68266e868a542895c7135ea661146eb42e8a1a5309d71f4812af9cc8a597",
+      "sourceSha": "cfe7922b1001b6c11dec38e63953f148ef9d4759",
+      "versionLabel": "0.1.0-cfe7922b1001"
+    }
+  },
+  "checks": [
+    {
+      "detail": "clean",
+      "id": "clean-tree",
+      "status": "PASS"
+    },
+    {
+      "detail": "HDB279 receipt written to /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v1.json",
+      "id": "build_v1",
+      "status": "PASS"
+    },
+    {
+      "detail": "HDB283-PASS package version=0.1.0 revision=4ca1abb26bf5 target=x86_64-unknown-linux-gnu platform=linux/amd64 status=supported glibc_required=2.39 files=43 manifest_sha256=fc914950841ca7294e351b6066367ae8fb5c3a6d3721248dfb3a39f4577754bd HDB283 tarball sha256=8869960cd9bdfe44c11142975af05ffba3439543f84aad9ea11467a44d4f9334 path=/tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v1.tar.gz",
+      "id": "package_v1",
+      "status": "PASS"
+    },
+    {
+      "detail": "{'arch': 'x86_64', 'id': 'linux/amd64', 'nativeTest': {'evidence': 'compat/evidence/hdb-303/receipt.json', 'result': 'PASS', 'steps': ['package', 'install', 'mcp', 'sdk-discover', 'rollback', 'uninstall']}, 'os': 'linux', 'platformsPolicy': 'packaging/platforms.json (hdb303-platforms/1)', 'signingProduction': 'none', 'status': 'supported', 'targetTriple': 'x86_64-unknown-linux-gnu'}",
+      "id": "package_platform_stamp",
+      "status": "PASS"
+    },
+    {
+      "detail": "rc=0 current=versions/0.1.0-4ca1abb26bf5 err=",
+      "id": "install_v1",
+      "status": "PASS"
+    },
+    {
+      "detail": "protocol=2025-06-18 tools=48 task_list=True",
+      "id": "mcp_initialize_and_tools",
+      "status": "PASS"
+    },
+    {
+      "detail": "frames=2",
+      "id": "mcp_stdout_protocol_only",
+      "status": "PASS"
+    },
+    {
+      "detail": "schema=1 revision=4ca1abb26bf5 count=52",
+      "id": "sdk_discover_document",
+      "status": "PASS"
+    },
+    {
+      "detail": "Preparando \u00e1rbol de trabajo (HEAD desacoplado 4ca1abb)",
+      "id": "v2_worktree",
+      "status": "PASS"
+    },
+    {
+      "detail": "git-control: ALLOW (pol\u00edtica: valores integrados por defecto) DECISI\u00d3N: DENY (1 diagn\u00f3stico(s), 1 deniegan) pol\u00edtica: valores integrados por defecto DENY GCTL-",
+      "id": "v2_marker_commit",
+      "status": "PASS"
+    },
+    {
+      "detail": "HDB279 receipt written to /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v2.json",
+      "id": "build_v2",
+      "status": "PASS"
+    },
+    {
+      "detail": "HDB283-PASS package version=0.1.0 revision=cfe7922b1001 target=x86_64-unknown-linux-gnu platform=linux/amd64 status=supported glibc_required=2.39 files=43 manifest_sha256=b51c68266e868a542895c7135ea661146eb42e8a1a5309d71f4812af9cc8a597",
+      "id": "package_v2",
+      "status": "PASS"
+    },
+    {
+      "detail": "rc=0 current=versions/0.1.0-cfe7922b1001",
+      "id": "install_v2_switches_current",
+      "status": "PASS"
+    },
+    {
+      "detail": "rc=0 current=versions/0.1.0-4ca1abb26bf5",
+      "id": "rollback_to_nminus1",
+      "status": "PASS"
+    },
+    {
+      "detail": "rc=0 out=HDB283-PASS uninstall prefix=/tmp/muse-811dc235fc1b/hdb303-sljrzb6r/prefix removed=yes preserved=keep-me.txt nota: lo conservado en el prefijo no lo gestiona e",
+      "id": "uninstall_removes_owned_only",
+      "status": "PASS"
+    },
+    {
+      "detail": "sentinel files=11",
+      "id": "uninstall_preserves_sentinel_project",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 rev-parse HEAD",
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 status --porcelain",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/scripts/build_once.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 --target x86_64-unknown-linux-gnu --receipt /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v1.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/make_package.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 --binary /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/cargo-target/x86_64-unknown-linux-gnu/release/hodei-boards --receipt /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v1.json --out /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v1 --tarball /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v1.tar.gz",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/install.sh /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v1.tar.gz /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/prefix",
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 worktree add --detach /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/v2src HEAD",
+    "git -C /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/v2src add compat/evidence/hdb-303/.v2-marker",
+    "git -C /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/v2src -c user.name=HDB-303 exercise -c user.email=hdb303@example.invalid commit -qm chore(evidencia): marcador de segunda version (HDB-303)",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/scripts/build_once.py --repo /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/v2src --target x86_64-unknown-linux-gnu --receipt /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v2.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/make_package.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303 --binary /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/cargo-target/x86_64-unknown-linux-gnu/release/hodei-boards --receipt /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/receipt-v2.json --out /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v2",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/install.sh /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/pkg-v2 /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/prefix",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/rollback.sh /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/prefix 0.1.0-4ca1abb26bf5",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/packaging/uninstall.sh /tmp/muse-811dc235fc1b/hdb303-sljrzb6r/prefix"
+  ],
+  "counts": {
+    "failed": 0,
+    "passed": 16,
+    "total": 16
+  },
+  "generatedAt": "2026-12-29T21:48:51Z",
+  "host": {
+    "head": "4ca1abb26bf581e1c9b202f54c99d8efa261ee4d",
+    "kernel": "Linux bazzite-rubentxu 7.3.9-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Thu Dec 17 00:30:55 UTC 2026 x86_64 GNU/Linux",
+    "machine": "x86_64",
+    "memAvailableKiB": 69491432
+  },
+  "hostTriple": "x86_64-unknown-linux-gnu",
+  "notRun": [
+    "plataformas ajenas a este host: NOT_RUN con puerta de triple (un cruce o QEMU no es prueba nativa)",
+    "SDK npm (tarball HDB-284): NOT_RUN en este ejercicio; la sonda SDK aqui es el documento discover del binario instalado",
+    "firma de produccion: inexistente; integridad por manifiesto SHA-256 + recibo build-once (HDB-283/291)"
+  ],
+  "requestedTriple": "x86_64-unknown-linux-gnu",
+  "task": "HDB-303",
+  "verdict": "PASS",
+  "workDir": "/tmp/muse-811dc235fc1b/hdb303-sljrzb6r"
+}
