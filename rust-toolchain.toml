@@ -1,0 +1,5 @@
+# Pinned toolchain for reproducible builds (HDB-279). The build-once
+# lane (scripts/build_once.py) records the exact rustc/cargo versions
+# in its receipt and fails when they drift from this pin.
+[toolchain]
+channel = "1.99.0"
