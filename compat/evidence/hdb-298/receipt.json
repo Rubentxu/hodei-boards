@@ -1,0 +1,854 @@
+{
+  "task": "HDB-298",
+  "title": "Certificar un recorrido local entre interfaces",
+  "generatedAt": "2026-12-29T21:31:37.358888+00:00",
+  "sourceSha": "9366d9492153e4c615c49262777e6bb907f29d95",
+  "binary": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards",
+    "sha256": "d2eba40408d35e252993924e5b16cfd29cd64270fd02478b8815deb88929d65c",
+    "bytes": 207587800,
+    "versionLine": "hodei-boards 0.1.0 (revision 9366d9492153, profile debug)",
+    "buildCommand": "CARGO_BUILD_JOBS=2 cargo build -p hodei-boards -j2 --bin hodei-boards (CARGO_TARGET_DIR=<worktree>/target)"
+  },
+  "lot": {
+    "exercised": "binary above (base main 9366d94) + SDK tarball packed in-run from the same tree",
+    "stagingHDB296Reference": {
+      "sourceSha": "7b0ba2811caa3441afa54047b82d98dcd2a80153",
+      "version": "0.1.0-7b0ba2811caa",
+      "indexManifestDigest": "sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a",
+      "artifacts": {
+        "chart": {
+          "name": "hodei-boards-0.2.0-rc.1.tgz",
+          "sha256": "99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72"
+        },
+        "oci": {
+          "name": "oci-image-descriptor.json",
+          "sha256": "07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b"
+        },
+        "package": {
+          "name": "hodei-boards-0.1.0-7b0ba2811caa.tar.gz",
+          "sha256": "3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086"
+        },
+        "sdk": {
+          "name": "hodei-boards-sdk-0.1.0.tgz",
+          "sha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b"
+        }
+      }
+    },
+    "stagingNote": "La candidata de staging HDB-296 no se redescargo en esta corrida: el registro efimero registry:2 de aquel ejercicio ya no existe (contenedor hdb296-reg en exited, montajes /tmp retirados). Se declaran sus digests exactos desde compat/evidence/hdb-296/receipt.json y el binario ejercitado es el de la rama que integra esa candidata (9366d94).",
+    "sdkTarballSha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b"
+  },
+  "versions": {
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "python": "Python 3.15.3",
+    "node": "v24.21.0",
+    "tsc": "Version 7.0.2",
+    "chromiumPlaywright": "160.0.8195.19",
+    "memAvailableBeforeKb": "72979992 kB"
+  },
+  "projects": {
+    "A": {
+      "root": "/tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+      "finalTitle": "Tarea homonima web HDB298",
+      "finalRevisionSha256": "9044cc668448b35544fc1be60527b0d856ac3cf670e585332ec710deb28174b2",
+      "updatedAt": "2026-12-29T21:31:32Z"
+    },
+    "B": {
+      "root": "/tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-b",
+      "finalTitle": "Tarea homonima B",
+      "finalRevisionSha256": "060929f3a559acd6fedb956c89ecb4096b27c58e3fb6b5711fa3c1105b772798",
+      "updatedAt": "2026-12-29T21:31:25Z"
+    },
+    "projectNameBoth": "Same Name",
+    "taskIdBoth": "TASK-1"
+  },
+  "comparisonTable": [
+    {
+      "interface": "CLI",
+      "durable": "PASS (create+claim, MCP edit verified durable); PASS tras reinicio de proceso/servidor (stage 9)",
+      "revision": "PASS (claim observedRevision == file sha 1ff47ca4aeb0)",
+      "conflict": "PASS (winner bound to expectedRevision)",
+      "retry": "PASS (retry stale-rejected, 1 note, rev stable)"
+    },
+    {
+      "interface": "MCP",
+      "durable": "PASS (edit+comment read back via CLI); PASS tras reinicio de proceso/servidor (stage 9)",
+      "revision": "PASS (file sha 1ff47ca4aeb0->e736637e3030 bound by expectedRevision)",
+      "conflict": "PASS (stale expectedRevision rejected, winner intact)",
+      "retry": "PASS (retry stale-rejected, no duplicate)"
+    },
+    {
+      "interface": "SDK",
+      "durable": "PASS (task.view declarative + capsule via CliTransport); PASS tras reinicio de proceso/servidor (stage 9)",
+      "revision": "PASS (capsule task revision == file sha)",
+      "conflict": "PASS (TASK_CHANGED, winner intact, rev unchanged)",
+      "retry": "PASS (second apply: no rev change, no duplicate)"
+    },
+    {
+      "interface": "web",
+      "durable": "PASS (GUI title edit read back via API+CLI); PASS tras reinicio de proceso/servidor (stage 9)",
+      "revision": "PASS (web edit moved file sha; stale PUT tested in stage 6)",
+      "conflict": "PASS (stale PUT status=409)",
+      "retry": "PASS (stale PUT status=409, no duplicate)"
+    }
+  ],
+  "profiles": {
+    "CLI": {
+      "verdict": "PASS",
+      "basis": "create/claim reales, revision sha256 verificada, conflicto ganador y reintento stale sin duplicar; sin mock."
+    },
+    "MCP": {
+      "verdict": "PASS",
+      "basis": "dos procesos MCP stdio independientes por proyecto homonimo; edicion/comentario/stale/retry reales; cliente sintetico JSON-RPC declarado (clientes terceros NOT_RUN)."
+    },
+    "SDK": {
+      "verdict": "PASS",
+      "basis": "tarball npm empaquetado en la corrida e instalado offline; CliTransport real contra el binario (sin transporte falso); preview/apply stale TASK_CHANGED y doble apply sin cambio de revision."
+    },
+    "web": {
+      "verdict": "PASS",
+      "basis": "GUI Chromium real (Playwright): lectura en lista/panel y edicion de titulo con Ctrl+S verificada durable; PUT stale rechazado sin cambio de revision."
+    },
+    "WebMCP": {
+      "verdict": "FAIL",
+      "basis": "capacidad anunciada (bridge /api/webmcp/tools) SIN ejecucion en este Chromium: navigator.modelContext ausente; segun AC2 este perfil no se aprueba (no bloquea los demas perfiles)."
+    },
+    "CodeMode": {
+      "verdict": "PASS",
+      "basis": "worker HDB-289 real: ping ready + recetas sobre A y B con salida verificada y audit durable; sandbox de solo lectura por diseno (sin escritura en el proyecto), contenedores limpiados."
+    }
+  },
+  "webmcp": {
+    "serverBridgeToolsStatus": 200,
+    "serverBridgeTools": {
+      "tools": [
+        {
+          "name": "create_task",
+          "description": "Create a task in the current project.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "assignee": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "title"
+            ]
+          },
+          "mutating": true,
+          "consentRequired": true
+        },
+        {
+          "name": "search_tasks",
+          "description": "Search tasks in the current project.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "query"
+            ]
+          },
+          "mutating": false,
+          "consentRequired": false
+        },
+        {
+          "name": "update_task_status",
+          "description": "Change the status of a task by id.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status"
+            ]
+          },
+          "mutating": true,
+          "consentRequired": true
+        }
+      ],
+      "consentRequiredForMutations": true
+    },
+    "navigatorModelContextType": {
+      "present": false,
+      "type": "undefined"
+    },
+    "apiTitleAfterGuiEdit": "Tarea homonima web HDB298",
+    "exercisableInBrowser": false,
+    "chromiumVersion": "160.0.8195.19"
+  },
+  "codeMode": {
+    "pong": {
+      "op": "pong",
+      "protocol": 1,
+      "ready": true
+    },
+    "environment": {
+      "podman": "podman",
+      "binaryPresent": true,
+      "podmanVersion": "6.2.1",
+      "minimumPodmanVersion": "4.0.0",
+      "rootless": true,
+      "image": "docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+      "pinnedDigest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+      "imagePresent": true,
+      "imageVerified": true,
+      "ready": true,
+      "reasons": []
+    },
+    "runA": {
+      "framesOps": [
+        "started",
+        "result"
+      ],
+      "result": {
+        "op": "result",
+        "runId": "hdb298-a1",
+        "sessionLabel": "hdb298-a1",
+        "ok": true,
+        "stdoutHex": "7b22636f756e74223a312c22696473223a5b225441534b2d31225d2c227469746c6573223a5b22546172656120686f6d6f6e696d612077656220484442323938225d2c226465736372697074696f6e73223a5b224465736372697063696f6e2066696e616c2053444b20484442323938225d7d0a",
+        "calls": 2,
+        "durationMillis": 1182,
+        "cleanupVerified": true,
+        "spawned": true
+      },
+      "output": {
+        "count": 1,
+        "ids": [
+          "TASK-1"
+        ],
+        "titles": [
+          "Tarea homonima web HDB298"
+        ],
+        "descriptions": [
+          "Descripcion final SDK HDB298"
+        ]
+      }
+    },
+    "runB": {
+      "framesOps": [
+        "started",
+        "result"
+      ],
+      "result": {
+        "op": "result",
+        "runId": "hdb298-b1",
+        "sessionLabel": "hdb298-b1",
+        "ok": true,
+        "stdoutHex": "7b22636f756e74223a312c22696473223a5b225441534b2d31225d2c227469746c6573223a5b22546172656120686f6d6f6e696d612042225d2c226465736372697074696f6e73223a5b2243454e54494e454c412d422063756572706f20696e696369616c20484442323938225d7d0a",
+        "calls": 2,
+        "durationMillis": 1199,
+        "cleanupVerified": true,
+        "spawned": true
+      },
+      "output": {
+        "count": 1,
+        "ids": [
+          "TASK-1"
+        ],
+        "titles": [
+          "Tarea homonima B"
+        ],
+        "descriptions": [
+          "CENTINELA-B cuerpo inicial HDB298"
+        ]
+      }
+    },
+    "auditLines": 2,
+    "auditSha256": "944689071668413d087f810767dca01774a7a961af7a9028b913baa77af9d4ee"
+  },
+  "sdk": {
+    "tarballSha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+    "tarballBytes": 43276,
+    "node": "v24.21.0",
+    "tsc": "Version 7.0.2",
+    "read": {
+      "destination": "/tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+      "capabilityCount": 52,
+      "capsuleRevision": "sha256:d2356ec7b22a4562d449e195e33e91365e732c5bb5d380aa313599c1e95010eb",
+      "title": "Tarea homonima"
+    },
+    "staleApplyDoc": {
+      "capability": "hodei-boards/change-proposal@1",
+      "baselineBatchContract": "backlog.md/batch@baseline",
+      "receipt": {
+        "capability": "hodei-boards/change-proposal@1",
+        "batchId": "batch-e1845910825355c1",
+        "items": [
+          {
+            "operationId": "op-76c8d24800b8594ce58e907f3e45ca15",
+            "taskId": "TASK-1",
+            "state": "rejected",
+            "code": "TASK_CHANGED",
+            "message": "task changed between preview and apply",
+            "expectedRevision": "5495e0ef399ba2788cf082704779d17dfeee72f05f15945d53cb040c87e8f871",
+            "reconciled": false
+          }
+        ],
+        "confirmed": 0,
+        "rejected": 1,
+        "failed": 0,
+        "indeterminate": 0
+      },
+      "conflicts": [
+        {
+          "code": "TASK_CHANGED",
+          "taskId": "TASK-1",
+          "original": "---\nid: TASK-1\ntitle: Tarea homonima web HDB298\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-29T21:31:24Z'\nupdated_date: '2026-12-29T21:31:32Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nGANADORA conflicto HDB298\n<!-- SECTION:DESCRIPTION:END -->\n\n## Comments\n\n<!-- COMMENTS:BEGIN -->\nauthor: agente-a\ncreated: 2026-12-29T21:31:25Z\n\n---\n\ndocumento MCP-A HDB298\n\n---\n\nauthor: agente-a\ncreated: 2026-12-29T21:31:32Z\n\n---\n\nnota-reintento-hdb298\n\n---\n<!-- COMMENTS:END -->\n",
+          "proposed": "---\nid: TASK-1\ntitle: SDK propuesta obsoleta HDB298\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-29T21:31:24Z'\nupdated_date: '2026-12-29T21:31:32Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nGANADORA conflicto HDB298\n<!-- SECTION:DESCRIPTION:END -->\n\n## Comments\n\n<!-- COMMENTS:BEGIN -->\nauthor: agente-a\ncreated: 2026-12-29T21:31:25Z\n\n---\n\ndocumento MCP-A HDB298\n\n---\n\nauthor: agente-a\ncreated: 2026-12-29T21:31:32Z\n\n---\n\nnota-reintento-hdb298\n\n---\n<!-- COMMENTS:END -->\n",
+          "current": "---\nid: TASK-1\ntitle: Tarea homonima web HDB298\nstatus: To Do\nassignee: []\ncreated_date: '2026-12-29T21:31:24Z'\nupdated_date: '2026-12-29T21:31:32Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\n<!-- SECTION:DESCRIPTION:BEGIN -->\nGANADORA tras preview SDK HDB298\n<!-- SECTION:DESCRIPTION:END -->\n\n## Comments\n\n<!-- COMMENTS:BEGIN -->\nauthor: agente-a\ncreated: 2026-12-29T21:31:25Z\n\n---\n\ndocumento MCP-A HDB298\n\n---\n\nauthor: agente-a\ncreated: 2026-12-29T21:31:32Z\n\n---\n\nnota-reintento-hdb298\n\n---\n<!-- COMMENTS:END -->\n",
+          "expectedRevision": "5495e0ef399ba2788cf082704779d17dfeee72f05f15945d53cb040c87e8f871",
+          "currentRevision": "1c5c6711965829360804781f80666ed0fb26f35a7b6d761c207e0ecc917a1294",
+          "preservedCandidate": true,
+          "canRedo": true
+        }
+      ],
+      "presentation": {
+        "vocabulary": [
+          "prepared",
+          "applied_local",
+          "pending_remote",
+          "confirmed_by_receipt"
+        ],
+        "items": [
+          {
+            "taskId": "TASK-1",
+            "state": "prepared",
+            "disposition": null,
+            "localReceiptConfirmed": false,
+            "remoteReceiptConfirmed": false,
+            "remotePending": true
+          }
+        ],
+        "summary": {
+          "prepared": 1,
+          "appliedLocal": 0,
+          "pendingRemote": 0,
+          "confirmedByReceipt": 0,
+          "awaitingRemoteConfirmation": 1
+        },
+        "remoteReceiptPresent": false
+      }
+    },
+    "doubleApply": {
+      "first": {
+        "capability": "hodei-boards/change-proposal@1",
+        "baselineBatchContract": "backlog.md/batch@baseline",
+        "receipt": {
+          "capability": "hodei-boards/change-proposal@1",
+          "batchId": "batch-69ea010abfa9be2f",
+          "items": [
+            {
+              "operationId": "op-59d00b13d7005cd65569d2168645c5b8",
+              "taskId": "TASK-1",
+              "state": "confirmed",
+              "expectedRevision": "1c5c6711965829360804781f80666ed0fb26f35a7b6d761c207e0ecc917a1294",
+              "resultingRevision": "9044cc668448b35544fc1be60527b0d856ac3cf670e585332ec710deb28174b2",
+              "receiptId": "rcpt-22a75a47106967d5d863d30c60cb7e4d",
+              "reconciled": false
+            }
+          ],
+          "confirmed": 1,
+          "rejected": 0,
+          "failed": 0,
+          "indeterminate": 0
+        },
+        "conflicts": [],
+        "presentation": {
+          "vocabulary": [
+            "prepared",
+            "applied_local",
+            "pending_remote",
+            "confirmed_by_receipt"
+          ],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "applied_local",
+              "disposition": null,
+              "localReceiptConfirmed": true,
+              "remoteReceiptConfirmed": false,
+              "remotePending": true
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 1,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      },
+      "second": {
+        "capability": "hodei-boards/change-proposal@1",
+        "baselineBatchContract": "backlog.md/batch@baseline",
+        "receipt": {
+          "capability": "hodei-boards/change-proposal@1",
+          "batchId": "batch-69ea010abfa9be2f",
+          "items": [
+            {
+              "operationId": "op-59d00b13d7005cd65569d2168645c5b8",
+              "taskId": "TASK-1",
+              "state": "confirmed",
+              "expectedRevision": "1c5c6711965829360804781f80666ed0fb26f35a7b6d761c207e0ecc917a1294",
+              "resultingRevision": "9044cc668448b35544fc1be60527b0d856ac3cf670e585332ec710deb28174b2",
+              "receiptId": "rcpt-22a75a47106967d5d863d30c60cb7e4d",
+              "reconciled": false
+            }
+          ],
+          "confirmed": 1,
+          "rejected": 0,
+          "failed": 0,
+          "indeterminate": 0
+        },
+        "conflicts": [],
+        "presentation": {
+          "vocabulary": [
+            "prepared",
+            "applied_local",
+            "pending_remote",
+            "confirmed_by_receipt"
+          ],
+          "items": [
+            {
+              "taskId": "TASK-1",
+              "state": "applied_local",
+              "disposition": null,
+              "localReceiptConfirmed": true,
+              "remoteReceiptConfirmed": false,
+              "remotePending": true
+            }
+          ],
+          "summary": {
+            "prepared": 0,
+            "appliedLocal": 1,
+            "pendingRemote": 0,
+            "confirmedByReceipt": 0,
+            "awaitingRemoteConfirmation": 1
+          },
+          "remoteReceiptPresent": false
+        }
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "init_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 ['Initialized backlog project: Same Name']"
+    },
+    {
+      "id": "init_b",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 ['Initialized backlog project: Same Name']"
+    },
+    {
+      "id": "cli_create_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 out=Created task TASK-1\nFile: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a/backlog/tasks/task-1 - Tarea-homonima.md err="
+    },
+    {
+      "id": "cli_claim_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 holder=agente-a gen=1 observed=1ff47ca4aeb07bdd10624be0bcb6b27284c171acf080039f40422eb1b184e7fb"
+    },
+    {
+      "id": "cli_claim_a_revision_matches_file",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "claim observedRevision=1ff47ca4aeb07bdd10624be0bcb6b27284c171acf080039f40422eb1b184e7fb fileRev=1ff47ca4aeb07bdd10624be0bcb6b27284c171acf080039f40422eb1b184e7fb"
+    },
+    {
+      "id": "mcp_b_create",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "isError=False text=File: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-b/backlog/tasks/task-1 - Tarea-homonima.md\n\nTask TASK-1 - Tarea homonima\n==================================================\n\nStatus: ○ To Do\nOrdinal: "
+    },
+    {
+      "id": "mcp_b_claim",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "text=Claimed TASK-1 generation 1 expires at 1798583484"
+    },
+    {
+      "id": "mcp_b_edit_title",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "text=File: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-b/backlog/tasks/task-1 - Tarea-homonima-B.md\n\nTask TASK-1 - Tarea homonima B\n==================================================\n\nStatus: ○ To Do\nOrdin"
+    },
+    {
+      "id": "mcp_b_document_comment",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "text=File: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-b/backlog/tasks/task-1 - Tarea-homonima-B.md\n\nTask TASK-1 - Tarea homonima B\n==================================================\n\nStatus: ○ To Do\nOrdin"
+    },
+    {
+      "id": "mcp_b_reread_own_sentinel",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "len=708 hasB=True hasA=False"
+    },
+    {
+      "id": "cli_b_claim_contention_negative",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "rc=1 out=scope is held by another actor (generation 1, lease expires at 1798583484)"
+    },
+    {
+      "id": "b_durable_after_mcp_lifecycle",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "title=Tarea homonima B comments=['documento MCP-B HDB298']"
+    },
+    {
+      "id": "mcp_a_initialize",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "protocol=2025-06-18 server={'name': 'backlog.md', 'version': '1.57.4'}"
+    },
+    {
+      "id": "mcp_a_tools_list",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "tools=48"
+    },
+    {
+      "id": "mcp_a_reads_cli_created_no_b_leak",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "hasA=True hasB=False"
+    },
+    {
+      "id": "mcp_a_edit_description",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "text=File: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a/backlog/tasks/task-1 - Tarea-homonima.md\n\nTask TASK-1 - Tarea homonima\n==================================================\n\nStatus: ○ To Do\nOrdinal: "
+    },
+    {
+      "id": "mcp_a_edit_revision_moved",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rev0=1ff47ca4aeb0 rev1=e736637e3030"
+    },
+    {
+      "id": "mcp_a_document_comment",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "text=File: /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a/backlog/tasks/task-1 - Tarea-homonima.md\n\nTask TASK-1 - Tarea homonima\n==================================================\n\nStatus: ○ To Do\nOrdinal: "
+    },
+    {
+      "id": "cli_verifies_mcp_edit_durable",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "desc=CENTINELA-A cuerpo editado por MCP HDB298 updatedAt=2026-12-29T21:31:25Z"
+    },
+    {
+      "id": "sdk_tarball_build_install",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "node=v24.21.0 tsc=Version 7.0.2 tarball=/tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/hodei-boards-sdk-0.1.0.tgz"
+    },
+    {
+      "id": "sdk_read_a_matches_cli",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 status=succeeded title=Tarea homonima err=None "
+    },
+    {
+      "id": "sdk_destination_exact_a",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "destination=/tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a expected=/tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a"
+    },
+    {
+      "id": "sdk_revision_coherence",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "capsuleRev=d2356ec7b22a4562 fileRev=d2356ec7b22a4562 catalog=52"
+    },
+    {
+      "id": "sdk_no_b_leak",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "SDK view of A contains no B sentinel"
+    },
+    {
+      "id": "web_server_ready",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "address=http://127.0.0.1:45717 poll=None"
+    },
+    {
+      "id": "web_gui_read",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "task visible in /tasks list (screenshot task-list.png)"
+    },
+    {
+      "id": "web_gui_edit_title_durable",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "apiTitle=Tarea homonima web HDB298 cliTitle=Tarea homonima web HDB298"
+    },
+    {
+      "id": "web_no_b_leak",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "web API of A contains no B sentinel"
+    },
+    {
+      "id": "webmcp_browser_probe",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "navigator.modelContext={'present': False, 'type': 'undefined'} chromium=160.0.8195.19 serverBridgeStatus=200"
+    },
+    {
+      "id": "conflict_winner_cli_edit",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 out=Updated task TASK-1"
+    },
+    {
+      "id": "conflict_stale_mcp_rejected_winner_stands",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "isError=True text=Task TASK-1 has changed. Refresh and discard your edits before saving. desc=GANADORA conflicto HDB298"
+    },
+    {
+      "id": "conflict_stale_web_put_rejected",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "status=409 body={\"error\": \"Task TASK-1 has changed. Refresh and discard your edits before saving.\", \"code\": \"TASK_CHANGED\"} revUnchanged=True"
+    },
+    {
+      "id": "retry_cli_comment_idempotent",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc1=0 rc2=1 notes=1 revStable=True err2=Task TASK-1 has changed. Refresh and discard your edits before saving.\nNo changes were applied."
+    },
+    {
+      "id": "retry_mcp_comment_idempotent",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "isError=True notes=1 text=Task TASK-1 has changed. Refresh and discard your edits before saving."
+    },
+    {
+      "id": "retry_web_comment_idempotent",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "status=409 notes=1 revStable=True"
+    },
+    {
+      "id": "sdk_preview_minted",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 err=None token=hdbprev1-e1845910825355c"
+    },
+    {
+      "id": "sdk_conflict_external_winner",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0"
+    },
+    {
+      "id": "sdk_stale_apply_rejected_winner_stands",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "doc={\"capability\": \"hodei-boards/change-proposal@1\", \"baselineBatchContract\": \"backlog.md/batch@baseline\", \"receipt\": {\"capability\": \"hodei-boards/change-proposal@1\", \"batchId\": \"batch-e1845910825355c1\", \"items\": [{\"operationId\": \"op-76c8d24800b8594ce58e907f3e45ca15\", \"taskId\": \"TASK-1\", \"state\": \"rejected\", \"code\": \"TASK_CHANGED\", \"message\": \"task changed between preview and apply\", \"expectedRevision title=Tarea homonima web HDB298"
+    },
+    {
+      "id": "sdk_double_apply_idempotent",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc1=0 rc2=0 err2=None revStable=True desc=Descripcion final SDK HDB298"
+    },
+    {
+      "id": "codemode_worker_ping_ready",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "ready=True image=docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14"
+    },
+    {
+      "id": "codemode_recipe_a_matches_project_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "output={\"count\": 1, \"ids\": [\"TASK-1\"], \"titles\": [\"Tarea homonima web HDB298\"], \"descriptions\": [\"Descripcion final SDK HDB298\"]} cleanup=True"
+    },
+    {
+      "id": "codemode_recipe_b_matches_project_b",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "output={\"count\": 1, \"ids\": [\"TASK-1\"], \"titles\": [\"Tarea homonima B\"], \"descriptions\": [\"CENTINELA-B cuerpo inicial HDB298\"]}"
+    },
+    {
+      "id": "codemode_audit_durable",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "auditLines=2 auditSha256=944689071668413d087f810767dca01774a7a961af7a9028b913baa77af9d4ee"
+    },
+    {
+      "id": "restart_cli_reread_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "title=Tarea homonima web HDB298 updatedAt=2026-12-29T21:31:32Z"
+    },
+    {
+      "id": "restart_cli_reread_b",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "title=Tarea homonima B"
+    },
+    {
+      "id": "restart_fresh_mcp_reads_final_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "len=783"
+    },
+    {
+      "id": "restart_fresh_sdk_reads_final_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "rc=0 title=Tarea homonima web HDB298"
+    },
+    {
+      "id": "restart_fresh_web_server_reads_final_a",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "status=200 title=Tarea homonima web HDB298"
+    },
+    {
+      "id": "homonym_final_separation",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "revA=9044cc668448 revB=060929f3a559 aComments=['documento MCP-A HDB298', 'nota-reintento-hdb298'] bComments=['documento MCP-B HDB298']"
+    }
+  ],
+  "commands": [
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298 rev-parse HEAD",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards --version",
+    "rustc --version",
+    "/usr/bin/python3 --version",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards init Same Name --no-git --defaults",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards init Same Name --no-git --defaults",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task create Tarea homonima --description CENTINELA-A cuerpo inicial HDB298",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task claim TASK-1 --actor agente-a --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-b",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task claim TASK-1 --actor agente-a --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node --version",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/tsc --version",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/tsc -p tsconfig.json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/npm pack --pack-destination /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk --ignore-scripts",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/npm install --offline --no-audit --no-fund --engine-strict --ignore-scripts",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs read /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards browser --port 45717 --host 127.0.0.1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task edit TASK-1 --description GANADORA conflicto HDB298 --expected-revision 654c75f82b5fe39899fa14c340d399c49905875fe13ea962cd7113ed0fee44e2",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task edit TASK-1 --comment nota-reintento-hdb298 --comment-author agente-a --expected-revision 0b17da17291838829faae3c07100a8466e81d9deeef139396388a613c5455854",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task edit TASK-1 --comment nota-reintento-hdb298 --comment-author agente-a --expected-revision 0b17da17291838829faae3c07100a8466e81d9deeef139396388a613c5455854",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs preview /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a agente-a {\"title\": \"SDK propuesta obsoleta HDB298\"}",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task edit TASK-1 --description GANADORA tras preview SDK HDB298",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs apply /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a agente-a hdbprev1-e1845910825355c1ac3b70edfb2e4943eadc18dc5551af726f11c514aadac89c",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs preview /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a agente-a {\"description\": \"Descripcion final SDK HDB298\"}",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs apply /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a agente-a hdbprev1-69ea010abfa9be2f04b4b730428e250668eb7112f0944f4f1dc534bc9beb6819",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs apply /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a agente-a hdbprev1-69ea010abfa9be2f04b4b730428e250668eb7112f0944f4f1dc534bc9beb6819",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards code-mode-worker --audit-file /tmp/muse-811dc235fc1b/hdb298-6h421z3j/codemode-audit.jsonl",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb298-6h421z3j/sdk/consumer/consumer.mjs read /tmp/muse-811dc235fc1b/hdb298-6h421z3j/proj-a",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-298/target/debug/hodei-boards browser --port 55851 --host 127.0.0.1"
+  ],
+  "notRun": [
+    "WebMCP execution in browser: navigator.modelContext absent in Playwright Chromium (announced server bridge /api/webmcp/tools exists but no browser tool registration can run)",
+    "Clientes MCP reales de terceros (Claude/Cursor/VS Code): NOT_RUN; se uso un cliente JSON-RPC stdio sintetico declarado.",
+    "Re-descarga/republicacion de la candidata de staging HDB-296: NOT_RUN (registro efimero ausente; ver lot.stagingNote).",
+    "Escritura en proyecto desde el sandbox de Code Mode: por diseno imposible (sin montajes, solo salida JSON acotada); el efecto durable verificado es la salida de la receta + registro de auditoria del worker."
+  ],
+  "risks": [
+    "SDK declarativo task.edit empuja --json a un CLI que no lo acepta en edit/create (observado en la sonda); la escritura SDK verificada usa change.preview/change.apply, la ruta documentada de confirmacion vinculada.",
+    "WebMCP depende de navigator.modelContext, ausente en Chromium estable: el perfil WebMCP queda FAIL en este entorno aunque el bridge de servidor exista."
+  ],
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS (veredictos por perfil explicitos; WebMCP FAIL bloqueante solo para su perfil)",
+    "passed": 49,
+    "total": 49,
+    "failedChecks": []
+  }
+}
