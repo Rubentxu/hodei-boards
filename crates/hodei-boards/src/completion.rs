@@ -87,7 +87,7 @@ fn subcommands(path: &[&str]) -> &'static [&'static str] {
             "verify-pushes",
         ],
         ["worktree"] => &["cleanup", "inspect", "start"],
-        ["mcp"] => &["start"],
+        ["mcp"] => &["config", "start"],
         ["milestone"] => &["add", "archive", "list", "remove", "rename"],
         ["task"] => &[
             "answer",
@@ -180,6 +180,21 @@ fn flags(path: &[&str]) -> Vec<&'static str> {
         ]),
         ["cleanup"] => out.extend(["--age", "--dry-run", "--yes"]),
         ["completion", "install"] => out.push("--shell"),
+        ["mcp", "start"] => out.extend([
+            "--cwd",
+            "--debug",
+            "--workspace-file",
+            "--workspace-project",
+        ]),
+        ["mcp", "config"] => out.extend([
+            "--binary",
+            "--client",
+            "--cwd",
+            "--name",
+            "--output",
+            "--workspace-file",
+            "--workspace-project",
+        ]),
         ["doctor"] => out.extend(["--fix", "--yes"]),
         ["worktree"] => out.extend(["--help", "--json", "--plain"]),
         ["worktree", "start"] => out.extend([
