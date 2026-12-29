@@ -1,0 +1,7 @@
+{
+  "basis": "ephemeral exercise channel pair for HDB-300: signs channel movements only; private key destroyed after signing; pinned HDB-291 root in security/signing/ untouched; production root NOT_RUN",
+  "issuer": "hodei-boards channel promotion signer (HDB-300 exercise)",
+  "public_key_file": "compat/evidence/hdb-300/channel-trust-root.pub",
+  "public_key_sha256": "7d54f94280e8d61bcff91ab5875e167fcc2234ae1863e989b9190f2eda01f5b9",
+  "task": "HDB-300"
+}

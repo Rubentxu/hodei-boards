@@ -1,0 +1,7 @@
+{
+  "action": "set-rc",
+  "approved_at": "2026-12-29T10:09:00Z",
+  "approver": "exercise-approver@example.invalid",
+  "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+  "version": "0.3.0"
+}

@@ -1,0 +1,7 @@
+{
+  "action": "promote",
+  "approved_at": "2026-12-29T10:08:00Z",
+  "approver": "exercise-approver@example.invalid",
+  "index_manifest_digest": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+  "version": "0.3.0-rc.1"
+}

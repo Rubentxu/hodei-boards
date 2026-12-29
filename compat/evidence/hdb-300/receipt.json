@@ -1,0 +1,350 @@
+{
+  "candidate_kind": "synthetic helm-chart + generic stand-in artifacts signed through the real HDB-291 lane and published through the real HDB-296 lane (same stand-ins as scripts/test_publish_staging.py); real binary / package HDB-283 / SDK HDB-284 bytes are NOT_RUN in this exercise",
+  "candidates": {
+    "0.1.0": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+    "0.2.0": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "0.3.0": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+    "0.3.0-rc.1": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de"
+  },
+  "channel_seq_manifests": {
+    "1": "sha256:4102e1c30869534c16523c5eedcd3d1dcfa0769338ca2bfc704c1627c593e1a6",
+    "2": "sha256:0143cff995769a53d3c18adaebfb9b764ee2efe146f71fed607b1876f91d28df",
+    "3": "sha256:590d7471eaeaa152ae53bcb33659ce323b7004da608ea64649fd70498f5e9d73",
+    "4": "sha256:f4a667a04abbd5d16f05807518e59ea3b251ace402d153c759803d1a0d00ac84",
+    "5": "sha256:de6c66cb5280cbfaf229a5e12d83dacb31f2d968fab7c0f4252353e18391ee80",
+    "6": "sha256:9a72290973d8c00037363227a7ebe1453a0ab367ecaaa72623b4a5caee51a22c",
+    "7": "sha256:5001de7f9c89b7bffdb931a6e5731cdf63e653ec7a3c5effa4b95e684663c89f"
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "cosign=v3.1.7 podman=podman version 6.2.1 python=3.15.3 registry_image=present memAvailable=74455024 kB gitHead=05652c32a6c4",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "builder_fp=12dc94de21bb9b8b... channel_fp=7d54f94280e8d61b... pubkeys+pins in evidence dir only; security/signing untouched",
+      "id": "generate_roots",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "registry=http://127.0.0.1:37635 container=hdb296-reg-1b85966e token_port=33167 (loopback only)",
+      "id": "stack_started",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=chart-0.1.0.tgz sha256=559fa8792fb07dce6547de17253ddd0464a6015eb7431d85d7d88752efe054e6 provenance_sha256=d42ec2fd9113622a27fbcb0d57387962ddf219d2ca1790391fbd20ecd4eff053 sb err=",
+      "id": "sign_chart-0.1.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=generic-0.1.0.bin sha256=516fe76bc952f0b5a3155ddacf0d0b45aa6639b200cd407d746edf133dea7f95 provenance_sha256=2c804ee8c79a352db1b8d28f8e05cee5a9a4bc8b16a0e72d6e6a0d05458b51e3  err=",
+      "id": "sign_generic-0.1.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-PASS publish version=0.1.0 index_manifest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c artifacts=generic=sha256:516fe76bc952f0b5a3155ddacf0d0b45aa6639b200cd407d746edf133dea7f95,helm-chart=sha256:559fa8792fb07dce6547d err=",
+      "id": "publish_0.1.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=chart-0.2.0.tgz sha256=d0b75571b5e5784f2716ffb4a7dc7c6c38d42e84ae70f2fd0063d2127ca7fca8 provenance_sha256=6e30ded0f1291d7a4393d7693d6011a5b3c751284434e898bb73910388408fdd sb err=",
+      "id": "sign_chart-0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=generic-0.2.0.bin sha256=44263d56f2db63126b6041a0dcea869b0b761c75c712a9d83a7b873967e41104 provenance_sha256=9b49cf089a32f8d400e61a78d60dba75361ceab484b8ec96384cbed3740bf515  err=",
+      "id": "sign_generic-0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-PASS publish version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe artifacts=generic=sha256:44263d56f2db63126b6041a0dcea869b0b761c75c712a9d83a7b873967e41104,helm-chart=sha256:d0b75571b5e5784f2716f err=",
+      "id": "publish_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=chart-0.3.0_rc.1.tgz sha256=bfd0ec3ab086f81c37f58e49066a92bd398349d113ecb94ab00cc705c465fa59 provenance_sha256=1857b911fe3de887f221aee1ec3945b05eb48a690e6a5094d7e83a9cf96702 err=",
+      "id": "sign_chart-0.3.0_rc.1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=generic-0.3.0_rc.1.bin sha256=1fd4c1802c9f02f61a9351c9bed07390a7e45dacbe9c3095366b0565fa247f4c provenance_sha256=c36f941d4130d0e4f56587ba83fa7ed7345ce4320ad10c475b2cbe94380f err=",
+      "id": "sign_generic-0.3.0_rc.1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-PASS publish version=0.3.0-rc.1 index_manifest=sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de artifacts=generic=sha256:1fd4c1802c9f02f61a9351c9bed07390a7e45dacbe9c3095366b0565fa247f4c,helm-chart=sha256:bfd0ec3ab086f81c err=",
+      "id": "publish_0.3.0_rc.1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=chart-0.3.0.tgz sha256=5a64f97bc770dd4f3d0722ed832da8108c18e19e995382ebf7d3d3702b7c2043 provenance_sha256=05e66ef5dbd28c1cec55c1bdf7eb26adcac2b2dfe835d9bc03191c5545b9ac12 sb err=",
+      "id": "sign_chart-0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=generic-0.3.0.bin sha256=667d80a483b762266158939ea65944f0b05cf7907572bafd705873f6931abaf8 provenance_sha256=59839a0aaa2f492a04d8a987df289e2b4fb6be4db62333452d80a5cd2c331b81  err=",
+      "id": "sign_generic-0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-PASS publish version=0.3.0 index_manifest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 artifacts=generic=sha256:667d80a483b762266158939ea65944f0b05cf7907572bafd705873f6931abaf8,helm-chart=sha256:5a64f97bc770dd4f3d072 err=",
+      "id": "publish_0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "0.1.0=sha256:e371d2f11ff6,0.2.0=sha256:67c1ff883a6d,0.3.0-rc.1=sha256:1e2235f4d8da,0.3.0=sha256:213aa3d062e8",
+      "id": "candidate_digests_distinct",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-PASS action=init seq=1 channel_manifest=sha256:4102e1c30869534c16523c5eedcd3d1dcfa0769338ca2bfc704c1627c593e1a6 stable=0.1.0 stable_digest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c rc=None rc_digest=None approval=apr-0001 approver=exercise-approver@example.invali err=",
+      "id": "init",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.1.0 index_manifest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c channel_seq=1 channel_manifest=sha256:4102e1c30869534c16523c5eedcd3d1dcfa0769338ca2bfc704c1627c593e1a6 rc_version=None rc_digest=None approval=apr-0001 approver=exercise-approver@example.invalid movement=init candidate=HDB296-VERIFY-PASS version=0.1.0 index_manifest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c issuer=hodei-boards pipeli err=",
+      "id": "consumer_after_init",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 err=HDB300-FAIL reason=candidate-not-tested detail=index manifest sha256:0000000000000000000000000000000000000000000000000000000000000000 is not in hdb296/index (never published/tested there): no manifest sha256:000000000000000000000000000000000000000000",
+      "id": "untested_digest_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-PASS action=set-rc seq=2 channel_manifest=sha256:0143cff995769a53d3c18adaebfb9b764ee2efe146f71fed607b1876f91d28df stable=0.1.0 stable_digest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c rc=0.2.0 rc_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d3 err=",
+      "id": "set_rc_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 err=HDB300-FAIL reason=approval-missing detail=approval names no approver; refusing to move a pointer",
+      "id": "promote_without_approval_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 err=HDB300-FAIL reason=signer-key-missing detail=signing key file not found",
+      "id": "promote_without_signature_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.1.0 index_manifest=sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c channel_seq=2 channel_manifest=sha256:0143cff995769a53d3c18adaebfb9b764ee2efe146f71fed607b1876f91d28df rc_version=0.2.0 rc_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe approval=apr-0001 approver=exercise-approver@example.invalid movement=init candidate=HDB296-VERIFY-PASS version=0.1.0 index_manifest=sha256:e371d2f11ff6f216a389b3a err=",
+      "id": "stable_unchanged_after_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-PASS action=promote seq=3 channel_manifest=sha256:590d7471eaeaa152ae53bcb33659ce323b7004da608ea64649fd70498f5e9d73 stable=0.2.0 stable_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe rc=0.2.0 rc_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe approval=apr-0003 approver=exercise-ap err=",
+      "id": "promote_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe channel_seq=3 channel_manifest=sha256:590d7471eaeaa152ae53bcb33659ce323b7004da608ea64649fd70498f5e9d73 rc_version=0.2.0 rc_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe approval=apr-0003 approver=exercise-approver@example.invalid movement=promote candidate=HDB296-VERIFY-PASS version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6 err=",
+      "id": "consumer_stable_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=rc version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe channel_seq=3 channel_manifest=sha256:590d7471eaeaa152ae53bcb33659ce323b7004da608ea64649fd70498f5e9d73 rc_version=0.2.0 rc_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe approval=apr-0002 approver=exercise-approver@example.invalid movement=set-rc candidate=HDB296-VERIFY-PASS version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585f err=",
+      "id": "consumer_rc_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "stable=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe rc=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+      "id": "rc_equals_stable_bytes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-PASS action=set-rc seq=4 channel_manifest=sha256:f4a667a04abbd5d16f05807518e59ea3b251ace402d153c759803d1a0d00ac84 stable=0.2.0 stable_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe rc=0.3.0-rc.1 rc_digest=sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69 err=",
+      "id": "set_rc_prerelease",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB300-FAIL reason=prerelease-rename-forbidden detail=rc candidate version '0.3.0-rc.1' carries a prerelease/build suffix; renaming it inside the same package would relabel bytes that still say prerelease. Publish and test a final candidate (new bytes, new digest) first",
+      "id": "prerelease_promote_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe channel_seq=4 channel_manifest=sha256:f4a667a04abbd5d16f05807518e59ea3b251ace402d153c759803d1a0d00ac84 rc_version=0.3.0-rc.1 rc_digest=sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de approval=apr-0003 approver=exercise-approver@example.invalid movement=promote candidate=HDB296-VERIFY-PASS version=0.2.0 index_manifest=sha256:67c1ff883a6daea err=",
+      "id": "stable_still_0.2.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "prerelease=sha256:1e2235f4d8da final=sha256:213aa3d062e8",
+      "id": "final_0.3.0_is_new_bytes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-PASS action=set-rc seq=5 channel_manifest=sha256:de6c66cb5280cbfaf229a5e12d83dacb31f2d968fab7c0f4252353e18391ee80 stable=0.2.0 stable_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe rc=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc err=",
+      "id": "set_rc_0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-PASS action=promote seq=6 channel_manifest=sha256:9a72290973d8c00037363227a7ebe1453a0ab367ecaaa72623b4a5caee51a22c stable=0.3.0 stable_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 rc=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 approval=apr-0006 approver=exercise-ap err=",
+      "id": "promote_0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.3.0 index_manifest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 channel_seq=6 channel_manifest=sha256:9a72290973d8c00037363227a7ebe1453a0ab367ecaaa72623b4a5caee51a22c rc_version=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 approval=apr-0006 approver=exercise-approver@example.invalid movement=promote candidate=HDB296-VERIFY-PASS version=0.3.0 index_manifest=sha256:213aa3d062e82ccbaef4 err=",
+      "id": "consumer_stable_0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-PASS action=revoke seq=7 channel_manifest=sha256:5001de7f9c89b7bffdb931a6e5731cdf63e653ec7a3c5effa4b95e684663c89f stable=0.2.0 stable_digest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe rc=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 approval=apr-0007 approver=exercise-app err=",
+      "id": "revoke_0.3.0",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe channel_seq=7 channel_manifest=sha256:5001de7f9c89b7bffdb931a6e5731cdf63e653ec7a3c5effa4b95e684663c89f rc_version=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 approval=apr-0007 approver=exercise-approver@example.invalid movement=revoke candidate=HDB296-VERIFY-PASS version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b err=",
+      "id": "consumer_after_revoke",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "movement=revoke",
+      "id": "consumer_sees_restored_stable",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 err=HDB300-VERIFY-FAIL reason=publisher-credential detail=consumer verification must not use the publisher credential",
+      "id": "publisher_credential_refused",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 err=HDB300-VERIFY-FAIL reason=channel-signature-invalid detail=cosign verify-blob rejected the channel bundle: WARNING: Skipping tlog verification is an insecure practice that lacks transparency and auditability verification for the blob. Error: invalid character '#' looking for beginning of object key ",
+      "id": "tampered_signature_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB300-VERIFY-PASS channel=stable version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe channel_seq=7 channel_manifest=sha256:5001de7f9c89b7bffdb931a6e5731cdf63e653ec7a3c5effa4b95e684663c89f rc_version=0.3.0 rc_digest=sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483 approval=apr-0007 approver=exercise-approver@example.invalid movement=revoke candidate=HDB296-VERIFY-PASS version=0.2.0 index_manifest=sha256:67c1ff883a6daea386e6b err=",
+      "id": "stable_untouched_by_tamper",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "seqs=[1, 2, 3, 4, 5, 6, 7] channel.json saved",
+      "id": "documents_saved",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "keys_destroyed=True chain_ok=True index_sig_rc=0 stable=0.2.0 history=7 approvals=7",
+      "id": "offline_reverify_after_key_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "files_scanned=evidence hits=none (private keys and registry passwords absent)",
+      "id": "secret_scan",
+      "status": "PASS"
+    }
+  ],
+  "cleanup": "registry container and token server stopped; work directory removed; both ephemeral private keys destroyed before offline re-verification",
+  "commands": [
+    "cosign version",
+    "podman --version",
+    "cosign generate-key-pair --output-key-prefix $WORK/keys/signer",
+    "cosign generate-key-pair --output-key-prefix $WORK/keys/channel-signer",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/chart-0.1.0.tgz --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-chart-0.1.0/provenance.json --bundle-out $WORK/signed-chart-0.1.0/provenance.json.bundle.json --sbom-out $WORK/signed-chart-0.1.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/generic-0.1.0.bin --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-generic-0.1.0/provenance.json --bundle-out $WORK/signed-generic-0.1.0/provenance.json.bundle.json --sbom-out $WORK/signed-generic-0.1.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:37635 --version 0.1.0 --token-file $WORK/stack/publisher-token.json --build-receipt $WORK/build-receipt.json --artifact helm-chart=$WORK/chart-0.1.0.tgz:$WORK/signed-chart-0.1.0/provenance.json:$WORK/signed-chart-0.1.0/provenance.json.bundle.json:$WORK/signed-chart-0.1.0/sbom.json --artifact generic=$WORK/generic-0.1.0.bin:$WORK/signed-generic-0.1.0/provenance.json:$WORK/signed-generic-0.1.0/provenance.json.bundle.json:$WORK/signed-generic-0.1.0/sbom.json --trust-pub $WORK/keys/signer.pub --trust-pin $WORK/trust-root.json --cosign-key $WORK/keys/signer.key",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/chart-0.2.0.tgz --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-chart-0.2.0/provenance.json --bundle-out $WORK/signed-chart-0.2.0/provenance.json.bundle.json --sbom-out $WORK/signed-chart-0.2.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/generic-0.2.0.bin --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-generic-0.2.0/provenance.json --bundle-out $WORK/signed-generic-0.2.0/provenance.json.bundle.json --sbom-out $WORK/signed-generic-0.2.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:37635 --version 0.2.0 --token-file $WORK/stack/publisher-token.json --build-receipt $WORK/build-receipt.json --artifact helm-chart=$WORK/chart-0.2.0.tgz:$WORK/signed-chart-0.2.0/provenance.json:$WORK/signed-chart-0.2.0/provenance.json.bundle.json:$WORK/signed-chart-0.2.0/sbom.json --artifact generic=$WORK/generic-0.2.0.bin:$WORK/signed-generic-0.2.0/provenance.json:$WORK/signed-generic-0.2.0/provenance.json.bundle.json:$WORK/signed-generic-0.2.0/sbom.json --trust-pub $WORK/keys/signer.pub --trust-pin $WORK/trust-root.json --cosign-key $WORK/keys/signer.key",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/chart-0.3.0_rc.1.tgz --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-chart-0.3.0_rc.1/provenance.json --bundle-out $WORK/signed-chart-0.3.0_rc.1/provenance.json.bundle.json --sbom-out $WORK/signed-chart-0.3.0_rc.1/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/generic-0.3.0_rc.1.bin --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-generic-0.3.0_rc.1/provenance.json --bundle-out $WORK/signed-generic-0.3.0_rc.1/provenance.json.bundle.json --sbom-out $WORK/signed-generic-0.3.0_rc.1/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:37635 --version 0.3.0-rc.1 --token-file $WORK/stack/publisher-token.json --build-receipt $WORK/build-receipt.json --artifact helm-chart=$WORK/chart-0.3.0_rc.1.tgz:$WORK/signed-chart-0.3.0_rc.1/provenance.json:$WORK/signed-chart-0.3.0_rc.1/provenance.json.bundle.json:$WORK/signed-chart-0.3.0_rc.1/sbom.json --artifact generic=$WORK/generic-0.3.0_rc.1.bin:$WORK/signed-generic-0.3.0_rc.1/provenance.json:$WORK/signed-generic-0.3.0_rc.1/provenance.json.bundle.json:$WORK/signed-generic-0.3.0_rc.1/sbom.json --trust-pub $WORK/keys/signer.pub --trust-pin $WORK/trust-root.json --cosign-key $WORK/keys/signer.key",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/chart-0.3.0.tgz --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-chart-0.3.0/provenance.json --bundle-out $WORK/signed-chart-0.3.0/provenance.json.bundle.json --sbom-out $WORK/signed-chart-0.3.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/generic-0.3.0.bin --artifact-kind generic --build-receipt $WORK/build-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/signed-generic-0.3.0/provenance.json --bundle-out $WORK/signed-generic-0.3.0/provenance.json.bundle.json --sbom-out $WORK/signed-generic-0.3.0/sbom.json --exceptions $WORK/exceptions.json --audit-json $WORK/audit-clean.json --advisory-db $WORK/advisory-db",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:37635 --version 0.3.0 --token-file $WORK/stack/publisher-token.json --build-receipt $WORK/build-receipt.json --artifact helm-chart=$WORK/chart-0.3.0.tgz:$WORK/signed-chart-0.3.0/provenance.json:$WORK/signed-chart-0.3.0/provenance.json.bundle.json:$WORK/signed-chart-0.3.0/sbom.json --artifact generic=$WORK/generic-0.3.0.bin:$WORK/signed-generic-0.3.0/provenance.json:$WORK/signed-generic-0.3.0/provenance.json.bundle.json:$WORK/signed-generic-0.3.0/sbom.json --trust-pub $WORK/keys/signer.pub --trust-pin $WORK/trust-root.json --cosign-key $WORK/keys/signer.key",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py init --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/init.json --release-notes-file $WORK/notes-init.txt --at 2026-12-29T10:01:30Z --version 0.1.0 --index-manifest-digest sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-init --channel stable --expected-version 0.1.0 --expected-digest sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py set-rc --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/ghost.json --release-notes-file $WORK/notes-ghost.txt --at 2026-12-29T10:02:30Z --version 0.2.0 --index-manifest-digest sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py set-rc --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/rc02.json --release-notes-file $WORK/notes-rc02.txt --at 2026-12-29T10:03:30Z --version 0.2.0 --index-manifest-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py promote --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/noapproval.json --release-notes-file $WORK/notes-noapproval.txt --at 2026-12-29T10:04:30Z",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py promote --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/absent.key --approval-file $REPO/compat/evidence/hdb-300/approvals/prom02.json --release-notes-file $WORK/notes-prom02.txt --at 2026-12-29T10:05:30Z",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-after-negatives --channel stable --expected-version 0.1.0 --expected-digest sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py promote --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/prom02-ok.json --release-notes-file $WORK/notes-prom02-ok.txt --at 2026-12-29T10:06:30Z",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-prom02 --channel stable --expected-version 0.2.0 --expected-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-rc02 --channel rc --expected-version 0.2.0 --expected-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py set-rc --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/rcpre.json --release-notes-file $WORK/notes-rcpre.txt --at 2026-12-29T10:07:30Z --version 0.3.0-rc.1 --index-manifest-digest sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py promote --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/prompre.json --release-notes-file $WORK/notes-prompre.txt --at 2026-12-29T10:08:30Z",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-after-pre-abort --channel stable --expected-version 0.2.0 --expected-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py set-rc --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/rc03.json --release-notes-file $WORK/notes-rc03.txt --at 2026-12-29T10:09:30Z --version 0.3.0 --index-manifest-digest sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py promote --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/prom03.json --release-notes-file $WORK/notes-prom03.txt --at 2026-12-29T10:10:30Z",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-prom03 --channel stable --expected-version 0.3.0 --expected-digest sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+    "/usr/bin/python3 $REPO/scripts/promote_channel.py revoke --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --cosign-key $WORK/keys/channel-signer.key --approval-file $REPO/compat/evidence/hdb-300/approvals/revoke03.json --release-notes-file $WORK/notes-revoke03.txt --at 2026-12-29T10:11:30Z --reason exercise revocation: restore previous stable pointer",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-after-revoke --channel stable --expected-version 0.2.0 --expected-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/publisher-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-pubcred --channel stable",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-tampered --channel stable --channel-tag tampered",
+    "/usr/bin/python3 $REPO/scripts/verify_channel.py --staging-url http://127.0.0.1:37635 --token-file $WORK/stack/consumer-token.json --channel-pub $WORK/keys/channel-signer.pub --channel-pin $WORK/channel-trust-root.json --staging-pub $WORK/keys/signer.pub --staging-pin $WORK/trust-root.json --out-dir $WORK/consumer-final --channel stable --expected-version 0.2.0 --expected-digest sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v1.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v1.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v2.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v2.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v3.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v3.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v4.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v4.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v5.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v5.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v6.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v6.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/channel-trust-root.pub --bundle $REPO/compat/evidence/hdb-300/channel-v7.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/channel-v7.json",
+    "cosign verify-blob --key $REPO/compat/evidence/hdb-300/trust-root.pub --bundle $REPO/compat/evidence/hdb-300/index-0.2.0.json.bundle.json --rekor-threshold=0 --timestamp-threshold=0 $REPO/compat/evidence/hdb-300/index-0.2.0.json"
+  ],
+  "external_publication": {
+    "github_releases": "NOT_RUN",
+    "npm": "NOT_RUN",
+    "reason": "no external credentials exist (declared since HDB-284); controlled channels are rc/stable pointers over the local staging registry"
+  },
+  "final_stable": {
+    "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+    "version": "0.2.0"
+  },
+  "generated_at": "2026-12-29T21:40:11Z",
+  "host": {
+    "cosign": "v3.1.7",
+    "gitHead": "05652c32a6c452f8211198af8e0062c41b08f0aa",
+    "kernel": "x86_64",
+    "memAvailable": "74455024 kB",
+    "podman": "podman version 6.2.1",
+    "python": "3.15.3",
+    "registryImagePresent": true
+  },
+  "result": "PASS",
+  "signer": "two ephemeral cosign pairs (candidate builder + channel movement), continuation of the HDB-291 exercise pattern; private keys destroyed after signing; public keys pinned only in this evidence directory; security/signing/ untouched; production trust root NOT_RUN",
+  "source_sha": "05652c32a6c452f8211198af8e0062c41b08f0aa",
+  "task": "HDB-300",
+  "title": "Promover la edicion local sin recompilar (rc -> stable)"
+}
