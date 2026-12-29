@@ -39,6 +39,7 @@
 
 mod audit;
 mod connection;
+pub mod cut;
 mod leases;
 pub mod migrate;
 mod operations;
@@ -51,6 +52,7 @@ use audit::{enqueue_audit_on, get_audit_on, pending_on as pending_audit_on};
 use connection::{backend, parse_options, require_verified_tls};
 
 use leases::{acquire_writer_on, check_writer, lease_on};
+pub use cut::CommonCut;
 pub use migrate::{Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY};
 use operations::{
     get_op_on, get_operational_on, not_found, pending_queue_on, publication_after_confirm,
@@ -74,6 +76,7 @@ pub struct PgOperationStore {
     pool: PgPool,
     expected_version: i32,
     runtime_mode: bool,
+    expected_cut: Option<CommonCut>,
 }
 
 impl PgOperationStore {
@@ -125,6 +128,7 @@ impl PgOperationStore {
             pool,
             expected_version: CURRENT_SCHEMA_VERSION,
             runtime_mode: false,
+            expected_cut: None,
         })
     }
 
@@ -159,7 +163,73 @@ impl PgOperationStore {
             pool,
             expected_version: CURRENT_SCHEMA_VERSION,
             runtime_mode: true,
+            expected_cut: None,
         })
+    }
+
+    /// Runtime entry point bound to a common cut (HDB-292):
+    /// connects with the plain URL policy, verifies schema
+    /// readiness without DDL, and binds `expected` so every later
+    /// mutation re-verifies the journal's confirmed revision
+    /// (and schema history) against it. A discordant revision
+    /// does not fail this open — PostgreSQL and the schema may be
+    /// perfectly healthy — it refuses the first write instead,
+    /// with [`OpStoreError::RevisionDiscordant`] and no partial
+    /// row. Composition that must decide *before* enabling
+    /// writers calls [`Self::verify_expected_cut`] explicitly.
+    pub async fn connect_runtime_with_expected_cut(
+        database_url: &str,
+        expected: CommonCut,
+    ) -> Result<Self, OpStoreError> {
+        let pool = PgPool::connect(database_url).await.map_err(backend)?;
+        Self::from_pool_runtime_with_expected_cut(pool, expected).await
+    }
+
+    /// Builds a runtime-bound store over an existing pool; see
+    /// [`Self::connect_runtime_with_expected_cut`].
+    pub async fn from_pool_runtime_with_expected_cut(
+        pool: PgPool,
+        expected: CommonCut,
+    ) -> Result<Self, OpStoreError> {
+        migrate::verify_runtime_ready(&pool).await?;
+        Ok(Self {
+            pool,
+            expected_version: CURRENT_SCHEMA_VERSION,
+            runtime_mode: true,
+            expected_cut: Some(expected),
+        })
+    }
+
+    /// The common cut this store is bound to, when runtime-bound.
+    #[must_use]
+    pub fn expected_cut(&self) -> Option<&CommonCut> {
+        self.expected_cut.as_ref()
+    }
+
+    /// Captures the common cut for `source_key`/`ref_name` from
+    /// this store's journal (HDB-292). Read-only; the operator
+    /// pauses writers around capture plus base backup.
+    pub async fn capture_common_cut(
+        &self,
+        source_key: &str,
+        ref_name: &str,
+    ) -> Result<CommonCut, OpStoreError> {
+        let source_key = canonical_source_key(source_key)?;
+        check_ref_value(ref_name, "refName")?;
+        cut::capture(&self.pool, &source_key, ref_name).await
+    }
+
+    /// Readiness probe for the bound common cut: `Ok` only when
+    /// the schema history matches the cut and the journal's
+    /// confirmed revision equals the bound project revision.
+    /// An unbound store has no cut to discord with and returns
+    /// `Ok`. This is the check composition runs before enabling
+    /// writers on a restored journal (HDB-292).
+    pub async fn verify_expected_cut(&self) -> Result<(), OpStoreError> {
+        match &self.expected_cut {
+            Some(expected) => cut::verify(&self.pool, expected).await,
+            None => Ok(()),
+        }
     }
 
     /// Returns the underlying pool (tests and composition).
@@ -200,6 +270,15 @@ impl PgOperationStore {
                 found_version,
                 expected_version: self.expected_version,
             });
+        }
+        // HDB-292: a runtime store bound to a common cut refuses
+        // writes while the journal's confirmed revision (or its
+        // schema history) discordates with the bound project
+        // revision, even when this schema probe above passes and
+        // PostgreSQL responds. Runs before any transaction opens,
+        // so a refusal never leaves a partial row.
+        if self.expected_cut.is_some() {
+            self.verify_expected_cut().await?;
         }
         Ok(())
     }

@@ -260,7 +260,9 @@ async fn migrate_locked(conn: &mut PgConnection, target: i32) -> Result<i32, OpS
     Ok(current.max(target).min(CURRENT_SCHEMA_VERSION))
 }
 
-async fn applied_rows(conn: &mut PgConnection) -> Result<Vec<(i32, String)>, OpStoreError> {
+pub(crate) async fn applied_rows(
+    conn: &mut PgConnection,
+) -> Result<Vec<(i32, String)>, OpStoreError> {
     let rows = sqlx::query("SELECT version, checksum FROM schema_migrations ORDER BY version")
         .fetch_all(&mut *conn)
         .await
@@ -276,7 +278,7 @@ async fn applied_rows(conn: &mut PgConnection) -> Result<Vec<(i32, String)>, OpS
         .collect())
 }
 
-fn verify_applied(applied: &[(i32, String)]) -> Result<(), OpStoreError> {
+pub(crate) fn verify_applied(applied: &[(i32, String)]) -> Result<(), OpStoreError> {
     let mut expected = 1;
     for (version, checksum) in applied {
         if *version != expected {

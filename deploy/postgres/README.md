@@ -143,10 +143,109 @@ psql -X -v ON_ERROR_STOP=1 -v hb_db=hodei_boards \
 #    PgOperationStore::connect_runtime_tls(&runtime_url)
 ```
 
+## Punto de corte común y PITR (HDB-292 / KUBE-21)
+
+Un punto de corte común liga la revisión del proyecto (Git y
+ficheros, cuya autoridad es el árbol: commit confirmado y valor
+de la referencia) con el estado del journal PostgreSQL en el
+mismo instante: filas de `schema_migrations` (versión y
+checksums), cabeza confirmada (`confirmed_heads`), auditoría
+(`audit_outbox`), claims/recibos (`operational_receipts`,
+`writer_leases`) y la posición WAL (`pg_current_wal_lsn`) que el
+operador usa como objetivo de recuperación. En código:
+`postgres::cut::CommonCut`, capturado con
+`PgOperationStore::capture_common_cut` (solo lectura) y verificado
+con `verify_expected_cut`; un store runtime ligado con
+`connect_runtime_with_expected_cut` re-verifica el corte antes de
+cada mutación.
+
+Queda fuera del corte, declarado: el registro en memoria del
+proceso `serve-team` (HDB-281) no reside aún en este journal, así
+que el corte no lo cubre hasta que esa composición aterrice. El
+corte tampoco finge atomicidad Git+SQL: la captura es coherente
+porque el procedimiento pausa a los escritores alrededor de la
+captura y de la copia base.
+
+### Procedimiento del operador externo
+
+Requisitos previos en la instancia origen: `wal_level = 'replica'`
+y `archive_mode = 'on'` con un destino de archivo local o de
+objetos (`archive_command = 'cp %p <destino>/%f'` como ejemplo
+mínimo; en despliegue real, volumen de archivo duradero).
+
+```sh
+# 1. Pausar escritores (detener el serving o drenar colas) y
+#    crear un punto de consistencia.
+psql -tAc "CHECKPOINT"
+
+# 2. Copia base física con el WAL necesario para replay.
+pg_basebackup -h db.interno -U operador -D /backups/base \
+  -Fp -X fetch --no-sync
+
+# 3. Capturar el corte común (CLAVE: escritores aún pausados).
+#    PgOperationStore::capture_common_cut(source, ref)
+#    -> commit/ref confirmados, schema_migrations y
+#       pg_current_wal_lsn (el LSN objetivo del paso 6).
+# 4. Archivar el segmento que contiene el LSN del corte y
+#    registrar en el manifiesto el commit Git del proyecto y el
+#    digest del árbol de ficheros en esa revisión.
+psql -tAc "SELECT pg_switch_wal()"   # y esperar el archivo
+
+# 5. Reanudar escritores. Lo escrito desde aquí no está en el
+#    corte: es la pérdida potencial, medible en el paso 7.
+```
+
+Restauración PITR a un destino aislado (instancia, puerto y
+directorio propios; nunca sobre el origen vivo):
+
+```sh
+cp -a /backups/base <destino>/data
+touch <destino>/data/recovery.signal
+cat >> <destino>/data/postgresql.auto.conf <<EOF
+restore_command = 'cp <destino-archivo>/%f %p'
+recovery_target_lsn = '<LSN del corte>'
+recovery_target_timeline = 'latest'
+recovery_target_action = 'promote'
+archive_mode = 'off'
+EOF
+pg_ctl -D <destino>/data -l <destino>/pg.log -w start
+# Esperar a que pg_is_in_recovery() sea false (promoción).
+```
+
+### Verificación tras restaurar y puerta por discordancia
+
+Antes de habilitar escritores sobre el destino restaurado:
+
+1. Cruzar el journal restaurado con el manifiesto del corte:
+   `schema_migrations` intacto, cabeza confirmada igual al
+   commit/ref del proyecto en el corte, filas de auditoría y
+   claims/recibos presentes hasta el corte y ausentes después
+   (esa ausencia es la pérdida observada: se enumera, no se
+   estima), y el árbol de ficheros del proyecto en la revisión
+   del corte con su digest esperado.
+2. Abrir el runtime ligado al corte
+   (`connect_runtime_with_expected_cut`) y ejecutar
+   `verify_expected_cut`. Si la revisión del proyecto y la del
+   journal discordan (por ejemplo, el journal restaurado a otra
+   revisión que el árbol, o un historial de esquema que no
+   casa), la verificación y cualquier escritura devuelven
+   `RevisionDiscordant` (o `SchemaNotReady` /
+   `MigrationChecksumMismatch` según el caso) aunque PostgreSQL
+   responda y `check_ready` diga `Ready`: el rechazo ocurre
+   antes de abrir transacción, sin filas parciales. No habilitar
+   escritores hasta recapturar un corte común que case.
+
+Este procedimiento extiende la reversión por `pg_dump` de la
+sección anterior: `pg_dump` restaura al instante de la copia
+lógica; el PITR con copia base + WAL archivado restaura a un
+LSN exacto y permite medir qué escrituras posteriores al corte
+se pierden.
+
 ## Evidencia reproducible
 
 ```sh
 python3 compat/runner/hdb286_receipt.py
+python3 compat/runner/hdb292_receipt.py
 ```
 
 El runner levanta un PostgreSQL efímero (`initdb`/`pg_ctl` bajo
