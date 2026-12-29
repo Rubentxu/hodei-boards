@@ -65,8 +65,13 @@ def glibc_host(run):
     return match.group(1) if match else None
 
 
-def mcp_probe(binary, demo, config_path):
-    """Real stdio handshake against the installed server."""
+def mcp_probe(binary, demo, config_path, base_env=None):
+    """Real stdio handshake against the installed server.
+
+    The probe runs with a minimal explicit environment (PATH, LANG,
+    the caller's HOME from base_env, plus the generated entry's own
+    env): it never inherits the runner's full os.environ.
+    """
     import select
 
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
@@ -76,11 +81,15 @@ def mcp_probe(binary, demo, config_path):
     # and spawn exactly what a real client would spawn: the entry.
     assert Path(entry["command"]).resolve() == Path(binary).resolve(), entry
     assert "--cwd" in entry["args"] and str(demo) in entry["args"], entry
+    probe_env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
+    if base_env and "HOME" in base_env:
+        probe_env["HOME"] = base_env["HOME"]
+    probe_env.update(entry.get("env", {}))
     proc = subprocess.Popen(
         [entry["command"], *entry["args"]],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
         cwd=entry.get("cwd") or str(demo),
-        env={**os.environ, **entry.get("env", {})},
+        env=probe_env,
     )
 
     def send(payload):
@@ -269,7 +278,8 @@ def main(argv=None):
         gen = run([str(bin_path), "mcp", "config", "--client", "generic",
                    "--cwd", str(demo), "--output", str(cfg)],
                   cwd=demo, env=clean_env)
-        probe = mcp_probe(bin_path, demo, cfg) if gen.returncode == 0 else {}
+        probe = mcp_probe(bin_path, demo, cfg, base_env=clean_env) \
+            if gen.returncode == 0 else {}
         return gen, probe
 
     gen, probe = timed_step("5-mcp-config-and-handshake", step_mcp)
@@ -299,6 +309,36 @@ def main(argv=None):
           "titulo de la tarea ausente del paquete de soporte")
     receipt["thirdPartyTotalSeconds"] = round(
         sum(t["seconds"] for t in timings), 3)
+
+    # --- Published example script, re-run exactly as published. ---
+    # docs/ejemplo-cinco-minutos.sh gets the same prebuilt package and
+    # its own clean work/HOME dirs; its stdout (EJEMPLO-PASS line and
+    # coarse per-step times) is recorded in the receipt. This run is
+    # not part of timingsThirdParty: the fine timing above is this
+    # runner's, the script's own coarse timing is its stdout.
+    ejemplo_work = work / "ejemplo-published"
+    ejemplo_home = work / "home-ejemplo"
+    ejemplo_home.mkdir(parents=True, exist_ok=True)
+    ejemplo_env = dict(clean_env)
+    ejemplo_env["HOME"] = str(ejemplo_home)
+    ejemplo_cmd = ["sh", str(REPO / "docs" / "ejemplo-cinco-minutos.sh"),
+                   str(package), str(ejemplo_work)]
+    ejemplo_proc = run(ejemplo_cmd, cwd=work, env=ejemplo_env, timeout=300)
+    ejemplo_stdout_lines = ejemplo_proc.stdout.strip().splitlines()
+    ejemplo_pass = (ejemplo_proc.returncode == 0
+                    and "EJEMPLO-PASS" in ejemplo_proc.stdout)
+    receipt["publishedExampleScript"] = {
+        "command": " ".join(ejemplo_cmd),
+        "returncode": ejemplo_proc.returncode,
+        "stdout": ejemplo_proc.stdout,
+        "stderr": ejemplo_proc.stderr,
+        "ejemploPass": ejemplo_pass,
+        "passLine": next((line for line in ejemplo_stdout_lines
+                           if "EJEMPLO-PASS" in line), ""),
+    }
+    check("published_example_script_ejemplo_pass", "AC1", ejemplo_pass,
+          (ejemplo_stdout_lines[-1] if ejemplo_stdout_lines else "")
+          + f" rc={ejemplo_proc.returncode}")
 
     # --- AC2: planted secrets never reach doctor --support. ---
     markers = ["-".join(parts) for parts in (
@@ -344,11 +384,33 @@ def main(argv=None):
         "created_date: '2026-01-01T00:00:00Z'\ndependencies: []\n---\n\n"
         "## Description\n\nSee task-1. Authorization: Bearer "
         f"{markers[6]}\n", encoding="utf-8")
+    # New spelling forms (HDB-302 correction): spaced '=', JSON with
+    # spaces, hyphenated key, multi-word password:, second URL.
+    new_markers = ["SUPPORT-SPACE-EQ-MARKER", "SUPPORT-JSON-MARKER",
+                   "SUPPORT-HYPHEN-MARKER", "SUPPORT-MULTI-A-MARKER",
+                   "SUPPORT-MULTI-B-MARKER", "SUPPORT-URL2-MARKER",
+                   "SUPPORT-URL3-MARKER"]
+    (demo2 / "backlog" / "tasks" / "task-4 - Forms.md").write_text(
+        "---\nid: task-4\ntitle: Forms\nstatus: To Do\n"
+        "created_date: '2026-01-01T00:00:00Z'\ndependencies: []\n---\n\n"
+        "## Description\n\n"
+        f"See task-1 token = {new_markers[0]} "
+        f'{{\"token\": \"{new_markers[1]}\"}} '
+        f"api-key={new_markers[2]} "
+        f"password: {new_markers[3]} {new_markers[4]} "
+        f"https://example.invalid/plain "
+        f"https://user:{new_markers[5]}@example.invalid/x "
+        f"https://admin:{new_markers[6]}@example.invalid/y\n",
+        encoding="utf-8")
     plain = run([str(bin_path), "doctor"], cwd=demo2, env=clean_env)
     check("doctor_preview_redacts_bearer", "AC2",
           markers[6] not in plain.stdout and "<redacted>" in plain.stdout
           and "See task-1" in plain.stdout,
           "token plantado ausente, marcador presente, texto ordinario vivo")
+    leaked_new = [m for m in new_markers if m in plain.stdout]
+    check("doctor_preview_redacts_new_forms", "AC2",
+          not leaked_new and "<redacted>" in plain.stdout,
+          f"formas nuevas filtradas={leaked_new}")
 
     # --- AC2: no links to unpublished channels in the new docs. ---
     doc_files = [REPO / "docs" / "perfiles.md",

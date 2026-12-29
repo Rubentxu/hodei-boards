@@ -27,6 +27,15 @@ configuración, conteos y salud de canales) seguro para adjuntar a
 una incidencia: nunca incluye títulos ni cuerpos de tareas,
 nombres de fichero del corpus ni valores de secretos.
 
+El `doctor` clásico (sin `--support`) **no** es un paquete
+redactado: es salida local de revisión y muestra a propósito IDs
+duplicados, rutas de ficheros y motivos de bloqueo para que
+puedas repararlos en tu máquina. Solo las líneas de referencia
+del corpus y los errores de reparación/diagnóstico pasan por el
+redactor de credenciales; eso no convierte la salida completa en
+material seguro para pegar tal cual en una incidencia. Para
+adjuntar a una incidencia usa únicamente `doctor --support`.
+
 ## 1. Local privado (una persona, un proyecto)
 
 **Qué instala.** El paquete instalable (HDB-283): binario release,
@@ -205,8 +214,9 @@ contenido del Secret y `kubectl rollout restart` reinicia el pod.
 - **Nunca pegues** tokens, contraseñas, ficheros de credenciales ni
   contenido de tareas (títulos, cuerpos o nombres de fichero) en
   una incidencia. El paquete de soporte no los incluye por
-  construcción; si lo copias a mano desde otra salida, revísalo
-  antes.
+  construcción; si lo copias a mano desde otra salida (en
+  particular del `doctor` clásico, que no es un paquete redactado),
+  revísalo antes.
 - **Vulnerabilidades:** no las publiques en una incidencia abierta.
   Sigue [`SECURITY.md`](../SECURITY.md), que declara el canal
   disponible hoy y el procedimiento preparado.

@@ -2,9 +2,16 @@
 
 De cero a primera tarea con agente conectado, siguiendo solo esta
 página. El mismo recorrido está como script ejecutable
-([`ejemplo-cinco-minutos.sh`](ejemplo-cinco-minutos.sh)), que hace
-exactamente estos pasos cronometrados y falla en el primer paso que
-no sale:
+([`ejemplo-cinco-minutos.sh`](ejemplo-cinco-minutos.sh)): ejecuta
+estos mismos pasos (instalar, comprobar versión, crear proyecto,
+crear la primera tarea, generar la configuración MCP y probar el
+handshake, y verificar con `task list` + `doctor --support`),
+falla en el primer paso que no sale e imprime el tiempo grueso
+(segundos enteros) de cada paso. El cronometraje fino (milisegundos)
+de la evidencia lo mide el runner Python de
+`compat/evidence/hdb-302/`, no este script; la equivalencia de pasos
+se demuestra re-ejecutando el `.sh` tal cual está publicado (ver
+«Tiempos»):
 
 ```sh
 sh docs/ejemplo-cinco-minutos.sh <paquete.tar.gz>
@@ -110,9 +117,14 @@ posibles abandonos; la guía ya los corrige en el texto:
 
 ## Tiempos
 
-El script imprime el tiempo de cada paso del tercero y el total.
-La construcción del paquete (solo si partes de un checkout sin
+El script imprime el tiempo grueso (segundos enteros) de cada paso
+del tercero y el total; el cronometraje fino por paso (milisegundos)
+es del runner de evidencia (`run_thirdparty_exercise.py`), que
+reproduce estos pasos con mediciones `perf_counter`. La
+construcción del paquete (solo si partes de un checkout sin
 paquete) se mide aparte como «setup»: pertenece a quien publica el
 artefacto, no al primer uso. La evidencia cronometrada de este
 ejercicio, con tiempos por paso y entorno limpio, queda en
-`compat/evidence/hdb-302/`.
+`compat/evidence/hdb-302/`, incluido el resultado de re-ejecutar
+este script tal cual está publicado (`published_example_script` en
+el recibo, con su línea `EJEMPLO-PASS`).

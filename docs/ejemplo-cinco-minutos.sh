@@ -89,11 +89,19 @@ assert _P(entry["command"]).resolve() == _P(binary).resolve(), entry
 assert "--cwd" in entry["args"] and demo in entry["args"], entry
 
 import os as _os
+# Clean probe environment: only PATH/HOME/LANG from the caller plus
+# the entry's own env; never the caller's full environment.
+probe_env = {
+    "PATH": _os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+    "HOME": _os.environ.get("HOME", "/tmp"),
+    "LANG": _os.environ.get("LANG", "C.UTF-8"),
+}
+probe_env.update(entry.get("env", {}))
 proc = subprocess.Popen(
     [entry["command"], *entry["args"]],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     cwd=entry.get("cwd") or demo,
-    env={**_os.environ, **entry.get("env", {})},
+    env=probe_env,
 )
 def send(payload):
     proc.stdin.write(json.dumps(payload) + "\n")
