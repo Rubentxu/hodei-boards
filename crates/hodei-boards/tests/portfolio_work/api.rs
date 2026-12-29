@@ -254,11 +254,8 @@ async fn statistics_match_reopened_portfolio_queries_for_status_team_and_impedim
         );
     }
 
-    // Team buckets match portfolio queries directly.
+    // Every team bucket (including unassigned) matches its portfolio query directly.
     for bucket in stats["teamBreakdown"].as_array().expect("teamBreakdown") {
-        if bucket["key"] == "unassigned" {
-            continue;
-        }
         let query = bucket["query"].as_str().expect("query");
         let expected = bucket["count"].as_u64().expect("count");
         let (st, qb) = http_request(address, "GET", query, None);
@@ -271,15 +268,11 @@ async fn statistics_match_reopened_portfolio_queries_for_status_team_and_impedim
         );
     }
 
-    // Assignee buckets match portfolio queries directly.
+    // Every assignee bucket (including unassigned) matches its portfolio query directly.
     for bucket in stats["assigneeBreakdown"]
         .as_array()
         .expect("assigneeBreakdown")
     {
-        if bucket["key"] == "unassigned" {
-            assert_eq!(bucket["count"], 1, "{bucket}");
-            continue;
-        }
         let query = bucket["query"].as_str().expect("query");
         let expected = bucket["count"].as_u64().expect("count");
         let (st, qb) = http_request(address, "GET", query, None);

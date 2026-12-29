@@ -5074,6 +5074,8 @@ struct WorkProjectsQuery {
     work_type: Option<String>,
     iteration: Option<String>,
     unassigned: Option<String>,
+    unassigned_assignee: Option<String>,
+    unassigned_team: Option<String>,
     impediment: Option<String>,
     key: Option<String>,
     link: Option<String>,
@@ -5134,6 +5136,8 @@ fn parse_work_projects_query(raw: &str) -> WorkProjectsQuery {
             "workType" => query.work_type = Some(value),
             "iteration" => query.iteration = Some(value),
             "unassigned" => query.unassigned = Some(value),
+            "unassignedAssignee" => query.unassigned_assignee = Some(value),
+            "unassignedTeam" => query.unassigned_team = Some(value),
             "impediment" => query.impediment = Some(value),
             "key" => query.key = Some(value),
             "link" => query.link = Some(value),
@@ -5489,6 +5493,33 @@ async fn get_work_portfolio(
             now,
         );
         let mut view = view;
+        let unassigned_assignee = params
+            .unassigned_assignee
+            .as_deref()
+            .is_some_and(|value| value == "true" || value == "1");
+        let unassigned_team = params
+            .unassigned_team
+            .as_deref()
+            .is_some_and(|value| value == "true" || value == "1");
+        if unassigned_assignee {
+            let unassigned_ids: BTreeSet<&str> = visible
+                .iter()
+                .filter(|task| task.assignee.iter().all(|name| name.trim().is_empty()))
+                .map(|task| task.id.as_str())
+                .collect();
+            view.entries
+                .retain(|entry| unassigned_ids.contains(entry.task_id.as_str()));
+            view.total_items = view.entries.len();
+        }
+        if unassigned_team {
+            view.entries.retain(|entry| {
+                entry
+                    .team
+                    .as_deref()
+                    .is_none_or(|team| team.trim().is_empty())
+            });
+            view.total_items = view.entries.len();
+        }
         if let Some(impediment) = params
             .impediment
             .as_deref()
@@ -5532,6 +5563,40 @@ async fn get_work_portfolio(
         now,
         Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
     );
+    let unassigned_assignee = params
+        .unassigned_assignee
+        .as_deref()
+        .is_some_and(|value| value == "true" || value == "1");
+    let unassigned_team = params
+        .unassigned_team
+        .as_deref()
+        .is_some_and(|value| value == "true" || value == "1");
+    if unassigned_assignee {
+        let mut unassigned_ids: BTreeSet<String> = BTreeSet::new();
+        for root in &roots {
+            if let Ok(root_project) = ProjectContext::open(root) {
+                if let Ok(tasks) = task::load_tasks(&root_project) {
+                    for task in tasks {
+                        if task.assignee.iter().all(|name| name.trim().is_empty()) {
+                            unassigned_ids.insert(task.id);
+                        }
+                    }
+                }
+            }
+        }
+        view.entries
+            .retain(|entry| unassigned_ids.contains(entry.task_id.as_str()));
+        view.total_items = view.entries.len();
+    }
+    if unassigned_team {
+        view.entries.retain(|entry| {
+            entry
+                .team
+                .as_deref()
+                .is_none_or(|team| team.trim().is_empty())
+        });
+        view.total_items = view.entries.len();
+    }
     if let Some(impediment) = params
         .impediment
         .as_deref()

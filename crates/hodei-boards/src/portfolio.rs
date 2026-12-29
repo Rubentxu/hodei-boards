@@ -869,7 +869,7 @@ pub fn build_portfolio_statistics(
             key: "unassigned".to_string(),
             label: "Unassigned".to_string(),
             count: unassigned_count,
-            query: append_query_param(base_query, "assignee", "unassigned"),
+            query: append_query_param(base_query, "unassignedAssignee", "true"),
         });
     }
 
@@ -898,7 +898,7 @@ pub fn build_portfolio_statistics(
             key: "unassigned".to_string(),
             label: "Unassigned".to_string(),
             count: no_team_count,
-            query: base_query.to_string(),
+            query: append_query_param(base_query, "unassignedTeam", "true"),
         });
     }
 
