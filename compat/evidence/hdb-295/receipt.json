@@ -1,0 +1,331 @@
+{
+  "task": "HDB-295",
+  "binary": "hodei-boards",
+  "binarySha256Prefix": "2ac8fe137e68b8a6",
+  "gitRev": "3616ddbee538d1d4afbdf12e12ec5f2675b79c47",
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "client": "cliente HTTP sintetico propio en Python (http.client/TLS); no es un cliente MCP oficial",
+  "steps": [
+    {
+      "step": "alice.initialize",
+      "status": 200,
+      "sessionId": "4c0cce2d60458950035ddc1fa1812082",
+      "requestId": 1,
+      "method": "initialize",
+      "negotiated": "2025-03-26"
+    },
+    {
+      "step": "alice.initialized",
+      "status": 202,
+      "sessionId": null,
+      "requestId": null,
+      "method": "notifications/initialized"
+    },
+    {
+      "step": "alice.tools_list",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 2,
+      "method": "tools/list",
+      "tools": [
+        "task_search",
+        "document_search",
+        "get_task",
+        "task_evidence_list",
+        "task_context_capsule",
+        "counts",
+        "diagnostics",
+        "task_explain_eligibility",
+        "task_semantic_explain",
+        "task_claim",
+        "task_renew",
+        "task_release"
+      ]
+    },
+    {
+      "step": "alice.get_task",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 3,
+      "method": "tools/call",
+      "structuredContentId": "TASK-1"
+    },
+    {
+      "step": "alice.cancelled_99",
+      "status": 202,
+      "sessionId": null,
+      "requestId": null,
+      "method": "notifications/cancelled"
+    },
+    {
+      "step": "eve.initialize",
+      "status": 200,
+      "sessionId": "43013fae64b7bee0155a4d377e08cc0d",
+      "requestId": 1,
+      "method": "initialize",
+      "negotiated": "2025-06-18"
+    },
+    {
+      "step": "eve.tools_list",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 2,
+      "method": "tools/list",
+      "tools": [
+        "task_search",
+        "document_search",
+        "get_task",
+        "task_evidence_list",
+        "task_context_capsule",
+        "counts",
+        "diagnostics",
+        "task_explain_eligibility",
+        "task_semantic_explain",
+        "task_claim",
+        "task_renew",
+        "task_release"
+      ]
+    },
+    {
+      "step": "eve.counts",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 3,
+      "method": "tools/call",
+      "structuredContentId": null
+    },
+    {
+      "step": "neg.foreign_session",
+      "status": 403,
+      "sessionId": null,
+      "requestId": 8,
+      "method": "tools/list"
+    },
+    {
+      "step": "neg.other_audience",
+      "status": 403,
+      "sessionId": null,
+      "requestId": 1,
+      "method": "initialize"
+    },
+    {
+      "step": "neg.project_out_of_scope",
+      "status": 403,
+      "sessionId": null,
+      "requestId": 1,
+      "method": "initialize"
+    },
+    {
+      "step": "neg.evil_origin",
+      "status": 403,
+      "sessionId": null,
+      "requestId": 11,
+      "method": "tools/list"
+    },
+    {
+      "step": "alice.still_works",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 12,
+      "method": "ping"
+    },
+    {
+      "step": "neg.revoked_token",
+      "status": 401,
+      "sessionId": null,
+      "requestId": 13,
+      "method": "tools/list"
+    },
+    {
+      "step": "eve.still_works",
+      "status": 200,
+      "sessionId": null,
+      "requestId": 14,
+      "method": "ping"
+    }
+  ],
+  "checks": [
+    {
+      "check": "server_starts",
+      "ok": true,
+      "detail": "admin healthz on 34707"
+    },
+    {
+      "check": "alice_initialize_negotiates",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "alice_tools_list",
+      "ok": true,
+      "detail": "tools=['task_search', 'document_search', 'get_task', 'task_evidence_list', 'task_context_capsule', 'counts', 'diagnostics', 'task_explain_eligibility', 'task_semantic_explain', 'task_claim', 'task_renew', 'task_release']"
+    },
+    {
+      "check": "alice_get_task",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "alice_cancellation_accepted",
+      "ok": true,
+      "detail": "status=202"
+    },
+    {
+      "check": "eve_initialize_negotiates",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "eve_tools_list",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "eve_counts_call",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "foreign_session_rejected",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "check": "other_audience_rejected",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "check": "project_out_of_scope_rejected",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "check": "evil_origin_rejected",
+      "ok": true,
+      "detail": "status=403"
+    },
+    {
+      "check": "alice_unaffected_by_negatives",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "admin_revokes_alice",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "revoked_token_rejected_hot",
+      "ok": true,
+      "detail": "status=401"
+    },
+    {
+      "check": "eve_unaffected_by_revocation",
+      "ok": true,
+      "detail": "status=200"
+    },
+    {
+      "check": "receipt_correlates_initialize",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "receipt_correlates_calls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "receipt_correlates_cancellation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "receipt_records_negatives",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "auditReceipts": [
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:1"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "initialized",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:-"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:2"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:3"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "cancelled",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:99"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/eve",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:43013fae64b7bee0155a4d377e08cc0d:1"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/eve",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:43013fae64b7bee0155a4d377e08cc0d:2"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/eve",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:43013fae64b7bee0155a4d377e08cc0d:3"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/eve",
+      "outcome": "foreign_session",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:8"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/mallory",
+      "outcome": "audience_rejected",
+      "operationKey": "mcp-remote:-:1"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/dave",
+      "outcome": "project_out_of_scope",
+      "operationKey": "mcp-remote:-:1"
+    },
+    {
+      "actor": "anonymous",
+      "outcome": "origin_rejected",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:11"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/alice",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:12"
+    },
+    {
+      "actor": "anonymous",
+      "outcome": "revoked",
+      "operationKey": "mcp-remote:4c0cce2d60458950035ddc1fa1812082:13"
+    },
+    {
+      "actor": "hrn:hodei:iam:global:acme:User/eve",
+      "outcome": "allowed",
+      "operationKey": "mcp-remote:43013fae64b7bee0155a4d377e08cc0d:14"
+    }
+  ],
+  "sessions": {
+    "alice": "4c0cce2d60458950035ddc1fa1812082",
+    "eve": "43013fae64b7bee0155a4d377e08cc0d"
+  },
+  "verdict": "PASS"
+}
