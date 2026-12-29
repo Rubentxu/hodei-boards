@@ -56,10 +56,15 @@ pub use panels::{
 };
 pub use presentation::{render_my_work_plain, render_parallel_plain};
 pub use queries::{
-    execute_saved_query_authorized, execute_saved_query_local, list_saved_queries_local,
-    my_work_authorized, my_work_local, open_deep_link_local, open_deep_link_parallel_local,
-    save_query_local, work_item_out, MyWorkReport, OpenedLink, SavedQueryExecution,
-    SavedQueryStore, WorkItemOut,
+    apply_confirmed_batch_local, cli_search_ids_for_filter_local, compare_with_cli_search,
+    execute_saved_query_authorized, execute_saved_query_for_actor_with_sort_local,
+    execute_saved_query_local, guard_manual_reorder, list_saved_queries_for_actor_local,
+    list_saved_queries_local, my_work_authorized, my_work_local, open_deep_link_local,
+    open_deep_link_parallel_local, partition_selection, reopen_saved_query_for_actor_local,
+    reorder_task_guarded_local, save_query_for_actor_local, save_query_local, work_item_out,
+    BatchSelectionEntry, BatchSelectionReport, BatchSelectionRequest, BoardSortMode, MyWorkReport,
+    OpenedLink, SavedQueryExecution, SavedQueryStore, SearchParityReport, SelectionPartition,
+    WorkItemOut,
 };
 pub use source_status::{
     boards_delivery_local, git_delivery_local, sources_local, task_contexts_local,

@@ -1001,3 +1001,264 @@ async fn visible_sources_hosted_hides_unreadable_source() {
         "unreadable source id leaked: {rendered}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// HDB-246: saved views per actor, CLI search parity, explicit batch and sort guard.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn saved_views_are_isolated_and_reopenable_per_actor() {
+    let root = unique_project("hdb246-actor-views");
+    write_task(&root, "TASK-1", "Alice item", &["alice"], &[]);
+    write_task(&root, "TASK-2", "Bob item", &["bob"], &[]);
+    let project = ProjectContext::open(&root).expect("open");
+
+    let alice_filter = WorkFilter {
+        assignee: Some("alice".to_string()),
+        ..WorkFilter::default()
+    };
+    let bob_filter = WorkFilter {
+        assignee: Some("bob".to_string()),
+        ..WorkFilter::default()
+    };
+
+    // Both actors save a view with the same identifier; neither overwrites the other.
+    let saved_alice = work_experience::save_query_for_actor_local(
+        &project,
+        "my-focus",
+        "Alice Focus",
+        "@Alice",
+        alice_filter,
+    )
+    .expect("save alice view");
+    assert_eq!(saved_alice.owner, "alice");
+
+    let saved_bob = work_experience::save_query_for_actor_local(
+        &project,
+        "my-focus",
+        "Bob Focus",
+        "bob",
+        bob_filter,
+    )
+    .expect("save bob view");
+    assert_eq!(saved_bob.owner, "bob");
+
+    let alice_list =
+        work_experience::list_saved_queries_for_actor_local(&project, "alice").expect("alice list");
+    assert_eq!(alice_list.len(), 1);
+    assert_eq!(alice_list[0].title, "Alice Focus");
+
+    let bob_list =
+        work_experience::list_saved_queries_for_actor_local(&project, "@BOB").expect("bob list");
+    assert_eq!(bob_list.len(), 1);
+    assert_eq!(bob_list[0].title, "Bob Focus");
+
+    // Reopening returns each actor's own view and matching slice.
+    let alice_exec =
+        work_experience::reopen_saved_query_for_actor_local(&project, "my-focus", "alice")
+            .expect("reopen alice");
+    assert!(alice_exec.scope_matches);
+    assert_eq!(
+        alice_exec
+            .items
+            .iter()
+            .map(|entry| entry.item.task_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["TASK-1"]
+    );
+
+    let bob_exec =
+        work_experience::reopen_saved_query_for_actor_local(&project, "my-focus", "bob")
+            .expect("reopen bob");
+    assert!(bob_exec.scope_matches);
+    assert_eq!(
+        bob_exec
+            .items
+            .iter()
+            .map(|entry| entry.item.task_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["TASK-2"]
+    );
+
+    // An actor cannot reopen a view owned exclusively by another actor.
+    work_experience::save_query_for_actor_local(
+        &project,
+        "alice-only",
+        "Private",
+        "alice",
+        WorkFilter::default(),
+    )
+    .expect("save alice-only");
+    let err = work_experience::reopen_saved_query_for_actor_local(&project, "alice-only", "bob")
+        .expect_err("bob must not reopen alice-only view");
+    assert_eq!(err, work_experience::WorkError::NotFound);
+
+    // Empty actor is rejected.
+    let invalid = work_experience::save_query_for_actor_local(
+        &project,
+        "bad",
+        "Bad",
+        "   ",
+        WorkFilter::default(),
+    );
+    assert!(matches!(invalid, Err(work_experience::WorkError::Invalid(_))));
+}
+
+#[test]
+fn saved_view_matches_cli_search_ids_and_order() {
+    let root = unique_project("hdb246-cli-parity");
+    write_task(&root, "TASK-1", "Unrelated documentation", &["alice"], &[]);
+    write_task(&root, "TASK-2", "Auth token refresh flow", &["alice"], &[]);
+    write_task(&root, "TASK-3", "Auth", &["alice"], &[]);
+    let project = ProjectContext::open(&root).expect("open");
+
+    let filter = WorkFilter {
+        text: Some("auth".to_string()),
+        ..WorkFilter::default()
+    };
+    work_experience::save_query_for_actor_local(&project, "auth-view", "Auth", "alice", filter)
+        .expect("save auth view");
+
+    let view_exec = work_experience::execute_saved_query_for_actor_with_sort_local(
+        &project,
+        "auth-view",
+        "alice",
+        work_experience::BoardSortMode::SearchRelevance,
+    )
+    .expect("execute sorted view");
+    let view_ids: Vec<String> = view_exec
+        .items
+        .iter()
+        .map(|entry| entry.item.task_id.clone())
+        .collect();
+
+    let cli_json = run_json(&root, &["search", "auth", "--type", "task", "--json"]);
+    let cli_ids: Vec<String> = cli_json["results"]
+        .as_array()
+        .expect("results array")
+        .iter()
+        .filter_map(|row| row["data"]["id"].as_str().map(str::to_string))
+        .collect();
+
+    let parity = work_experience::compare_with_cli_search(&view_ids, &cli_ids);
+    assert!(parity.matches_ids, "IDs diverged: {parity:?}");
+    assert!(parity.matches_order, "order diverged: {parity:?}");
+    assert_eq!(view_ids.len(), 2, "{parity:?}");
+}
+
+#[test]
+fn confirmed_batch_touches_only_visible_confirmed_tasks_and_keeps_partial_rejections() {
+    let root = unique_project("hdb246-batch");
+    write_task(&root, "TASK-1", "Visible applied", &["alice"], &[]);
+    write_task(&root, "TASK-2", "Visible rejected", &["alice"], &[]);
+    write_task(&root, "TASK-3", "Visible unconfirmed", &["alice"], &[]);
+    write_task(&root, "TASK-4", "Hidden selected", &["bob"], &[]);
+    let project = ProjectContext::open(&root).expect("open");
+
+    let request = work_experience::BatchSelectionRequest {
+        selected_ids: vec![
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-3".to_string(),
+            "TASK-4".to_string(),
+        ],
+        visible_ids: vec![
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-3".to_string(),
+        ],
+        // Confirmation explicitly includes TASK-1, TASK-2 and (mistakenly) hidden TASK-4.
+        // TASK-3 is visible but omitted from confirmation.
+        confirmed_ids: vec![
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-4".to_string(),
+        ],
+    };
+
+    let mut touched = Vec::new();
+    let report = work_experience::apply_confirmed_batch_local(&project, &request, |_proj, id| {
+        touched.push(id.to_string());
+        if id == "TASK-2" {
+            Err(work_experience::WorkError::Invalid(
+                "blocked by active lock".to_string(),
+            ))
+        } else {
+            Ok(true)
+        }
+    });
+
+    assert_eq!(
+        report.visible_selected,
+        vec!["TASK-1", "TASK-2", "TASK-3"]
+    );
+    assert_eq!(report.hidden_selected, vec!["TASK-4"]);
+    assert_eq!(report.unconfirmed_visible, vec!["TASK-3"]);
+    assert_eq!(report.targeted_ids, vec!["TASK-1", "TASK-2"]);
+    // Hidden TASK-4 and unconfirmed TASK-3 were never touched.
+    assert_eq!(touched, vec!["TASK-1", "TASK-2"]);
+
+    // Partial rejection keeps failed selection and exact failure reason.
+    assert_eq!(report.retained_selection, vec!["TASK-2"]);
+    assert_eq!(report.entries[0].task_id, "TASK-1");
+    assert_eq!(report.entries[0].status, "applied");
+    assert_eq!(report.entries[0].reason, None);
+    assert_eq!(report.entries[1].task_id, "TASK-2");
+    assert_eq!(report.entries[1].status, "rejected");
+    assert_eq!(
+        report.entries[1].reason.as_deref(),
+        Some("blocked by active lock")
+    );
+}
+
+#[test]
+fn automatic_board_sort_rejects_manual_reorder_without_modifying_tasks() {
+    let root = unique_project("hdb246-sort-guard");
+    write_task(&root, "TASK-1", "First", &["alice"], &[]);
+    write_task(&root, "TASK-2", "Second", &["alice"], &[]);
+    let project = ProjectContext::open(&root).expect("open");
+
+    let task1_path = root.join("backlog/tasks/task-1 - First.md");
+    let before = fs::read_to_string(&task1_path).expect("read task-1 before");
+    let ordered = vec!["TASK-2".to_string(), "TASK-1".to_string()];
+
+    for auto_mode in [
+        work_experience::BoardSortMode::IdAsc,
+        work_experience::BoardSortMode::StatusThenId,
+        work_experience::BoardSortMode::PriorityThenId,
+        work_experience::BoardSortMode::SearchRelevance,
+    ] {
+        let error = work_experience::reorder_task_guarded_local(
+            &project,
+            auto_mode,
+            "TASK-2",
+            "To Do",
+            &ordered,
+            None,
+        )
+        .expect_err("automatic sort must reject manual reorder");
+        match error {
+            work_experience::WorkError::Invalid(message) => {
+                assert!(
+                    message.contains(auto_mode.as_str()),
+                    "missing sort name in error: {message}"
+                );
+            }
+            other => panic!("expected Invalid error, got {other:?}"),
+        }
+        let after = fs::read_to_string(&task1_path).expect("read task-1 after");
+        assert_eq!(after, before, "task file mutated under {auto_mode:?}");
+    }
+
+    // Manual mode allows explicit reordering.
+    let outcome = work_experience::reorder_task_guarded_local(
+        &project,
+        work_experience::BoardSortMode::Manual,
+        "TASK-2",
+        "To Do",
+        &ordered,
+        None,
+    )
+    .expect("manual reorder succeeds");
+    assert_eq!(outcome.updated_task.id, "TASK-2");
+}

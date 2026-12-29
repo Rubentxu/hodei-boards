@@ -3,18 +3,21 @@
 //! Presentation lives in `super::presentation`; the shared scope,
 //! input and claim helpers stay in the facade.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use hodei_boards_backlog::board_order::{self, BoardOrderError, ReorderOutcome};
 use hodei_boards_backlog::extension::parse_extension;
 use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::search::{search_tasks, TaskFilterOptions};
 use hodei_boards_backlog::task::{self, Task};
 use hodei_boards_core::{
-    build_my_work, execute_saved_query, project_work_item, ClaimRecord, DeepLink, DeepLinkError,
-    ExperienceScope, SavedQuery, WorkFilter, WorkItemView, EXPERIENCE_SCHEMA_VERSION,
+    build_my_work, execute_saved_query, normalize_principal, project_work_item, ClaimRecord,
+    DeepLink, DeepLinkError, ExperienceScope, SavedQuery, WorkFilter, WorkItemView,
+    EXPERIENCE_SCHEMA_VERSION,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{
     claims_map_local, lane_token_for_root, local_scope, open_exact_local_project,
@@ -222,6 +225,70 @@ impl SavedQueryStore {
         }
         Ok(existed)
     }
+
+    /// Inserts or replaces a definition scoped to `actor` so two
+    /// actors can keep independent views with the same identifier.
+    pub fn save_for_actor(&self, actor: &str, query: &SavedQuery) -> Result<(), WorkError> {
+        let actor_key = normalize_principal(actor);
+        if actor_key.is_empty() {
+            return Err(WorkError::Invalid("actor is required".to_string()));
+        }
+        let mut stored = query.clone();
+        stored.owner = actor_key.clone();
+        let mut queries = self.load()?;
+        if let Some(existing) = queries
+            .iter_mut()
+            .find(|item| normalize_principal(&item.owner) == actor_key && item.id == stored.id)
+        {
+            *existing = stored;
+        } else {
+            queries.push(stored);
+        }
+        queries.sort_by(|left, right| {
+            normalize_principal(&left.owner)
+                .cmp(&normalize_principal(&right.owner))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        self.persist(&queries)
+    }
+
+    /// Loads only the definitions owned by `actor`.
+    pub fn load_for_actor(&self, actor: &str) -> Result<Vec<SavedQuery>, WorkError> {
+        let actor_key = normalize_principal(actor);
+        if actor_key.is_empty() {
+            return Err(WorkError::Invalid("actor is required".to_string()));
+        }
+        Ok(self
+            .load()?
+            .into_iter()
+            .filter(|item| normalize_principal(&item.owner) == actor_key)
+            .collect())
+    }
+
+    /// Finds one definition owned by `actor` by identifier.
+    pub fn find_for_actor(&self, actor: &str, id: &str) -> Result<Option<SavedQuery>, WorkError> {
+        Ok(self
+            .load_for_actor(actor)?
+            .into_iter()
+            .find(|item| item.id == id))
+    }
+
+    /// Deletes one definition owned by `actor`; returns whether it existed.
+    pub fn delete_for_actor(&self, actor: &str, id: &str) -> Result<bool, WorkError> {
+        let actor_key = normalize_principal(actor);
+        if actor_key.is_empty() {
+            return Err(WorkError::Invalid("actor is required".to_string()));
+        }
+        let mut queries = self.load()?;
+        let before = queries.len();
+        queries
+            .retain(|item| !(normalize_principal(&item.owner) == actor_key && item.id == id));
+        let existed = queries.len() != before;
+        if existed {
+            self.persist(&queries)?;
+        }
+        Ok(existed)
+    }
 }
 
 /// Saves a query bound to the project's current scope.
@@ -236,6 +303,58 @@ pub fn save_query_local(
         .ok_or_else(|| WorkError::Invalid("saved query id is malformed".to_string()))?;
     SavedQueryStore::for_project(project).save(&query)?;
     Ok(query)
+}
+
+/// Saves a view bound to both the current project scope and `actor`.
+/// Another actor saving the same `id` keeps a separate entry.
+pub fn save_query_for_actor_local(
+    project: &ProjectContext,
+    id: &str,
+    title: &str,
+    actor: &str,
+    filter: WorkFilter,
+) -> Result<SavedQuery, WorkError> {
+    let actor_key = normalize_principal(actor);
+    if actor_key.is_empty() {
+        return Err(WorkError::Invalid("actor is required".to_string()));
+    }
+    let query = SavedQuery::new(id, title, actor_key.clone(), local_scope(project), filter)
+        .ok_or_else(|| WorkError::Invalid("saved query id is malformed".to_string()))?;
+    SavedQueryStore::for_project(project).save_for_actor(&actor_key, &query)?;
+    Ok(query)
+}
+
+/// Lists saved definitions owned by `actor` in this project.
+pub fn list_saved_queries_for_actor_local(
+    project: &ProjectContext,
+    actor: &str,
+) -> Result<Vec<SavedQuery>, WorkError> {
+    SavedQueryStore::for_project(project).load_for_actor(actor)
+}
+
+/// Reopens a saved view owned by `actor` and executes it against
+/// the current project's authorized slice. Missing views and views
+/// owned by a different actor return the same `WorkError::NotFound`.
+pub fn reopen_saved_query_for_actor_local(
+    project: &ProjectContext,
+    id: &str,
+    actor: &str,
+) -> Result<SavedQueryExecution, WorkError> {
+    let query = SavedQueryStore::for_project(project)
+        .find_for_actor(actor, id)?
+        .ok_or(WorkError::NotFound)?;
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let (claims, known) = claims_map_local(project, &tasks);
+    let scope = local_scope(project);
+    Ok(execute_saved_query_authorized(
+        &query,
+        &tasks,
+        &claims,
+        known,
+        &scope,
+        actor,
+        crate::task_claims::claim_now(),
+    ))
 }
 
 /// Lists saved definitions of the project (visibility of a
@@ -451,4 +570,383 @@ pub fn open_deep_link_parallel_local(
         }
     }
     opened.ok_or(WorkError::NotFound)
+}
+
+// ---------------------------------------------------------------------------
+// HDB-246: board sort guard, CLI search parity and explicit batch selection.
+// ---------------------------------------------------------------------------
+
+/// Sort mode governing a board or saved view. Any mode other than
+/// `Manual` is automatic and rejects silent manual reordering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BoardSortMode {
+    /// Explicit manual ordering; drag-and-drop / reorder is allowed.
+    #[default]
+    Manual,
+    /// Ascending task identifier order.
+    IdAsc,
+    /// Status lane order followed by ascending task identifier.
+    StatusThenId,
+    /// Priority order followed by ascending task identifier.
+    PriorityThenId,
+    /// Order produced by the shared CLI search engine.
+    SearchRelevance,
+}
+
+impl BoardSortMode {
+    /// Returns `true` when this mode computes order automatically.
+    #[must_use]
+    pub const fn is_automatic(self) -> bool {
+        !matches!(self, Self::Manual)
+    }
+
+    /// Stable kebab-case name used in error messages and DTOs.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::IdAsc => "id-asc",
+            Self::StatusThenId => "status-then-id",
+            Self::PriorityThenId => "priority-then-id",
+            Self::SearchRelevance => "search-relevance",
+        }
+    }
+}
+
+/// Rejects manual reordering whenever an automatic sort mode is active.
+pub fn guard_manual_reorder(mode: BoardSortMode) -> Result<(), WorkError> {
+    if mode.is_automatic() {
+        return Err(WorkError::Invalid(format!(
+            "manual reorder rejected while automatic sort '{}' is active",
+            mode.as_str()
+        )));
+    }
+    Ok(())
+}
+
+/// Reorders a task only when `mode` is `BoardSortMode::Manual`.
+/// When automatic sorting is active, returns `WorkError::Invalid`
+/// before touching any task file on disk.
+pub fn reorder_task_guarded_local(
+    project: &ProjectContext,
+    mode: BoardSortMode,
+    task_id: &str,
+    target_status: &str,
+    ordered_task_ids: &[String],
+    target_milestone: Option<Option<String>>,
+) -> Result<ReorderOutcome, WorkError> {
+    guard_manual_reorder(mode)?;
+    board_order::reorder_task(
+        project,
+        task_id,
+        target_status,
+        ordered_task_ids,
+        target_milestone,
+    )
+    .map_err(|error| match error {
+        BoardOrderError::Validation(message) => WorkError::Invalid(message),
+        BoardOrderError::Ambiguous { .. } => WorkError::Invalid(error.to_string()),
+        BoardOrderError::Mutation(inner) => WorkError::Io(inner.to_string()),
+    })
+}
+
+/// Parity comparison between the IDs and order of a saved view and
+/// the IDs and order returned by CLI search over the same filter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchParityReport {
+    /// Task IDs produced by the view in display order.
+    pub view_ids: Vec<String>,
+    /// Task IDs produced by the shared CLI search engine in order.
+    pub cli_ids: Vec<String>,
+    /// True when both sides contain the exact same set of task IDs.
+    pub matches_ids: bool,
+    /// True when both sides contain the exact same IDs in the same order.
+    pub matches_order: bool,
+}
+
+/// Compares a view's ordered task IDs against CLI search's ordered IDs.
+#[must_use]
+pub fn compare_with_cli_search(view_ids: &[String], cli_ids: &[String]) -> SearchParityReport {
+    let view_set: BTreeSet<&str> = view_ids.iter().map(String::as_str).collect();
+    let cli_set: BTreeSet<&str> = cli_ids.iter().map(String::as_str).collect();
+    let matches_ids = view_set == cli_set;
+    let matches_order = view_ids == cli_ids;
+    SearchParityReport {
+        view_ids: view_ids.to_vec(),
+        cli_ids: cli_ids.to_vec(),
+        matches_ids,
+        matches_order,
+    }
+}
+
+/// Executes the shared CLI search engine (`search_tasks`) for a
+/// `WorkFilter` and returns the matching task IDs in CLI order.
+pub fn cli_search_ids_for_filter_local(
+    project: &ProjectContext,
+    filter: &WorkFilter,
+) -> Result<Vec<String>, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let mut options = TaskFilterOptions::default();
+    if !filter.statuses.is_empty() {
+        options.status = filter.statuses.clone();
+    }
+    if let Some(assignee) = &filter.assignee {
+        options.assignee = vec![assignee.clone()];
+    }
+    if let Some(label) = &filter.label {
+        options.labels = vec![label.clone()];
+    }
+    let query_text = filter.text.as_deref().unwrap_or("");
+    let matched = search_tasks(&tasks, query_text, &options);
+    let ids = matched
+        .into_iter()
+        .filter(|task| match &filter.milestone {
+            Some(wanted) => task
+                .milestone
+                .as_deref()
+                .is_some_and(|candidate| candidate.trim().eq_ignore_ascii_case(wanted.trim())),
+            None => true,
+        })
+        .map(|task| task.id.clone())
+        .collect();
+    Ok(ids)
+}
+
+fn priority_rank(priority: Option<&str>) -> u8 {
+    match priority
+        .map(|value| value.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("high") => 0,
+        Some("medium") => 1,
+        Some("low") => 2,
+        _ => 3,
+    }
+}
+
+/// Reopens an actor-owned saved view and sorts its items according to
+/// `sort_mode`. When `sort_mode` is `SearchRelevance`, the item order
+/// matches the shared CLI search engine exactly.
+pub fn execute_saved_query_for_actor_with_sort_local(
+    project: &ProjectContext,
+    id: &str,
+    actor: &str,
+    sort_mode: BoardSortMode,
+) -> Result<SavedQueryExecution, WorkError> {
+    let mut execution = reopen_saved_query_for_actor_local(project, id, actor)?;
+    if !execution.scope_matches || execution.items.len() <= 1 {
+        return Ok(execution);
+    }
+    match sort_mode {
+        BoardSortMode::Manual | BoardSortMode::IdAsc => {
+            execution
+                .items
+                .sort_by(|left, right| left.item.task_id.cmp(&right.item.task_id));
+        }
+        BoardSortMode::StatusThenId => {
+            execution.items.sort_by(|left, right| {
+                left.item
+                    .status
+                    .to_ascii_lowercase()
+                    .cmp(&right.item.status.to_ascii_lowercase())
+                    .then_with(|| left.item.task_id.cmp(&right.item.task_id))
+            });
+        }
+        BoardSortMode::PriorityThenId => {
+            let tasks =
+                task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+            let priorities: BTreeMap<String, Option<String>> = tasks
+                .into_iter()
+                .map(|task| (task.id, task.priority))
+                .collect();
+            execution.items.sort_by(|left, right| {
+                let left_rank = priority_rank(
+                    priorities
+                        .get(&left.item.task_id)
+                        .and_then(|value| value.as_deref()),
+                );
+                let right_rank = priority_rank(
+                    priorities
+                        .get(&right.item.task_id)
+                        .and_then(|value| value.as_deref()),
+                );
+                left_rank
+                    .cmp(&right_rank)
+                    .then_with(|| left.item.task_id.cmp(&right.item.task_id))
+            });
+        }
+        BoardSortMode::SearchRelevance => {
+            let cli_ids = cli_search_ids_for_filter_local(project, &execution.query.filter)?;
+            let positions: BTreeMap<&str, usize> = cli_ids
+                .iter()
+                .enumerate()
+                .map(|(index, task_id)| (task_id.as_str(), index))
+                .collect();
+            execution.items.sort_by(|left, right| {
+                let left_pos = positions
+                    .get(left.item.task_id.as_str())
+                    .copied()
+                    .unwrap_or(usize::MAX);
+                let right_pos = positions
+                    .get(right.item.task_id.as_str())
+                    .copied()
+                    .unwrap_or(usize::MAX);
+                left_pos
+                    .cmp(&right_pos)
+                    .then_with(|| left.item.task_id.cmp(&right.item.task_id))
+            });
+        }
+    }
+    Ok(execution)
+}
+
+/// Partition of a user's selection into currently visible and hidden IDs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionPartition {
+    /// Selected task IDs present in the current visible slice.
+    pub visible_selected: Vec<String>,
+    /// Selected task IDs absent from the current visible slice.
+    pub hidden_selected: Vec<String>,
+}
+
+fn dedup_preserve_order(ids: &[String]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for raw in ids {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+/// Splits `selected_ids` into visible and hidden groups relative to
+/// `visible_ids`, deduplicating while keeping input order.
+#[must_use]
+pub fn partition_selection(selected_ids: &[String], visible_ids: &[String]) -> SelectionPartition {
+    let visible_set: BTreeSet<&str> = visible_ids.iter().map(|id| id.trim()).collect();
+    let mut visible_selected = Vec::new();
+    let mut hidden_selected = Vec::new();
+    for id in dedup_preserve_order(selected_ids) {
+        if visible_set.contains(id.as_str()) {
+            visible_selected.push(id);
+        } else {
+            hidden_selected.push(id);
+        }
+    }
+    SelectionPartition {
+        visible_selected,
+        hidden_selected,
+    }
+}
+
+/// Input contract for a confirmed batch operation over an explicit
+/// visible selection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchSelectionRequest {
+    /// All task IDs currently selected by the actor.
+    pub selected_ids: Vec<String>,
+    /// Task IDs currently visible in the active view.
+    pub visible_ids: Vec<String>,
+    /// Task IDs explicitly included in the confirmation dialog.
+    pub confirmed_ids: Vec<String>,
+}
+
+/// Outcome of one targeted task inside a confirmed batch execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchSelectionEntry {
+    /// Targeted task identifier.
+    pub task_id: String,
+    /// `applied`, `unchanged` or `rejected`.
+    pub status: String,
+    /// Rejection reason when `status` is `rejected`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Report of a confirmed batch operation: records visible vs hidden
+/// selection, never touches hidden or unconfirmed IDs, and keeps
+/// rejected IDs plus reasons on partial failure.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatchSelectionReport {
+    /// Selected IDs visible in the active view.
+    pub visible_selected: Vec<String>,
+    /// Selected IDs hidden from the active view (never touched).
+    pub hidden_selected: Vec<String>,
+    /// Visible selected IDs omitted from confirmation (never touched).
+    pub unconfirmed_visible: Vec<String>,
+    /// Visible, selected and confirmed IDs actually targeted.
+    pub targeted_ids: Vec<String>,
+    /// Per-task execution outcomes for `targeted_ids`.
+    pub entries: Vec<BatchSelectionEntry>,
+    /// Failed IDs kept selected after a partial or total rejection.
+    pub retained_selection: Vec<String>,
+}
+
+/// Runs `apply_one` strictly over `selected_ids ∩ visible_ids ∩ confirmed_ids`.
+/// Hidden tasks and unconfirmed visible tasks are never passed to
+/// `apply_one`. Any rejected task keeps its ID in `retained_selection`
+/// alongside its failure reason in `entries`.
+pub fn apply_confirmed_batch_local<F>(
+    project: &ProjectContext,
+    request: &BatchSelectionRequest,
+    mut apply_one: F,
+) -> BatchSelectionReport
+where
+    F: FnMut(&ProjectContext, &str) -> Result<bool, WorkError>,
+{
+    let partition = partition_selection(&request.selected_ids, &request.visible_ids);
+    let confirmed_set: BTreeSet<String> = dedup_preserve_order(&request.confirmed_ids)
+        .into_iter()
+        .collect();
+    let mut unconfirmed_visible = Vec::new();
+    let mut targeted_ids = Vec::new();
+    for id in &partition.visible_selected {
+        if confirmed_set.contains(id) {
+            targeted_ids.push(id.clone());
+        } else {
+            unconfirmed_visible.push(id.clone());
+        }
+    }
+
+    let mut entries = Vec::with_capacity(targeted_ids.len());
+    let mut retained_selection = Vec::new();
+    for task_id in &targeted_ids {
+        match apply_one(project, task_id) {
+            Ok(true) => entries.push(BatchSelectionEntry {
+                task_id: task_id.clone(),
+                status: "applied".to_string(),
+                reason: None,
+            }),
+            Ok(false) => entries.push(BatchSelectionEntry {
+                task_id: task_id.clone(),
+                status: "unchanged".to_string(),
+                reason: None,
+            }),
+            Err(error) => {
+                retained_selection.push(task_id.clone());
+                entries.push(BatchSelectionEntry {
+                    task_id: task_id.clone(),
+                    status: "rejected".to_string(),
+                    reason: Some(error.to_string()),
+                });
+            }
+        }
+    }
+
+    BatchSelectionReport {
+        visible_selected: partition.visible_selected,
+        hidden_selected: partition.hidden_selected,
+        unconfirmed_visible,
+        targeted_ids,
+        entries,
+        retained_selection,
+    }
 }
