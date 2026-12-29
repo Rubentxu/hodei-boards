@@ -1,0 +1,428 @@
+{
+  "backup": {
+    "jobPod": "hdb299-backup-rjmb5",
+    "manifestFiles": 6,
+    "tarBytes": 9227,
+    "tarSha256": "a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7"
+  },
+  "binarySha256": "41da125c6eac1a7a4f08b4cbbe3d324a723c07d114b450f8e5ec0a18e31ed38b",
+  "buildReceiptSha256": "24d5d6dc4b93ee0bdd855f4e96f0c04411af2f1a598ff39c729a558076c6284b",
+  "builtAt": "2026-12-29T22:28:45Z",
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=67676816 kB (threshold 20971520); kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; podman=podman version 6.2.1",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 tag=localhost/hodei-boards:hdb299-cbf9ac360bf4 err=t\" time=\"2026-12-29T23:25:21+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-29T23:25:21+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "oci_build",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 cluster=hdb299 provider=podman cni=kindnetd(default) node=containerd://2.3.4 unit=v1.37.0; kindnetd=docker.io/kindest/kindnetd:v20260820-69b56db7; provisioner=docker.io/kindest/local-path-provisioner:v20260820-69b56db7; storageclass-provisioner=rancher.io/local-path; create-out= err=-plane = Ready \u23f3 \u2022 Ready after 16s \ud83d\udc9a Set kubectl context to \"kind-hdb299\" You can now use your cluster with: kubectl cluster-info --context kind-hdb299 --kubeconfig /tmp/muse-811dc235fc1b/hdb299-0shsj4iy/kubeconfig Not sure what to do next? \ud83d\ude05 Check out https://kind.sigs.k8s.io/docs/user/quick-start/",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 container=hdb299-registry network=kind alias=registry host_port=127.0.0.1:51099 unauthenticated-loopback/kind-network-only healthy=True err=",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 pushed=127.0.0.1:51099/hodei-boards/image:hdb299 pulled-by-node-as=registry:5000/hodei-boards/image@sha256:<digest> manifest_digest=sha256:2107c93fc22a25196b1b49f8beb1b9167b24c5bbfd32a7dc61f56c56de09fc09 err=d061a Copying blob sha256:4d7569b5190244ca6d6950d8d93ab3e1c17401311e192703fd102704784adb56 Copying blob sha256:356878bc24da9842e81ab2f44971bd9c729a18c39ee32fb5749425c82f6dd572 Copying config sha256:4a4f79c560b5dd20b2356044827bf104b61b80d7c10aa764047e34484b45a0f0 Writing manifest to image destination",
+      "id": "image_push_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 pushed=127.0.0.1:51099/hodei-boards/maintenance:hdb299 node-ref=registry:5000/hodei-boards/maintenance@sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 digest=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 sqlite3-in-image=True (3.46.1) err=c8f92 Copying blob sha256:b6acbce72696d172637ac57a33944636932e891e6893a5e57b39112403c611a9 Copying blob sha256:73d1522365e9043532eca237c2fb0a75517baf98522504b948000c2766400eb5 Copying config sha256:723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9 Writing manifest to image destination",
+      "id": "maintenance_image_push",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm install private profile into restricted ns hodei-boards rc=0; rollout rc=0 out=Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; pvc=Bound modes=[\"ReadWriteOncePod\"] volume=pvc-e2ab511b-af9d-439e-aa71-edeb08ba26ba sc=standard",
+      "id": "app_install_ready",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; POST /api/tasks=201 id=TASK-1; POST evidence=200 body=espaldo cifrado\",\"knowledgeClass\":\"declared\",\"result\":\"pass\",\"origin\":{\"kind\":\"local\"},\"recordedAt\":1798583182,\"note\":\"Evidencia registrada antes del respaldo\"}; POST claim=200 body=\":1,\"leaseExpiresAtUnix\":1798586782,\"observedRevision\":\"146f8af175a2a2d28a3b93db92e44f9a2b2ca536f193ca3b7b82abdca454f994\",\"quarantined\":false,\"unresolvedOperations\":0,\"expiryProvesStop\":false,\"delegationSupported\":false}; POST /api/tasks#2=201 id=TASK-2; GET task1=200; GET task2=200; GET evidence=200; GET eligibility=200; exec demo rc=0 ok-json=True out=\": [ \"current\", \"current\" ] } }, \"crossTenantCode\": \"binding-mismatch\", \"crossActorCode\": \"actor-mismatch\", \"staleCurrentResult\": null, \"receiptKinds\": { \"admitted\": \"admitted\", \"result\": \"result\" } } err=",
+      "id": "seed_writes_confirmed",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "scale rc=0 err=; app_pod=''; replicas=0; stop-duration=3.4s",
+      "id": "writer_stopped_verified",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "attemptedAt=2026-12-29T22:26:26Z accepted=False; port-forward never reached /readyz (no service during stop);  Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401",
+      "id": "write_during_stop_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "pod=hdb299-backup-rjmb5 BACKUP_READY sha256=a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7; extracted-bytes=9227 extracted-sha256=a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7 match=True; summary={'tarSha256': 'a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7', 'tarBytes': 9227, 'manifestFiles': 6}; release-touch=True() job-exit=0 exec-rc=0 err=",
+      "id": "backup_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "manifest-files=6 sqlite-integrity=ok task1=backlog/tasks/task-1 - HDB-299-ensayo-tarea-a-respaldar.md sha=146f8af175a2a2d28a3b93db92e44f9a2b2ca536f193ca3b7b82abdca454f994 evidence=backlog/.evidence/TASK-1.json sha=3e39e18e761e6f53428df41b8ba5bfdca142c0f943a5548b21dcff0d0fd79f8a journal-ops=4 maxSeq=4 audit=4 maxSeq=4; AES-256-GCM ciphertext-sha256=9467a715a46a2cb1e146635c7f99d1985a31009a508c9c48b86ea5df11b4b7d5 bytes=9255 key-fingerprint-sha256=5b6d6f5b163c112aeb569294af61fc0b2a40c99e6c07ec9253c585f186114987 roundtrip=True",
+      "id": "backup_encrypted_hostside",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "flipped byte at 4627 of 9255-byte ciphertext; host GCM InvalidTag rejected=True (InvalidTag()); destination boards-hodei-boards-data-neg1 files=[] inspect-err=''; deployment claim=boards-hodei-boards-data replicas=0 (never reopened on unverified target)",
+      "id": "negative_corrupt_ciphertext_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "byte flipped in plaintext tar streamed to restore Job on boards-hodei-boards-data-neg1; job exit=1 sha256-mismatch=True; destination files=[] inspect-err=''; deployment claim=boards-hodei-boards-data replicas=0; pod=hdb299-restore-neg-x6qd7 stream-rc=0() touch=True() exit=1 logs=RESTORE_REJECTED reason=sha256-mismatch expected=a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7 actual=cef743e9450d54810a8046053d967354a636a35709d0d1d68d44352940c0f69b",
+      "id": "negative_corrupt_tar_rejected_in_job",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "sentinel seeded on boards-hodei-boards-data-neg2 (exit=0); good tar offered; restore exit=1 destination-occupied logged=True; destination after=[{'path': 'SENTINEL.txt', 'sha256': 'eb9bb6f66022552111f5d2aad268f4a3529ac3fdc6f52f43fa560ea65ee3aa74', 'bytes': 25}] sentinel-sha-match=True inspect-err=''; deployment claim=boards-hodei-boards-data replicas=0; pod=hdb299-restore-occ-9d4rv stream-rc=0() touch=True() exit=1 logs=RESTORE_REJECTED reason=destination-occupied occupants=SENTINEL.txt",
+      "id": "negative_occupied_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "new PVC boards-hodei-boards-data-restored (applied; binds on first consumer (WaitForFirstConsumer)); host decrypt sha-match=True; job exit=0; pod=hdb299-restore-t5gk4 stream-rc=0() touch=True() exit=0 logs=RESTORE_OK files=6 tarSha256=a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7",
+      "id": "restore_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "inspect files=6; task1 backlog/tasks/task-1 - HDB-299-ensayo-tarea-a-respaldar.md sha-match=True; evidence backlog/.evidence/TASK-1.json sha-match=True; sidecars-absent=True mutex-absent=True",
+      "id": "restored_files_match",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "integrity=ok; operations count=4 maxSeq=4 digest-match=True; audit count=4 maxSeq=4; receipts count=16; writer_leases(restored)=[{'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-factory', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-lost', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-main', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-ooo', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}] writer_leases(backup)=[{'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-factory', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-lost', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-main', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}, {'source_key': 'hrn:hodei:boards:global:local:BacklogSource/Hodei-Boards', 'ref_name': 'execution-request:exec-589f951d19fb680988220fb4-ooo', 'writer_id': 'hdb299-exercise', 'generation': 1, 'lease_expires_at_unix': 0}]",
+      "id": "restored_journal_matches",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm upgrade existingClaim=boards-hodei-boards-data-restored bootstrap=false rc=0; rollout rc=0; deployment claim=boards-hodei-boards-data-restored; GET task1=200 field-mismatches=[]; criteria pre=['La tarea respaldada se relee tras restaurar'] post=['La tarea respaldada se relee tras restaurar']; GET evidence=200 producer+pass+criterion=True body=cer\":\"hdb299-exercise\",\"method\":\"ensayo kind HDB-299 con respaldo cifrado\",\"knowledgeClass\":\"declared\",\"result\":\"pass\",\"origin\":{\"kind\":\"local\"},\"recordedAt\":1798583182,\"note\":\"Evidencia registrada antes del respaldo\"},\"derivedState\":\"declared\"}],\"fulfilledByVerifiedSupport\":false}],\"historical\":[]}; GET eligibility=200 holder='hdb299-agent' (seeded 'hdb299-agent') generation=1 (seeded 1) claimState=held-by-other match=True; GET task2=200 title-present=True",
+      "id": "service_reconciles_before_writes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "POST /api/tasks=201 id=TASK-3; GET new task=200 title-present=True",
+      "id": "write_accepted_after_verify",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "original claim boards-hodei-boards-data after negatives+restore: task1 sha-match=True journal-digest-match=True files=6 err=''",
+      "id": "original_volume_intact",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0 err=using podman due to KIND_EXPERIMENTAL_PROVIDER enabling experimental podman provider Deleting cluster \"hdb299\" ... Deleted nodes: [\"hdb299-control-plane\"]; kind get clusters contains hdb299: False ()",
+      "id": "cleanup_cluster_deleted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm -f rc=0; ps-filter still lists it: False",
+      "id": "cleanup_registry_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rmi localhost/hodei-boards:hdb299-cbf9ac360bf4 rc=0; rmi 127.0.0.1:51099/hodei-boards/image:hdb299 rc=0; rmi registry:5000/hodei-boards/image:hdb299 rc=0; rmi 127.0.0.1:51099/hodei-boards/maintenance:hdb299 rc=0; rmi registry:5000/hodei-boards/maintenance:hdb299 rc=0; leftover-hdb299-tags=[]",
+      "id": "cleanup_local_images",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman ps name=hdb299 empty=True; kind network inspect rc=0; attached containers=0 (shared provider network intentionally left in place; other workers' containers are not ours to remove)",
+      "id": "cleanup_kind_network",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "kubectl version --client -o json",
+    "helm version --short",
+    "podman --version",
+    "git rev-parse HEAD",
+    "git status --porcelain",
+    "openssl version",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-299/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=cbf9ac360bf4 --pull=never -t localhost/hodei-boards:hdb299-cbf9ac360bf4 /tmp/muse-811dc235fc1b/hdb299-oci-stage-104lsh6t",
+    "kind delete cluster --name hdb299",
+    "kind create cluster --name hdb299 --config /tmp/muse-811dc235fc1b/hdb299-0shsj4iy/kind-config.yaml --kubeconfig /tmp/muse-811dc235fc1b/hdb299-0shsj4iy/kubeconfig --wait 180s",
+    "kubectl --context kind-hdb299 get node hdb299-control-plane -o jsonpath={.status.nodeInfo.containerRuntimeVersion} unit={.status.nodeInfo.kubeletVersion}",
+    "kubectl --context kind-hdb299 get ds kindnet -n kube-system -o jsonpath={.spec.template.spec.containers[0].image}",
+    "kubectl --context kind-hdb299 get pods -n local-path-storage -o jsonpath={.items[0].spec.containers[0].image}",
+    "kubectl --context kind-hdb299 get sc standard -o jsonpath={.provisioner}",
+    "podman inspect hdb299-control-plane --format {{json .NetworkSettings.Networks}}",
+    "podman rm -f hdb299-registry",
+    "podman run -d --name hdb299-registry --network kind --network-alias registry -p 127.0.0.1:51099:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb299-cbf9ac360bf4 127.0.0.1:51099/hodei-boards/image:hdb299",
+    "podman push --tls-verify=false 127.0.0.1:51099/hodei-boards/image:hdb299",
+    "podman image exists docker.io/library/python:3.12-slim",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:51099/hodei-boards/maintenance:hdb299",
+    "podman push --tls-verify=false 127.0.0.1:51099/hodei-boards/maintenance:hdb299",
+    "podman run --rm docker.io/library/python:3.12-slim python3 -c import sqlite3; print(sqlite3.sqlite_version)",
+    "kubectl --context kind-hdb299 create ns hodei-boards",
+    "kubectl --context kind-hdb299 label ns hodei-boards pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm install boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-299/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:2107c93fc22a25196b1b49f8beb1b9167b24c5bbfd32a7dc61f56c56de09fc09 --set bootstrap=true",
+    "kubectl --context kind-hdb299 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "kubectl --context kind-hdb299 get pvc boards-hodei-boards-data -n hodei-boards -o jsonpath={.status.phase} modes={.spec.accessModes} volume={.spec.volumeName} sc={.spec.storageClassName}",
+    "kubectl --context kind-hdb299 exec pod/boards-hodei-boards-786d76d96b-ds2nx -n hodei-boards -- sh -c cd /var/lib/hodei-boards && hodei-boards task execution demo TASK-1 --criterion 1 --actor hdb299-exercise",
+    "kubectl --context kind-hdb299 scale deployment/boards-hodei-boards -n hodei-boards --replicas=0",
+    "kubectl --context kind-hdb299 delete configmap hdb299-volume-job-scripts -n hodei-boards --ignore-not-found=true",
+    "kubectl --context kind-hdb299 create configmap hdb299-volume-job-scripts -n hodei-boards --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-299/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-backup-rjmb5 -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup.tar.gz','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-backup-rjmb5 -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup-summary.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-backup-rjmb5 -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-backup -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg1-9xnfm -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg1-9xnfm -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-inspect-neg1 -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec -i pod/hdb299-restore-neg-x6qd7 -n hodei-boards -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-restore-neg-x6qd7 -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-restore-neg -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg1b-cmfmk -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg1b-cmfmk -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-inspect-neg1b -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 delete job hdb299-seed-sentinel -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec -i pod/hdb299-restore-occ-9d4rv -n hodei-boards -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-restore-occ-9d4rv -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-restore-occ -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg2-rhdnv -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-neg2-rhdnv -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-inspect-neg2 -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec -i pod/hdb299-restore-t5gk4 -n hodei-boards -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-restore-t5gk4 -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-restore -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-restored-zkqff -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-restored-zkqff -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-inspect-restored -n hodei-boards --wait=true --ignore-not-found=true",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-299/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:2107c93fc22a25196b1b49f8beb1b9167b24c5bbfd32a7dc61f56c56de09fc09 --set bootstrap=false --set persistence.existingClaim=boards-hodei-boards-data-restored --set resources.limits.memory=768Mi",
+    "kubectl --context kind-hdb299 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "kubectl --context kind-hdb299 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-original-qfwsz -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb299 exec pod/hdb299-inspect-original-qfwsz -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb299 delete job hdb299-inspect-original -n hodei-boards --wait=true --ignore-not-found=true",
+    "kind delete cluster --name hdb299 --kubeconfig /tmp/muse-811dc235fc1b/hdb299-0shsj4iy/kubeconfig",
+    "kind get clusters",
+    "podman rm -f hdb299-registry",
+    "podman ps -a --format {{.Names}} --filter name=hdb299-registry",
+    "podman rmi -f localhost/hodei-boards:hdb299-cbf9ac360bf4",
+    "podman rmi -f 127.0.0.1:51099/hodei-boards/image:hdb299",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb299",
+    "podman rmi -f 127.0.0.1:51099/hodei-boards/maintenance:hdb299",
+    "podman rmi -f registry:5000/hodei-boards/maintenance:hdb299",
+    "podman images --format {{.Repository}}:{{.Tag}}",
+    "podman ps -a --format {{.Names}} --filter name=hdb299",
+    "podman network inspect kind"
+  ],
+  "encryption": {
+    "ciphertextBytes": 9255,
+    "ciphertextSha256": "9467a715a46a2cb1e146635c7f99d1985a31009a508c9c48b86ea5df11b4b7d5",
+    "inJobEncryption": "NOT_RUN: python:3.12-slim carries no cryptography module and openssl enc has no AEAD; tar crossed to the host in clear over local kubectl exec",
+    "keySha256Fingerprint": "5b6d6f5b163c112aeb569294af61fc0b2a40c99e6c07ec9253c585f186114987",
+    "mechanism": "AES-256-GCM host-side (python cryptography AESGCM) after host manifest verification; ephemeral 32-byte key generated in the exercise host process, never sent to the cluster; nonce 12 bytes prepended; AAD=b'hdb299-backup-v1'",
+    "plaintextTarBytes": 9227,
+    "plaintextTarSha256": "a946413a145aef8b86380285f2b8b24f298ae1037f31d819fc4782b79992d7d7"
+  },
+  "host": {
+    "binarySha256": "41da125c6eac1a7a4f08b4cbbe3d324a723c07d114b450f8e5ec0a18e31ed38b",
+    "buildReceiptSha256": "24d5d6dc4b93ee0bdd855f4e96f0c04411af2f1a598ff39c729a558076c6284b",
+    "cluster": {
+      "kindnetdImage": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+      "node": "containerd://2.3.4 unit=v1.37.0",
+      "provisionerImage": "docker.io/kindest/local-path-provisioner:v20260820-69b56db7",
+      "storageClassProvisioner": "rancher.io/local-path"
+    },
+    "confirmedWrites": [
+      {
+        "at": "2026-12-29T22:26:22Z",
+        "id": "TASK-1",
+        "op": "create_task_1",
+        "status": 201
+      },
+      {
+        "at": "2026-12-29T22:26:22Z",
+        "id": "TASK-1",
+        "op": "evidence_add",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T22:26:22Z",
+        "id": "TASK-1",
+        "op": "claim",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T22:26:22Z",
+        "id": "TASK-2",
+        "op": "create_task_2",
+        "status": 201
+      },
+      {
+        "at": "2026-12-29T22:26:22Z",
+        "id": "TASK-1",
+        "op": "execution_demo_journal_seed",
+        "status": 0
+      }
+    ],
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "kubectlClient": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"38\",\n    \"gitVersion\": \"v1.38.0\",\n    \"gitCommit\": \"bc998a1c03da86cbfa27d4904077a94ac827033f\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"202",
+    "memAvailableKb": 67676816,
+    "openssl": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)",
+    "podman": "podman version 6.2.1",
+    "postRestoreWrite": {
+      "accepted": true,
+      "id": "TASK-3"
+    },
+    "pythonCryptographyHost": "50.0.0",
+    "sourceSha": "cbf9ac360bf44f2700fa290f2e558641f204580b",
+    "writeDuringStop": {
+      "accepted": false,
+      "attemptedAt": "2026-12-29T22:26:26Z",
+      "detail": "port-forward never reached /readyz (no service during stop);  Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401"
+    }
+  },
+  "image": {
+    "maintenanceManifestDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "maintenanceRepository": "registry:5000/hodei-boards/maintenance",
+    "manifestDigest": "sha256:2107c93fc22a25196b1b49f8beb1b9167b24c5bbfd32a7dc61f56c56de09fc09",
+    "pullSource": "local registry:2 sibling on the kind network (host loopback publish for podman push); node pulled by digest via containerd mirror http://registry:5000 (see kind-config.yaml); app and maintenance images both by digest",
+    "repository": "registry:5000/hodei-boards/image"
+  },
+  "measurements": {
+    "rpo": {
+      "confirmedWritesBeforeStop": [
+        {
+          "at": "2026-12-29T22:26:22Z",
+          "id": "TASK-1",
+          "op": "create_task_1",
+          "status": 201
+        },
+        {
+          "at": "2026-12-29T22:26:22Z",
+          "id": "TASK-1",
+          "op": "evidence_add",
+          "status": 200
+        },
+        {
+          "at": "2026-12-29T22:26:22Z",
+          "id": "TASK-1",
+          "op": "claim",
+          "status": 200
+        },
+        {
+          "at": "2026-12-29T22:26:22Z",
+          "id": "TASK-2",
+          "op": "create_task_2",
+          "status": 201
+        },
+        {
+          "at": "2026-12-29T22:26:22Z",
+          "id": "TASK-1",
+          "op": "execution_demo_journal_seed",
+          "status": 0
+        }
+      ],
+      "confirmedWritesLost": 0,
+      "lastConfirmedWriteAt": "2026-12-29T22:26:22Z",
+      "verdict": "RPO=0s for confirmed writes: every write answered <=T survived (task1, its evidence, its claim and task2 all reconciled on the restored volume); the write attempted while the writer was stopped was impossible (no service), was not accepted and did not corrupt the original volume (verified intact)",
+      "writeAttemptedDuringStop": {
+        "accepted": false,
+        "attemptedAt": "2026-12-29T22:26:26Z",
+        "detail": "port-forward never reached /readyz (no service during stop);  Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401 Handling connection for 58401"
+      }
+    },
+    "rtoDefinition": "writerStopStartedAt (kubectl scale --replicas=0 invocation) to serviceVerifiedOnRestoredAt (task/evidence/claim/second-task reconciliation passed over the tunnel on the restored PVC, before any new write)",
+    "rtoSeconds": 119.8,
+    "timings": {
+      "backupTarExtractedAt": "2026-12-29T22:27:01Z",
+      "lastConfirmedWriteAt": "2026-12-29T22:26:22Z",
+      "restoreJobsDoneAt": "2026-12-29T22:28:10Z",
+      "serviceVerifiedOnRestoredAt": "2026-12-29T22:28:22Z",
+      "writerStopStartedAt": "2026-12-29T22:26:22Z",
+      "writerStoppedAt": "2026-12-29T22:26:26Z"
+    }
+  },
+  "negativeCorruptCiphertext": {
+    "deploymentClaim": "boards-hodei-boards-data",
+    "deploymentReplicas": 0,
+    "destinationClaim": "boards-hodei-boards-data-neg1",
+    "destinationFiles": [],
+    "error": "InvalidTag()",
+    "gcmRejected": true
+  },
+  "negativeOccupied": {
+    "deploymentClaim": "boards-hodei-boards-data",
+    "deploymentReplicas": 0,
+    "destinationFiles": [
+      {
+        "bytes": 25,
+        "path": "SENTINEL.txt",
+        "sha256": "eb9bb6f66022552111f5d2aad268f4a3529ac3fdc6f52f43fa560ea65ee3aa74"
+      }
+    ],
+    "sentinelSha256": "eb9bb6f66022552111f5d2aad268f4a3529ac3fdc6f52f43fa560ea65ee3aa74"
+  },
+  "notRun": [
+    "Encryption inside the maintenance Job: NOT_RUN. python:3.12-slim has no cryptography module (probed live) and openssl enc does not offer AEAD; encryption ran host-side with AES-256-GCM after extraction, as deploy/backup-job/README.md declares. The plaintext tar crossed pod->host in clear over the local kubectl exec channel of the ephemeral kind node.",
+    "CSI-driver RWOP single-writer enforcement (CSI NodePublish): NOT_RUN, no CSI driver in this stack (same boundary as HDB-297); writer exclusion here is the verified scale-to-0 plus RWOP single-mount.",
+    "Cilium or other CNI: NOT_RUN; kindnetd only.",
+    "Team profile (HDB-293 serve-team/TLS): NOT_RUN; private profile only, as the task allows.",
+    "Multi-node cluster: NOT_RUN (single control-plane node).",
+    "External/non-loopback registry or backup destination: NOT_RUN; registry:2 loopback + kind network only, the encrypted copy lands on the exercise host.",
+    "kind with docker provider: NOT_RUN (podman provider used)."
+  ],
+  "platform": {
+    "cluster": "hdb299",
+    "cni": "kindnetd (kind default, disableDefaultCNI=false); operator access via kubectl port-forward",
+    "maintenanceJob": "deploy/backup-job/volume-jobs.yaml rendered by this runner; payload deploy/backup-job/volume_job.py via ConfigMap hdb299-volume-job-scripts",
+    "podSecurity": "enforce=restricted on app namespace; the maintenance Job runs under the same restricted posture (non-root, drop ALL, seccomp, read-only rootfs, no SA token)",
+    "provider": "podman (KIND_EXPERIMENTAL_PROVIDER=podman)",
+    "storage": "kind bundled local-path provisioner (rancher.io/local-path, StorageClass standard); original/restored/negative claims all ReadWriteOncePod 1Gi on the same StorageClass"
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "passed": 25,
+    "total": 25
+  },
+  "sourceSha": "cbf9ac360bf44f2700fa290f2e558641f204580b",
+  "task": "HDB-299"
+}
