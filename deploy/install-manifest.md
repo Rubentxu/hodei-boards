@@ -19,8 +19,8 @@ declara sin quien lo valida o lo consume.
 | Perfil | Canal | Destino | Red | Capacidades requeridas | Artefactos del lote |
 |---|---|---|---|---|---|
 | `local` | `candidate` | `local-prefix` vía `packaging/install.sh` | `none` | `browserApi`, `embeddedClient`, `mcpStdio` | binario (descriptor `packaging/install.sh`) y completados |
-| `private` | `candidate` | `kubernetes-private` vía chart Helm | `cluster-internal` | `browserApi`, `embeddedClient` | chart Helm e imagen OCI (descriptor `Dockerfile.runtime`) |
-| `team` | `dev` | `kubernetes-team` vía chart Helm | `public-tls` | `browserApi`, `embeddedClient`, `hostedHttpServer`, `hostedPostgresServer` | chart Helm e imagen OCI (descriptor `Dockerfile.runtime`) |
+| `private` | `candidate` | `kubernetes-private` vía chart Helm | `cluster-internal` | `browserApi`, `embeddedClient` | chart Helm e imagen OCI (descriptor `Dockerfile`) |
+| `team` | `dev` | `kubernetes-team` vía chart Helm | `public-tls` | `browserApi`, `embeddedClient`, `hostedHttpServer`, `hostedPostgresServer` | chart Helm e imagen OCI (descriptor `Dockerfile`) |
 
 - **Canal ≠ versión.** `version` es la versión de producto (`0.1.0`),
   idéntica en manifiesto, `Cargo.toml` (`[workspace.package]`), chart

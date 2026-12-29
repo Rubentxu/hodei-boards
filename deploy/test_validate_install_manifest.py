@@ -71,7 +71,7 @@ def fixture_manifest(root: Path) -> dict:
                 "optionalCapabilities": optional, "artifacts": artifacts}
 
     chart = artifact("helm-chart", "deploy/helm/hodei-boards")
-    image = artifact("oci-image", "deploy/oci/Dockerfile.runtime")
+    image = artifact("oci-image", "deploy/oci/Dockerfile")
     return {
         "manifestVersion": 2,
         "product": "hodei-boards",
@@ -108,7 +108,7 @@ class ValidateInstallManifestTest(unittest.TestCase):
         (chart_dir / "Chart.yaml").write_text(
             f'version: {VERSION}\nappVersion: "{VERSION}"\n', encoding="utf-8")
         (self.root / "deploy" / "oci").mkdir(parents=True)
-        (self.root / "deploy" / "oci" / "Dockerfile.runtime").write_text(
+        (self.root / "deploy" / "oci" / "Dockerfile").write_text(
             "FROM scratch\n", encoding="utf-8")
         (self.root / "Cargo.toml").write_text(
             f'[workspace.package]\nversion = "{VERSION}"\n', encoding="utf-8")
@@ -230,7 +230,7 @@ class ValidateInstallManifestTest(unittest.TestCase):
                             for e in report["errors"]), report["errors"])
 
     def test_tampered_artifact_digest_fails(self):
-        (self.root / "deploy" / "oci" / "Dockerfile.runtime").write_text(
+        (self.root / "deploy" / "oci" / "Dockerfile").write_text(
             "FROM tampered\n", encoding="utf-8")
         report = self.run_validate()
         self.assertEqual(report["verdict"], "FAIL")

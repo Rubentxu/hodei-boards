@@ -169,7 +169,7 @@ SUITE_COMMANDS = {
     "release-build": "reuse build-once artifact x86_64-unknown-linux-gnu/release/hodei-boards",
     "binary-identity": "release binary --version and --help",
     "ops-chart": "python3 deploy/helm/validate_chart.py",
-    "ops-image": "podman build -f deploy/oci/Dockerfile.runtime",
+    "ops-image": "python3 scripts/oci_image_check.py --binary <build-once> --runner podman",
 }
 
 # Categories whose presence always widens the selection to broad.

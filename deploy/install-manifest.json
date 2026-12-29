@@ -73,8 +73,8 @@
         },
         {
           "kind": "oci-image",
-          "descriptor": "deploy/oci/Dockerfile.runtime",
-          "sha256": "6a7bca61ac6b0f57fcc6275af26f83d16da15336a3b02855b6c22c0daf6aa666"
+          "descriptor": "deploy/oci/Dockerfile",
+          "sha256": "6b7c9305855c73fda2db130851f957058221b50f96271efa06eddc91648c4f20"
         }
       ]
     },
@@ -104,8 +104,8 @@
         },
         {
           "kind": "oci-image",
-          "descriptor": "deploy/oci/Dockerfile.runtime",
-          "sha256": "6a7bca61ac6b0f57fcc6275af26f83d16da15336a3b02855b6c22c0daf6aa666"
+          "descriptor": "deploy/oci/Dockerfile",
+          "sha256": "6b7c9305855c73fda2db130851f957058221b50f96271efa06eddc91648c4f20"
         }
       ]
     }
