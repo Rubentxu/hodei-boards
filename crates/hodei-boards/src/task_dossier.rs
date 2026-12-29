@@ -65,9 +65,11 @@ pub use render::{
 };
 pub use resume::{handoff_local, handoff_local_async, resume_local, resume_local_async};
 pub use tabs::{
-    check_dossier_revision_guard, dossier_tabs_local, ConversationTabView, DetailTabView,
-    DossierEditView, DossierTab, DossierTabLoadOptions, DossierTabView, ExecutionTabView,
-    RelationsTabView, TabChecklistItem, TabCommentItem, TabQuestionItem,
+    check_dossier_revision_guard, classify_and_stat_reference, dossier_tabs_local,
+    list_task_attachments_metadata, list_task_references_metadata, ConversationTabView,
+    DetailTabView, DossierEditView, DossierTab, DossierTabLoadOptions, DossierTabView,
+    ExecutionTabView, ReferenceKind, RelationsTabView, TabChecklistItem, TabCommentItem,
+    TabQuestionItem, TaskAttachmentEntry, TaskReferenceEntry,
 };
 
 /// Typed failure of a dossier request at the application seam.

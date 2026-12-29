@@ -276,6 +276,69 @@ pub struct DossierTabView {
     /// Real task revision the loaded dossier is bound to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dossier_revision: Option<String>,
+    /// Classified task reference metadata (no binary reads) when attachments are loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub references_metadata: Option<Vec<TaskReferenceEntry>>,
+    /// Task custody attachment metadata (no binary reads) when attachments are loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<TaskAttachmentEntry>>,
+}
+
+/// Distinguishes external references, project-relative paths, and custody artifacts (HDB-257 / S25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferenceKind {
+    /// External URL (`http://` or `https://`) or non-path identifier.
+    Reference,
+    /// Relative path inside the project root.
+    ProjectPath,
+    /// File under project/task custody (`backlog/assets/` or `backlog/attachments/<task-id>/`).
+    CustodyArtifact,
+}
+
+/// Metadata-only projection of one task reference (never reads file bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskReferenceEntry {
+    /// Raw value recorded on the task frontmatter.
+    pub value: String,
+    /// Semantic kind distinguishing reference, project path, and custody artifact.
+    pub kind: ReferenceKind,
+    /// Whether the target is permitted to be opened.
+    pub allowed: bool,
+    /// Reason when `allowed` is false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rejected_reason: Option<String>,
+    /// Existence on disk derived from metadata only (`None` for external references).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exists: Option<bool>,
+    /// Byte size derived from metadata only (`None` for external references or missing/denied files).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    /// Safe retrieval URL or HTTP reference when `allowed` is true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_url: Option<String>,
+}
+
+/// Metadata-only projection of one file stored under `backlog/attachments/<task-id>/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskAttachmentEntry {
+    /// File name relative to the task attachments directory.
+    pub name: String,
+    /// Always `custody_artifact`.
+    pub kind: ReferenceKind,
+    /// Whether the attachment is confined to the task directory and may be opened.
+    pub allowed: bool,
+    /// Reason when `allowed` is false.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rejected_reason: Option<String>,
+    /// Byte size from filesystem metadata only (no binary read).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    /// API route to retrieve this attachment safely when `allowed` is true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open_url: Option<String>,
 }
 
 /// Combined five-tab view returned for editing one task in the inspector.
@@ -313,13 +376,343 @@ pub fn check_dossier_revision_guard(
     crate::work_experience::check_review_revision_guard(expected_revision, current_revision)
 }
 
+fn is_safe_segment_id(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty()
+        && !trimmed.contains('/')
+        && !trimmed.contains('\\')
+        && !trimmed.contains('\0')
+        && !trimmed.contains("..")
+}
+
+fn has_encoded_traversal(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    lower.contains("%2e%2e")
+        || lower.contains("%2e/")
+        || lower.contains("/%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
+}
+
+fn encode_query_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn encode_path_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn is_windows_absolute(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'/' || bytes[2] == b'\\')
+}
+
+/// Classifies one task reference and inspects filesystem metadata only (never reads file bytes).
+#[must_use]
+pub fn classify_and_stat_reference(
+    project: &ProjectContext,
+    task_id: &str,
+    raw: &str,
+) -> TaskReferenceEntry {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.chars().any(char::is_control) {
+        return TaskReferenceEntry {
+            value: raw.to_string(),
+            kind: ReferenceKind::Reference,
+            allowed: false,
+            rejected_reason: Some("invalid reference characters".to_string()),
+            exists: None,
+            size_bytes: None,
+            open_url: None,
+        };
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::Reference,
+            allowed: true,
+            rejected_reason: None,
+            exists: None,
+            size_bytes: None,
+            open_url: Some(trimmed.to_string()),
+        };
+    }
+    for scheme in ["javascript:", "data:", "vbscript:", "file:"] {
+        if lower.starts_with(scheme) {
+            return TaskReferenceEntry {
+                value: trimmed.to_string(),
+                kind: ReferenceKind::Reference,
+                allowed: false,
+                rejected_reason: Some(format!("disallowed scheme: {}", scheme.trim_end_matches(':'))),
+                exists: None,
+                size_bytes: None,
+                open_url: None,
+            };
+        }
+    }
+
+    if trimmed.starts_with('/') || is_windows_absolute(trimmed) {
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::ProjectPath,
+            allowed: false,
+            rejected_reason: Some("absolute local path is not allowed".to_string()),
+            exists: None,
+            size_bytes: None,
+            open_url: None,
+        };
+    }
+    if trimmed.contains('\\') || has_encoded_traversal(trimmed) {
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::ProjectPath,
+            allowed: false,
+            rejected_reason: Some("path traversal is not allowed".to_string()),
+            exists: None,
+            size_bytes: None,
+            open_url: None,
+        };
+    }
+    if std::path::Path::new(trimmed)
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir))
+    {
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::ProjectPath,
+            allowed: false,
+            rejected_reason: Some("path traversal outside project root is not allowed".to_string()),
+            exists: None,
+            size_bytes: None,
+            open_url: None,
+        };
+    }
+
+    let normalized = trimmed.trim_start_matches("./");
+    let canonical_root = fs::canonicalize(&project.root).unwrap_or_else(|_| project.root.clone());
+
+    if let Some(asset_rel) = normalized
+        .strip_prefix("backlog/assets/")
+        .or_else(|| normalized.strip_prefix("assets/"))
+    {
+        let assets_root = project.backlog_path.join("assets");
+        let candidate = assets_root.join(asset_rel);
+        let (allowed, rejected_reason, exists, size_bytes) =
+            stat_confined_file(&candidate, &assets_root, &canonical_root);
+        let open_url = if allowed {
+            Some(format!("/assets/{}", encode_query_value(asset_rel)))
+        } else {
+            None
+        };
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::CustodyArtifact,
+            allowed,
+            rejected_reason,
+            exists: Some(exists),
+            size_bytes,
+            open_url,
+        };
+    }
+
+    if let Some(rest) = normalized.strip_prefix("backlog/attachments/") {
+        if let Some((owner_id, file_name)) = rest.split_once('/') {
+            if is_safe_segment_id(owner_id) && is_safe_segment_id(file_name) {
+                let att_root = project.backlog_path.join("attachments").join(owner_id);
+                let candidate = att_root.join(file_name);
+                let (allowed, rejected_reason, exists, size_bytes) =
+                    stat_confined_file(&candidate, &att_root, &canonical_root);
+                let open_url = if allowed {
+                    Some(format!(
+                        "/api/work/tasks/{}/attachments/{}",
+                        encode_path_segment(owner_id),
+                        encode_path_segment(file_name)
+                    ))
+                } else {
+                    None
+                };
+                return TaskReferenceEntry {
+                    value: trimmed.to_string(),
+                    kind: ReferenceKind::CustodyArtifact,
+                    allowed,
+                    rejected_reason,
+                    exists: Some(exists),
+                    size_bytes,
+                    open_url,
+                };
+            }
+        }
+        return TaskReferenceEntry {
+            value: trimmed.to_string(),
+            kind: ReferenceKind::CustodyArtifact,
+            allowed: false,
+            rejected_reason: Some("invalid attachment path".to_string()),
+            exists: Some(false),
+            size_bytes: None,
+            open_url: None,
+        };
+    }
+
+    // Plain relative project path.
+    let _ = task_id;
+    let candidate = project.root.join(normalized);
+    let (allowed, rejected_reason, exists, size_bytes) =
+        stat_confined_file(&candidate, &project.root, &canonical_root);
+    let open_url = if allowed {
+        Some(format!(
+            "/api/project-file?path={}",
+            encode_query_value(normalized)
+        ))
+    } else {
+        None
+    };
+    TaskReferenceEntry {
+        value: trimmed.to_string(),
+        kind: ReferenceKind::ProjectPath,
+        allowed,
+        rejected_reason,
+        exists: Some(exists),
+        size_bytes,
+        open_url,
+    }
+}
+
+fn stat_confined_file(
+    candidate: &std::path::Path,
+    allowed_dir: &std::path::Path,
+    canonical_project_root: &std::path::Path,
+) -> (bool, Option<String>, bool, Option<u64>) {
+    let symlink_meta = match fs::symlink_metadata(candidate) {
+        Ok(meta) => meta,
+        Err(_) => return (true, None, false, None),
+    };
+    let canonical_target = match fs::canonicalize(candidate) {
+        Ok(path) => path,
+        Err(_) => {
+            if symlink_meta.file_type().is_symlink() {
+                return (
+                    false,
+                    Some("broken or escaping symlink".to_string()),
+                    false,
+                    None,
+                );
+            }
+            return (true, None, false, None);
+        }
+    };
+    let canonical_dir =
+        fs::canonicalize(allowed_dir).unwrap_or_else(|_| allowed_dir.to_path_buf());
+    if !canonical_target.starts_with(&canonical_dir)
+        || !canonical_target.starts_with(canonical_project_root)
+    {
+        return (
+            false,
+            Some("target escapes allowed root".to_string()),
+            false,
+            None,
+        );
+    }
+    match fs::metadata(&canonical_target) {
+        Ok(meta) if meta.is_file() => (true, None, true, Some(meta.len())),
+        Ok(_) => (false, Some("target is not a regular file".to_string()), true, None),
+        Err(_) => (true, None, false, None),
+    }
+}
+
+/// Lists classified metadata for all references on one task (no binary reads).
+#[must_use]
+pub fn list_task_references_metadata(
+    project: &ProjectContext,
+    task: &Task,
+) -> Vec<TaskReferenceEntry> {
+    task.references
+        .iter()
+        .map(|raw| classify_and_stat_reference(project, &task.id, raw))
+        .collect()
+}
+
+/// Lists metadata for files under `backlog/attachments/<task-id>/` (no binary reads).
+pub fn list_task_attachments_metadata(
+    project: &ProjectContext,
+    task_id: &str,
+) -> Result<Vec<TaskAttachmentEntry>, String> {
+    let safe_id = task_id.trim();
+    if !is_safe_segment_id(safe_id) {
+        return Err("invalid task id".to_string());
+    }
+    let dir = project.backlog_path.join("attachments").join(safe_id);
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let canonical_root = fs::canonicalize(&project.root).unwrap_or_else(|_| project.root.clone());
+    let canonical_dir = fs::canonicalize(&dir).map_err(|error| error.to_string())?;
+    if !canonical_dir.starts_with(&canonical_root) {
+        return Err("attachments directory escapes project root".to_string());
+    }
+    let mut items = Vec::new();
+    let entries = fs::read_dir(&dir).map_err(|error| error.to_string())?;
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !is_safe_segment_id(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let (allowed, rejected_reason, exists, size_bytes) =
+            stat_confined_file(&path, &canonical_dir, &canonical_root);
+        if !exists && allowed {
+            // Skip subdirectories that aren't regular files.
+            continue;
+        }
+        let open_url = if allowed {
+            Some(format!(
+                "/api/work/tasks/{}/attachments/{}",
+                encode_path_segment(safe_id),
+                encode_path_segment(&name)
+            ))
+        } else {
+            None
+        };
+        items.push(TaskAttachmentEntry {
+            name,
+            kind: ReferenceKind::CustodyArtifact,
+            allowed,
+            rejected_reason,
+            size_bytes,
+            open_url,
+        });
+    }
+    items.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(items)
+}
+
 fn count_attachments(project: &ProjectContext, task_id: &str) -> Result<usize, String> {
     let safe_id = task_id.trim();
-    if safe_id.is_empty()
-        || safe_id.contains('/')
-        || safe_id.contains('\\')
-        || safe_id.contains("..")
-    {
+    if !is_safe_segment_id(safe_id) {
         return Err("invalid task id".to_string());
     }
     let dir = project.backlog_path.join("attachments").join(safe_id);
@@ -393,15 +786,30 @@ pub fn dossier_tabs_local(
         (false, "deferred".to_string(), None)
     };
 
-    let (attachments_loaded, attachments_status, attachments_count) = if options.include_attachments
-    {
-        match count_attachments(project, &task.id) {
-            Ok(count) => (true, "complete".to_string(), Some(count)),
-            Err(_) => (true, "unknown".to_string(), None),
+    let (
+        attachments_loaded,
+        attachments_status,
+        attachments_count,
+        references_metadata,
+        attachments,
+    ) = if options.include_attachments {
+        let refs_meta = list_task_references_metadata(project, &task);
+        match list_task_attachments_metadata(project, &task.id) {
+            Ok(list) => (
+                true,
+                "complete".to_string(),
+                Some(list.len()),
+                Some(refs_meta),
+                Some(list),
+            ),
+            Err(_) => match count_attachments(project, &task.id) {
+                Ok(count) => (true, "complete".to_string(), Some(count), Some(refs_meta), None),
+                Err(_) => (true, "unknown".to_string(), None, Some(refs_meta), None),
+            },
         }
     } else {
         deferred_sections.push("attachments".to_string());
-        (false, "deferred".to_string(), None)
+        (false, "deferred".to_string(), None, None, None)
     };
 
     let dossier_loaded = options.include_dossier;
@@ -492,6 +900,8 @@ pub fn dossier_tabs_local(
             attachments_status,
             attachments_count,
             dossier_revision: if dossier_loaded { rev } else { None },
+            references_metadata,
+            attachments,
         },
     })
 }

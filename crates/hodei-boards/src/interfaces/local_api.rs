@@ -1723,6 +1723,15 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/hierarchy/{id}", get(get_work_hierarchy))
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
+        .route("/api/work/library", get(get_work_library))
+        .route(
+            "/api/work/tasks/{id}/references",
+            get(get_work_task_references),
+        )
+        .route(
+            "/api/work/tasks/{id}/attachments/{name}",
+            get(get_work_task_attachment),
+        )
         .route("/hodei/projects", get(hodei_projects_page))
         .route("/hodei/projects.js", get(hodei_projects_script))
         .route("/hodei/changes.js", get(hodei_changes_script))
@@ -3109,7 +3118,10 @@ async fn init_project(
     json_response(StatusCode::OK, Value::Object(response))
 }
 
-/// Content type served for one asset path, keyed by its extension.
+/// Content type served for one asset or attachment path, keyed by its extension.
+///
+/// Untrusted HTML-family extensions are mapped to `text/plain; charset=utf-8` so
+/// browsers never interpret uploaded or linked markup as active HTML.
 fn asset_content_type(file_path: &Path) -> &'static str {
     let text = file_path.to_string_lossy();
     let last_slash = text.rfind('/').map_or(0, |index| index + 1);
@@ -3130,7 +3142,43 @@ fn asset_content_type(file_path: &Path) -> &'static str {
         "txt" => "text/plain",
         "css" => "text/css",
         "js" => "application/javascript",
+        "html" | "htm" | "xhtml" | "shtml" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
+    }
+}
+
+fn is_active_markup_extension(file_path: &Path) -> bool {
+    let text = file_path.to_string_lossy();
+    let last_slash = text.rfind('/').map_or(0, |index| index + 1);
+    let after_slash = &text[last_slash..];
+    let extension = after_slash
+        .rfind('.')
+        .filter(|dot| *dot + 1 < after_slash.len())
+        .map(|dot| after_slash[dot + 1..].to_ascii_lowercase())
+        .unwrap_or_default();
+    matches!(
+        extension.as_str(),
+        "html" | "htm" | "xhtml" | "shtml" | "svg"
+    )
+}
+
+fn apply_untrusted_file_headers(response: &mut Response, force_attachment: bool) {
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        "nosniff".parse().expect("nosniff header"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        "sandbox; default-src 'none'"
+            .parse()
+            .expect("sandbox csp header"),
+    );
+    if force_attachment {
+        headers.insert(
+            header::CONTENT_DISPOSITION,
+            "attachment".parse().expect("content disposition header"),
+        );
     }
 }
 
@@ -3178,7 +3226,7 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
     let Some(relative) = decoded.strip_prefix(PREFIX) else {
         return not_found_response();
     };
-    if relative.contains("..") {
+    if relative.contains("..") || relative.contains('\\') || relative.contains('\0') {
         return not_found_response();
     }
     let project = state.project.read().expect("project lock");
@@ -3192,15 +3240,20 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
         _ => return not_found_response(),
     };
     let _ = metadata;
-    // Gated profile: confine by canonical path. A symlink inside
-    // the assets folder must resolve inside the canonical assets
-    // directory; an alias escaping it (for example to a withheld
-    // record) is a uniform not-found with no content echo.
-    let serve_path = if state.hosted_is_gated() {
-        let canonical = match std::fs::canonicalize(&file_path) {
-            Ok(canonical) => canonical,
-            Err(_) => return not_found_response(),
-        };
+    // Confine by canonical path in every profile so a symlink inside the
+    // assets folder cannot escape to external files or withheld records.
+    let canonical = match std::fs::canonicalize(&file_path) {
+        Ok(canonical) => canonical,
+        Err(_) => return not_found_response(),
+    };
+    let canonical_assets = match std::fs::canonicalize(&assets_root) {
+        Ok(canonical) => canonical,
+        Err(_) => return not_found_response(),
+    };
+    if !canonical.starts_with(&canonical_assets) {
+        return not_found_response();
+    }
+    if state.hosted_is_gated() {
         let canonical_root = canonical_project_root(&project);
         if !canonical_inside_any_within_root(
             &canonical,
@@ -3209,10 +3262,8 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
         ) {
             return not_found_response();
         }
-        canonical
-    } else {
-        file_path.clone()
-    };
+    }
+    let serve_path = canonical;
     let bytes = match std::fs::read(&serve_path) {
         Ok(bytes) => bytes,
         Err(_) => {
@@ -3224,12 +3275,14 @@ async fn get_asset(State(state): State<LocalApiState>, OriginalUri(uri): Origina
                 .into_response()
         }
     };
-    (
+    let mut response = (
         StatusCode::OK,
         [(header::CONTENT_TYPE, asset_content_type(&file_path))],
         bytes,
     )
-        .into_response()
+        .into_response();
+    apply_untrusted_file_headers(&mut response, is_active_markup_extension(&file_path));
+    response
 }
 
 /// Reports the project configuration.
@@ -6418,6 +6471,196 @@ async fn get_work_dossier(
             )
         }
     }
+}
+
+/// Metadata-only library view (HDB-257 / S25): documents, decisions, and
+/// classified task references without reading file contents.
+///
+/// In the hosted profile every collection is filtered through the caller's
+/// authorized visibility rules.
+async fn get_work_library(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let doc_store = DocumentStore::from_project(&project);
+    let docs = doc_store
+        .list_documents()
+        .map(|items| state.hosted_visible_documents(&context, &project, items))
+        .unwrap_or_default();
+    let documents_json: Vec<Value> = docs.iter().map(document_list_json).collect();
+
+    let dec_store = DecisionStore::from_project(&project);
+    let decisions = dec_store
+        .list_decisions()
+        .map(|items| state.hosted_visible_decisions(&context, &project, items))
+        .unwrap_or_default();
+    let decisions_json: Vec<Value> = decisions.iter().map(decision_list_json).collect();
+
+    let tasks = task::load_tasks(&project).unwrap_or_default();
+    let visible_tasks = state.hosted_visible_tasks(&context, tasks);
+    let mut task_references: Vec<Value> = Vec::new();
+    for task in &visible_tasks {
+        let refs_meta = crate::task_dossier::list_task_references_metadata(&project, task);
+        let attachments = crate::task_dossier::list_task_attachments_metadata(&project, &task.id)
+            .unwrap_or_default();
+        if refs_meta.is_empty() && attachments.is_empty() {
+            continue;
+        }
+        task_references.push(json!({
+            "taskId": task.id,
+            "title": task.title,
+            "references": refs_meta,
+            "attachments": attachments,
+        }));
+    }
+
+    json_response(
+        StatusCode::OK,
+        json!({
+            "schemaVersion": hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            "documents": documents_json,
+            "decisions": decisions_json,
+            "taskReferences": task_references,
+        }),
+    )
+}
+
+/// Metadata-only references and custody attachments for one task (HDB-257 / S25).
+///
+/// Never reads file bytes. In the hosted profile, withheld and missing tasks
+/// return the same uniform 404.
+async fn get_work_task_references(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let (project, _visible, task) = if state.hosted.is_some() {
+        match claim_route_load(&state, &context, &id) {
+            Ok(loaded) => loaded,
+            Err(response) => {
+                if response.status() == StatusCode::NOT_FOUND {
+                    return not_found_response();
+                }
+                return response;
+            }
+        }
+    } else {
+        let project = state.project.read().expect("project lock").clone();
+        let all = match task::load_all_tasks(&project) {
+            Ok(all) => all,
+            Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        };
+        let Some(task) = task::resolve_task_for_view(&project, &all, &id)
+            .ok()
+            .flatten()
+        else {
+            return not_found_response();
+        };
+        (project, all, task)
+    };
+    let references = crate::task_dossier::list_task_references_metadata(&project, &task);
+    let attachments = crate::task_dossier::list_task_attachments_metadata(&project, &task.id)
+        .unwrap_or_default();
+    json_response(
+        StatusCode::OK,
+        json!({
+            "schemaVersion": hodei_boards_core::EXPERIENCE_SCHEMA_VERSION,
+            "taskId": task.id,
+            "references": references,
+            "attachments": attachments,
+        }),
+    )
+}
+
+/// Serves one authorized custody attachment from `backlog/attachments/<id>/<name>`.
+///
+/// Enforces task read authorization on open (in the hosted profile), canonical
+/// directory confinement (no traversal or escaping symlinks), and safe response
+/// headers so untrusted HTML/SVG is never interpreted.
+async fn get_work_task_attachment(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath((id, name)): AxPath<(String, String)>,
+) -> Response {
+    let decoded_name = match percent_decode(&name) {
+        Ok(value) => value,
+        Err(()) => return not_found_response(),
+    };
+    if decoded_name.is_empty()
+        || decoded_name.contains('/')
+        || decoded_name.contains('\\')
+        || decoded_name.contains('\0')
+        || decoded_name.contains("..")
+    {
+        return not_found_response();
+    }
+    let (project, _visible, task) = if state.hosted.is_some() {
+        match claim_route_load(&state, &context, &id) {
+            Ok(loaded) => loaded,
+            Err(response) => {
+                if response.status() == StatusCode::NOT_FOUND {
+                    return not_found_response();
+                }
+                return response;
+            }
+        }
+    } else {
+        let project = state.project.read().expect("project lock").clone();
+        let all = match task::load_all_tasks(&project) {
+            Ok(all) => all,
+            Err(error) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        };
+        let Some(task) = task::resolve_task_for_view(&project, &all, &id)
+            .ok()
+            .flatten()
+        else {
+            return not_found_response();
+        };
+        (project, all, task)
+    };
+    let att_root = project.backlog_path.join("attachments").join(&task.id);
+    let file_path = att_root.join(&decoded_name);
+    let canonical_root = canonical_project_root(&project);
+    let Ok(canonical_att_root) = std::fs::canonicalize(&att_root) else {
+        return not_found_response();
+    };
+    let Ok(canonical_file) = std::fs::canonicalize(&file_path) else {
+        return not_found_response();
+    };
+    if !canonical_file.starts_with(&canonical_att_root)
+        || !canonical_file.starts_with(&canonical_root)
+    {
+        if state.hosted_is_gated() {
+            state.hosted_audit(&context, "task.attachment.read", "traversal_denied");
+        }
+        return not_found_response();
+    }
+    let Ok(metadata) = std::fs::metadata(&canonical_file) else {
+        return not_found_response();
+    };
+    if !metadata.is_file() {
+        return not_found_response();
+    }
+    let bytes = match std::fs::read(&canonical_file) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                [(header::CONTENT_TYPE, "text/plain;charset=utf-8")],
+                "Internal Server Error",
+            )
+                .into_response()
+        }
+    };
+    let mut response = (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, asset_content_type(&file_path))],
+        bytes,
+    )
+        .into_response();
+    apply_untrusted_file_headers(&mut response, is_active_markup_extension(&file_path));
+    response
 }
 
 /// Declared support evidence write (HDB-31), local profile only:
