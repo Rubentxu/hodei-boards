@@ -1,0 +1,36 @@
+hodei-boards support bundle (redacted; safe to attach to an issue)
+version: hodei-boards 0.1.0 (revision 3867bc259206, profile release)
+platform: os=linux arch=x86_64 target=x86_64-unknown-linux glibc=2.44
+project.root: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/demo
+project.backlog: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/demo/backlog
+project.config: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/demo/backlog/config.yml
+project.task_prefix: task
+project.filesystem_only: true
+project.auto_commit: false
+project.default_port: 6420
+counts.tasks: 1
+counts.archived_tasks: 0
+counts.drafts: 0
+counts.docs: 0
+counts.decisions: 0
+counts.milestones: 0
+corpus.healthy: true
+corpus.findings.duplicate_tasks: 0
+corpus.findings.unreadable_tasks: 0
+corpus.findings.self_dependencies: 0
+corpus.findings.dependency_cycles: 0
+corpus.findings.missing_dependencies: 0
+corpus.findings.duplicate_documents: 0
+corpus.findings.unreadable_documents: 0
+corpus.findings.duplicate_decisions: 0
+corpus.findings.unreadable_decisions: 0
+corpus.findings.duplicate_drafts: 0
+corpus.findings.archived_outside: 0
+channels.installed: current -> versions/0.1.0-3867bc259206 (versioned prefix install)
+channels.installed_versions: 0.1.0-3867bc259206
+channels.external_releases: pending (not published; no download link is offered)
+channels.npm: pending (not published; no download link is offered)
+channels.staging_rc_stable: not queried by this bundle (operator registry; see docs/perfiles.md)
+env.BACKLOG_CWD: unset
+env.HODEI_BOARDS_HOSTED_MODE: unset
+note: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~.
