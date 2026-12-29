@@ -396,7 +396,7 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
         if not server.ready():
             raise RuntimeError("workspace candidate server did not become ready")
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(args=["--disable-gpu"])
+            browser = playwright.chromium.launch(args=["--disable-gpu", "--disable-lcd-text"])
             chromium_version = browser.version
             for width, height in VIEWPORTS:
                 page = browser.new_page(
@@ -464,6 +464,56 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
     return {"cases": cases, "dom": dom_meta, "chromium_version": chromium_version}
 
 
+def render_local_reference(kit_root: Path, run1_dir: Path, out_dir: Path) -> dict[str, Any]:
+    """Same-rasterizer diagnostic: render the Studio prototype HTML in this
+    Chromium and compare its rail against the candidate. This isolates the
+    font-rasterizer difference (reference PNGs were captured elsewhere) from
+    layout differences; it never replaces the immutable Visual.csv verdict."""
+    from playwright.sync_api import sync_playwright
+
+    html_path = kit_root / "referencia" / "Hodei-Boards-Studio-Montanas.html"
+    out: dict[str, Any] = {"html": str(html_path), "cases": {}}
+    if not html_path.is_file():
+        out["status"] = "NOT_RUN"
+        return out
+    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(args=["--disable-gpu", "--disable-lcd-text"])
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="es-ES",
+                                    timezone_id="Europe/Madrid", color_scheme="light")
+            page.goto(html_path.resolve().as_uri())
+            page.wait_for_selector("#rail", timeout=20000)
+            page.wait_for_timeout(1200)
+            page.screenshot(path=str(out_dir / "local-ref-board-1440.png"), animations="disabled")
+            # Guide: activate Recorridos in the reference rail footer.
+            try:
+                page.get_by_role("button", name="Recorridos").click(timeout=5000)
+                page.wait_for_timeout(700)
+                page.screenshot(path=str(out_dir / "local-ref-guide-1440.png"), animations="disabled")
+            except Exception as exc:
+                out["guide_error"] = str(exc)[:200]
+            browser.close()
+    except Exception as exc:
+        out["status"] = "NOT_RUN"
+        out["error"] = f"{type(exc).__name__}: {exc}"[:300]
+        return out
+    for state in ("board", "guide"):
+        local_png = out_dir / f"local-ref-{state}-1440.png"
+        candidate = run1_dir / f"{state}-1440.png"
+        if local_png.is_file() and candidate.is_file():
+            compared = region_compare(local_png, candidate, 1440, 900)
+            out["cases"][state] = {
+                "pct_over_threshold": compared.get("pct_over_threshold"),
+                "edge_max_delta": compared.get("edge_max_delta"),
+                "flat_max_delta": compared.get("flat_max_delta"),
+                "verdict": compared.get("verdict"),
+                "local_render": f"captures/reference-local/local-ref-{state}-1440.png",
+            }
+    out["status"] = "PASS" if out["cases"] else "NOT_RUN"
+    return out
+
+
 def _focused_key(page: Any) -> dict[str, Any]:
     return page.evaluate("""() => {
         const el = document.activeElement;
@@ -490,7 +540,7 @@ def run_journeys(binary: Path, seed_root: Path, hod_dir: Path, log_path: Path, d
         if not ws.ready() or not single.ready():
             raise RuntimeError("journey servers did not become ready")
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(args=["--disable-gpu"])
+            browser = playwright.chromium.launch(args=["--disable-gpu", "--disable-lcd-text"])
             # ---- desktop keyboard journey at 1280x720 (compact height) ----
             ctx = browser.new_context(viewport={"width": 1280, "height": 720}, locale="es-ES",
                                       timezone_id="Europe/Madrid", color_scheme="light")
@@ -983,6 +1033,8 @@ def full_run(args: argparse.Namespace) -> int:
             "serving_mode": "workspace (backlog-workspace.yml in throwaway seed root) for Visual.csv cases; single-project for legacy-route journey",
             "chromium_version": run1["chromium_version"],
             "chromium_version_run2": run2["chromium_version"],
+            "chromium_flags": ["--disable-gpu", "--disable-lcd-text"],
+            "chromium_flags_note": "--disable-lcd-text keeps grayscale antialiasing like the reference captures; geometry and colors are unaffected",
             "dirty_excluding_evidence": repo_status_before,
         }
         receipt["visual"] = {
@@ -1024,6 +1076,8 @@ def full_run(args: argparse.Namespace) -> int:
         capture_drawer = out_dir / "captures" / "run1" / "drawer-390.png"
         if journey_drawer.is_file() and capture_drawer.is_file():
             journey_drawer.unlink()
+        same_rasterizer = render_local_reference(kit_root, out_dir / "captures" / "run1", out_dir / "captures" / "reference-local")
+        receipt["visual"]["same_rasterizer"] = same_rasterizer
         receipt["journeys"] = journeys
         journey_failures = [name for name, res in journeys.items()
                             if isinstance(res, dict) and res.get("status") == "FAIL"]
@@ -1087,6 +1141,7 @@ def full_run(args: argparse.Namespace) -> int:
             "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
             "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
             "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
+            "Pixel threshold vs immutable PNGs: glyph antialiasing differs between the reference rasterizer and this Linux Chromium (grayscale AA in both after --disable-lcd-text, but different hinting/subpixel positioning), so text-edge pixels exceed the 1% budget despite identical DOM geometry (edges <=1px on key landmarks, flats exact). The same-rasterizer diagnostic (visual.same_rasterizer) renders the Studio prototype HTML in this Chromium and isolates that rasterizer delta from layout differences.",
         ]
         receipt["exceptions"] = exceptions
         product_pass = bool(
