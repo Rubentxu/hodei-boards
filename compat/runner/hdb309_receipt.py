@@ -263,6 +263,22 @@ def region_compare(reference: Path, candidate: Path, width: int, height: int, mo
     if ref_sun and cand_sun:
         flat("sun", ((ref_sun["x0"] + ref_sun["x1"]) // 2, (ref_sun["y0"] + ref_sun["y1"]) // 2),
              ((cand_sun["x0"] + cand_sun["x1"]) // 2, (cand_sun["y0"] + cand_sun["y1"]) // 2))
+    # Band breakdown (code-computed, HDB-309 correction): where the >32
+    # pixels live, split by the reference landmarks already measured above
+    # (sun top = landscape start, footer border row = footer start).
+    def _band_pct(y0: Any, y1: Any) -> float | None:
+        if y0 is None or y1 is None or y1 <= y0:
+            return None
+        band = diff[y0:y1]
+        return round(float((band.max(axis=2) > 32).mean() * 100), 4) if band.size else None
+
+    sun_y0 = ref_sun["y0"] if ref_sun else None
+    texto_end = sun_y0 if sun_y0 is not None else ref_foot
+    bands = {
+        "texto_nav": {"rows": [0, texto_end], "pct_over_threshold": _band_pct(0, texto_end)},
+        "paisaje": {"rows": [sun_y0, ref_foot], "pct_over_threshold": _band_pct(sun_y0, ref_foot)},
+        "pie": {"rows": [ref_foot, ref_crop.shape[0]], "pct_over_threshold": _band_pct(ref_foot, ref_crop.shape[0])},
+    }
     flat_maxes = [v["max_delta"] for v in flats.values() if v.get("max_delta") is not None]
     flat_max = max(flat_maxes) if flat_maxes else None
     pass_edge = edge_max is not None and edge_max <= edge_tol
@@ -270,6 +286,7 @@ def region_compare(reference: Path, candidate: Path, width: int, height: int, mo
     pass_pct = pct <= 1.0
     result.update({
         "pct_over_threshold": round(pct, 4),
+        "bands": bands,
         "edges": edges, "edge_max_delta": edge_max, "edge_tolerance_px": edge_tol,
         "flats": flats, "flat_max_delta": flat_max,
         "pass_edges": pass_edge, "pass_flat_colors": pass_flat, "pass_pixels": pass_pct,
@@ -321,6 +338,8 @@ def _mobile_compare(ref: Any, cand: Any, result: dict[str, Any]) -> dict[str, An
     pass_pct = pct <= 1.0
     result.update({
         "region": "mobile menu glyph box",
+        "ref_box": ref_box, "cand_box": cand_box,
+        "union_box": {"x0": x0, "x1": x1, "y0": y0, "y1": y1},
         "pct_over_threshold": round(pct, 4),
         "edges": edges, "edge_max_delta": edge_max, "edge_tolerance_px": 6,
         "flats": {"topbar_bg": {"reference": ref_flat, "candidate": cand_flat, "max_delta": flat_max}},
@@ -381,6 +400,123 @@ def rail_dom_metrics(page: Any) -> dict[str, Any]:
     }""")
 
 
+STYLE_PROBE_JS = r"""
+(sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  const b = el.getBoundingClientRect();
+  const pick = (p) => { try { return cs.getPropertyValue(p); } catch (e) { return null; } };
+  return {
+    rect: {x: b.x, y: b.y, w: b.width, h: b.height},
+    fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight,
+    lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing, color: cs.color,
+    backgroundColor: cs.backgroundColor, fontFeatureSettings: cs.fontFeatureSettings,
+    webkitFontSmoothing: pick('-webkit-font-smoothing'),
+    paddingTop: cs.paddingTop, paddingLeft: cs.paddingLeft,
+    text: (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48),
+  };
+}
+"""
+
+FONTS_JS = r"""
+() => ({
+  faces: Array.from(document.fonts).map((f) => ({family: f.family, weight: f.weight, style: f.style, status: f.status})),
+  checks: {
+    '13px Inter': document.fonts.check('13px Inter'),
+    '550 13px Inter': document.fonts.check('550 13px Inter'),
+    '650 10px Inter': document.fonts.check('650 10px Inter'),
+    '19px Inter': document.fonts.check('19px Inter'),
+  },
+})
+"""
+
+
+def style_probe(page: Any, selectors: dict[str, str]) -> dict[str, Any]:
+    """Computed styles + rects for the named selectors, plus the FontFaceSet.
+
+    Recorded for the font-isolation evidence (HDB-309 correction): the
+    prototype resolves Inter from its embedded @font-face woff2; the probe
+    shows which faces the candidate actually loaded and the resolved
+    font/size/weight/spacing the rasterizer saw, side by side with the
+    prototype (see render_local_reference)."""
+    out: dict[str, Any] = {}
+    for name, sel in selectors.items():
+        try:
+            out[name] = page.evaluate(STYLE_PROBE_JS, sel)
+        except Exception as exc:
+            out[name] = {"error": str(exc)[:200]}
+    try:
+        out["_fonts"] = page.evaluate(FONTS_JS)
+    except Exception as exc:
+        out["_fonts"] = {"error": str(exc)[:200]}
+    return out
+
+
+CANDIDATE_STYLE_SELECTORS = {
+    "rail": '[data-testid="studio-rail"]',
+    "brand": ".studio-brand-row",
+    "group": ".studio-nav-group",
+    "nav_portfolio": '[data-studio-destination="portfolio"]',
+    "nav_board": '[data-studio-destination="board"]',
+    "count_portfolio": '[data-studio-destination="portfolio"] .studio-nav-count',
+    "project_select": '[data-testid="studio-project-select"]',
+    "actor_select": '[data-testid="studio-actor-select"]',
+    "footer": ".studio-footer",
+}
+
+CANDIDATE_MOBILE_STYLE_SELECTORS = {
+    "mobile_header": ".studio-frame-mobile-header",
+    "menu_button": '[data-testid="studio-menu-open"]',
+}
+
+PROTOTYPE_STYLE_SELECTORS = {
+    "rail": "#rail",
+    "brand": "#rail .brand",
+    "group": "#rail .group",
+    "footer": "#rail .footer",
+    "actor_select": "#rail .footer select",
+    "topbar": "#topbar",
+}
+
+PROTOTYPE_LABEL_JS = r"""
+(labels) => {
+  const found = {};
+  const buttons = Array.from(document.querySelectorAll('#rail button, #rail a'));
+  const info = (el) => {
+    if (!el) return null;
+    const cs = getComputedStyle(el); const b = el.getBoundingClientRect();
+    return {rect: {x: b.x, y: b.y, w: b.width, h: b.height},
+            fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontFamily: cs.fontFamily,
+            letterSpacing: cs.letterSpacing, lineHeight: cs.lineHeight,
+            paddingTop: cs.paddingTop, paddingLeft: cs.paddingLeft,
+            text: (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48)};
+  };
+  for (const label of labels) {
+    const el = buttons.find((b) => (b.textContent || '').trim().startsWith(label)
+      && b.getBoundingClientRect().width > 0);
+    found[label] = info(el);
+    if (el) {
+      const chip = el.querySelector('.count');
+      found[label + '_count'] = info(chip);
+    }
+  }
+  const menuBtns = Array.from(document.querySelectorAll('button'));
+  const menu = menuBtns.find((b) => (b.textContent || '').trim().startsWith('Menú')
+    && b.getBoundingClientRect().width > 0);
+  found['menu_button'] = info(menu);
+  return found;
+}
+"""
+
+
+def prototype_label_probe(page: Any) -> dict[str, Any]:
+    try:
+        return page.evaluate(PROTOTYPE_LABEL_JS, ["Cartera", "Tareas"])
+    except Exception as exc:
+        return {"error": str(exc)[:200]}
+
+
 def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list[dict[str, str]],
                 out_dir: Path, log_path: Path) -> dict[str, Any]:
     """Capture the nine R9-02 frames (board/portfolio/guide x 3 sizes) in the fixed environment."""
@@ -390,6 +526,7 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
     server = WsServer(binary, seed_root, log_path, "/api/workspace")
     cases: list[dict[str, Any]] = []
     dom_meta: dict[str, Any] = {}
+    style_meta: dict[str, Any] = {}
     chromium_version = None
     r9_02_rows = {(r["Estado"], int(r["Ancho"])): r for r in visual_rows if r["Caso"] == "R9-02"}
     try:
@@ -420,6 +557,7 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
                         page.wait_for_timeout(900)
                         page.evaluate("document.fonts.ready")
                         page.evaluate("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }")
+                        style_meta[f"{state}-{width}"] = style_probe(page, CANDIDATE_MOBILE_STYLE_SELECTORS)
                         page.screenshot(path=str(out_dir / reference_name), animations="disabled")
                         page.get_by_test_id("studio-menu-open").click()
                         page.wait_for_timeout(600)
@@ -435,6 +573,7 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
                     page.wait_for_timeout(400)
                     page.evaluate("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }")
                     dom_meta[f"{state}-{width}"] = rail_dom_metrics(page)
+                    style_meta[f"{state}-{width}"] = style_probe(page, CANDIDATE_STYLE_SELECTORS)
                     page.screenshot(path=str(out_dir / reference_name), animations="disabled")
                 page.close()
             browser.close()
@@ -461,7 +600,7 @@ def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list
             case["verdict"] = "NOT_RUN"
             case["pct_over_threshold"] = None
         cases.append(case)
-    return {"cases": cases, "dom": dom_meta, "chromium_version": chromium_version}
+    return {"cases": cases, "dom": dom_meta, "styles": style_meta, "chromium_version": chromium_version}
 
 
 def render_local_reference(kit_root: Path, run1_dir: Path, out_dir: Path) -> dict[str, Any]:
@@ -493,6 +632,26 @@ def render_local_reference(kit_root: Path, run1_dir: Path, out_dir: Path) -> dic
                 page.screenshot(path=str(out_dir / "local-ref-guide-1440.png"), animations="disabled")
             except Exception as exc:
                 out["guide_error"] = str(exc)[:200]
+            # Font-isolation DOM record (HDB-309 correction): computed
+            # styles and rects of the prototype rail at both desktop sizes
+            # plus the mobile topbar, with the label-matched nav items.
+            proto_dom: dict[str, Any] = {}
+            try:
+                proto_dom["1440x900"] = {**style_probe(page, PROTOTYPE_STYLE_SELECTORS),
+                                         "labels": prototype_label_probe(page)}
+                for vw, vh in ((1280, 720), (390, 844)):
+                    p2 = browser.new_page(viewport={"width": vw, "height": vh}, locale="es-ES",
+                                          timezone_id="Europe/Madrid", color_scheme="light")
+                    p2.goto(html_path.resolve().as_uri())
+                    p2.wait_for_selector("#rail", state="attached", timeout=20000)
+                    p2.wait_for_timeout(1200)
+                    p2.evaluate("document.fonts.ready")
+                    proto_dom[f"{vw}x{vh}"] = {**style_probe(p2, PROTOTYPE_STYLE_SELECTORS),
+                                                "labels": prototype_label_probe(p2)}
+                    p2.close()
+            except Exception as exc:
+                proto_dom["error"] = f"{type(exc).__name__}: {exc}"[:300]
+            out["prototype_dom"] = proto_dom
             browser.close()
     except Exception as exc:
         out["status"] = "NOT_RUN"
@@ -1098,6 +1257,17 @@ def full_run(args: argparse.Namespace) -> int:
             journey_drawer.unlink()
         same_rasterizer = render_local_reference(kit_root, out_dir / "captures" / "run1", out_dir / "captures" / "reference-local")
         receipt["visual"]["same_rasterizer"] = same_rasterizer
+        receipt["visual"]["styles_run1"] = run1.get("styles", {})
+        # Font-isolation record: prototype computed styles/rects (from the
+        # same-rasterizer diagnostic page) beside the candidate's, so any
+        # residual pixel excess is attributable with evidence, not prose.
+        receipt["visual"]["font_isolation"] = {
+            "prototype_dom": same_rasterizer.get("prototype_dom", {}),
+            "candidate_styles_run1": run1.get("styles", {}),
+            "inter_woff2_sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+            "inter_woff2_bytes": 49084,
+            "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype).",
+        }
         receipt["journeys"] = journeys
         journey_failures = [name for name, res in journeys.items()
                             if isinstance(res, dict) and res.get("status") == "FAIL"]
@@ -1154,6 +1324,15 @@ def full_run(args: argparse.Namespace) -> int:
             "screen_reader_detail": "No real screen reader available in this environment; Playwright accessibility snapshot recorded under journeys.a11y_tree is not a SR pass.",
         }
         region_pass = all(c.get("verdict") == "REQUIERE_REVISION" for c in run1["cases"])
+        pixel_exception = (
+            "Pixel threshold vs immutable PNGs: kit rail PNGs are pixel-identical to a local render "
+            "of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), "
+            "and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; FontFaceSet, "
+            "computed styles and DOM rects for both sides recorded in visual.font_isolation). Band "
+            "percentages (texto_nav/paisaje/pie, code-computed in each case) are recorded per case in "
+            "visual.run1[].bands. Any residual above 1% with identical font file, styles and rects is the "
+            "declared rasterization exception for independent review (AC5); see README for the per-case table."
+        )
         exceptions = [
             "Revisiones count chip absent: no proposals API in the client yet (list endpoint arrives with R9-20); destination opens its declared view.",
             "Desktop topbar (breadcrumb, search field, undo/redo, theme icon) is R9-03 scope and outside the delivered rail region; Ctrl+K search remains available in the frame.",
@@ -1161,7 +1340,7 @@ def full_run(args: argparse.Namespace) -> int:
             "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
             "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
             "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
-            "Pixel threshold vs immutable PNGs: the kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and candidate DOM rects match the prototype to the fraction, yet glyph-edge antialiasing coverage still differs between the candidate (React/Tailwind ancestors, grayscale AA after --disable-lcd-text, font-smoothing/features aligned) and the prototype DOM in the same browser, leaving 3.5-5.0% of rail pixels above the >32 threshold while edges stay <=3px and flat colors are exact. Declared rasterization exception for independent review (AC5).",
+            pixel_exception,
         ]
         receipt["exceptions"] = exceptions
         product_pass = bool(
