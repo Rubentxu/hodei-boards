@@ -45,15 +45,17 @@ use hodei_boards_backlog::documents::{
 };
 use hodei_boards_backlog::git_write::{self, CommitFailure};
 use hodei_boards_backlog::lifecycle::{
-    archive_draft, archive_task, delete_task, demote_task, edit_draft, find_task, list_drafts,
-    promote_draft, resolve_draft_path, restore_task, view_draft, LifecycleError,
+    archive_draft, archive_task, delete_decision_confirmed, delete_document_confirmed, delete_task,
+    delete_task_confirmed, demote_task, edit_draft, find_task, inspect_lifecycle, list_drafts,
+    promote_draft, remove_milestone_confirmed, resolve_draft_path, restore_task, view_draft,
+    DeleteConfirmation, LifecycleAction, LifecycleError, LifecycleImpact, LifecycleKind,
 };
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::milestone_filter::{MilestoneFilterMatcher, MilestoneFilterResolver};
 use hodei_boards_backlog::milestones::{
     add_milestone, archive_milestone, build_milestone_buckets, format_task_id_summary,
     list_active_milestones, list_archived_milestones, remove_milestone, rename_milestone,
-    DueDateChange, MilestoneBucket, RenameMilestoneOptions, TaskHandling,
+    restore_milestone, DueDateChange, MilestoneBucket, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutatedTask,
@@ -1581,6 +1583,7 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
         "task" | "tasks" => return run_task(&args[1..]),
         "branch" | "branches" => return run_branch(&args[1..]),
         "draft" => return run_draft(&args[1..]),
+        "lifecycle" => return run_lifecycle(&args[1..]),
         "doc" | "docs" => return run_doc(&args[1..]),
         "decision" | "decisions" => return run_decision(&args[1..]),
         "search" => return run_search(&args[1..]),
@@ -6215,6 +6218,7 @@ fn run_milestone(alias: &str, args: &[String]) -> ExitCode {
         "rename" => milestone_rename(&args[1..]),
         "remove" => milestone_remove(&args[1..]),
         "archive" => milestone_archive(&args[1..]),
+        "restore" => milestone_restore(&args[1..]),
         other => fail(&format!(
             "error: unknown command '{other}'\nRun with --help to see accepted fields and examples."
         )),
@@ -6708,6 +6712,266 @@ fn milestone_archive(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn milestone_restore(args: &[String]) -> ExitCode {
+    let mut positionals = Vec::new();
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-h" | "--help" => return print_help(MILESTONE_HELP),
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            value => positionals.push(value.to_string()),
+        }
+        index += 1;
+    }
+    if positionals.len() != 1 {
+        return fail("error: missing required argument 'name'");
+    }
+    let project = match project_context() {
+        Ok(project) => project,
+        Err(code) => return code,
+    };
+    match restore_milestone(&project, &positionals[0]) {
+        Ok(outcome) => {
+            println!("Restored milestone \"{}\" ({}).", outcome.title, outcome.id);
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+fn render_lifecycle_impact_json(impact: &LifecycleImpact) -> serde_json::Value {
+    serde_json::json!({
+        "kind": impact.kind.as_str(),
+        "id": impact.id,
+        "title": impact.title,
+        "action": impact.action.as_str(),
+        "archived": impact.archived,
+        "reversible": impact.reversible,
+        "scope": impact.scope,
+        "sourcePath": impact.source_path,
+        "destinationPath": impact.destination_path,
+        "idPolicy": impact.id_policy.as_str(),
+        "linkPolicy": impact.link_policy.as_str(),
+        "affectedLinks": impact.affected_links,
+        "subtasks": impact.subtasks,
+        "reservation": impact.reservation.as_ref().map(|r| serde_json::json!({
+            "scope": r.scope,
+            "status": r.status,
+            "holder": r.holder,
+            "generation": r.generation,
+            "leaseExpiresAt": r.lease_expires_at,
+        })),
+        "blockingReasons": impact.blocking_reasons,
+        "restoreVsDeleteNote": impact.restore_vs_delete_note,
+        "policySummary": impact.policy_summary,
+    })
+}
+
+fn print_lifecycle_impact_plain(impact: &LifecycleImpact) {
+    println!(
+        "{} {} ({}) — action: {}",
+        impact.kind, impact.id, impact.title, impact.action
+    );
+    println!("Scope: {}", impact.scope);
+    println!(
+        "Reversible: {}",
+        if impact.reversible { "yes" } else { "no (irreversible)" }
+    );
+    println!("ID policy: {}", impact.id_policy.as_str());
+    println!("Link policy: {}", impact.link_policy.as_str());
+    if !impact.affected_links.is_empty() {
+        println!("Affected links: {}", impact.affected_links.join(", "));
+    }
+    if !impact.subtasks.is_empty() {
+        println!("Subtasks: {}", impact.subtasks.join(", "));
+    }
+    if let Some(reservation) = &impact.reservation {
+        println!(
+            "Reservation: {} (holder: {}, generation: {})",
+            reservation.status,
+            reservation.holder.as_deref().unwrap_or("unknown"),
+            reservation.generation
+        );
+    }
+    if !impact.blocking_reasons.is_empty() {
+        println!("Blocked:");
+        for reason in &impact.blocking_reasons {
+            println!("  - {reason}");
+        }
+    }
+    println!("Restore vs delete: {}", impact.restore_vs_delete_note);
+    println!("Policy: {}", impact.policy_summary);
+}
+
+fn run_lifecycle(args: &[String]) -> ExitCode {
+    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+        println!("Usage:\n  hodei-boards lifecycle impact <kind> <id> <action> [--json]\n  hodei-boards lifecycle delete <kind> <id> --confirm-target <id> --confirm-effect [--task-handling clear|keep|reassign] [--reassign-to <name>] [--json]");
+        return ExitCode::SUCCESS;
+    }
+    let subcommand = args[0].as_str();
+    match subcommand {
+        "impact" => {
+            let mut json_mode = false;
+            let mut positionals = Vec::new();
+            for arg in &args[1..] {
+                if arg == "--json" {
+                    json_mode = true;
+                } else {
+                    positionals.push(arg.as_str());
+                }
+            }
+            if positionals.len() < 3 {
+                return fail("Usage: hodei-boards lifecycle impact <kind> <id> <action> [--json]");
+            }
+            let kind: LifecycleKind = match positionals[0].parse() {
+                Ok(kind) => kind,
+                Err(message) => return fail(&message),
+            };
+            let action: LifecycleAction = match positionals[2].parse() {
+                Ok(action) => action,
+                Err(message) => return fail(&message),
+            };
+            let project = match project_context() {
+                Ok(project) => project,
+                Err(code) => return code,
+            };
+            match inspect_lifecycle(&project, kind, positionals[1], action) {
+                Ok(impact) => {
+                    if json_mode {
+                        println!("{}", render_lifecycle_impact_json(&impact));
+                    } else {
+                        print_lifecycle_impact_plain(&impact);
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            }
+        }
+        "delete" => {
+            let mut json_mode = false;
+            let mut confirm_target = String::new();
+            let mut confirm_effect = false;
+            let mut handling = TaskHandling::Clear;
+            let mut reassign_to: Option<String> = None;
+            let mut positionals = Vec::new();
+            let mut index = 1usize;
+            while index < args.len() {
+                match args[index].as_str() {
+                    "--json" => json_mode = true,
+                    "--confirm-effect" => confirm_effect = true,
+                    "--confirm-target" => {
+                        index += 1;
+                        let Some(val) = args.get(index) else {
+                            return fail("error: option '--confirm-target' requires a value");
+                        };
+                        confirm_target = val.clone();
+                    }
+                    "--task-handling" => {
+                        index += 1;
+                        let Some(val) = args.get(index) else {
+                            return fail("error: option '--task-handling' requires a value");
+                        };
+                        handling = match val.as_str() {
+                            "clear" => TaskHandling::Clear,
+                            "keep" => TaskHandling::Keep,
+                            "reassign" => TaskHandling::Reassign,
+                            _ => {
+                                return fail("error: --task-handling must be clear, keep, or reassign");
+                            }
+                        };
+                    }
+                    "--reassign-to" => {
+                        index += 1;
+                        let Some(val) = args.get(index) else {
+                            return fail("error: option '--reassign-to' requires a value");
+                        };
+                        reassign_to = Some(val.clone());
+                    }
+                    other if other.starts_with('-') => {
+                        return fail(&format!("error: unknown option '{other}'"));
+                    }
+                    value => positionals.push(value.to_string()),
+                }
+                index += 1;
+            }
+            if positionals.len() < 2 {
+                return fail(
+                    "Usage: hodei-boards lifecycle delete <kind> <id> --confirm-target <id> --confirm-effect [--json]",
+                );
+            }
+            let kind: LifecycleKind = match positionals[0].parse() {
+                Ok(kind) => kind,
+                Err(message) => return fail(&message),
+            };
+            let id = &positionals[1];
+            let confirmation = DeleteConfirmation {
+                target_id: confirm_target,
+                confirm_effect,
+            };
+            let project = match project_context() {
+                Ok(project) => project,
+                Err(code) => return code,
+            };
+            let result: Result<serde_json::Value, LifecycleError> = match kind {
+                LifecycleKind::Task => delete_task_confirmed(&project, id, &confirmation).map(|o| {
+                    serde_json::json!({ "success": true, "kind": "task", "id": o.task_id, "cleanedTaskIds": o.cleaned_task_ids })
+                }),
+                LifecycleKind::Doc => delete_document_confirmed(&project, id, &confirmation)
+                    .and_then(|opt| match opt {
+                        Some(c) => Ok(serde_json::json!({ "success": true, "kind": "doc", "id": c.id, "listedAsDocumentingBy": c.listed_as_documenting_by })),
+                        None => Err(LifecycleError::Validation(format!("Document {id} not found."))),
+                    }),
+                LifecycleKind::Decision => delete_decision_confirmed(&project, id, &confirmation)
+                    .and_then(|opt| match opt {
+                        Some(c) => Ok(serde_json::json!({ "success": true, "kind": "decision", "id": c.id, "listedAsDocumentingBy": c.listed_as_documenting_by })),
+                        None => Err(LifecycleError::Validation(format!("Decision {id} not found."))),
+                    }),
+                LifecycleKind::Milestone => remove_milestone_confirmed(
+                    &project,
+                    id,
+                    handling,
+                    reassign_to.as_deref(),
+                    &confirmation,
+                )
+                .map(|o| serde_json::json!({ "success": true, "kind": "milestone", "id": o.id, "updatedTaskIds": o.updated_task_ids })),
+                LifecycleKind::Draft => Err(LifecycleError::Validation(
+                    "Drafts do not support direct permanent deletion; promote or archive instead."
+                        .to_string(),
+                )),
+            };
+            match result {
+                Ok(body) => {
+                    if json_mode {
+                        println!("{body}");
+                    } else {
+                        println!("Deleted {kind} {}", body["id"].as_str().unwrap_or(id));
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    if json_mode {
+                        let impact = inspect_lifecycle(&project, kind, id, LifecycleAction::Delete).ok();
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({
+                                "success": false,
+                                "error": error.to_string(),
+                                "impact": impact.as_ref().map(render_lifecycle_impact_json),
+                            })
+                        );
+                        ExitCode::FAILURE
+                    } else {
+                        fail(&error.to_string())
+                    }
+                }
+            }
+        }
+        other => fail(&format!("error: unknown lifecycle subcommand '{other}'")),
     }
 }
 

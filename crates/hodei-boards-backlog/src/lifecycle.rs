@@ -18,6 +18,7 @@
 
 mod archive;
 mod draft;
+mod impact;
 mod reference_patch;
 mod restore;
 
@@ -51,6 +52,11 @@ pub use archive::{archive_draft, archive_task};
 pub use draft::{
     create_draft, edit_draft, healthy_drafts, list_drafts, promote_draft, resolve_draft_path,
     view_draft,
+};
+pub use impact::{
+    delete_decision_confirmed, delete_document_confirmed, delete_task_confirmed, inspect_lifecycle,
+    remove_milestone_confirmed, DeleteConfirmation, IdPolicy, LifecycleAction, LifecycleImpact,
+    LifecycleKind, LinkPolicy, ReservationInfo,
 };
 pub use restore::restore_task;
 
@@ -136,6 +142,17 @@ pub enum LifecycleError {
         /// Message naming the effects already applied.
         message: String,
     },
+    /// Irreversible delete was refused because target/effect confirmation was missing or invalid, or a policy blocker applied.
+    ConfirmationRequired {
+        /// Record kind.
+        kind: String,
+        /// Canonical record identifier.
+        id: String,
+        /// Specific refusal reason.
+        reason: String,
+        /// Real policy summary shown to the caller.
+        policy_summary: String,
+    },
     /// Wrapped task mutation error.
     Mutation(MutationError),
     /// Lock operation failed.
@@ -204,6 +221,15 @@ impl fmt::Display for LifecycleError {
                 }
             }
             Self::Validation(message) | Self::Applied { message } => f.write_str(message),
+            Self::ConfirmationRequired {
+                kind,
+                id,
+                reason,
+                policy_summary,
+            } => write!(
+                f,
+                "Delete blocked for {kind} {id}: {reason} Policy: {policy_summary}"
+            ),
             Self::DraftUnreadable { file_name } => write!(
                 f,
                 "Draft file {file_name} could not be parsed. Repair or remove the file, then rerun the edit."
