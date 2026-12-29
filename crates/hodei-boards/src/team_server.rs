@@ -64,13 +64,14 @@ use crate::hosted::{
     FilesystemCorpusLoader, HostedAuthorizer, HostedGate, HostedQueryService, PolicyBundleDraft,
     TrustedScope,
 };
+use crate::code_mode_worker::{TeamCodeModeProfile, WorkerSandboxExecutor};
 use crate::interfaces::local_api::{router as local_router, spawn_watcher, LocalApiState};
 use crate::registry::{RegisterProject, RegisterSource, RegistryService};
 use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
 use hodei_boards_store::registry::InMemoryRegistryStore;
 
 /// Help text for `serve-team`.
-pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
 
 /// Configuration of the explicit team server process.
 #[derive(Debug, Clone)]
@@ -105,6 +106,11 @@ pub struct TeamConfig {
     pub tls_key: PathBuf,
     /// Optional audit JSON-lines file; stderr when absent.
     pub audit_file: Option<PathBuf>,
+    /// Requests the optional isolated Code Mode team profile
+    /// (HDB-289). The profile is composed only when the worker
+    /// environment verifies ready; otherwise it stays disabled
+    /// and the admin diagnostics say why.
+    pub code_mode: bool,
 }
 
 /// Identity kind in the digest file. Admin credentials authenticate
@@ -397,6 +403,7 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
     let mut tls_cert: Option<PathBuf> = None;
     let mut tls_key: Option<PathBuf> = None;
     let mut audit_file: Option<PathBuf> = None;
+    let mut code_mode = false;
 
     let mut index = 0usize;
     while index < args.len() {
@@ -425,6 +432,7 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
             "--tls-cert" => tls_cert = Some(PathBuf::from(value(&mut index)?)),
             "--tls-key" => tls_key = Some(PathBuf::from(value(&mut index)?)),
             "--audit-file" => audit_file = Some(PathBuf::from(value(&mut index)?)),
+            "--code-mode" => code_mode = true,
             other => return Err(format!("unknown option '{other}'")),
         }
         index += 1;
@@ -464,6 +472,7 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
         tls_cert: tls_cert.expect("checked above"),
         tls_key: tls_key.expect("checked above"),
         audit_file,
+        code_mode,
     })
 }
 
@@ -548,6 +557,9 @@ pub struct TeamComposition {
     pub admin_router: Router,
     /// Browser API state, kept so the process can spawn its watcher.
     pub local_state: LocalApiState,
+    /// Team Code Mode profile verdict (HDB-289): enabled only when
+    /// requested and the worker environment verified ready.
+    pub code_mode_profile: TeamCodeModeProfile,
 }
 
 fn source_hrn(account: &str, source: &str) -> Result<Hrn, String> {
@@ -584,6 +596,25 @@ pub async fn compose(
     config: &TeamConfig,
     audit: Arc<dyn AuditSink>,
 ) -> Result<TeamComposition, String> {
+    compose_with_code_mode_worker(config, audit, WorkerSandboxExecutor::new()).await
+}
+
+/// Composes the team process over an explicit Code Mode worker
+/// executor (HDB-289). The worker is a separate process; tests
+/// point it at the built binary, production at this executable.
+/// When the profile is not requested the worker is never spawned.
+pub async fn compose_with_code_mode_worker(
+    config: &TeamConfig,
+    audit: Arc<dyn AuditSink>,
+    mut worker: WorkerSandboxExecutor,
+) -> Result<TeamComposition, String> {
+    // The worker appends its per-run records (digest, limits,
+    // cleanup verdict) to the same audit file as the server when
+    // one is configured; an explicitly configured worker file
+    // (tests) is kept only when the server has none.
+    if let Some(path) = &config.audit_file {
+        worker = worker.with_audit_file(path.clone());
+    }
     validate(config)?;
     let identities = Arc::new(load_identities(&config.identities, &config.account)?);
     let authenticator: Arc<dyn PrincipalAuthenticator> =
@@ -654,11 +685,26 @@ pub async fn compose(
     let project = project_hrn(&config.account, &config.project_id)?;
     let loader = Arc::new(FilesystemCorpusLoader::new());
     loader.insert(&source, config.project.clone());
-    let hosted_service = Arc::new(HostedQueryService::new(
+    // Optional Code Mode team profile (HDB-289): the executor is
+    // composed only when requested AND the separate worker's
+    // environment verifies ready (AC2 fail-closed); the audit sink
+    // is attached whenever requested so even unavailable attempts
+    // are recorded. Disabled profiles compose no executor, so
+    // recipe runs answer explicit unavailability.
+    let code_mode_profile = worker.team_profile(config.code_mode);
+    let mut hosted_builder = HostedQueryService::new(
         Arc::clone(&authorizer),
         Arc::clone(&registry),
         loader,
-    ));
+    );
+    if config.code_mode {
+        hosted_builder = hosted_builder.with_code_mode_audit(Arc::clone(&audit));
+    }
+    if code_mode_profile.enabled {
+        let executor: Arc<dyn crate::code_mode::SandboxExecutor> = Arc::new(worker);
+        hosted_builder = hosted_builder.with_code_mode_executor(executor);
+    }
+    let hosted_service = Arc::new(hosted_builder);
 
     let project_context = ProjectContext::open(&config.project)
         .map_err(|e| format!("cannot open project {}: {e}", config.project.display()))?;
@@ -688,8 +734,14 @@ pub async fn compose(
         local_router(local_state.clone()).merge(crate::interfaces::http::router(http_state));
     Ok(TeamComposition {
         public_router,
-        admin_router: admin_router(Arc::clone(&identities), Arc::clone(&authorizer), config),
+        admin_router: admin_router(
+            Arc::clone(&identities),
+            Arc::clone(&authorizer),
+            config,
+            code_mode_profile.clone(),
+        ),
         local_state,
+        code_mode_profile,
     })
 }
 
@@ -706,6 +758,7 @@ struct AdminState {
     authorizer: Arc<HostedAuthorizer>,
     account: String,
     source: String,
+    code_mode_profile: TeamCodeModeProfile,
 }
 
 /// Administration on its own loopback listener: health plus the
@@ -717,6 +770,7 @@ fn admin_router(
     identities: Arc<Identities>,
     authorizer: Arc<HostedAuthorizer>,
     config: &TeamConfig,
+    code_mode_profile: TeamCodeModeProfile,
 ) -> Router {
     Router::new()
         .route("/admin/healthz", get(admin_healthz))
@@ -726,6 +780,7 @@ fn admin_router(
             authorizer,
             account: config.account.clone(),
             source: config.source.clone(),
+            code_mode_profile,
         })
 }
 
@@ -759,6 +814,10 @@ async fn admin_diagnostics(State(state): State<AdminState>, headers: HeaderMap) 
                 "users": state.identities.user_count(),
                 "admins": state.identities.admin_count(),
             }),
+        );
+        map.insert(
+            "codeMode".to_string(),
+            state.code_mode_profile.to_json(),
         );
     }
     (
@@ -835,6 +894,17 @@ pub fn run(args: &[String]) -> ExitCode {
             "hodei-boards admin listening on http://{}:{} (loopback only)",
             config.admin_host, config.admin_port
         );
+        if composition.code_mode_profile.enabled {
+            println!(
+                "hodei-boards code-mode team worker enabled (separate process, quotas wallMillis={})",
+                composition.code_mode_profile.quotas.max_wall.as_millis()
+            );
+        } else if composition.code_mode_profile.requested {
+            println!(
+                "hodei-boards code-mode team profile DISABLED reasons={}",
+                composition.code_mode_profile.reasons.join(",")
+            );
+        }
 
         let public_addr = std::net::SocketAddr::new(config.host, config.port);
         let public_handle = axum_server::Handle::new();

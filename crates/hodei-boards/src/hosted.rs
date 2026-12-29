@@ -90,6 +90,10 @@ pub struct HostedQueryService {
     /// Optional isolated Code Mode executor (HDB-91). `None` makes
     /// recipe runs report explicit unavailability.
     code_mode_executor: Option<Arc<dyn crate::code_mode::SandboxExecutor>>,
+    /// Optional audit sink for Code Mode runs (HDB-289): when
+    /// attached (the team composition), every run attempt records
+    /// actor, source, outcome and the recipe digest here.
+    code_mode_audit: Option<Arc<dyn crate::audit::AuditSink>>,
 }
 
 impl HostedQueryService {
@@ -110,6 +114,7 @@ impl HostedQueryService {
             cursor_secret: generate_cursor_secret(),
             claims: None,
             code_mode_executor: None,
+            code_mode_audit: None,
         }
     }
 
@@ -140,12 +145,82 @@ impl HostedQueryService {
         self
     }
 
+    /// Attaches the audit sink for Code Mode runs (HDB-289). With
+    /// a sink attached, every run attempt — success, typed failure
+    /// and unavailable alike — records exactly one audit entry
+    /// with the verified actor, the trusted source, a fixed
+    /// outcome token and the recipe SHA-256. Recipe text, record
+    /// content, recipe output and credentials never enter the
+    /// record.
+    #[must_use]
+    pub fn with_code_mode_audit(
+        mut self,
+        sink: Arc<dyn crate::audit::AuditSink>,
+    ) -> Self {
+        self.code_mode_audit = Some(sink);
+        self
+    }
+
     /// Runs one Code Mode recipe over the authorized snapshot of
     /// the trusted scope (HDB-91). Authorization, readiness and
     /// projection reuse the hosted query path above; only the
     /// already-authorized records cross into the sandbox. Writes
     /// stay on the separate proposal path.
     pub fn run_code_mode_recipe(
+        &self,
+        context: &VerifiedContext,
+        scope: &TrustedScope,
+        recipe: &str,
+        limits: &crate::code_mode::SandboxLimits,
+        cancel: &crate::hosted_isolation::CancellationFlag,
+    ) -> Result<crate::code_mode::CodeModeRun, crate::code_mode::CodeModeError> {
+        let result = self.run_code_mode_recipe_inner(context, scope, recipe, limits, cancel);
+        if let Some(sink) = &self.code_mode_audit {
+            let outcome = match &result {
+                Ok(_) => "succeeded",
+                Err(crate::code_mode::CodeModeError::ExecutorUnavailable) => {
+                    "executor_unavailable"
+                }
+                Err(crate::code_mode::CodeModeError::InvalidRecipe) => "invalid_recipe",
+                Err(crate::code_mode::CodeModeError::OutputNotJson) => "output_not_json",
+                Err(crate::code_mode::CodeModeError::Hosted(_)) => "hosted_error",
+                Err(crate::code_mode::CodeModeError::Sandbox(error)) => {
+                    match error {
+                        crate::code_mode::SandboxError::ExecutorUnavailable => {
+                            "executor_unavailable"
+                        }
+                        crate::code_mode::SandboxError::InvalidRecipe => "invalid_recipe",
+                        crate::code_mode::SandboxError::InputTooLarge => "input_too_large",
+                        crate::code_mode::SandboxError::OutputTooLarge => "output_too_large",
+                        crate::code_mode::SandboxError::WallTimeExceeded => {
+                            "wall_time_exceeded"
+                        }
+                        crate::code_mode::SandboxError::Cancelled => "cancelled",
+                        crate::code_mode::SandboxError::SpawnFailed => "spawn_failed",
+                        crate::code_mode::SandboxError::ExecutionFailed => {
+                            "execution_failed"
+                        }
+                        crate::code_mode::SandboxError::QuotaExceeded => "quota_exceeded",
+                    }
+                }
+            };
+            let source = hodei_boards_core::SourceId::new(scope.source_hrn().resource_path()).ok();
+            let mut record = crate::audit::AuditRecord::new(
+                "code_mode.run",
+                context,
+                source,
+                outcome,
+            );
+            record.operation_key = Some(format!(
+                "recipe-sha256:{}",
+                hodei_boards_core::evidence::sha256_hex(recipe.as_bytes())
+            ));
+            sink.record(record);
+        }
+        result
+    }
+
+    fn run_code_mode_recipe_inner(
         &self,
         context: &VerifiedContext,
         scope: &TrustedScope,

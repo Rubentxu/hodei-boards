@@ -25,6 +25,7 @@ use hodei_boards::build_info;
 use hodei_boards::capabilities;
 use hodei_boards::cli;
 use hodei_boards::code_mode;
+use hodei_boards::code_mode_worker;
 use hodei_boards::completion;
 use hodei_boards::daemon;
 use hodei_boards::external_findings;
@@ -64,7 +65,7 @@ use hodei_boards::task_claims::{NextCandidate, NextSelection};
 fn public_surface_modules_exist() {
     // Reaching this test at all proves every import above resolved.
     // The count guards against silently dropping an import line
-    // together with its module: 35 unconditional modules.
+    // together with its module: 36 unconditional modules.
     let module_names = [
         stringify!(audit),
         stringify!(authz),
@@ -75,6 +76,7 @@ fn public_surface_modules_exist() {
         stringify!(capabilities),
         stringify!(cli),
         stringify!(code_mode),
+        stringify!(code_mode_worker),
         stringify!(completion),
         stringify!(daemon),
         stringify!(external_findings),
@@ -102,7 +104,7 @@ fn public_surface_modules_exist() {
         stringify!(watch),
         stringify!(work_experience),
     ];
-    assert_eq!(module_names.len(), 35);
+    assert_eq!(module_names.len(), 36);
     let _ = core::any::type_name::<PageProviderError>();
     let _ = core::any::type_name::<NextCandidate>();
     let _ = core::any::type_name::<NextSelection>();

@@ -72,6 +72,11 @@ pub mod cli;
 /// queries, with hard limits and explicit unavailability (HDB-91 /
 /// DIST-API3).
 pub mod code_mode;
+/// Separate team Code Mode worker process (HDB-289 / KUBE-28):
+/// optional isolated execution delegated by the team server to a
+/// distinct worker process over stdio, with quotas, fail-closed
+/// profile gating and per-run audit.
+pub mod code_mode_worker;
 /// Shell completion scripts and the internal completion protocol.
 pub mod completion;
 /// Optional per-user background sync daemon (HDB-84 / DIST-DAE1):
