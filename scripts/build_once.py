@@ -73,8 +73,23 @@ class BuildOnceError(Exception):
         self.detail = detail
 
 
-def run_command(cmd, cwd=None, env=None):
+def run_command(cmd, cwd=None, env=None, input_data=None):
     """Run a command, returning (exit_code, stdout, stderr) as text."""
+    if input_data is not None:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd) if cwd else None,
+            env=env,
+            input=input_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        return (
+            proc.returncode,
+            proc.stdout.decode(errors="replace"),
+            proc.stderr.decode(errors="replace"),
+        )
     proc = subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
@@ -271,9 +286,16 @@ def runtime_probe(binary, image):
     first = ldd_out.strip().splitlines()[0] if ldd_out.strip() else ""
     match = re.search(r"(\d+\.\d+)", first)
     glibc = match.group(1) if match else None
-    spec = f"{Path(binary).resolve()}:/probe-bin:ro"
+    # The binary is streamed to a temporary path inside the
+    # container: bind-mounting the host file loses the exec bit
+    # under rootless podman (Permission denied), while a copied
+    # file executes exactly as an installed binary would.
     code, out, err = run_command(
-        [runner, "run", "--rm", "-v", spec, "--entrypoint", "/probe-bin", image, "--version"]
+        [
+            runner, "run", "--rm", "-i", "--entrypoint", "sh", image, "-c",
+            "cat > /tmp/probe-bin && chmod +x /tmp/probe-bin && exec /tmp/probe-bin --version",
+        ],
+        input_data=Path(binary).read_bytes(),
     )
     lines = (out or err).strip().splitlines()
     return {

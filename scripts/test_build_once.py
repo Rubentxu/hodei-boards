@@ -253,15 +253,18 @@ class TestMarkerTiming(unittest.TestCase):
             self.assertTrue(bo.marker_path(target_dir, TRIPLE).is_file())
 
     def test_runtime_probe_shapes_result(self):
-        def fake(cmd, cwd=None, env=None):
+        def fake(cmd, cwd=None, env=None, input_data=None):
             if "ldd" in cmd:
                 return 0, "ldd (Ubuntu GLIBC 2.39) 2.39\n", ""
             return 0, "hodei-boards 0.1.0 (revision aaaaaaaaaaaa, profile release)\n", ""
 
-        with mock.patch.object(bo.shutil, "which", return_value="podman"), mock.patch.object(
-            bo, "run_command", fake
-        ):
-            probe = bo.runtime_probe(Path("/tmp/hodei-boards"), "img:tag")
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "hodei-boards"
+            binary.write_bytes(b"fake-binary")
+            with mock.patch.object(bo.shutil, "which", return_value="podman"), mock.patch.object(
+                bo, "run_command", fake
+            ):
+                probe = bo.runtime_probe(binary, "img:tag")
         self.assertEqual(probe["glibc"], "2.39")
         self.assertEqual(probe["exit_code"], 0)
 
