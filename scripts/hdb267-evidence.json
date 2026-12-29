@@ -1,0 +1,751 @@
+{
+  "task": "HDB-267",
+  "title": "[Boards][SALUD-04] Separar el resultado funcional de conflictos de la relacion entre dos cronometros",
+  "baseRevision": "5cf71babb21ec19d506c18fd8482e9917f675ce3",
+  "benchRevision": "40b12bef0aaef5f837d852c8e213a01e966e8dcd",
+  "machine": {
+    "os": "Linux x86_64",
+    "cpuModel": "Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz",
+    "logicalCpus": 64,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "profile": "release"
+  },
+  "commands": [
+    "HDB267_SERIES=1 cargo test --release --offline -p hodei-boards --test proposal_conflict_tiers tier_paired_perf_trial -- --ignored --nocapture",
+    "HDB267_SERIES=2 cargo test --release --offline -p hodei-boards --test proposal_conflict_tiers tier_paired_perf_trial -- --ignored --nocapture"
+  ],
+  "design": {
+    "trial": "crates/hodei-boards/tests/proposal_conflict_tiers.rs::tier_paired_perf_trial (#[ignore], explicit)",
+    "paired": "15 pairs per series; each pair measures pure, slow-control and simulate arms in rotating order over the same fixed corpus",
+    "warmupDiscardedPerSeries": "5 pure batches, 1 slow batch, 2 simulates",
+    "corpus": "pure: divergent Alpha trio, merge+diff per op, batch=20 ops; simulate: 2-task project + same 3-item plan per sample, ops=1; apply: one first apply per series (single sample, descriptive)",
+    "slowControl": "same pure corpus/batch plus 50000 spin iterations per op, trial arm only, never production code",
+    "statistics": "median and Tukey quartiles/IQR and range per arm per series; Rust summary cross-checked against recomputation here",
+    "sustainedRegressionRule": "pure per-op median > simulate per-op median in BOTH series; one series only is variation",
+    "previousFailure": "single samples under load: 200 pure ops 19.02 ms vs one apply 11.84 ms (task text); focused reruns passed"
+  },
+  "series": [
+    {
+      "series": 1,
+      "exitCode": 0,
+      "meta": {
+        "series": "1",
+        "profile": "release",
+        "pairs": "15",
+        "batch_ops": "20",
+        "warmup_pure_batches": "5",
+        "warmup_simulate": "2",
+        "warmup_slow_batches": "1",
+        "slow_spin_iterations": "50000",
+        "corpus": "pure=divergent-alpha-trio(merge+diff);simulate=2-task-project+3-item-plan;apply=first-apply-of-trial-plan"
+      },
+      "samples": [
+        {
+          "arm": "pure_merge_diff",
+          "pair": 1,
+          "elapsedUs": 263,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 1,
+          "elapsedUs": 3706,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 1,
+          "elapsedUs": 737,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 2,
+          "elapsedUs": 3742,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 2,
+          "elapsedUs": 725,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 2,
+          "elapsedUs": 245,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 3,
+          "elapsedUs": 765,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 3,
+          "elapsedUs": 245,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 3,
+          "elapsedUs": 3725,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 4,
+          "elapsedUs": 221,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 4,
+          "elapsedUs": 3724,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 4,
+          "elapsedUs": 748,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 5,
+          "elapsedUs": 3764,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 5,
+          "elapsedUs": 742,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 5,
+          "elapsedUs": 233,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 6,
+          "elapsedUs": 735,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 6,
+          "elapsedUs": 227,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 6,
+          "elapsedUs": 3702,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 7,
+          "elapsedUs": 215,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 7,
+          "elapsedUs": 3762,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 7,
+          "elapsedUs": 743,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 8,
+          "elapsedUs": 3726,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 8,
+          "elapsedUs": 732,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 8,
+          "elapsedUs": 225,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 9,
+          "elapsedUs": 743,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 9,
+          "elapsedUs": 228,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 9,
+          "elapsedUs": 3726,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 10,
+          "elapsedUs": 213,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 10,
+          "elapsedUs": 3690,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 10,
+          "elapsedUs": 752,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 11,
+          "elapsedUs": 4041,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 11,
+          "elapsedUs": 741,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 11,
+          "elapsedUs": 259,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 12,
+          "elapsedUs": 746,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 12,
+          "elapsedUs": 255,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 12,
+          "elapsedUs": 3706,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 13,
+          "elapsedUs": 234,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 13,
+          "elapsedUs": 3696,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 13,
+          "elapsedUs": 748,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 14,
+          "elapsedUs": 3726,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 14,
+          "elapsedUs": 712,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 14,
+          "elapsedUs": 252,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 15,
+          "elapsedUs": 711,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 15,
+          "elapsedUs": 246,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 15,
+          "elapsedUs": 3696,
+          "ops": 20
+        }
+      ],
+      "arms": {
+        "pure_merge_diff": {
+          "n": 15,
+          "medianUs": 234,
+          "q1Us": 225,
+          "q3Us": 252,
+          "iqrUs": 27,
+          "minUs": 213,
+          "maxUs": 263,
+          "rangeUs": 50,
+          "opsPerSample": 20,
+          "medianUsPerOp": 11.7,
+          "rustSummaryCrossCheck": {
+            "medianUs": 234,
+            "q1Us": 225,
+            "q3Us": 252,
+            "minUs": 213,
+            "maxUs": 263,
+            "matchesRecomputed": true
+          }
+        },
+        "simulate_plan": {
+          "n": 15,
+          "medianUs": 742,
+          "q1Us": 732,
+          "q3Us": 748,
+          "iqrUs": 16,
+          "minUs": 711,
+          "maxUs": 765,
+          "rangeUs": 54,
+          "opsPerSample": 1,
+          "medianUsPerOp": 742.0,
+          "rustSummaryCrossCheck": {
+            "medianUs": 742,
+            "q1Us": 732,
+            "q3Us": 748,
+            "minUs": 711,
+            "maxUs": 765,
+            "matchesRecomputed": true
+          }
+        },
+        "slow_control": {
+          "n": 15,
+          "medianUs": 3725,
+          "q1Us": 3702,
+          "q3Us": 3742,
+          "iqrUs": 40,
+          "minUs": 3690,
+          "maxUs": 4041,
+          "rangeUs": 351,
+          "opsPerSample": 20,
+          "medianUsPerOp": 186.25,
+          "rustSummaryCrossCheck": {
+            "medianUs": 3725,
+            "q1Us": 3702,
+            "q3Us": 3742,
+            "minUs": 3690,
+            "maxUs": 4041,
+            "matchesRecomputed": true
+          }
+        }
+      },
+      "applyFirstUs": 79522,
+      "slowControlDetected": true,
+      "slowControlRatioVsPure": 15.918803418803419,
+      "purePerOpGtSimulatePerOp": false,
+      "pure200MedianUs": 2340.0,
+      "pure200GtApplyFirst": false
+    },
+    {
+      "series": 2,
+      "exitCode": 0,
+      "meta": {
+        "series": "2",
+        "profile": "release",
+        "pairs": "15",
+        "batch_ops": "20",
+        "warmup_pure_batches": "5",
+        "warmup_simulate": "2",
+        "warmup_slow_batches": "1",
+        "slow_spin_iterations": "50000",
+        "corpus": "pure=divergent-alpha-trio(merge+diff);simulate=2-task-project+3-item-plan;apply=first-apply-of-trial-plan"
+      },
+      "samples": [
+        {
+          "arm": "pure_merge_diff",
+          "pair": 1,
+          "elapsedUs": 262,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 1,
+          "elapsedUs": 3713,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 1,
+          "elapsedUs": 754,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 2,
+          "elapsedUs": 3758,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 2,
+          "elapsedUs": 733,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 2,
+          "elapsedUs": 249,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 3,
+          "elapsedUs": 721,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 3,
+          "elapsedUs": 247,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 3,
+          "elapsedUs": 3738,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 4,
+          "elapsedUs": 223,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 4,
+          "elapsedUs": 3695,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 4,
+          "elapsedUs": 813,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 5,
+          "elapsedUs": 3740,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 5,
+          "elapsedUs": 746,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 5,
+          "elapsedUs": 235,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 6,
+          "elapsedUs": 754,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 6,
+          "elapsedUs": 228,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 6,
+          "elapsedUs": 3708,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 7,
+          "elapsedUs": 220,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 7,
+          "elapsedUs": 3719,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 7,
+          "elapsedUs": 855,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 8,
+          "elapsedUs": 3721,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 8,
+          "elapsedUs": 732,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 8,
+          "elapsedUs": 226,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 9,
+          "elapsedUs": 743,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 9,
+          "elapsedUs": 228,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 9,
+          "elapsedUs": 3835,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 10,
+          "elapsedUs": 215,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 10,
+          "elapsedUs": 3696,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 10,
+          "elapsedUs": 843,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 11,
+          "elapsedUs": 3725,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 11,
+          "elapsedUs": 719,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 11,
+          "elapsedUs": 252,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 12,
+          "elapsedUs": 719,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 12,
+          "elapsedUs": 257,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 12,
+          "elapsedUs": 3701,
+          "ops": 20
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 13,
+          "elapsedUs": 226,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 13,
+          "elapsedUs": 3716,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 13,
+          "elapsedUs": 815,
+          "ops": 1
+        },
+        {
+          "arm": "slow_control",
+          "pair": 14,
+          "elapsedUs": 3718,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 14,
+          "elapsedUs": 710,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 14,
+          "elapsedUs": 242,
+          "ops": 20
+        },
+        {
+          "arm": "simulate_plan",
+          "pair": 15,
+          "elapsedUs": 708,
+          "ops": 1
+        },
+        {
+          "arm": "pure_merge_diff",
+          "pair": 15,
+          "elapsedUs": 242,
+          "ops": 20
+        },
+        {
+          "arm": "slow_control",
+          "pair": 15,
+          "elapsedUs": 3737,
+          "ops": 20
+        }
+      ],
+      "arms": {
+        "pure_merge_diff": {
+          "n": 15,
+          "medianUs": 235,
+          "q1Us": 226,
+          "q3Us": 249,
+          "iqrUs": 23,
+          "minUs": 215,
+          "maxUs": 262,
+          "rangeUs": 47,
+          "opsPerSample": 20,
+          "medianUsPerOp": 11.75,
+          "rustSummaryCrossCheck": {
+            "medianUs": 235,
+            "q1Us": 226,
+            "q3Us": 249,
+            "minUs": 215,
+            "maxUs": 262,
+            "matchesRecomputed": true
+          }
+        },
+        "simulate_plan": {
+          "n": 15,
+          "medianUs": 743,
+          "q1Us": 719,
+          "q3Us": 813,
+          "iqrUs": 94,
+          "minUs": 708,
+          "maxUs": 855,
+          "rangeUs": 147,
+          "opsPerSample": 1,
+          "medianUsPerOp": 743.0,
+          "rustSummaryCrossCheck": {
+            "medianUs": 743,
+            "q1Us": 719,
+            "q3Us": 813,
+            "minUs": 708,
+            "maxUs": 855,
+            "matchesRecomputed": true
+          }
+        },
+        "slow_control": {
+          "n": 15,
+          "medianUs": 3719,
+          "q1Us": 3708,
+          "q3Us": 3738,
+          "iqrUs": 30,
+          "minUs": 3695,
+          "maxUs": 3835,
+          "rangeUs": 140,
+          "opsPerSample": 20,
+          "medianUsPerOp": 185.95,
+          "rustSummaryCrossCheck": {
+            "medianUs": 3719,
+            "q1Us": 3708,
+            "q3Us": 3738,
+            "minUs": 3695,
+            "maxUs": 3835,
+            "matchesRecomputed": true
+          }
+        }
+      },
+      "applyFirstUs": 77755,
+      "slowControlDetected": true,
+      "slowControlRatioVsPure": 15.825531914893617,
+      "purePerOpGtSimulatePerOp": false,
+      "pure200MedianUs": 2350.0,
+      "pure200GtApplyFirst": false
+    }
+  ],
+  "verdict": {
+    "slowControlDetectedInEverySeries": true,
+    "purePerOpGtSimulatePerOpBySeries": [
+      false,
+      false
+    ],
+    "pure200GtApplyFirstBySeries": [
+      false,
+      false
+    ],
+    "classification": "no_regression_in_either_series"
+  }
+}
