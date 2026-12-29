@@ -113,6 +113,17 @@ pipeline {
             sh("python3 compat/runner/hdb308_receipt.py --self-test")
             sh("python3 compat/runner/hdb308_receipt.py --verify compat/evidence/hdb-308/receipt.json")
         }
+        // HDB-309 (R9-02): offline integrity of the Studio frame harness —
+        // forged-receipt, substituted-reference, destination-order and
+        // region-drift negatives plus verification of the committed
+        // receipt self-hash and manifest binding. The full capture and
+        // keyboard-journey run needs the external kit, the build-once
+        // binary and a browser; its evidence lives in
+        // compat/evidence/hdb-309/ and is re-verified here by hash.
+        stage("r9-02") {
+            sh("python3 compat/runner/hdb309_receipt.py --self-test")
+            sh("python3 compat/runner/hdb309_receipt.py --verify compat/evidence/hdb-309/receipt.json")
+        }
         stage("contracts") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite contracts)\" || decision=\"HDB141-GATE suite=contracts decision=run-full reason=gate-command-failed\"; echo \"HDB141 contracts: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=contracts decision=omit-justified reason=\"*) echo \"OMITTED contracts: accredited pilot evidence already covers this suite\";; *) cargo test --locked --offline --quiet -p hodei-boards-core compat;; esac")
         }
