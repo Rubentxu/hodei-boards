@@ -115,6 +115,24 @@ pipeline {
         stage("publish-staging") {
             sh("python3 scripts/test_publish_staging.py")
         }
+        // HDB-300: channel promotion over the same staging registry.
+        // The lane publishes synthetic candidates through the
+        // HDB-291/296 lanes, then moves the rc/stable pointers with
+        // scripts/promote_channel.py (registered approval, cosign
+        // signature over the movement with an ephemeral exercise
+        // key, release notes; the digest never changes, so nothing
+        // is recompiled) and verifies every step from the pull-only
+        // consumer through scripts/verify_channel.py. Negatives: a
+        // prerelease rename aborts (a final candidate needs new
+        // bytes), an untested digest aborts, promotion without
+        // approval or signature aborts, a revoked promotion
+        // restores the previous stable pointer, and a tampered
+        // channel signature is rejected by the consumer. External
+        // GitHub Releases/npm publication stays NOT_RUN (no
+        // credentials); security/signing/ is untouched.
+        stage("promote-channel") {
+            sh("python3 scripts/test_promote_channel.py")
+        }
         stage("compat") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite compat)\" || decision=\"HDB141-GATE suite=compat decision=run-full reason=gate-command-failed\"; echo \"HDB141 compat: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=compat decision=omit-justified reason=\"*) echo \"OMITTED compat: accredited pilot evidence already covers this suite\";; *) python3 compat/runner/run_compat.py self-test;; esac")
         }
