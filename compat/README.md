@@ -169,6 +169,26 @@ canales comparados en esos pasos son `exit_code`, `stderr`, `files`,
 `directories` y `git_status`. El resto de pasos y escenarios compara los
 seis canales, incluido `stdout`.
 
+## Arnés independiente R9-01 (HDB-308)
+
+El kit Studio R9 (`Hodei-Boards-Studio-R9.zip`) fija una referencia de diseño
+inmutable que vive **fuera** del bundle entregable: las 138 imágenes no se
+empaquetan en el binario ni en este repositorio; el arnés las lee por hash
+desde la copia externa del kit (`--kit`) y solo versiona sus SHA-256 en
+`compat/evidence/hdb-308/reference-manifest.json`. La semilla sintética
+(`semilla.json`: tablero HOD 4/3/3, panel HOD-101, tres proyectos y actor
+Ilargia) se importa solo en proyectos temporales mediante operaciones CLI
+admitidas (`compat/runner/hdb308_seed.py`); el mapa de IDs explícito queda en
+el recibo. La corrida completa (`compat/runner/hdb308_receipt.py`) verifica
+los 138 casos contra `matrices/Visual.csv` y `SHA256SUMS` (una referencia
+sustituida invalida el ensayo), captura la GUI real a 1440×900, 1280×720 y
+390×844 dos veces en entorno fijo, compara IDs/relaciones/criterios con CLI
+tras reinicio y ejerce por separado los negativos de etiqueta solo-GUI y de
+recibo falsificado. El veredicto de producto puede quedar en rojo frente a
+Studio (línea base): se demuestra, no se maquilla. PipelineK ejecuta en la
+etapa `r9-01` los negativos sin conexión y la verificación del recibo
+versionado.
+
 ## Evidencia PAR-02 reproducible
 
 El recibo versionado `compat/evidence/par02/receipt.json` se regenera con el

@@ -82,6 +82,17 @@ pipeline {
         stage("compat") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite compat)\" || decision=\"HDB141-GATE suite=compat decision=run-full reason=gate-command-failed\"; echo \"HDB141 compat: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=compat decision=omit-justified reason=\"*) echo \"OMITTED compat: accredited pilot evidence already covers this suite\";; *) python3 compat/runner/run_compat.py self-test;; esac")
         }
+        // HDB-308 (R9-01): offline integrity of the Studio harness —
+        // forged-receipt, substituted-reference and GUI-label-drift
+        // negatives plus verification of the committed receipt
+        // self-hash and 138-case manifest binding. The full capture
+        // run needs the external kit, the build-once binary and a
+        // browser; its evidence lives in compat/evidence/hdb-308/
+        // and is re-verified here by hash, never regenerated silently.
+        stage("r9-01") {
+            sh("python3 compat/runner/hdb308_receipt.py --self-test")
+            sh("python3 compat/runner/hdb308_receipt.py --verify compat/evidence/hdb-308/receipt.json")
+        }
         stage("contracts") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite contracts)\" || decision=\"HDB141-GATE suite=contracts decision=run-full reason=gate-command-failed\"; echo \"HDB141 contracts: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=contracts decision=omit-justified reason=\"*) echo \"OMITTED contracts: accredited pilot evidence already covers this suite\";; *) cargo test --locked --offline --quiet -p hodei-boards-core compat;; esac")
         }
