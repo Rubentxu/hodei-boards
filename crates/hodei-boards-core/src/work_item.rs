@@ -7,12 +7,12 @@
 //!
 //! # Layering (HDB-199)
 //!
-//! - [`identity`] — the HRN service/resource constants and
+//! - `identity` — the HRN service/resource constants and
 //!   [`WorkItemRef`], the canonical HRN identity of a work item.
-//! - [`aliases`] — stable identity composition, the human alias
+//! - `aliases` — stable identity composition, the human alias
 //!   shape, and the pure alias-allocation state (`AliasState`)
 //!   that assigns final aliases to pending tasks.
-//! - [`references`] — the per-batch provisional-to-final map and
+//! - `references` — the per-batch provisional-to-final map and
 //!   the structured-reference rewrite against that map.
 //!
 //! This facade re-exports every public item at its original

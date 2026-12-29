@@ -18,7 +18,7 @@ fn backlog_context_at(directory: &Path) -> bool {
 /// Walks ancestors first and falls back to Git's work-tree root so a
 /// GIT_WORK_TREE outside the ancestry still resolves like upstream.
 ///
-/// This is the legacy nearest-ancestor lookup. [`ProjectContext::open`]
+/// This is the legacy nearest-ancestor lookup. [`super::ProjectContext::open`]
 /// applies the stricter candidate policy of
 /// [`resolve_project_root_for_open`].
 pub fn find_project_root(start_dir: &Path) -> Option<PathBuf> {

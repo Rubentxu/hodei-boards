@@ -6,7 +6,7 @@
 //! question-number validation with `task promote-answer`, which
 //! stays in `cli.rs` and reuses the helpers here. The dispatcher in
 //! `cli.rs` remains the single dispatch point and routes `ask` and
-//! `answer` to [`task_ask`] and [`task_answer`]; command names, help
+//! `answer` to `task_ask` and `task_answer`; command names, help
 //! texts, usage errors, exit codes, plain output and the Markdown
 //! question sections written through the backlog mutation are
 //! unchanged by the extraction.

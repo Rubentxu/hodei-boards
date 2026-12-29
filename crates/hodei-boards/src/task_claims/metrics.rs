@@ -44,7 +44,7 @@ use std::time::{Duration, Instant};
 ///   `explain_duration` contains the claim read, the revision read
 ///   and the pure eligibility computation). They are reported side
 ///   by side, never summed naively.
-/// - Since HDB-115 `preview_next` and a [`PlanningView`] build
+/// - Since HDB-115 `preview_next` and a [`crate::task_claims::PlanningView`] build
 ///   derive the ranking and the why explanations once from the
 ///   same candidates, without cloning the candidate set: the
 ///   shared ranking counts its comparisons once (in

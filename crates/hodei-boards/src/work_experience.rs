@@ -506,7 +506,7 @@ pub fn bulk_iteration_local(
 /// share one scope, so the canonical root path is the only stable
 /// discriminator; the token is its slug. Display names may collide,
 /// lane tokens never do within one view (see
-/// [`unique_lane_tokens`]).
+/// `unique_lane_tokens`).
 #[must_use]
 pub fn lane_token_for_root(root: &Path) -> String {
     let canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());

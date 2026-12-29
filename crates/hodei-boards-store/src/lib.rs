@@ -9,7 +9,7 @@
 //! Two profiles implement the same [`journal::OperationStore`] contract:
 //! the local Hodei profile ([`sqlite`], SQLite file outside the
 //! canonical tree) and, behind the `hosted-postgres` feature, the
-//! hosted profile ([`postgres`], PostgreSQL).
+//! hosted profile (`postgres`, PostgreSQL).
 
 #![forbid(unsafe_code)]
 

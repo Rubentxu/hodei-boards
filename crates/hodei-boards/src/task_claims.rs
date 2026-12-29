@@ -11,22 +11,22 @@
 //!
 //! # Layering (HDB-133)
 //!
-//! - [`identity`] — verified frontier types: source scope, scoped
+//! - `identity` — verified frontier types: source scope, scoped
 //!   task identifier, fencing generation, confirmed reservation
 //!   (HDB-122).
-//! - [`authority`] — the [`ClaimAuthority`] contract (HDB-113) and
+//! - `authority` — the [`ClaimAuthority`] contract (HDB-113) and
 //!   the local claim operations issued through it.
-//! - [`selection`] — pure candidate building and ranking over
+//! - `selection` — pure candidate building and ranking over
 //!   plain task/report data: no store access, no I/O, no
 //!   instrumentation parameter.
-//! - [`explain`] — the pure explanation core
-//!   ([`explain_from_inputs`], [`explain_candidates_pure`],
+//! - `explain` — the pure explanation core
+//!   ([`explain_from_inputs`], `explain_candidates_pure`,
 //!   [`select_next_candidates_pure`]) plus the snapshot/collection
 //!   adapters that read claim records through an authority.
-//! - [`planning_view`] — immutable planning projections
+//! - `planning_view` — immutable planning projections
 //!   ([`PlanningView`], HDB-115) and the read-only `next`/`why`
 //!   routes derived from them.
-//! - [`metrics`] — the opt-in [`NextInstrumentation`] accumulator.
+//! - `metrics` — the opt-in [`NextInstrumentation`] accumulator.
 //!
 //! `claim_next` (below) is thin orchestration over those layers:
 //! read one snapshot through the authority, run the pure

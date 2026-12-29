@@ -128,7 +128,7 @@ pub fn claim_scope_visibility_for_project(project: &ProjectContext) -> &'static 
 ///
 /// Records live under the legacy `<backlog>/.locks` directory, or —
 /// when built for a project with a pinned Git checkout identity —
-/// under the shared clone directory of [`shared_claim_locks_dir`],
+/// under the shared clone directory of `shared_claim_locks_dir`,
 /// with the legacy directory kept as a read fallback and a
 /// best-effort write mirror (HDB-72).
 #[derive(Debug, Clone)]

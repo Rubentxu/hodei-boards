@@ -9,7 +9,7 @@
 //! On top of that driver, the wake layer (HDB-101 / DIST-EVT1) turns
 //! task-corpus snapshots into typed wake events — a dependency block
 //! resolving, a pending question, a task entering review, a reservation
-//! change — sequenced in a [`WakeLog`] with the same cursor, duplicate
+//! change — sequenced in a [`crate::watch::WakeLog`] with the same cursor, duplicate
 //! and gap semantics as the DAE1 daemon stream
 //! ([`hodei_boards_store::daemon::plan_recovery`]). Each consumer
 //! resumes from its own cursor, duplicates never execute an operation

@@ -95,12 +95,12 @@
 //!
 //! # Layering (HDB-150)
 //!
-//! - [`inputs`] — adapter-assembled input DTOs.
-//! - [`evidence`] — per-criterion candidates, gaps and review
+//! - `inputs` — adapter-assembled input DTOs.
+//! - `evidence` — per-criterion candidates, gaps and review
 //!   decisions over each stable identity.
-//! - [`chronology`] — the material chronology projection.
-//! - [`interventions`] — intervention tray and adapter controls.
-//! - [`handoff`] — capsule reference, transfer briefing,
+//! - `chronology` — the material chronology projection.
+//! - `interventions` — intervention tray and adapter controls.
+//! - `handoff` — capsule reference, transfer briefing,
 //!   adoption assessment and resume outcome.
 //!
 //! This facade keeps the view types, the `build_dossier`

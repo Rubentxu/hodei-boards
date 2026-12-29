@@ -29,12 +29,12 @@
 //!
 //! # Layering (HDB-154)
 //!
-//! - [`budget`] — declared unit/counter, omission and report
+//! - `budget` — declared unit/counter, omission and report
 //!   DTOs, the measured capsule body and the inclusive fit rule
 //!   for optional blocks.
-//! - [`checkpoint`] — snapshot/delta DTOs, checkpoint validation
+//! - `checkpoint` — snapshot/delta DTOs, checkpoint validation
 //!   and delta computation between two snapshots.
-//! - [`bootstrap`] — the versioned agent bootstrap builder
+//! - `bootstrap` — the versioned agent bootstrap builder
 //!   (HDB-87), moved verbatim from this facade.
 //!
 //! This facade keeps the capsule DTOs, the typed errors, HRN and

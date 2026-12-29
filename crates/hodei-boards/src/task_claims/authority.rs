@@ -196,7 +196,7 @@ pub fn claim_task_scoped(
 /// Renews the lease of `reservation` in its bound source.
 ///
 /// The reservation carries source, task, holder and generation as
-/// typed parts (see [`present_reservation`] for edge surfaces
+/// typed parts (see [`crate::task_claims::present_reservation`] for edge surfaces
 /// replaying wire values); a reservation bound to another source
 /// refuses here before the store is touched.
 pub fn renew_task(

@@ -465,7 +465,7 @@ impl HostedAuthorizer {
 
     /// Publishes a new effective bundle and returns its diagnostic.
     /// Callers must purge revision-keyed state (caches, subscriptions)
-    /// in response; [`HostedQueryService::publish`] does both.
+    /// in response; [`crate::hosted::HostedQueryService::publish`] does both.
     pub fn publish(&self, next: EffectiveBundle) -> BundleDiagnostic {
         let diagnostic = next.diagnostic();
         *self.current.write().expect("bundle lock") = Arc::new(next);

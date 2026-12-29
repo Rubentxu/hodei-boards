@@ -381,7 +381,7 @@ fn task_id_from_filename(path: &Path) -> Option<String> {
 ///
 /// Public so hash indexes outside this crate (the report crossing in
 /// `hodei-boards` `task_claims`, HDB-112) file identifiers under exactly
-/// the key [`ReadinessIndex`] uses, instead of re-deriving it.
+/// the key [`crate::task::ReadinessIndex`] uses, instead of re-deriving it.
 #[must_use]
 pub fn numeric_body_key(id: &str) -> Option<String> {
     let body = numeric_task_body(id, extract_prefix(id))?;

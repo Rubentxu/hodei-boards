@@ -9,15 +9,15 @@
 //!
 //! # Layering (HDB-158)
 //!
-//! - [`identity`] — revision values, global identities,
+//! - `identity` — revision values, global identities,
 //!   navigation targets and external references.
-//! - [`freshness`] — observation age, the index freshness
+//! - `freshness` — observation age, the index freshness
 //!   decision and the owner-revision precondition.
-//! - [`coverage`] — coverage and provider statuses, the
+//! - `coverage` — coverage and provider statuses, the
 //!   selective-clone cut and deferred-blob open checks.
-//! - [`fetch`] — sync cursor keys, remote events and pages,
+//! - `fetch` — sync cursor keys, remote events and pages,
 //!   and the apply/gap decision over one page.
-//! - [`index`] — local index entries, the incremental refresh
+//! - `index` — local index entries, the incremental refresh
 //!   plan and ranked reads over the built map.
 //!
 //! This facade keeps [`FederationModelError`], re-exports every

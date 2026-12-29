@@ -926,7 +926,7 @@ impl LocalProject {
     /// its replica file, returning the task ids whose file was
     /// (re)written or whose interrupted confirmation was completed.
     ///
-    /// This closes the kill windows of [`Self::journal_mutation`]:
+    /// This closes the kill windows of `Self::journal_mutation`:
     /// a crash after the journal transaction committed but before
     /// the file write left the body only in the queue, and a crash
     /// after the write but before a `ServiceManaged` confirm left

@@ -31,13 +31,13 @@
 //!
 //! # Layering (HDB-156)
 //!
-//! - [`scope`] — global identity, portable references and
+//! - `scope` — global identity, portable references and
 //!   already-authorized source inputs.
-//! - [`blockers`] — direct dependency resolution and the
+//! - `blockers` — direct dependency resolution and the
 //!   transitive blocker closure over the authorized slice.
-//! - [`aggregation`] — the read view: listed entries,
+//! - `aggregation` — the read view: listed entries,
 //!   coverage, unlockable results and portable-link opening.
-//! - [`assignment`] — the pure multi-worker assignment
+//! - `assignment` — the pure multi-worker assignment
 //!   simulation over a built view.
 //!
 //! This facade keeps the schema constants and re-exports

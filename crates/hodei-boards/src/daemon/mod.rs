@@ -6,7 +6,7 @@
 //! them through the ordinary sync staging (so the durable cursor in
 //! the store stays the resume authority), recovers missed events
 //! by cursor when a client reconnects, and — when a per-source
-//! [`PageProvider`] is registered — periodically fetches the pages
+//! [`crate::daemon::PageProvider`] is registered — periodically fetches the pages
 //! missed after the persisted cursor without any socket push
 //! (HDB-103). Reading a cursor alone never counts as a recovery.
 //! Watch cycles announce a bounded per-path sample or, when a

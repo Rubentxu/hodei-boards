@@ -291,7 +291,7 @@ impl std::fmt::Display for ClaimGeneration {
 ///
 /// Minted verified from a durable [`ClaimRecord`] by
 /// [`Self::from_record`] (the path `claim_next` and
-/// [`claim_task_scoped`] take), or presented asserted by edge
+/// [`crate::task_claims::claim_task_scoped`] take), or presented asserted by edge
 /// surfaces replaying wire values through [`Self::present`] +
 /// [`present_reservation`]. Either way, use revalidates: the source
 /// scope of the target project must equal the bound source, and the

@@ -53,9 +53,9 @@ pub struct EvidenceBundle {
     pub artifact_root: PathBuf,
 }
 
-/// Composed parts for [`build_semantic_explanation`]. Callers that
+/// Composed parts for [`crate::semantic_query::build_semantic_explanation`]. Callers that
 /// already hold a shared eligibility report (hosted profile) pass
-/// it here; local callers use [`explain_task_semantic`], which
+/// it here; local callers use [`crate::hosted::HostedQueryService::explain_task_semantic`], which
 /// composes both shared use cases itself. Errors are sanitized
 /// section codes, never server paths.
 pub struct SemanticParts<'a> {
