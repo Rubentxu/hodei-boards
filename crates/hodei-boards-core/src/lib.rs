@@ -150,10 +150,13 @@ pub use merge::{
     FIELD_DEFINITION_OF_DONE, FIELD_TASK, MERGE_FIELDS, MERGE_SCHEMA_VERSION,
 };
 pub use planning::{
-    build_hierarchy_view, build_planning_view, cyclic_task_ids, find_dependency_cycle,
-    find_link_cycles, find_parent_cycle, preview_bulk_iteration_change, BulkPreview,
-    BulkPreviewEntry, DependencyRef, HierarchyView, LinkCycle, PlanningError, PlanningGroup,
-    PlanningItem, PlanningView, ABSENT_PLANNING_DATA, PLANNING_SCHEMA_VERSION,
+    add_dependency_link, build_dependency_flow_view, build_hierarchy_view, build_planning_view,
+    complete_dependency_prerequisite, cyclic_task_ids, find_dependency_cycle, find_link_cycles,
+    find_parent_cycle, flow_node_key, preview_bulk_iteration_change, BulkPreview,
+    BulkPreviewEntry, DependencyEligibility, DependencyFlowNodeRef, DependencyFlowUpdate,
+    DependencyFlowView, DependencyRef, FlowSourcePolicy, HierarchyView, LinkCycle, PlanningError,
+    PlanningGroup, PlanningItem, PlanningView, ABSENT_PLANNING_DATA, FLOW_DEP_NOT_IN_SLICE,
+    FLOW_DEP_RESOLVED_COMPLETED, FLOW_DEP_RESOLVED_NOT_COMPLETED, PLANNING_SCHEMA_VERSION,
 };
 pub use portfolio::{
     build_portfolio_view, open_portable_link, simulate_portfolio_assignment,

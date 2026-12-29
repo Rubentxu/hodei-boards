@@ -27,10 +27,17 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 mod bulk_preview;
+mod dependency_flow;
 mod groups;
 mod iteration;
 
 pub use bulk_preview::{preview_bulk_iteration_change, BulkPreview, BulkPreviewEntry};
+pub use dependency_flow::{
+    add_dependency_link, build_dependency_flow_view, complete_dependency_prerequisite,
+    flow_node_key, DependencyEligibility, DependencyFlowNodeRef, DependencyFlowUpdate,
+    DependencyFlowView, FlowSourcePolicy, FLOW_DEP_NOT_IN_SLICE, FLOW_DEP_RESOLVED_COMPLETED,
+    FLOW_DEP_RESOLVED_NOT_COMPLETED,
+};
 pub use groups::{PlanningGroup, PlanningItem};
 pub use iteration::{build_planning_view, PlanningView};
 
@@ -64,6 +71,13 @@ pub enum PlanningError {
         /// Cycle path with the repeated node closing the loop.
         path: Vec<String>,
     },
+    /// The source does not support editing relations; write is blocked.
+    ReadOnlySource {
+        /// Source identifier that refused the write.
+        source_id: String,
+        /// Plain explanation of why editing is blocked.
+        reason: String,
+    },
 }
 
 impl fmt::Display for PlanningError {
@@ -73,6 +87,9 @@ impl fmt::Display for PlanningError {
             Self::NotFound => f.write_str("task not found"),
             Self::Cycle { kind, path } => {
                 write!(f, "circular {kind} link: {}", path.join(" -> "))
+            }
+            Self::ReadOnlySource { source_id, reason } => {
+                write!(f, "read-only source '{source_id}': {reason}")
             }
         }
     }
@@ -720,5 +737,207 @@ mod tests {
             .map(|entry| entry.id.as_str())
             .collect();
         assert_eq!(hits, vec!["TASK-2"]);
+    }
+
+    #[test]
+    fn dependency_flow_updates_both_endpoints_with_task_why_parity() {
+        // Mirrors Studio flujo.png: ND-101 -> HOD-101 -> HOD-116, plus an unrelated PK-101.
+        let nd_scope = scope("acme", "nextdraw");
+        let hod_scope = scope("acme", "hodei-boards");
+        let pk_scope = scope("acme", "pipelinek");
+
+        let nd_101 = task("ND-101", "To Do", &nd_scope);
+        let mut hod_101 = task("HOD-101", "To Do", &hod_scope);
+        hod_101.dependencies = vec!["acme/nextdraw/-/ND-101".to_string()];
+        let mut hod_116 = task("HOD-116", "To Do", &hod_scope);
+        hod_116.dependencies = vec!["HOD-101".to_string()];
+        let pk_101 = task("PK-101", "To Do", &pk_scope);
+
+        let policies = vec![
+            FlowSourcePolicy::read_write(nd_scope.clone(), Some("To Do"), Some("Done")),
+            FlowSourcePolicy::read_write(hod_scope.clone(), Some("To Do"), Some("Done")),
+            FlowSourcePolicy::read_write(pk_scope.clone(), Some("To Do"), Some("Done")),
+        ];
+        let corpus = vec![nd_101, hod_101, hod_116, pk_101];
+
+        let before = build_dependency_flow_view(&corpus, &policies, &hod_scope, "HOD-101")
+            .expect("flow view before completing ND-101");
+        assert_eq!(before.prerequisites.len(), 1);
+        assert_eq!(before.prerequisites[0].state, FLOW_DEP_RESOLVED_NOT_COMPLETED);
+        assert_eq!(before.dependents.len(), 1);
+        assert_eq!(before.dependents[0].task_id.as_deref(), Some("HOD-116"));
+        assert!(before.eligibility.is_blocked);
+        assert!(!before.eligibility.is_ready);
+        assert!(!before.eligibility.eligible);
+        assert_eq!(before.eligibility.visible_blocking_dependencies, vec!["ND-101"]);
+        assert!(before.eligibility.reasons.contains(&"blocked-by-dependencies".to_string()));
+        assert_eq!(
+            before.eligibility.resume_condition,
+            "finish blocking dependencies first"
+        );
+        assert!(before.eligibility.suggestion_does_not_reserve);
+
+        // Completing prerequisite ND-101 updates BOTH endpoints and recomputes only the affected subgraph.
+        let update = complete_dependency_prerequisite(&corpus, &policies, &nd_scope, "ND-101")
+            .expect("complete ND-101");
+        assert_eq!(
+            update.affected_task_ids,
+            vec![
+                flow_node_key(&hod_scope, "HOD-101"),
+                flow_node_key(&hod_scope, "HOD-116"),
+                flow_node_key(&nd_scope, "ND-101"),
+            ]
+        );
+        assert!(!update.views.contains_key(&flow_node_key(&pk_scope, "PK-101")));
+
+        let nd_after = &update.views[&flow_node_key(&nd_scope, "ND-101")];
+        assert_eq!(nd_after.selected.state, FLOW_DEP_RESOLVED_COMPLETED);
+        assert!(nd_after.eligibility.reasons.contains(&"terminal-or-archived".to_string()));
+        assert_eq!(
+            nd_after.eligibility.resume_condition,
+            "none; task is terminal or archived"
+        );
+
+        let hod_after = &update.views[&flow_node_key(&hod_scope, "HOD-101")];
+        assert_eq!(hod_after.prerequisites[0].state, FLOW_DEP_RESOLVED_COMPLETED);
+        assert!(!hod_after.eligibility.is_blocked);
+        assert!(hod_after.eligibility.is_ready);
+        assert!(hod_after.eligibility.eligible);
+        assert!(hod_after.eligibility.visible_blocking_dependencies.is_empty());
+        assert_eq!(hod_after.eligibility.hidden_or_missing_dependencies, 0);
+        assert!(hod_after.eligibility.reasons.contains(&"dependencies-resolved".to_string()));
+        assert_eq!(
+            hod_after.eligibility.resume_condition,
+            "may claim now; a confirmed claim is still required before mutating"
+        );
+        assert_eq!(hod_after.eligibility.dependents_count, 1);
+    }
+
+    #[test]
+    fn dependency_flow_rejects_inverse_cycle_without_persisting_change() {
+        let nd_scope = scope("acme", "nextdraw");
+        let hod_scope = scope("acme", "hodei-boards");
+
+        let nd_101 = task("ND-101", "To Do", &nd_scope);
+        let mut hod_101 = task("HOD-101", "To Do", &hod_scope);
+        hod_101.dependencies = vec!["acme/nextdraw/-/ND-101".to_string()];
+
+        let policies = vec![
+            FlowSourcePolicy::read_write(nd_scope.clone(), Some("To Do"), Some("Done")),
+            FlowSourcePolicy::read_write(hod_scope.clone(), Some("To Do"), Some("Done")),
+        ];
+        let corpus = vec![nd_101, hod_101];
+        let snapshot = corpus.clone();
+
+        let err = add_dependency_link(
+            &corpus,
+            &policies,
+            &nd_scope,
+            "ND-101",
+            "acme/hodei-boards/-/HOD-101",
+        )
+        .expect_err("inverse link must fail with cycle");
+
+        match err {
+            PlanningError::Cycle { kind, path } => {
+                assert_eq!(kind, "dependency");
+                assert!(path.iter().any(|node| node.contains("ND-101")));
+                assert!(path.iter().any(|node| node.contains("HOD-101")));
+                assert_eq!(path.first(), path.last());
+            }
+            other => panic!("expected Cycle error, got {other:?}"),
+        }
+        // Original slice is completely untouched.
+        assert_eq!(corpus, snapshot);
+        assert!(corpus[0].dependencies.is_empty());
+    }
+
+    #[test]
+    fn dependency_flow_hides_title_and_metadata_of_invisible_references() {
+        let hod_scope = scope("acme", "hodei-boards");
+        let mut hod_101 = task("HOD-101", "To Do", &hod_scope);
+        hod_101.dependencies = vec!["acme/secret-src/-/SEC-999".to_string()];
+
+        let policies = vec![FlowSourcePolicy::read_write(
+            hod_scope.clone(),
+            Some("To Do"),
+            Some("Done"),
+        )];
+        let corpus = vec![hod_101];
+
+        let view = build_dependency_flow_view(&corpus, &policies, &hod_scope, "HOD-101")
+            .expect("flow view with hidden reference");
+        assert_eq!(view.prerequisites.len(), 1);
+        let hidden = &view.prerequisites[0];
+        assert!(!hidden.visible);
+        assert_eq!(hidden.state, FLOW_DEP_NOT_IN_SLICE);
+        assert!(hidden.scope.is_none());
+        assert!(hidden.task_id.is_none());
+        assert!(hidden.title.is_none());
+        assert!(hidden.status.is_none());
+        assert!(hidden.assignees.is_empty());
+        assert!(hidden.can_edit_relations.is_none());
+
+        let json = serde_json::to_value(hidden).expect("serialize hidden ref");
+        assert!(json.get("title").is_none());
+        assert!(json.get("status").is_none());
+        assert!(json.get("assignees").is_none());
+        assert!(json.get("scope").is_none());
+        assert!(json.get("taskId").is_none());
+        assert!(json.get("canEditRelations").is_none());
+
+        assert_eq!(view.eligibility.hidden_or_missing_dependencies, 1);
+        assert!(view.eligibility.is_blocked);
+        assert!(!view.eligibility.eligible);
+        assert!(view
+            .eligibility
+            .reasons
+            .contains(&"hidden-or-missing-dependencies".to_string()));
+        assert_eq!(
+            view.eligibility.resume_condition,
+            "resolve visibility of hidden or missing dependencies"
+        );
+    }
+
+    #[test]
+    fn dependency_flow_blocks_writes_on_read_only_source() {
+        let fed_scope = scope("acme", "federated-ro");
+        let hod_scope = scope("acme", "hodei-boards");
+
+        let fed_task = task("FED-1", "To Do", &fed_scope);
+        let hod_task = task("HOD-101", "To Do", &hod_scope);
+
+        let policies = vec![
+            FlowSourcePolicy::read_only(fed_scope.clone(), Some("To Do"), Some("Done")),
+            FlowSourcePolicy::read_write(hod_scope.clone(), Some("To Do"), Some("Done")),
+        ];
+        let corpus = vec![fed_task, hod_task];
+
+        let view = build_dependency_flow_view(&corpus, &policies, &fed_scope, "FED-1")
+            .expect("read-only flow view should still be readable");
+        assert!(!view.can_edit_relations);
+        assert!(view
+            .read_only_reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("read-only"));
+
+        let link_err = add_dependency_link(
+            &corpus,
+            &policies,
+            &fed_scope,
+            "FED-1",
+            "acme/hodei-boards/-/HOD-101",
+        )
+        .expect_err("read-only source must block link creation");
+        assert!(matches!(link_err, PlanningError::ReadOnlySource { .. }));
+
+        let complete_err =
+            complete_dependency_prerequisite(&corpus, &policies, &fed_scope, "FED-1")
+                .expect_err("read-only source must block status completion");
+        assert!(matches!(
+            complete_err,
+            PlanningError::ReadOnlySource { .. }
+        ));
     }
 }

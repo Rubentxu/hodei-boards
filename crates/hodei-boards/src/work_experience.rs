@@ -226,7 +226,9 @@ fn planning_error(error: PlanningError) -> WorkError {
     match error {
         PlanningError::NotFound => WorkError::NotFound,
         PlanningError::Invalid(message) => WorkError::Invalid(message),
-        PlanningError::Cycle { .. } => WorkError::Invalid(error.to_string()),
+        PlanningError::Cycle { .. } | PlanningError::ReadOnlySource { .. } => {
+            WorkError::Invalid(error.to_string())
+        }
     }
 }
 
