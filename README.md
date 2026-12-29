@@ -1167,6 +1167,18 @@ de PAR-13, conservando rutas, atajos, foco, selección y vuelta atrás:
   [`assets/web/NOTICE.md`](crates/hodei-boards/assets/web/NOTICE.md). Es
   la interfaz original tal cual: **no es un 100 % Rust** ni una
   reescritura en Rust/WASM; declararlo transitorio es parte de este corte.
+- **Avisos del cliente embebido (HDB-277).** El MIT completo de Backlog.md,
+  la OFL 1.1 completa de Geist (`assets/web/Geist-OFL.txt`) y los avisos
+  transitivos del grafo JS (137 entradas nombre+versión) van embebidos en
+  el binario, servidos en `/legal/NOTICE-web.md` y `/legal/Geist-OFL.txt`,
+  incluidos en la exportación estática y en la instalación
+  (`share/hodei-boards/legal/`) y visibles en Ajustes → About de la GUI.
+  El control reproducible
+  `python3 scripts/rebuild_web_bundle.py --out-manifest crates/hodei-boards/assets/web/manifest.json`
+  (Bun 1.3.13, oráculo `236629be`, parches `0001..0014`) reconstruye el
+  bundle desde la fuente fijada y rechaza el resultado si un hash no casa
+  o si falta un texto de licencia; es la etapa `web-bundle` del PipelineK
+  local.
 - **Recorridos acreditados con navegador real.** Lista y tablero con
   arrastrar y soltar, detalle de tarea en panel y en página con
   deeplinks (`/tasks/<id>/<slug>` y `?task=<id>`), edición de criterios,

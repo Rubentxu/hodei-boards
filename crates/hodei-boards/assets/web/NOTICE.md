@@ -42,6 +42,8 @@ de mantenimiento son PAR-21.
 
 ## Licencia del frontend (MIT)
 
+MIT License
+
 Copyright (c) 2025 Backlog.md
 
 Permission is hereby granted, free of charge, to any person obtaining a
@@ -71,8 +73,13 @@ Authors (https://github.com/vercel/geist-font) y se distribuyen bajo la
 SIL Open Font License, Version 1.1: uso, copia y redistribución libre
 incluidos en este producto, sin vender la fuente por sí misma ni usar
 los nombres reservados en derivados. El texto completo de la OFL-1.1
-viaja con la fuente en el snapshot fijado (`src/web/fonts/OFL.txt`) y se
-conserva en el checkout del oráculo referenciado por `compat/oracle.lock`.
+viaja con la fuente en el snapshot fijado (`src/web/fonts/OFL.txt`), se
+conserva byte a byte en [`Geist-OFL.txt`](Geist-OFL.txt) de este directorio
+(SHA-256 `021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17`),
+embebido en el binario y servido en `/legal/Geist-OFL.txt`, incluido en la
+descarga (exportación estática e instalación) y visible en Ajustes →
+About (HDB-277). El CSS servido también lleva la OFL completa en su
+comentario inicial, preservado por el build.
 
 ## Procedencia verificable
 
@@ -298,7 +305,7 @@ recibo `hdb-20` registra la divergencia con el oráculo.
 Para que el cliente modificado no dependa de una rama externa ni de editar
 código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 `compat/oracle.lock` (`236629be15381f6c3694026854d6e53441b2280c`, versión
-`1.57.4`) se conservan como 10 parches ordenados en
+`1.57.4`) se conservan como 14 parches ordenados en
 [`patches/`](patches/), generados con `git format-patch` desde la cadena
 `hdb-wave-a` (`1c5a39cef456687db6bad428ab5312da5b43b7d8`, árbol idéntico a
 `hdb-66-papelera` `406eadb8`):
@@ -315,12 +322,16 @@ código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 | 0008 | HDB-65 | `74508797` | `0008-feat-web-pagina-de-no-encontrado-ante-rutas-desconoc.patch` | Página `route-not-found` ante rutas desconocidas y despertar del asistente inicial. |
 | 0009 | HDB-63 | `53c62847` | `0009-feat-web-asistente-inicial-accesible-y-jerarquia-de-.patch` | Asistente inicial accesible (`init-*`) y jerarquía de encabezados sin saltos. |
 | 0010 | HDB-66 | `1c5a39ce` | `0010-feat-web-pestana-de-hitos-en-la-papelera-con-restaur.patch` | Pestaña de hitos en la papelera (`trash-tab-milestone`) con restaurar/borrar y contador «Archived» en el lateral. |
+| 0011 | HDB-234 | — | `0011-feat-web-navegacion-studio-con-paisaje-original-HDB.patch` | Navegación Studio con paisaje original (rail nocturno, sol y montañas SVG decorativos, toggle accesible). |
+| 0012 | HDB-237 | `9f09a7c` | `0012-feat-web-densidad-movimiento-teclado-y-dependencias-HDB.patch` | Densidad de tablero/lista, movimiento por teclado y badge de dependencias. |
+| 0013 | HDB-244 | — | `0013-fix-a11y-studio-teclado-ampliacion-lector-HDB-244.patch` | Teclado, ampliación al 200 %, lector de pantalla y avisos en Studio. |
+| 0014 | HDB-277 | `7174497` | `0014-feat-web-acerca-de-con-licencias-HDB-277.patch` | Sección About en Ajustes: MIT de Backlog.md, OFL completa de Geist y avisos transitivos del grafo JS (`src/web/lib/legal-notices.ts`). |
 
 ### Verificación y manifiesto
 
 El script [`scripts/rebuild_web_bundle.py`](../../../../scripts/rebuild_web_bundle.py)
 extrae `compat/oracle.lock` en un directorio temporal limpio (sin modificar el
-checkout del oráculo), aplica los parches `0001..0010` en orden, ejecuta
+checkout del oráculo), aplica los parches `0001..0014` en orden, ejecuta
 `bun scripts/build.ts` offline con el `node_modules` del oráculo, normaliza
 `web/index.html` a las rutas declaradas en `src/interfaces/web_assets.rs` y
 verifica byte a byte contra los ficheros embebidos:
@@ -335,23 +346,208 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 423 123 | `b5ffff3fe7e536d6d35d5a06d4070422e339266b80bb58d94896645287b2d747` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 346 720 | `05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 451 839 | `32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 360 044 | `123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 ### Diferencias justificadas respecto al oráculo sin modificar
 
-- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +46 868 bytes
-  (7 423 123 frente a 7 376 255). Corresponde íntegramente a los parches
-  `0001..0010` (HDB-58 a HDB-66, incluidos papelera/hitos y WebMCP defensivo),
+- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +75 584 bytes
+  (7 451 839 frente a 7 376 255). Corresponde íntegramente a los parches
+  `0001..0014` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo y About de licencias),
   más el plegado de `process.platform === "win32"` por Bun al compilar en
   Linux y el sufijo hash del chunk asignado por Bun.
 - **`index.html`:** Bun emite rutas relativas `../` y el sufijo hash de cada
   compilación; al normalizarlas a las constantes de `src/interfaces/web_assets.rs`
   el fichero coincide byte a byte (4 351 bytes).
-- **CSS y favicon:** coinciden byte a byte con el oráculo fijado.
-- **Páginas auxiliares de Hodei (`assets/hodei/`):** `changes.html` (1 921 B),
-  `changes.js` (8 260 B), `projects.html` (2 702 B) y `projects.js` (10 599 B)
+- **CSS:** difiere del fijado solo en las utilidades nuevas que usa la
+  sección About del parche `0014` (`whitespace-pre-wrap`, `break-words`,
+  `max-h-96`, `overflow-auto` en los bloques de texto; +45 bytes sobre el
+  CSS de la serie `0001..0013`). El favicon coincide byte a byte con el
+  oráculo fijado.
+- **Páginas auxiliares de Hodei (`assets/hodei/`):** `changes.html` (6 870 B),
+  `changes.js` (43 221 B), `projects.html` (3 983 B) y `projects.js` (19 648 B)
   se sirven aparte desde `src/interfaces/local_api.rs`; no forman parte de este
   bundle React, pero sus huellas se registran en `separate_hodei_assets` del
   manifiesto.
+
+
+## Avisos transitivos del grafo JS (HDB-277)
+
+El grafo siguiente es el del cliente realmente empaquetado: se reconstruye
+desde las fuentes parcheadas del snapshot fijado con el metafile de Bun
+sobre `src/web/main.tsx` (1 008 módulos de entrada, 136 paquetes bajo
+`node_modules` en 137 entradas nombre+versión: `unist-util-visit` viaja en
+dos versiones empaquetadas, la 5.2.0 de nivel superior y copias 5.0.0
+anidadas), sin red y sin tocar el checkout del oráculo. Cada línea
+da paquete, versión instalada, licencia declarada en su `package.json` y
+autor (del mismo `package.json` o, si falta, de la primera línea de
+copyright de su texto de licencia). El control de
+`scripts/rebuild_web_bundle.py` recalcula este grafo en cada rebuild y
+rechaza el bundle si una línea falta en este fichero o en la sección
+About del JS construido, si un paquete no declara licencia, o si el texto
+MIT u OFL deja de coincidir con el snapshot. Hallazgo declarado, no
+forzado: `boolbase@1.0.0` declara ISC en su `package.json` pero el paquete
+fijado no distribuye ningún texto de licencia (ni fichero LICENSE ni
+sección en su README); su línea lo dice explícitamente. Las licencias con
+alternativa se conservan tal cual las declara cada paquete.
+
+- @babel/runtime@7.29.14 — MIT — The Babel Team (https://babel.dev/team)
+- @floating-ui/core@1.8.0 — MIT — atomiks
+- @floating-ui/dom@1.7.6 — MIT — atomiks
+- @floating-ui/utils@0.2.12 — MIT — atomiks
+- @uiw/copy-to-clipboard@1.0.21 — MIT — Kenny Wang
+- @uiw/react-markdown-preview@5.2.1 — MIT — kenny wang <wowohoo@qq.com>
+- @uiw/react-md-editor@4.2.4 — MIT — kenny wang <wowohoo@qq.com>
+- @ungap/structured-clone@1.4.0 — ISC — Andrea Giammarchi
+- bail@2.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- bcp-47-match@2.0.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- boolbase@1.0.0 — ISC — Felix Boehm <me@feedic.com> (declared in package.json; no license text shipped in the pinned package)
+- ccount@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- character-entities-html4@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- character-entities-legacy@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- character-reference-invalid@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- clsx@2.1.1 — MIT — Luke Edwards
+- comma-separated-tokens@2.0.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- css-selector-parser@3.3.0 — MIT — Marat Dulin
+- debug@4.4.3 — MIT — Josh Junon (https://github.com/qix-)
+- decode-named-character-reference@1.3.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- dequal@2.0.3 — MIT — Luke Edwards
+- devlop@1.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- direction@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- entities@9.0.0 — BSD-2-Clause — Felix Boehm <me@feedic.com>
+- escape-string-regexp@5.0.0 — MIT — Sindre Sorhus
+- estree-util-is-identifier-name@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- extend@3.0.2 — MIT — Stefan Thomas <justmoon@members.fsf.org> (http://www.justmoon.net)
+- fuse.js@7.5.0 — Apache-2.0 — Kiro Risk
+- github-slugger@2.0.0 — ISC — Dan Flettre <flettre@gmail.com>
+- hast-util-from-html@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-from-parse5@8.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-has-property@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-heading-rank@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-is-element@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-parse-selector@4.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-raw@9.2.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-select@6.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-to-html@9.0.7 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-to-jsx-runtime@2.3.7 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-to-parse5@8.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-to-string@3.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hast-util-whitespace@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- hastscript@9.0.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- html-url-attributes@3.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- html-void-elements@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- inline-style-parser@0.2.9 — MIT — Copyright (c) 2012 TJ Holowaychuk <tj@vision-media.ca>
+- is-alphabetical@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- is-alphanumerical@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- is-decimal@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- is-hexadecimal@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- is-plain-obj@4.1.0 — MIT — Sindre Sorhus
+- longest-streak@3.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- markdown-table@3.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-find-and-replace@3.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-from-markdown@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm@3.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm-autolink-literal@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm-footnote@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm-strikethrough@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm-table@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-gfm-task-list-item@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-phrasing@4.1.0 — MIT — Victor Felder <victor@draft.li> (https://draft.li)
+- mdast-util-to-hast@13.2.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-to-markdown@2.2.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mdast-util-to-string@4.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- mermaid@12.3.0 — MIT — Knut Sveidqvist
+- micromark@4.0.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-core-commonmark@2.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm@3.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm-autolink-literal@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm-footnote@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm-strikethrough@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm-table@2.1.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-extension-gfm-task-list-item@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-factory-destination@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-factory-label@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-factory-space@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-factory-title@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-factory-whitespace@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-character@2.1.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-chunked@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-classify-character@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-combine-extensions@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-decode-numeric-character-reference@2.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-decode-string@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-edit-map@1.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-html-tag-name@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-normalize-identifier@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-resolve-all@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-sanitize-uri@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-subtokenize@2.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- micromark-util-symbol@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- ms@2.1.3 — MIT — Copyright (c) 2020 Vercel, Inc.
+- nth-check@2.1.1 — BSD-2-Clause — Felix Boehm <me@feedic.com>
+- parse-entities@4.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- parse-numeric-range@1.3.0 — ISC — Euan Kemp
+- parse5@8.1.1 — MIT — Ivan Nikulin <ifaaan@gmail.com> (https://github.com/inikulin)
+- property-information@7.2.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- react@19.3.1 — MIT — Copyright (c) Meta Platforms, Inc. and affiliates.
+- react-dom@19.3.1 — MIT — Copyright (c) Meta Platforms, Inc. and affiliates.
+- react-markdown@10.1.0 — MIT — Espen Hovlandsdal <espen@hovlandsdal.com>
+- react-router@7.18.6 — MIT — Remix Software <hello@remix.run>
+- react-tooltip@6.0.13 — MIT — ReactTooltip
+- refractor@5.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype@13.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype-attr@4.0.2 — MIT — Kenny Wong <wowohoo@qq.com>
+- rehype-autolink-headings@7.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype-ignore@2.0.3 — MIT — Kenny Wong <wowohoo@qq.com>
+- rehype-parse@9.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype-prism-plus@2.0.2 — MIT — Timothy Lin <timothy0336@hotmail.com> (https://timlrx.com)
+- rehype-raw@7.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype-rewrite@4.0.4 — MIT — Kenny Wong <wowohoo@qq.com>
+- rehype-slug@6.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- rehype-stringify@10.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- remark-gfm@4.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- remark-github-blockquote-alert@1.3.1 — MIT — Kenny Wong <wowohoo@qq.com>
+- remark-parse@11.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- remark-rehype@11.1.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- scheduler@0.28.0 — MIT — Copyright (c) Meta Platforms, Inc. and affiliates.
+- space-separated-tokens@2.0.2 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- stringify-entities@4.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- style-to-object@2.0.2 — MIT — Mark <mark@remarkablemark.org>
+- trim-lines@3.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- trough@2.2.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unified@11.0.5 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-filter@5.0.1 — MIT — Eugene Sharygin <eush77@gmail.com>
+- unist-util-is@6.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-position@5.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-stringify-position@4.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-visit@5.0.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-visit@5.2.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- unist-util-visit-parents@6.1.0 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- vfile@6.0.3 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- vfile-location@5.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- vfile-message@4.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- web-namespaces@2.0.1 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+- zwitch@2.0.4 — MIT — Titus Wormer <tituswormer@gmail.com> (https://wooorm.com)
+
+## Dónde viajan estos avisos (HDB-277)
+
+- **En el binario (y por tanto en toda descarga del programa):** este
+  `NOTICE.md` y `Geist-OFL.txt` van embebidos (`include_bytes!` en
+  `src/interfaces/web_assets.rs`, igual que el bundle) y se sirven sin red
+  en `/legal/NOTICE-web.md` y `/legal/Geist-OFL.txt`.
+- **En la descarga web (exportación estática `browser export`):**
+  `export_files()` incluye además `NOTICE-web.md` y `Geist-OFL.txt` en la
+  raíz del sitio exportado, junto al shell y sus assets.
+- **En la instalación local:** `packaging/install.sh` instala
+  `LICENSE`, `NOTICE-web.md` y `Geist-OFL.txt` bajo
+  `<prefijo>/share/hodei-boards/legal/`.
+- **En la imagen OCI** construida desde la fuente
+  (`deploy/oci/Dockerfile`): los tres textos quedan en
+  `/usr/local/share/hodei-boards/legal/`; la variante que solo copia el
+  binario los lleva igualmente dentro del binario y los sirve en las rutas `/legal/` anteriores.
+- **En la pantalla Acerca de (Ajustes → About de la GUI):** el parche
+  `0014` incrusta los tres textos en el JS servido (sección About con
+  `data-testid` `settings-about`, `settings-about-mit`,
+  `settings-about-ofl` y `settings-about-transitive`), así que se leen
+  también en el sitio exportado sin servidor. Sin secretos y sin red.
