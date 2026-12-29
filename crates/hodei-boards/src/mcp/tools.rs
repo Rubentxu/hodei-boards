@@ -2316,6 +2316,18 @@ fn document_get_error_result(error: DocumentError, requested: &str) -> Value {
             &message,
             Some(json!({"candidates": candidates})),
         ),
+        DocumentError::Conflict {
+            expected_revision,
+            current_revision,
+            ..
+        } => error_result(
+            "CONFLICT",
+            &message,
+            Some(json!({
+                "expectedRevision": expected_revision,
+                "currentRevision": current_revision,
+            })),
+        ),
         _ => error_result("VALIDATION_ERROR", &message, None),
     }
 }
@@ -2333,6 +2345,18 @@ fn document_change_error_result(operation: &str, error: DocumentError, requested
             "AMBIGUOUS_ID",
             &message,
             Some(json!({"candidates": candidates})),
+        ),
+        DocumentError::Conflict {
+            expected_revision,
+            current_revision,
+            ..
+        } => error_result(
+            "CONFLICT",
+            &message,
+            Some(json!({
+                "expectedRevision": expected_revision,
+                "currentRevision": current_revision,
+            })),
         ),
         DocumentError::Archived { .. }
         | DocumentError::NotArchived { .. }
@@ -2469,6 +2493,7 @@ fn document_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
         doc_type: str_arg(args, "type"),
         path: str_arg(args, "path"),
         tags: list_arg(args, "tags"),
+        expected_revision: None,
     };
     match store.update_document(input) {
         Ok(document) => text_result(format_document_call_result(
@@ -2488,6 +2513,7 @@ fn document_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
             match error {
                 DocumentError::NotFound { .. }
                 | DocumentError::Ambiguous { .. }
+                | DocumentError::Conflict { .. }
                 | DocumentError::Archived { .. } => {
                     document_change_error_result("update", error, &requested)
                 }

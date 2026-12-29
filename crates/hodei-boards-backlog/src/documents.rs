@@ -103,6 +103,45 @@ impl Document {
     }
 }
 
+/// Lightweight document metadata returned without retaining the Markdown body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSummary {
+    /// Managed or ordinary file record.
+    pub kind: DocumentKind,
+    /// Managed ID; empty for ordinary Markdown files.
+    pub id: String,
+    /// Docs-relative path (archive-relative for archived records), forward slashes.
+    pub path: String,
+    /// Display title.
+    pub title: String,
+    /// Document type, defaulting to other.
+    pub doc_type: String,
+    /// Creation date or timestamp as stored.
+    pub created_date: String,
+    /// Last update timestamp when recorded.
+    pub updated_date: Option<String>,
+    /// Tags in order.
+    pub tags: Vec<String>,
+    /// True when the file currently lives under archive/docs.
+    pub archived: bool,
+}
+
+impl From<&Document> for DocumentSummary {
+    fn from(document: &Document) -> Self {
+        Self {
+            kind: document.kind,
+            id: document.id.clone(),
+            path: document.path.clone(),
+            title: document.title.clone(),
+            doc_type: document.doc_type.clone(),
+            created_date: document.created_date.clone(),
+            updated_date: document.updated_date.clone(),
+            tags: document.tags.clone(),
+            archived: document.archived,
+        }
+    }
+}
+
 /// Input for creating a managed document.
 #[derive(Debug, Clone, Default)]
 pub struct DocumentCreateInput {
@@ -135,6 +174,11 @@ pub struct DocumentUpdateInput {
     pub path: Option<String>,
     /// Replacement tags (managed only); an empty vector clears them.
     pub tags: Option<Vec<String>>,
+    /// Expected SHA-256 hex revision of the stored file before editing.
+    /// When provided and the file changed concurrently, the update fails with
+    /// [`DocumentError::Conflict`] without overwriting the file or discarding
+    /// the caller's draft.
+    pub expected_revision: Option<String>,
 }
 
 /// Result of archiving, restoring or deleting a document.
@@ -172,6 +216,15 @@ pub enum DocumentError {
         id: String,
         /// Conflicting project-relative paths.
         candidates: Vec<String>,
+    },
+    /// The document changed on disk since the caller loaded its revision.
+    Conflict {
+        /// Document ID or docs-relative file path.
+        id: String,
+        /// Revision expected by the caller.
+        expected_revision: String,
+        /// Current revision stored on disk.
+        current_revision: String,
     },
     /// The destination path already holds another file.
     FileExists {
@@ -222,6 +275,14 @@ impl fmt::Display for DocumentError {
                 }
                 f.write_str("Run 'backlog doctor' to review the conflicting files.")
             }
+            Self::Conflict {
+                id,
+                expected_revision,
+                current_revision,
+            } => write!(
+                f,
+                "Document {id} changed concurrently (expected revision {expected_revision}, current revision {current_revision}). Refresh before saving; your draft was preserved."
+            ),
             Self::FileExists {
                 id,
                 operation,

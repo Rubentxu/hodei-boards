@@ -481,3 +481,264 @@ fn documents_selector_and_path_helpers() {
         ""
     );
 }
+
+#[test]
+fn ac1_bidirectional_task_link_lazy_summary_and_faithful_export() {
+    let root = unique_root("ac1");
+    let store = store(&root);
+
+    let created = store
+        .create_document(DocumentCreateInput {
+            title: "Plan de entrega".to_string(),
+            content: Some("## Evidencias\n\n- Consola\n".to_string()),
+            doc_type: Some("guide".to_string()),
+            path: Some("Arquitectura".to_string()),
+            tags: Some(vec!["entrega".to_string()]),
+        })
+        .expect("create document");
+    let initial_rev = store
+        .document_revision(&created)
+        .expect("initial revision");
+
+    let edited = store
+        .update_document(DocumentUpdateInput {
+            id: created.id.clone(),
+            selector_kind: Some(DocumentSelectorKind::Managed),
+            title: Some("Plan de entrega".to_string()),
+            content: Some("## Evidencias\n\n- Consola\n- Informe de pruebas\n".to_string()),
+            doc_type: None,
+            path: None,
+            tags: None,
+            expected_revision: Some(initial_rev),
+        })
+        .expect("edit document with matching revision");
+
+    // Link task to the managed document using its project-relative path.
+    let project_path = store.content_record_project_path(&edited);
+    write(
+        &root,
+        "backlog/tasks/hdb-10 - Validate-plan.md",
+        &task_documenting("HDB-10", "Validate plan", &project_path),
+    );
+
+    // Bidirectional navigation: document -> linking tasks, and task entry -> document.
+    assert_eq!(store.linking_record_ids(&edited), vec!["HDB-10".to_string()]);
+    let doc_rel_from_task = project_path
+        .strip_prefix("backlog/docs/")
+        .expect("docs-relative path");
+    assert_eq!(doc_rel_from_task, edited.path);
+    let reopened = store
+        .get_document(&edited.id, Some(DocumentSelectorKind::Managed))
+        .expect("reopen document")
+        .expect("document exists");
+    let view = store.view_text(&reopened).expect("view document text");
+    assert!(view.contains("- Informe de pruebas"), "view: {view}");
+
+    // Summary listing returns metadata without bodies.
+    let summaries = store.list_document_summaries().expect("list summaries");
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0].id, edited.id);
+    assert_eq!(summaries[0].title, "Plan de entrega");
+    assert_eq!(summaries[0].path, edited.path);
+    assert_eq!(summaries[0].tags, vec!["entrega".to_string()]);
+    assert!(!summaries[0].archived);
+
+    // Faithful export preserves exact stored bytes (including custom metadata / CRLF).
+    let file_path = store.file_path(&edited);
+    let raw_crlf = format!(
+        "---\r\nid: {}\r\ntitle: Plan de entrega\r\ntype: guide\r\ncreated_date: '2026-01-01'\r\ncustom_meta: keep-me\r\n---\r\n## Evidencias\r\n\r\n- Consola\r\n- Informe de pruebas\r\n",
+        edited.id
+    );
+    fs::write(&file_path, raw_crlf.as_bytes()).expect("write exact bytes");
+    let exported_bytes = store
+        .export_document_bytes(&edited)
+        .expect("export document bytes");
+    assert_eq!(exported_bytes, raw_crlf.as_bytes());
+    let export_target = root.join("exports/plan-de-entrega.md");
+    store
+        .export_document_to(&edited, &export_target)
+        .expect("export document to file");
+    assert_eq!(
+        fs::read(&export_target).expect("read exported file"),
+        raw_crlf.as_bytes()
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ac2_homonymous_project_isolation_traversal_and_conflict_preserves_draft() {
+    // 1) Homonymous document in another project never substitutes the chosen one.
+    let root_a = unique_root("ac2-project-a");
+    let root_b = unique_root("ac2-project-b");
+    let store_a = store(&root_a);
+    let store_b = store(&root_b);
+
+    let doc_a = store_a
+        .create_document(DocumentCreateInput {
+            title: "Plan de entrega".to_string(),
+            content: Some("Contenido exclusivo Proyecto A\n".to_string()),
+            doc_type: Some("guide".to_string()),
+            path: None,
+            tags: None,
+        })
+        .expect("create doc in project A");
+    let doc_b = store_b
+        .create_document(DocumentCreateInput {
+            title: "Plan de entrega".to_string(),
+            content: Some("Contenido exclusivo Proyecto B\n".to_string()),
+            doc_type: Some("guide".to_string()),
+            path: None,
+            tags: None,
+        })
+        .expect("create doc in project B");
+    assert_eq!(doc_a.id, doc_b.id);
+    assert_eq!(doc_a.title, doc_b.title);
+
+    let resolved_a = store_a
+        .get_document(&doc_a.id, Some(DocumentSelectorKind::Managed))
+        .expect("resolve A")
+        .expect("A exists");
+    let resolved_b = store_b
+        .get_document(&doc_b.id, Some(DocumentSelectorKind::Managed))
+        .expect("resolve B")
+        .expect("B exists");
+    assert!(store_a
+        .view_text(&resolved_a)
+        .expect("view A")
+        .contains("Proyecto A"));
+    assert!(!store_a
+        .view_text(&resolved_a)
+        .expect("view A")
+        .contains("Proyecto B"));
+    assert!(store_b
+        .view_text(&resolved_b)
+        .expect("view B")
+        .contains("Proyecto B"));
+
+    // 2) Reject out-of-root / path traversal selectors before writing.
+    assert!(!is_document_file_selector("..\\evil.md"));
+    assert!(!is_document_file_selector("a\\..\\evil.md"));
+    for invalid in ["../evil.md", "/tmp/evil.md", "a/../../evil.md", "..\\evil.md"] {
+        assert!(
+            matches!(
+                store_a.create_document(DocumentCreateInput {
+                    title: "Evil".to_string(),
+                    path: Some(invalid.to_string()),
+                    ..DocumentCreateInput::default()
+                }),
+                Err(DocumentError::Validation(_))
+            ),
+            "create must reject {invalid}"
+        );
+        assert!(
+            matches!(
+                store_a.update_document(DocumentUpdateInput {
+                    id: doc_a.id.clone(),
+                    path: Some(invalid.to_string()),
+                    ..DocumentUpdateInput::default()
+                }),
+                Err(DocumentError::Validation(_))
+            ),
+            "update must reject {invalid}"
+        );
+    }
+
+    // 3) Reject concurrent edits without overwriting or losing the caller's draft.
+    let stale_rev = store_a
+        .document_revision(&resolved_a)
+        .expect("initial revision A");
+    let concurrent = store_a
+        .update_document(DocumentUpdateInput {
+            id: doc_a.id.clone(),
+            selector_kind: Some(DocumentSelectorKind::Managed),
+            content: Some("Cambio concurrente B\n".to_string()),
+            expected_revision: Some(stale_rev.clone()),
+            ..DocumentUpdateInput::default()
+        })
+        .expect("concurrent update succeeds");
+    let current_rev = store_a
+        .document_revision(&concurrent)
+        .expect("current revision after B");
+    assert_ne!(stale_rev, current_rev);
+
+    let draft_content = "Mi borrador local A\n".to_string();
+    let conflict = store_a
+        .update_document(DocumentUpdateInput {
+            id: doc_a.id.clone(),
+            selector_kind: Some(DocumentSelectorKind::Managed),
+            content: Some(draft_content.clone()),
+            expected_revision: Some(stale_rev.clone()),
+            ..DocumentUpdateInput::default()
+        })
+        .expect_err("stale revision must fail with conflict");
+    assert_eq!(
+        conflict,
+        DocumentError::Conflict {
+            id: doc_a.id.clone(),
+            expected_revision: stale_rev,
+            current_revision: current_rev.clone(),
+        }
+    );
+    assert!(
+        conflict.to_string().contains("your draft was preserved"),
+        "conflict message: {conflict}"
+    );
+    // Disk keeps concurrent writer's content untouched.
+    let on_disk = store_a
+        .view_text(
+            &store_a
+                .get_document(&doc_a.id, Some(DocumentSelectorKind::Managed))
+                .expect("read after conflict")
+                .expect("still exists"),
+        )
+        .expect("view after conflict");
+    assert!(on_disk.contains("Cambio concurrente B"));
+    assert!(!on_disk.contains("Mi borrador local A"));
+    // Caller retries with preserved draft after refreshing revision.
+    let saved_after_refresh = store_a
+        .update_document(DocumentUpdateInput {
+            id: doc_a.id.clone(),
+            selector_kind: Some(DocumentSelectorKind::Managed),
+            content: Some(draft_content.clone()),
+            expected_revision: Some(current_rev),
+            ..DocumentUpdateInput::default()
+        })
+        .expect("retry with refreshed revision succeeds");
+    assert_eq!(saved_after_refresh.raw_content.trim(), draft_content.trim());
+
+    // Same optimistic concurrency guard for ordinary Markdown files.
+    write(&root_a, "backlog/docs/notes/local.md", "# Local\n\nV1\n");
+    let plain = store_a
+        .get_document("./notes/local.md", None)
+        .expect("plain lookup")
+        .expect("plain exists");
+    let plain_stale = store_a.document_revision(&plain).expect("plain rev v1");
+    let plain_v2 = store_a
+        .update_document(DocumentUpdateInput {
+            id: "./notes/local.md".to_string(),
+            content: Some("# Local\n\nV2\n".to_string()),
+            expected_revision: Some(plain_stale.clone()),
+            ..DocumentUpdateInput::default()
+        })
+        .expect("plain concurrent update");
+    let plain_current = store_a.document_revision(&plain_v2).expect("plain rev v2");
+    let plain_conflict = store_a
+        .update_document(DocumentUpdateInput {
+            id: "./notes/local.md".to_string(),
+            content: Some("# Local\n\nDraft\n".to_string()),
+            expected_revision: Some(plain_stale),
+            ..DocumentUpdateInput::default()
+        })
+        .expect_err("stale plain file update rejected");
+    assert!(matches!(
+        plain_conflict,
+        DocumentError::Conflict {
+            current_revision,
+            ..
+        } if current_revision == plain_current
+    ));
+
+    let _ = fs::remove_dir_all(&root_a);
+    let _ = fs::remove_dir_all(&root_b);
+}

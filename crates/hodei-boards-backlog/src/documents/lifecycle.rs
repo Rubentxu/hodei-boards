@@ -130,6 +130,16 @@ impl DocumentStore {
             let file_path = self.file_path(existing);
             let original =
                 fs::read_to_string(&file_path).map_err(|error| io_error(&file_path, error))?;
+            let current_revision = sha256_hex(original.as_bytes());
+            if let Some(expected) = input.expected_revision.as_deref() {
+                if current_revision != expected {
+                    return Err(DocumentError::Conflict {
+                        id: existing.path.clone(),
+                        expected_revision: expected.to_string(),
+                        current_revision,
+                    });
+                }
+            }
             let current = parse_document(&original, Some(&existing.path))?;
             if current.kind != DocumentKind::File {
                 return Err(DocumentError::Validation(
@@ -143,7 +153,7 @@ impl DocumentStore {
                 input.content.as_deref(),
             )?;
             if updated != original {
-                let expected_preimage = sha256_hex(original.as_bytes());
+                let expected_preimage = current_revision;
                 let verify_owner = || -> Result<(), MutationError> {
                     if let Some(guard) = guard {
                         guard.ensure_owned().map_err(MutationError::Lock)?;
@@ -192,6 +202,18 @@ impl DocumentStore {
         updated.tags = tags;
         let old_path = self.file_path(existing);
         let original_source = fs::read_to_string(&old_path).ok();
+        if let (Some(expected), Some(source)) =
+            (input.expected_revision.as_deref(), original_source.as_deref())
+        {
+            let current_revision = sha256_hex(source.as_bytes());
+            if current_revision != expected {
+                return Err(DocumentError::Conflict {
+                    id: existing.id.clone(),
+                    expected_revision: expected.to_string(),
+                    current_revision,
+                });
+            }
+        }
         if let Some(source) = original_source.as_deref() {
             validate_document_frontmatter(guard, existing, &updated, source)?;
         }
