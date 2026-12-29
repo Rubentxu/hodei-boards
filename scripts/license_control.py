@@ -35,6 +35,16 @@ repository-root LICENSE when their expression equals
 [workspace.package] license. This checks presence and provenance,
 not legal equivalence of the text contents.
 
+A leaf with no root text may be covered by an attributed external
+text stored in the repo (default compat/evidence/hdb-278/texts/,
+override with --texts-dir). The registry file provenance.json must
+record, per text: crate, exact lock version, elected SPDX leaf,
+repo-relative file, sha256 of the file bytes, and a complete source
+(local-checkout with repo/commit/path, or url with url/ref). The
+control validates the record, the version against Cargo.lock and
+the sha256; an incomplete or mismatched record still blocks. A
+text is never borrowed from another component's package root.
+
 Vendor attribution: the vendored src/ tree must equal the registry
 src/ tree in the local cache after the single documented HDB-271
 normalization (usize::max_value() -> usize::MAX in
@@ -46,6 +56,7 @@ configuration error (never a traceback).
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -55,6 +66,8 @@ import tomllib
 from pathlib import Path
 
 HOST_TARGET = "x86_64-unknown-linux-gnu"
+TEXTS_REL_DIR = "compat/evidence/hdb-278/texts"
+PROVENANCE_FILE = "provenance.json"
 BINARY_PACKAGE = "hodei-boards"
 DESTINATIONS = [
     ("default", []),
@@ -526,6 +539,79 @@ def check_vendors(repo_root, patches, cache_lookup=None):
     return records, findings
 
 
+# --- Attributed external texts ---------------------------------------
+
+def load_external_registry(texts_dir):
+    """Index provenance.json entries by (crate, version, license).
+
+    Returns (index, global_errors). A missing registry is not an
+    error (no external texts); a malformed one blocks globally.
+    """
+    index = {}
+    errors = []
+    if texts_dir is None:
+        return index, errors
+    path = Path(texts_dir) / PROVENANCE_FILE
+    if not path.is_file():
+        return index, errors
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return index, ["provenance.json unreadable: %s" % exc]
+    entries = data.get("texts") if isinstance(data, dict) else None
+    if data.get("version") != 1 or not isinstance(entries, list):
+        return index, ["provenance.json schema version must be 1 with "
+                       "a texts list"]
+    for entry in entries:
+        if not isinstance(entry, dict):
+            errors.append("provenance entry is not an object: %r" % (entry,))
+            continue
+        key = (entry.get("crate"), entry.get("version"),
+               entry.get("license"))
+        index.setdefault(key, []).append(entry)
+    return index, errors
+
+
+def validate_external_entry(entry, texts_dir, crate, version, license_id):
+    """Returns (ok, reason). Validates one registry record fully."""
+    if entry.get("crate") != crate:
+        return False, "crate %r != %r" % (entry.get("crate"), crate)
+    if entry.get("version") != version:
+        return False, "version %r != lock version %r" % (
+            entry.get("version"), version)
+    if entry.get("license") != license_id:
+        return False, "license %r != elected leaf %r" % (
+            entry.get("license"), license_id)
+    sha = entry.get("sha256")
+    if not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{64}", sha)):
+        return False, "sha256 missing or malformed"
+    rel = entry.get("file")
+    if not isinstance(rel, str) or not rel or Path(rel).is_absolute() \
+            or ".." in Path(rel).parts:
+        return False, "file %r is not a safe relative path" % (rel,)
+    source = entry.get("source")
+    if not isinstance(source, dict):
+        return False, "source missing"
+    kind = source.get("kind")
+    if kind == "local-checkout":
+        for field in ("repo", "commit", "path"):
+            if not str(source.get(field) or "").strip():
+                return False, "source.%s missing" % field
+    elif kind == "url":
+        for field in ("url", "ref"):
+            if not str(source.get(field) or "").strip():
+                return False, "source.%s missing" % field
+    else:
+        return False, "source.kind %r unsupported" % (kind,)
+    target = Path(texts_dir) / rel
+    if not target.is_file():
+        return False, "text file %s not found" % rel
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    if digest != sha:
+        return False, "sha256 mismatch for %s" % rel
+    return True, ""
+
+
 # --- Inventory ------------------------------------------------------
 
 def context_labels(ctx_set):
@@ -541,7 +627,8 @@ def context_labels(ctx_set):
 
 def build_inventory(repo_root, lock, meta_by_dest, target,
                     workspace_license, patches, vendor_records,
-                    vendor_findings):
+                    vendor_findings, external_index=None,
+                    texts_dir=None, external_errors=None):
     repo_root = Path(repo_root)
     all_meta = meta_by_dest["all-features"]
     by_id = {p["id"]: p for p in all_meta["packages"]}
@@ -566,6 +653,12 @@ def build_inventory(repo_root, lock, meta_by_dest, target,
     vendor_by_name = {r["name"]: r for r in vendor_records}
     root_license = repo_root / "LICENSE"
     findings = list(vendor_findings)
+    for detail in external_errors or []:
+        findings.append({
+            "component": "(external registry)",
+            "category": "external-registry-invalid",
+            "detail": detail,
+        })
     components = []
     for pkg in sorted(all_meta["packages"],
                       key=lambda p: (p["name"], p["version"])):
@@ -605,6 +698,9 @@ def build_inventory(repo_root, lock, meta_by_dest, target,
         if pkg.get("license_file"):
             election = [{"license": None, "exception": None,
                          "covering_file": pkg["license_file"],
+                         "covering_kind": "root",
+                         "external_file": None, "external_sha256": None,
+                         "external_source": None,
                          "exception_covered": True}]
             if pkg["license_file"] not in files:
                 reasons.append("missing-text")
@@ -636,13 +732,39 @@ def build_inventory(repo_root, lock, meta_by_dest, target,
             if root_covered and "LICENSE" not in effective:
                 effective = ["LICENSE"] + effective
             covering = cover_election(required, effective)
+            external_notes = []
             for item in required:
                 hit = covering.get(item["license"])
-                exc_ok = exception_covered(item, hit, effective)
+                ext_entry = None
+                if hit is None and external_index is not None \
+                        and texts_dir is not None:
+                    key = (pkg["name"], pkg["version"], item["license"])
+                    candidates = external_index.get(key, [])
+                    if len(candidates) == 1:
+                        ok, why = validate_external_entry(
+                            candidates[0], texts_dir, pkg["name"],
+                            pkg["version"], item["license"])
+                        if ok:
+                            ext_entry = candidates[0]
+                            hit = "external:" + ext_entry["file"]
+                        else:
+                            external_notes.append(
+                                "%s: %s" % (item["license"], why))
+                    elif len(candidates) > 1:
+                        external_notes.append(
+                            "%s: ambiguous external registry entries"
+                            % item["license"])
+                exc_ok = exception_covered(
+                    item, hit, effective) if ext_entry is None else True
                 election.append({
                     "license": item["license"],
                     "exception": item["exception"],
                     "covering_file": hit,
+                    "covering_kind": ("external" if ext_entry is not None
+                                       else ("root" if hit else None)),
+                    "external_file": (ext_entry or {}).get("file"),
+                    "external_sha256": (ext_entry or {}).get("sha256"),
+                    "external_source": (ext_entry or {}).get("source"),
                     "exception_covered": exc_ok,
                 })
                 if hit is None:
@@ -654,11 +776,15 @@ def build_inventory(repo_root, lock, meta_by_dest, target,
                     "missing-text" in reasons:
                 missing = [e["license"] for e in election
                            if e["covering_file"] is None]
+                detail = ("no covering root text for %s "
+                          "(root files: %s)" % (", ".join(missing),
+                                                 ", ".join(files) or "none"))
+                if external_notes:
+                    detail += "; external registry: " + "; ".join(
+                        external_notes)
                 findings.append({
                     "component": pkg["name"], "category": "missing-text",
-                    "detail": "no covering root text for %s (root files: %s)"
-                              % (", ".join(missing),
-                                 ", ".join(files) or "none"),
+                    "detail": detail,
                 })
         for reason in reasons:
             if reason.startswith("missing-exception"):
@@ -722,8 +848,10 @@ def patch_path(patches, name):
 
 # --- Orchestration and report ---------------------------------------
 
-def run_check(repo_root, target):
+def run_check(repo_root, target, texts_dir=None):
     repo_root = Path(repo_root)
+    if texts_dir is None:
+        texts_dir = repo_root / TEXTS_REL_DIR
     if not (repo_root / "Cargo.lock").is_file():
         raise ToolError("no Cargo.lock under %s" % repo_root)
     lock = load_lock(repo_root)
@@ -733,10 +861,19 @@ def run_check(repo_root, target):
     for dest, args in DESTINATIONS:
         meta_by_dest[dest] = run_metadata(repo_root, target, args)
     vendor_records, vendor_findings = check_vendors(repo_root, patches)
+    external_index, external_errors = load_external_registry(texts_dir)
     inventory = build_inventory(
         repo_root, lock, meta_by_dest, target, workspace_license,
         patches, vendor_records, vendor_findings,
+        external_index=external_index, texts_dir=texts_dir,
+        external_errors=external_errors,
     )
+    inventory["external_texts"] = sorted(
+        (entry for entries in external_index.values()
+         for entry in entries),
+        key=lambda e: (str(e.get("crate")), str(e.get("version")),
+                       str(e.get("license"))))
+    inventory["texts_dir"] = str(texts_dir)
     inventory["lock_total"] = len(lock)
     inventory["cargo_version"] = cargo_version()
     inventory["binary_package"] = BINARY_PACKAGE
@@ -765,6 +902,8 @@ def render_report(inv):
         lines.append("vendor %-28s %s license=%r registry=%s"
                      % (vrec["name"], vrec["status"], vrec["license"],
                         vrec.get("registry_dir")))
+    lines.append("external attributed texts registered: %d"
+                 % len(inv.get("external_texts", [])))
     blocked = [c for c in inv["components"] if c["status"] != "ok"]
     lines.append("blocked components: %d" % len(blocked))
     for comp in blocked:
@@ -800,9 +939,13 @@ def main(argv=None):
                         help="cargo target triple (default: %(default)s)")
     parser.add_argument("--inventory-out",
                         help="write the JSON inventory to this path")
+    parser.add_argument("--texts-dir", default=None,
+                        help="attributed external texts directory "
+                             "(default: <repo-root>/" + TEXTS_REL_DIR + ")")
     args = parser.parse_args(argv)
     try:
-        inventory = run_check(args.repo_root, args.target)
+        inventory = run_check(args.repo_root, args.target,
+                              texts_dir=args.texts_dir)
     except ToolError as exc:
         print("license_control: error: %s" % exc, file=sys.stderr)
         return 2

@@ -239,5 +239,108 @@ class VendorTests(unittest.TestCase):
                             for f in findings))
 
 
+class ExternalTextTests(unittest.TestCase):
+    """Attributed external texts (compat/evidence/hdb-278/texts/)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        write_files(self.root, {"LICENSE": "MIT License\n"})
+        self.dep_dir = self.root / "registry" / "dep-1.0.0"
+        self.dep_dir.mkdir(parents=True)
+        self.texts = self.root / "texts"
+        self.text_rel = "dep-1.0.0/LICENSE-MIT"
+        self.text_body = "MIT License\n\nCopyright (c) 2026 Example\n"
+        write_files(self.texts, {self.text_rel: self.text_body})
+        import hashlib
+        self.sha = hashlib.sha256(
+            self.text_body.encode("utf-8")).hexdigest()
+        self.entry = {
+            "crate": "dep", "version": "1.0.0", "license": "MIT",
+            "file": self.text_rel, "sha256": self.sha,
+            "source": {"kind": "url",
+                       "url": "https://example.invalid/dep/LICENSE-MIT",
+                       "ref": "v1.0.0"},
+        }
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, entry=None, index=None):
+        packages = [
+            pkg("id-bin", "hodei-boards", "0.1.0", "MIT",
+                self.root / "crates" / "hodei-boards"),
+            pkg("id-dep", "dep", "1.0.0", "MIT OR Apache-2.0",
+                self.dep_dir,
+                source="registry+https://github.com/rust-lang/crates.io-index"),
+        ]
+        (self.root / "crates" / "hodei-boards").mkdir(
+            parents=True, exist_ok=True)
+        m = meta(packages, {"id-bin": [("id-dep", None)]},
+                 ["id-bin"])
+        meta_by_dest = {name: m for name, _ in lc.DESTINATIONS}
+        lock = {
+            ("hodei-boards", "0.1.0"): {"name": "hodei-boards",
+                                        "version": "0.1.0"},
+            ("dep", "1.0.0"): {
+                "name": "dep", "version": "1.0.0", "checksum": "abc123"},
+        }
+        if index is None:
+            index = {}
+            if entry is not None:
+                key = (entry["crate"], entry["version"], entry["license"])
+                index[key] = [entry]
+        return lc.build_inventory(
+            self.root, lock, meta_by_dest, lc.HOST_TARGET, "MIT",
+            [], [], [], external_index=index, texts_dir=self.texts)
+
+    def dep_component(self, inv):
+        return next(c for c in inv["components"] if c["name"] == "dep")
+
+    def test_valid_external_text_covers_leaf(self):
+        inv = self.build(entry=dict(self.entry))
+        dep = self.dep_component(inv)
+        self.assertEqual(dep["status"], "ok")
+        elected = dep["election"][0]
+        self.assertEqual(elected["covering_kind"], "external")
+        self.assertEqual(elected["external_file"], self.text_rel)
+        self.assertEqual(elected["external_sha256"], self.sha)
+
+    def test_missing_registry_entry_blocks(self):
+        inv = self.build()
+        self.assertEqual(self.dep_component(inv)["status"], "blocked")
+
+    def test_wrong_version_blocks(self):
+        entry = dict(self.entry, version="9.9.9")
+        inv = self.build(entry=entry)
+        self.assertEqual(self.dep_component(inv)["status"], "blocked")
+
+    def test_wrong_license_branch_blocks(self):
+        entry = dict(self.entry, license="Apache-2.0")
+        inv = self.build(entry=entry)
+        self.assertEqual(self.dep_component(inv)["status"], "blocked")
+
+    def test_sha_mismatch_blocks(self):
+        write_files(self.texts, {self.text_rel: "tampered\n"})
+        inv = self.build(entry=dict(self.entry))
+        dep = self.dep_component(inv)
+        self.assertEqual(dep["status"], "blocked")
+        self.assertTrue(any("sha256 mismatch" in f["detail"]
+                            for f in inv["findings"]))
+
+    def test_incomplete_source_blocks(self):
+        entry = dict(self.entry,
+                     source={"kind": "url", "url": "https://x.invalid/L"})
+        inv = self.build(entry=entry)
+        self.assertEqual(self.dep_component(inv)["status"], "blocked")
+
+    def test_path_escape_blocks(self):
+        ok, why = lc.validate_external_entry(
+            dict(self.entry, file="../escape"), self.texts,
+            "dep", "1.0.0", "MIT")
+        self.assertFalse(ok)
+        self.assertIn("relative path", why)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

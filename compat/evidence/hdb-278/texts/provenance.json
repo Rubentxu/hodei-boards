@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "texts": [
+    {
+      "crate": "hodei-authz",
+      "version": "0.1.2",
+      "license": "MIT",
+      "file": "hodei-authz-0.1.2/LICENSE-MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "kind": "local-checkout",
+        "repo": "hodei-authz (hodei-security-platform)",
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "path": "LICENSE-MIT"
+      }
+    },
+    {
+      "crate": "hodei-authz-axum",
+      "version": "0.2.1",
+      "license": "MIT",
+      "file": "hodei-authz-axum-0.2.1/LICENSE-MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "kind": "local-checkout",
+        "repo": "hodei-authz (hodei-security-platform)",
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "path": "LICENSE-MIT"
+      }
+    },
+    {
+      "crate": "hodei-derive",
+      "version": "0.1.0",
+      "license": "MIT",
+      "file": "hodei-derive-0.1.0/LICENSE-MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "kind": "local-checkout",
+        "repo": "hodei-authz (hodei-security-platform)",
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "path": "LICENSE-MIT"
+      }
+    },
+    {
+      "crate": "hodei-hrn",
+      "version": "0.2.1",
+      "license": "MIT",
+      "file": "hodei-hrn-0.2.1/LICENSE-MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "kind": "local-checkout",
+        "repo": "hodei-security-contracts (hodei-security-platform)",
+        "commit": "56c5ef31fac1b90b09d64d2c4a6968a0f3327aea",
+        "path": "LICENSE-MIT"
+      }
+    },
+    {
+      "crate": "cedar-policy",
+      "version": "4.16.0",
+      "license": "Apache-2.0",
+      "file": "cedar-policy-4.16.0/LICENSE",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b"
+      }
+    },
+    {
+      "crate": "cedar-policy-core",
+      "version": "4.16.0",
+      "license": "Apache-2.0",
+      "file": "cedar-policy-core-4.16.0/LICENSE",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b"
+      }
+    },
+    {
+      "crate": "cedar-policy-formatter",
+      "version": "4.16.0",
+      "license": "Apache-2.0",
+      "file": "cedar-policy-formatter-4.16.0/LICENSE",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b"
+      }
+    }
+  ]
+}
