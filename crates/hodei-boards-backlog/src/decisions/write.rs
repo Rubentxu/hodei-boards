@@ -327,6 +327,15 @@ impl DecisionStore {
         self.move_decision(id, "archive")
     }
 
+    /// Lists task, archived task and draft IDs that link to this decision in `documentation`.
+    pub fn linking_record_ids(&self, record: &Decision) -> Vec<String> {
+        let project_path = self.content_record_project_path(record);
+        let mut alternate = record.clone();
+        alternate.archived = !record.archived;
+        let alternate_project_path = self.content_record_project_path(&alternate);
+        self.list_records_documenting(&[project_path, alternate_project_path])
+    }
+
     /// Restores an archived decision to the decisions folder.
     pub fn restore_decision(&self, id: &str) -> Result<Option<DecisionChange>, DecisionError> {
         self.move_decision(id, "restore")

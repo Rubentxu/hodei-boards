@@ -1727,6 +1727,8 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/{id}/restore", post(restore_task))
         .route("/api/tasks/{id}/delete", axum::routing::delete(delete_task))
         .route("/api/tasks/{id}/demote", post(demote_task))
+        .route("/api/lifecycle/impact", get(get_lifecycle_impact))
+        .route("/api/lifecycle/delete", post(post_lifecycle_delete_confirmed))
         .route("/api/tasks/{id}/promote-answer", post(promote_answer))
         .route("/api/tasks/reorder", post(reorder_tasks))
         .route("/api/tasks/move", post(move_tasks))
@@ -7228,7 +7230,9 @@ fn lifecycle_task_error_response(error: LifecycleError, id: &str) -> Response {
         LifecycleError::TaskNotFound { .. } => {
             error_response(StatusCode::NOT_FOUND, &format!("Task {id} not found."))
         }
-        error @ (LifecycleError::Lock(_) | LifecycleError::AmbiguousDraft { .. }) => {
+        error @ (LifecycleError::Lock(_)
+        | LifecycleError::AmbiguousDraft { .. }
+        | LifecycleError::ConfirmationRequired { .. }) => {
             error_response(StatusCode::CONFLICT, &error.to_string())
         }
         error @ LifecycleError::Mutation(
@@ -7246,6 +7250,207 @@ fn lifecycle_task_error_response(error: LifecycleError, id: &str) -> Response {
             &format_error_for_web(&error.to_string()),
         ),
         error => error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    }
+}
+
+/// Serializes a `LifecycleImpact` report for the GUI/HTTP API.
+fn lifecycle_impact_json(impact: &lifecycle::LifecycleImpact) -> Value {
+    json!({
+        "kind": impact.kind.as_str(),
+        "id": impact.id,
+        "title": impact.title,
+        "action": impact.action.as_str(),
+        "archived": impact.archived,
+        "reversible": impact.reversible,
+        "scope": impact.scope,
+        "sourcePath": impact.source_path,
+        "destinationPath": impact.destination_path,
+        "idPolicy": impact.id_policy.as_str(),
+        "linkPolicy": impact.link_policy.as_str(),
+        "affectedLinks": impact.affected_links,
+        "subtasks": impact.subtasks,
+        "reservation": impact.reservation.as_ref().map(|r| json!({
+            "scope": r.scope,
+            "status": r.status,
+            "holder": r.holder,
+            "generation": r.generation,
+            "leaseExpiresAt": r.lease_expires_at,
+        })),
+        "blockingReasons": impact.blocking_reasons,
+        "restoreVsDeleteNote": impact.restore_vs_delete_note,
+        "policySummary": impact.policy_summary,
+    })
+}
+
+/// Returns the real lifecycle impact, link policy and reservation state before acting.
+async fn get_lifecycle_impact(
+    State(state): State<LocalApiState>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(kind_raw) = query.get("kind").map(String::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Missing required query param: kind");
+    };
+    let Some(id) = query.get("id").map(String::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Missing required query param: id");
+    };
+    let action_raw = query
+        .get("action")
+        .map(String::as_str)
+        .unwrap_or("delete");
+    let kind: lifecycle::LifecycleKind = match kind_raw.parse() {
+        Ok(kind) => kind,
+        Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+    };
+    let action: lifecycle::LifecycleAction = match action_raw.parse() {
+        Ok(action) => action,
+        Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+    };
+    let project = state.project.read().expect("project lock");
+    match lifecycle::inspect_lifecycle(&project, kind, id, action) {
+        Ok(impact) => json_response(StatusCode::OK, lifecycle_impact_json(&impact)),
+        Err(LifecycleError::TaskNotFound { .. } | LifecycleError::DraftNotFound { .. }) => {
+            error_response(StatusCode::NOT_FOUND, &format!("{kind} {id} not found."))
+        }
+        Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    }
+}
+
+/// Permanently deletes a record only after confirming target ID and irreversible effect.
+async fn post_lifecycle_delete_confirmed(
+    State(state): State<LocalApiState>,
+    body: axum::body::Bytes,
+) -> Response {
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(error) => {
+            return error_response(StatusCode::BAD_REQUEST, &format!("Invalid JSON: {error}"));
+        }
+    };
+    let Some(kind_raw) = payload.get("kind").and_then(Value::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Missing required field: kind");
+    };
+    let Some(id) = payload.get("id").and_then(Value::as_str) else {
+        return error_response(StatusCode::BAD_REQUEST, "Missing required field: id");
+    };
+    let kind: lifecycle::LifecycleKind = match kind_raw.parse() {
+        Ok(kind) => kind,
+        Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
+    };
+    let confirmation = lifecycle::DeleteConfirmation {
+        target_id: payload
+            .get("confirmTargetId")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        confirm_effect: payload
+            .get("confirmEffect")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    };
+    let project = state.project.read().expect("project lock");
+    let impact = match lifecycle::inspect_lifecycle(&project, kind, id, lifecycle::LifecycleAction::Delete) {
+        Ok(impact) => impact,
+        Err(LifecycleError::TaskNotFound { .. } | LifecycleError::DraftNotFound { .. }) => {
+            return error_response(StatusCode::NOT_FOUND, &format!("{kind} {id} not found."));
+        }
+        Err(error) => return error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    };
+    let error_with_impact = |error: LifecycleError| -> Response {
+        match error {
+            LifecycleError::ConfirmationRequired { .. } => json_response(
+                StatusCode::CONFLICT,
+                json!({
+                    "success": false,
+                    "error": error.to_string(),
+                    "impact": lifecycle_impact_json(&impact),
+                }),
+            ),
+            other => lifecycle_task_error_response(other, id),
+        }
+    };
+    match kind {
+        lifecycle::LifecycleKind::Task => match lifecycle::delete_task_confirmed(&project, id, &confirmation) {
+            Ok(outcome) => {
+                let mut changed = outcome.cleaned_task_ids.clone();
+                changed.push(outcome.task_id.clone());
+                state.forget_last_modified(&changed);
+                state.request_watch();
+                json_response(
+                    StatusCode::OK,
+                    json!({
+                        "success": true,
+                        "id": outcome.task_id,
+                        "cleanedTaskIds": outcome.cleaned_task_ids,
+                        "impact": lifecycle_impact_json(&impact),
+                    }),
+                )
+            }
+            Err(error) => error_with_impact(error),
+        },
+        lifecycle::LifecycleKind::Doc => match lifecycle::delete_document_confirmed(&project, id, &confirmation) {
+            Ok(Some(change)) => {
+                state.request_watch();
+                json_response(
+                    StatusCode::OK,
+                    json!({
+                        "success": true,
+                        "id": change.id,
+                        "listedAsDocumentingBy": change.listed_as_documenting_by,
+                        "impact": lifecycle_impact_json(&impact),
+                    }),
+                )
+            }
+            Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
+            Err(error) => error_with_impact(error),
+        },
+        lifecycle::LifecycleKind::Decision => match lifecycle::delete_decision_confirmed(&project, id, &confirmation) {
+            Ok(Some(change)) => {
+                state.request_watch();
+                json_response(
+                    StatusCode::OK,
+                    json!({
+                        "success": true,
+                        "id": change.id,
+                        "listedAsDocumentingBy": change.listed_as_documenting_by,
+                        "impact": lifecycle_impact_json(&impact),
+                    }),
+                )
+            }
+            Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
+            Err(error) => error_with_impact(error),
+        },
+        lifecycle::LifecycleKind::Milestone => {
+            let handling = match payload.get("taskHandling").and_then(Value::as_str) {
+                Some("keep") => milestones::TaskHandling::Keep,
+                Some("reassign") => milestones::TaskHandling::Reassign,
+                _ => milestones::TaskHandling::Clear,
+            };
+            let reassign_to = payload.get("reassignTo").and_then(Value::as_str);
+            match lifecycle::remove_milestone_confirmed(&project, id, handling, reassign_to, &confirmation) {
+                Ok(outcome) => {
+                    state.forget_last_modified(&outcome.updated_task_ids);
+                    state.request_watch();
+                    json_response(
+                        StatusCode::OK,
+                        json!({
+                            "success": true,
+                            "id": outcome.id,
+                            "message": remove_milestone_message(&outcome),
+                            "impact": lifecycle_impact_json(&impact),
+                        }),
+                    )
+                }
+                Err(error) => error_with_impact(error),
+            }
+        }
+        lifecycle::LifecycleKind::Draft => json_response(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "success": false,
+                "error": "Drafts do not support direct permanent deletion; promote or archive instead.",
+                "impact": lifecycle_impact_json(&impact),
+            }),
+        ),
     }
 }
 
@@ -12244,7 +12449,9 @@ impl CoreErrorResponse for LifecycleError {
             Self::TaskNotFound { .. } | Self::DraftNotFound { .. } => {
                 error_response(StatusCode::NOT_FOUND, &self.to_string())
             }
-            Self::AmbiguousDraft { .. } | Self::Lock(_) => {
+            Self::AmbiguousDraft { .. }
+            | Self::Lock(_)
+            | Self::ConfirmationRequired { .. } => {
                 error_response(StatusCode::CONFLICT, &self.to_string())
             }
             Self::Mutation(inner) => mutation_response(inner),

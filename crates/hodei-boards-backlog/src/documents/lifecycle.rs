@@ -317,6 +317,14 @@ impl DocumentStore {
     pub fn archive_document(&self, id: &str) -> Result<Option<DocumentChange>, DocumentError> {
         self.move_document(id, "archive")
     }
+    /// Lists task, archived task and draft IDs that link to this document in `documentation`.
+    pub fn linking_record_ids(&self, record: &Document) -> Vec<String> {
+        let project_path = self.content_record_project_path(record);
+        let mut alternate = record.clone();
+        alternate.archived = !record.archived;
+        let alternate_project_path = self.content_record_project_path(&alternate);
+        self.list_records_documenting(&[project_path, alternate_project_path])
+    }
     /// Restores an archived document to the same relative path under docs.
     pub fn restore_document(&self, id: &str) -> Result<Option<DocumentChange>, DocumentError> {
         self.move_document(id, "restore")
