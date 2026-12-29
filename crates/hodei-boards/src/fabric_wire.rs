@@ -1,7 +1,7 @@
 //! Real gRPC wire transport for the Fabric control adapter
 //! (HDB-38 / INT-02, AC5).
 //!
-//! Implements the [`FabricDriver`] seam over HTTP/2 against a
+//! Implements the [`crate::fabric_adapter::FabricDriver`] seam over HTTP/2 against a
 //! live Fabric northbound endpoint, using a tonic client
 //! generated at build time from the vendored pinned proto
 //! (`proto/fabric_control.proto`, byte-identical to Fabric
