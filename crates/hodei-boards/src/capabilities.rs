@@ -1832,6 +1832,7 @@ pub fn discover(request: &DiscoveryRequest) -> Value {
         "schemaVersion": CATALOG_SCHEMA_VERSION,
         "kind": "capability-discovery",
         "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "revision": crate::build_info::GIT_REVISION,
         "actor": request.actor,
         "profile": request.profile.as_str(),
         "requestedVersion": request.version,
@@ -2049,6 +2050,7 @@ pub fn discover_with_registry(request: &DiscoveryRequest, registry: &HandlerRegi
         "schemaVersion": CATALOG_SCHEMA_VERSION,
         "kind": "capability-discovery",
         "catalogVersion": CATALOG_SCHEMA_VERSION,
+        "revision": crate::build_info::GIT_REVISION,
         "actor": request.actor,
         "profile": request.profile.as_str(),
         "requestedVersion": request.version,
@@ -2323,7 +2325,7 @@ pub fn describe(id: &str, request: &DiscoveryRequest) -> Description {
 #[must_use]
 pub fn render_discover_plain(document: &Value) -> String {
     let mut out = format!(
-        "Capabilities catalog v{} for profile {} ({} available):\n",
+        "Capabilities catalog v{} for profile {} ({} available, revision {}):\n",
         document
             .get("catalogVersion")
             .and_then(Value::as_u64)
@@ -2333,6 +2335,10 @@ pub fn render_discover_plain(document: &Value) -> String {
             .and_then(Value::as_str)
             .unwrap_or("local"),
         document.get("count").and_then(Value::as_u64).unwrap_or(0),
+        document
+            .get("revision")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown"),
     );
     if document.get("versionStatus").and_then(Value::as_str) == Some("unsupported") {
         out.push_str(&format!(
@@ -2420,6 +2426,20 @@ mod tests {
             .iter()
             .filter_map(|entry| entry["id"].as_str().map(str::to_string))
             .collect()
+    }
+
+    #[test]
+    fn discover_documents_carry_the_build_revision() {
+        // HDB-275: the discovery document must carry the same source
+        // revision as --version and GET /api/capabilities, so batch
+        // manifests can cross every surface by SHA.
+        let document = discover(&local_request());
+        assert_eq!(document["revision"], json!(crate::build_info::GIT_REVISION));
+        let registered = discover_with_registry(&local_request(), &HandlerRegistry::default());
+        assert_eq!(
+            registered["revision"],
+            json!(crate::build_info::GIT_REVISION)
+        );
     }
 
     #[test]
