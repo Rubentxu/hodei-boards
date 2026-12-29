@@ -28,8 +28,11 @@ Modes: full run (default), ``--verify`` and offline ``--self-test``.
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -515,6 +518,54 @@ def prototype_label_probe(page: Any) -> dict[str, Any]:
         return page.evaluate(PROTOTYPE_LABEL_JS, ["Cartera", "Tareas"])
     except Exception as exc:
         return {"error": str(exc)[:200]}
+
+
+INTER_FACE_RE = re.compile(
+    r"@font-face\{font-family:Inter;src:url\(data:font/woff2;base64,([A-Za-z0-9+/=]+)\)"
+)
+
+
+def inter_woff2_fingerprint(css_text: str) -> dict[str, Any] | None:
+    """SHA-256/bytes of the Inter woff2 embedded as a data URI in CSS text.
+
+    Computed from the served CSS itself (never a declared constant): the
+    candidate side reads the embedded CSS asset whose bytes the manifest
+    proves identical to the served route; the prototype side reads the kit
+    HTML. Returns None when no Inter @font-face data URI is present."""
+    match = INTER_FACE_RE.search(css_text)
+    if not match:
+        return None
+    try:
+        raw = base64.b64decode(match.group(1), validate=True)
+    except Exception:
+        return None
+    return {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
+
+
+def served_inter_fingerprint() -> dict[str, Any] | None:
+    """Inter fingerprint from the CSS the binary serves.
+
+    The embedded asset is byte-identical to the served route (manifest
+    ``all_match`` plus per-file SHA-256, also enforced by the capability
+    traversal test), so hashing the data URI extracted from that CSS is
+    hashing the served font. Returns None when extraction fails."""
+    assets = REPO_ROOT / "crates" / "hodei-boards" / "assets" / "web"
+    manifest = json.loads((assets / "manifest.json").read_text(encoding="utf-8"))
+    css_name = next(
+        (name for name in manifest.get("assets", {}) if name.endswith(".css")), None
+    )
+    if css_name is None:
+        return None
+    css_sha = sha256_file(assets / css_name)
+    css_bytes = (assets / css_name).stat().st_size
+    entry = manifest["assets"][css_name]
+    if css_sha != entry.get("embedded_sha256") or css_bytes != entry.get("embedded_bytes"):
+        return None
+    fp = inter_woff2_fingerprint((assets / css_name).read_text(encoding="utf-8", errors="replace"))
+    if fp is not None:
+        fp["css_asset"] = css_name
+        fp["css_sha256"] = css_sha
+    return fp
 
 
 def capture_run(binary: Path, seed_root: Path, kit_root: Path, visual_rows: list[dict[str, str]],
@@ -1261,12 +1312,36 @@ def full_run(args: argparse.Namespace) -> int:
         # Font-isolation record: prototype computed styles/rects (from the
         # same-rasterizer diagnostic page) beside the candidate's, so any
         # residual pixel excess is attributable with evidence, not prose.
+        # Inter fingerprints computed from the CSS/HTML actually served or
+        # rendered (never a declared constant): candidate from the served
+        # CSS data URI, prototype from the kit HTML data URI.
+        inter_candidate = served_inter_fingerprint()
+        if inter_candidate is None:
+            integrity_failures.append("embedded Inter woff2 not extractable from served CSS")
+        proto_html = kit_root / "referencia" / "Hodei-Boards-Studio-Montanas.html"
+        inter_prototype = (
+            inter_woff2_fingerprint(proto_html.read_text(encoding="utf-8", errors="replace"))
+            if proto_html.is_file()
+            else None
+        )
+        inter_match = bool(
+            inter_candidate and inter_prototype
+            and inter_candidate["sha256"] == inter_prototype["sha256"]
+            and inter_candidate["bytes"] == inter_prototype["bytes"]
+        )
+        if inter_candidate and inter_prototype and not inter_match:
+            integrity_failures.append("candidate Inter woff2 differs from prototype Inter woff2")
         receipt["visual"]["font_isolation"] = {
             "prototype_dom": same_rasterizer.get("prototype_dom", {}),
             "candidate_styles_run1": run1.get("styles", {}),
-            "inter_woff2_sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
-            "inter_woff2_bytes": 49084,
-            "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype).",
+            "inter_woff2_sha256": inter_candidate["sha256"] if inter_candidate else None,
+            "inter_woff2_bytes": inter_candidate["bytes"] if inter_candidate else None,
+            "inter_css_asset": inter_candidate.get("css_asset") if inter_candidate else None,
+            "inter_css_sha256": inter_candidate.get("css_sha256") if inter_candidate else None,
+            "prototype_inter_woff2_sha256": inter_prototype["sha256"] if inter_prototype else None,
+            "prototype_inter_woff2_bytes": inter_prototype["bytes"] if inter_prototype else None,
+            "inter_matches_prototype": inter_match,
+            "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. Candidate SHA-256/bytes are computed from the data URI in the served CSS (embedded asset proven byte-identical to the served route by the bundle manifest), prototype SHA-256/bytes from the kit HTML data URI; inter_matches_prototype records their equality. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype).",
         }
         receipt["journeys"] = journeys
         journey_failures = [name for name, res in journeys.items()
@@ -1327,7 +1402,7 @@ def full_run(args: argparse.Namespace) -> int:
         pixel_exception = (
             "Pixel threshold vs immutable PNGs: kit rail PNGs are pixel-identical to a local render "
             "of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), "
-            "and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; FontFaceSet, "
+            "and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; SHA-256 computed from the served CSS data URI in visual.font_isolation, FontFaceSet, "
             "computed styles and DOM rects for both sides recorded in visual.font_isolation). Band "
             "percentages (texto_nav/paisaje/pie, code-computed in each case) are recorded per case in "
             "visual.run1[].bands. Any residual above 1% with identical font file, styles and rects is the "
