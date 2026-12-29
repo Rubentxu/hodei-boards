@@ -362,3 +362,5 @@ mod help;
 mod presentation;
 #[path = "sync_presentation/receipts.rs"]
 mod receipts;
+#[path = "sync_presentation/workspace_snapshot.rs"]
+mod workspace_snapshot;

@@ -11541,19 +11541,52 @@ fn print_sync_report_plain(report: &serde_json::Value) {
             .iter()
             .map(|item| (item.task_id.as_str(), item))
             .collect();
+    let local_receipt_by_task: std::collections::BTreeMap<&str, &serde_json::Value> = report
+        ["published"]["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|entry| Some((entry["taskId"].as_str()?, entry)))
+                .collect()
+        })
+        .unwrap_or_default();
     if let Some(items) = report["items"].as_array() {
         for item in items {
             let task_id = item["taskId"].as_str().unwrap_or("?");
             let shown = presented_by_id.get(task_id);
+            let rev = item["currentRevision"]
+                .as_str()
+                .and_then(|s| s.get(..12).or(Some(s)))
+                .unwrap_or("-");
+            let receipt_id = local_receipt_by_task
+                .get(task_id)
+                .and_then(|entry| entry["receiptId"].as_str())
+                .unwrap_or("-");
             println!(
-                "{} outcome={} disposition={} state={} remotePending={} reason={}",
+                "{} outcome={} disposition={} state={} remotePending={} revision={} receiptId={} reason={}",
                 task_id,
                 item["outcome"].as_str().unwrap_or("?"),
                 item["disposition"].as_str().unwrap_or("?"),
                 shown.map_or("prepared", |shown| shown.state.as_str()),
                 shown.is_none_or(|shown| shown.remote_pending()),
+                rev,
+                receipt_id,
                 item["reason"].as_str().unwrap_or("?")
             );
+            if let Some(conflicts) = item["conflicts"].as_array() {
+                for conflict in conflicts {
+                    println!(
+                        "  conflict field={} kind={} base={} local={} remote={} preservedCandidate={}",
+                        conflict["field"].as_str().unwrap_or("?"),
+                        conflict["kind"].as_str().unwrap_or("?"),
+                        conflict["base"],
+                        conflict["local"],
+                        conflict["remote"],
+                        item["preservedCandidate"].as_bool().unwrap_or(false),
+                    );
+                }
+            }
         }
     }
     for task_id in report["deletionsApplied"]
