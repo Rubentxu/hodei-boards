@@ -1,0 +1,259 @@
+{
+  "binarySha256": "71c1de00d31c5d8cf39af60af94c4705d9a9d13e0886c1b271d6b8fe73d41917",
+  "buildReceiptSha256": "3d7d5819d294aea369f2f9544fdce1e1266daedaebbbb493b2501d5febf5e163",
+  "builtAt": "2026-12-29T21:48:42Z",
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=73842564 kB (threshold 20971520); kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; podman=podman version 6.2.1",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 tag=localhost/hodei-boards:hdb297-9366d9492153 err=t\" time=\"2026-12-29T22:45:51+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-29T22:45:51+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "oci_build",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 cluster=hdb297 provider=podman cni=kindnetd(default) node=containerd://2.3.4 unit=v1.37.0; kindnetd=docker.io/kindest/kindnetd:v20260820-69b56db7; provisioner=docker.io/kindest/local-path-provisioner:v20260820-69b56db7; storageclass-provisioner=rancher.io/local-path; create-out= err=\u2264 3m0s for control-plane = Ready \u23f3 ... \u2713 Waiting \u2264 3m0s for control-plane = Ready \u23f3 \u2022 Ready after 17s \ud83d\udc9a Set kubectl context to \"kind-hdb297\" You can now use your cluster with: kubectl cluster-info --context kind-hdb297 --kubeconfig /tmp/muse-811dc235fc1b/hdb297-59cs8dif/kubeconfig Have a nice day! \ud83d\udc4b",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 container=hdb297-registry network=kind alias=registry host_port=127.0.0.1:52969 unauthenticated-loopback/kind-network-only healthy=True err=",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 pushed=127.0.0.1:52969/hodei-boards/image:hdb297 pulled-by-node-as=registry:5000/hodei-boards/image@sha256:<digest> manifest_digest=sha256:f3d02120b4bd807f8d7fef389dd466596462898cca9e2aafdf0441b6f2f03d34 err=20270 Copying blob sha256:3ca544078bb7a910ab6a0bc9413f75076db61af4ed0eb44bfba0aeeca5bee2ab Copying blob sha256:599732c39e9beb3a351f3a6e9700b1b35dbb277b19f4e66175fe015e9a046568 Copying config sha256:5b93e5e6b19d9e9bc28ff86bdf7c6b9aa27329bd5806e3aa1964d5d1de6f3c0e Writing manifest to image destination",
+      "id": "image_push_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kindnetd=default CNI; svc-dns CONNECTED=True (CONNECTED); direct-podIP CONNECTED=True",
+      "id": "cni_pod_to_pod",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "deny-all NP on server: ingress-blocked(timeout)=True in 5.7s err=cent call last): File \"<string>\", line 1, in <module> File \"/usr/local/lib/python3.12/socket.py\", line 865, in create_connection raise exceptions[0] File \"/usr/local/lib/python3.12/socket.py\", line 850, in create_connection sock.connect(sa) TimeoutError: timed out command terminated with exit code 1; egress-blocked=True err=ile \"/usr/local/lib/python3.12/socket.py\", line 978, in getaddrinfo for res in _socket.getaddrinfo(host, port, family, type, proto, flags): ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ socket.gaierror: [Errno -3] Temporary failure in name resolution command terminated with exit code 1; after NP removal CONNECTED=True err=",
+      "id": "networkpolicy_enforced",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 forbidden=True err=securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container \"c\" must set securityContext.capabilities.drop=[\"ALL\"]), runAsNonRoot != true (container \"c\" must not set securityContext.runAsNonRoot=false), runAsUser=0 (container \"c\" must not set runAsUser=0), seccompProfile (pod or container \"c\" must set securityContext.seccompProfile.type to \"RuntimeDefault\" or \"Localhost\")",
+      "id": "podsecurity_restricted_rejects",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm install private profile into restricted ns hodei-boards rc=0; rollout rc=0 out=Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; probes[startup,readiness,liveness]+image=/readyz /readyz /healthz registry:5000/hodei-boards/image@sha256:f3d02120b4bd807f8d7fef389dd466596462898cca9e2aafdf0441b6f2f03d34; pvc=Bound modes=[\"ReadWriteOncePod\"] volume=pvc-875aed7e-e833-46ff-b531-6721df9491b9 sc=standard",
+      "id": "app_install_ready",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; GET /api/capabilities=200 body=es\":{\"artifacts\":false,\"factory\":false,\"graph\":false},\"persistence\":{\"localProfile\":\"sqlite-journal\",\"hostedProfile\":\"postgres-behind-hosted-postgres-feature\"}}; POST /api/tasks=201 id=TASK-1 body=OfDoneItems\":[],\"description\":\"Creada en el ensayo HDB-297 via port-forward\",\"comments\":[],\"ordinal\":1000,\"filePath\":\"/var/lib/hodei-boards/backlog/tasks/task-1 - HDB-297-ensayo-tarea-persistente.md\"}; GET /api/tasks/TASK-1=200 title-present=True",
+      "id": "task_via_tunnel_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rollout restart rc=0; pod boards-hodei-boards-f5d77b85c-bt9jq -> boards-hodei-boards-687c8f8d5f-658j8; out=replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=",
+      "id": "restart_persistence",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; GET /api/capabilities=200 body=es\":{\"artifacts\":false,\"factory\":false,\"graph\":false},\"persistence\":{\"localProfile\":\"sqlite-journal\",\"hostedProfile\":\"postgres-behind-hosted-postgres-feature\"}}; GET /api/tasks/TASK-1=200 title-present=True",
+      "id": "task_via_tunnel_after-restart",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm upgrade bootstrap=false limits.memory=768Mi rc=0 out=Release \"boards\" has been upgraded. Happy Helming! NAME: boards LAST DEPLOYED: Tue Dec 29 22:47:50 2026 NAMESPACE: hodei-boards STATUS: deployed REVISION: 2 DESCRIPTION: Upgrade complete TEST SUITE: None err=; rollout rc=0 out=replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; history=REVISION UPDATED STATUS CHART APP VERSION DESCRIPTION | 1 Tue Dec 29 22:47:23 2026 superseded hodei-boards-0.2.0-rc.1 0.1.0 Install complete | 2 Tue Dec 29 22:47:50 2026 deployed hodei-boards-0.2.0-rc.1 0.1.0 Upgrade complete",
+      "id": "upgrade_persistence",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; GET /api/capabilities=200 body=es\":{\"artifacts\":false,\"factory\":false,\"graph\":false},\"persistence\":{\"localProfile\":\"sqlite-journal\",\"hostedProfile\":\"postgres-behind-hosted-postgres-feature\"}}; GET /api/tasks/TASK-1=200 title-present=True",
+      "id": "task_via_tunnel_after-upgrade",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "restricted-conforming pod admitted and Ready in restricted ns attacker: True (pod/attacker condition met)",
+      "id": "attacker_pod_runs",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "positive control attacker->npserver.svc CONNECTED=True err=; attacker->boards-hodei-boards.hodei-boards.svc.cluster.local:6420 blocked(timeout)=True in 5.7s err=cent call last): File \"<string>\", line 1, in <module> File \"/usr/local/lib/python3.12/socket.py\", line 865, in create_connection raise exceptions[0] File \"/usr/local/lib/python3.12/socket.py\", line 850, in create_connection sock.connect(sa) TimeoutError: timed out command terminated with exit code 1; chart NetworkPolicy deny-all ingress on boards-hodei-boards pods",
+      "id": "other_pod_cannot_connect",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "positive control attacker->example.com:80 CONNECTED=True err=; app pod exec busybox wget -T 5 -O /dev/null http://example.com/ rc=1 out= err=wget: bad address 'example.com' command terminated with exit code 1 (chart NetworkPolicy egress [])",
+      "id": "app_egress_blocked",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "pod=Pending reason=; scheduler event carries ReadWriteOncePod already in-use: True; describe-tail=rstable Node-Selectors: <none> Tolerations: node.kubernetes.io/not-ready:NoExecute op=Exists for 300s node.kubernetes.io/unreachable:NoExecute op=Exists for 300s Events: Type Reason Age From Message ---- ------ ---- ---- ------- Warning FailedScheduling 0s default-scheduler 0/1 nodes are available: 1 node(s) unavailable due to PersistentVolumeClaim with ReadWriteOncePod access mode already in-use by another pod. preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.",
+      "id": "second_mount_denied",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0 err=using podman due to KIND_EXPERIMENTAL_PROVIDER enabling experimental podman provider Deleting cluster \"hdb297\" ... Deleted nodes: [\"hdb297-control-plane\"]; kind get clusters contains hdb297: False ()",
+      "id": "cleanup_cluster_deleted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm -f rc=0; ps-filter still lists it: False",
+      "id": "cleanup_registry_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rmi localhost/hodei-boards:hdb297-9366d9492153 rc=0; rmi 127.0.0.1:52969/hodei-boards/image:hdb297 rc=0; rmi registry:5000/hodei-boards/image:hdb297 rc=0; leftover-hdb297-tags=[]",
+      "id": "cleanup_local_images",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind network inspect rc=0; attached containers=0 (shared provider network intentionally left in place) err=",
+      "id": "cleanup_kind_network",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "kubectl version --client -o json",
+    "helm version --short",
+    "podman --version",
+    "git rev-parse HEAD",
+    "git status --porcelain",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-297/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=9366d9492153 --pull=never -t localhost/hodei-boards:hdb297-9366d9492153 /tmp/muse-811dc235fc1b/hdb297-oci-stage-bnxxxp5d",
+    "kind delete cluster --name hdb297",
+    "kind create cluster --name hdb297 --config /tmp/muse-811dc235fc1b/hdb297-59cs8dif/kind-config.yaml --kubeconfig /tmp/muse-811dc235fc1b/hdb297-59cs8dif/kubeconfig --wait 180s",
+    "kubectl --context kind-hdb297 get node hdb297-control-plane -o jsonpath={.status.nodeInfo.containerRuntimeVersion} unit={.status.nodeInfo.kubeletVersion}",
+    "kubectl --context kind-hdb297 get ds kindnet -n kube-system -o jsonpath={.spec.template.spec.containers[0].image}",
+    "kubectl --context kind-hdb297 get pods -n local-path-storage -o jsonpath={.items[0].spec.containers[0].image}",
+    "kubectl --context kind-hdb297 get sc standard -o jsonpath={.provisioner}",
+    "podman inspect hdb297-control-plane --format {{json .NetworkSettings.Networks}}",
+    "podman rm -f hdb297-registry",
+    "podman run -d --name hdb297-registry --network kind --network-alias registry -p 127.0.0.1:52969:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb297-9366d9492153 127.0.0.1:52969/hodei-boards/image:hdb297",
+    "podman push --tls-verify=false 127.0.0.1:52969/hodei-boards/image:hdb297",
+    "kubectl --context kind-hdb297 apply -f -",
+    "kubectl --context kind-hdb297 apply -f -",
+    "kubectl --context kind-hdb297 apply -f -",
+    "kubectl --context kind-hdb297 wait --for=condition=Ready pod/npserver -n default --timeout=300s",
+    "kubectl --context kind-hdb297 wait --for=condition=Ready pod/npclient -n default --timeout=300s",
+    "kubectl --context kind-hdb297 exec npclient -n default -- python3 -c import socket;s=socket.create_connection(('npserver.default.svc.cluster.local',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 exec npclient -n default -- python3 -c import socket;s=socket.create_connection(('npserver.default.svc.cluster.local',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 get pod npserver -o jsonpath={.status.podIP}",
+    "kubectl --context kind-hdb297 exec npclient -n default -- python3 -c import socket;s=socket.create_connection(('10.244.0.5',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 apply -f -",
+    "kubectl --context kind-hdb297 exec npclient -n default -- python3 -c import socket;s=socket.create_connection(('npserver.default.svc.cluster.local',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 exec npserver -n default -- python3 -c import socket;s=socket.create_connection(('example.com',80),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 delete netpol deny-server",
+    "kubectl --context kind-hdb297 exec npclient -n default -- python3 -c import socket;s=socket.create_connection(('npserver.default.svc.cluster.local',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 create ns psatest",
+    "kubectl --context kind-hdb297 label ns psatest pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "kubectl --context kind-hdb297 apply -f - -n psatest",
+    "kubectl --context kind-hdb297 delete ns psatest --wait=true",
+    "kubectl --context kind-hdb297 create ns hodei-boards",
+    "kubectl --context kind-hdb297 label ns hodei-boards pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm install boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-297/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:f3d02120b4bd807f8d7fef389dd466596462898cca9e2aafdf0441b6f2f03d34 --set bootstrap=true",
+    "kubectl --context kind-hdb297 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "kubectl --context kind-hdb297 get deployment boards-hodei-boards -n hodei-boards -o jsonpath={.spec.template.spec.containers[0].startupProbe.httpGet.path} {.spec.template.spec.containers[0].readinessProbe.httpGet.path} {.spec.template.spec.containers[0].livenessProbe.httpGet.path} {.spec.template.spec.containers[0].image}",
+    "kubectl --context kind-hdb297 get pvc boards-hodei-boards-data -n hodei-boards -o jsonpath={.status.phase} modes={.spec.accessModes} volume={.spec.volumeName} sc={.spec.storageClassName}",
+    "kubectl --context kind-hdb297 get pods -n hodei-boards -l app.kubernetes.io/name=hodei-boards,app.kubernetes.io/instance=boards -o jsonpath={.items[0].metadata.name}",
+    "kubectl --context kind-hdb297 rollout restart deployment/boards-hodei-boards -n hodei-boards",
+    "kubectl --context kind-hdb297 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "kubectl --context kind-hdb297 get pods -n hodei-boards -l app.kubernetes.io/name=hodei-boards,app.kubernetes.io/instance=boards -o jsonpath={.items[0].metadata.name}",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-297/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:f3d02120b4bd807f8d7fef389dd466596462898cca9e2aafdf0441b6f2f03d34 --set bootstrap=false --set resources.limits.memory=768Mi",
+    "kubectl --context kind-hdb297 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb297 create ns attacker",
+    "kubectl --context kind-hdb297 label ns attacker pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "kubectl --context kind-hdb297 apply -f - -n attacker",
+    "kubectl --context kind-hdb297 wait --for=condition=Ready pod/attacker -n attacker --timeout=300s",
+    "kubectl --context kind-hdb297 exec attacker -n attacker -- python3 -c import socket;s=socket.create_connection(('npserver.default.svc.cluster.local',8000),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 exec attacker -n attacker -- python3 -c import socket;s=socket.create_connection(('boards-hodei-boards.hodei-boards.svc.cluster.local',6420),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 exec attacker -n attacker -- python3 -c import socket;s=socket.create_connection(('example.com',80),timeout=5);print('CONNECTED');s.close()",
+    "kubectl --context kind-hdb297 get pods -n hodei-boards -l app.kubernetes.io/name=hodei-boards,app.kubernetes.io/instance=boards -o jsonpath={.items[0].metadata.name}",
+    "kubectl --context kind-hdb297 exec pod/boards-hodei-boards-585658776-4kfps -n hodei-boards -- wget -T 5 -O /dev/null http://example.com/",
+    "kubectl --context kind-hdb297 exec pod/boards-hodei-boards-585658776-4kfps -n hodei-boards -- busybox wget -T 5 -O /dev/null http://example.com/",
+    "kubectl --context kind-hdb297 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb297 describe pod segundo-montaje -n hodei-boards",
+    "kubectl --context kind-hdb297 get pod segundo-montaje -n hodei-boards -o jsonpath={.status.phase} reason={.status.reason}",
+    "kubectl --context kind-hdb297 delete pod segundo-montaje -n hodei-boards --wait=true",
+    "kind delete cluster --name hdb297 --kubeconfig /tmp/muse-811dc235fc1b/hdb297-59cs8dif/kubeconfig",
+    "kind get clusters",
+    "podman rm -f hdb297-registry",
+    "podman ps -a --format {{.Names}} --filter name=hdb297-registry",
+    "podman rmi -f localhost/hodei-boards:hdb297-9366d9492153",
+    "podman rmi -f 127.0.0.1:52969/hodei-boards/image:hdb297",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb297",
+    "podman images --format {{.Repository}}:{{.Tag}}",
+    "podman network inspect kind"
+  ],
+  "host": {
+    "binarySha256": "71c1de00d31c5d8cf39af60af94c4705d9a9d13e0886c1b271d6b8fe73d41917",
+    "buildReceiptSha256": "3d7d5819d294aea369f2f9544fdce1e1266daedaebbbb493b2501d5febf5e163",
+    "cluster": {
+      "kindnetdImage": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+      "node": "containerd://2.3.4 unit=v1.37.0",
+      "provisionerImage": "docker.io/kindest/local-path-provisioner:v20260820-69b56db7",
+      "storageClassProvisioner": "rancher.io/local-path"
+    },
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "kubectlClient": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"38\",\n    \"gitVersion\": \"v1.38.0\",\n    \"gitCommit\": \"bc998a1c03da86cbfa27d4904077a94ac827033f\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"202",
+    "memAvailableKb": 73842564,
+    "podman": "podman version 6.2.1",
+    "sourceSha": "9366d9492153e4c615c49262777e6bb907f29d95"
+  },
+  "image": {
+    "manifestDigest": "sha256:f3d02120b4bd807f8d7fef389dd466596462898cca9e2aafdf0441b6f2f03d34",
+    "pullSource": "local registry:2 sibling on the kind network (host loopback publish for podman push); node pulled by digest via containerd mirror http://registry:5000 (see kind-config.yaml)",
+    "repository": "registry:5000/hodei-boards/image"
+  },
+  "notRun": [
+    "CSI-driver RWOP single-writer enforcement (CSI NodePublish): NOT_RUN, no CSI driver in this stack; RWOP denial is the kube-scheduler/binder mechanism, proven live",
+    "Cilium or other CNI port-forward compatibility: NOT_RUN; only kind's default kindnetd was exercised (port-forward worked there, through apiserver->kubelet, unaffected by NetworkPolicy)",
+    "Team profile (HDB-293 serve-team over TLS): NOT_RUN; private profile only, as the task allows",
+    "Multi-node cluster: NOT_RUN (single control-plane node)",
+    "External/non-loopback registry: NOT_RUN; registry:2 is loopback + kind-network only and unauthenticated, unlike the authenticated HDB-296 staging shape",
+    "kindnetd under docker provider: NOT_RUN (podman provider used)"
+  ],
+  "platform": {
+    "cluster": "hdb297",
+    "cni": "kindnetd (kind default, disableDefaultCNI=false); pod-to-pod and NetworkPolicy enforcement proven empirically",
+    "csiDriverObject": "none: kind's provisioner is the in-tree style external provisioner, not a CSI driver",
+    "podSecurity": "enforce=restricted on app/attacker namespaces",
+    "provider": "podman (KIND_EXPERIMENTAL_PROVIDER=podman; docker CLI on this host also targets Podman)",
+    "storage": "kind bundled local-path provisioner (rancher.io/local-path, StorageClass standard); PV accessModes=[ReadWriteOncePod]; single-pod enforcement by kube-scheduler volume binder"
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "passed": 22,
+    "total": 22
+  },
+  "sourceSha": "9366d9492153e4c615c49262777e6bb907f29d95",
+  "task": "HDB-297"
+}
