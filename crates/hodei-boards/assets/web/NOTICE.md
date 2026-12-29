@@ -305,7 +305,7 @@ recibo `hdb-20` registra la divergencia con el oráculo.
 Para que el cliente modificado no dependa de una rama externa ni de editar
 código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 `compat/oracle.lock` (`236629be15381f6c3694026854d6e53441b2280c`, versión
-`1.57.4`) se conservan como 14 parches ordenados en
+`1.57.4`) se conservan como 15 parches ordenados en
 [`patches/`](patches/), generados con `git format-patch` desde la cadena
 `hdb-wave-a` (`1c5a39cef456687db6bad428ab5312da5b43b7d8`, árbol idéntico a
 `hdb-66-papelera` `406eadb8`):
@@ -326,12 +326,45 @@ código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 | 0012 | HDB-237 | `9f09a7c` | `0012-feat-web-densidad-movimiento-teclado-y-dependencias-HDB.patch` | Densidad de tablero/lista, movimiento por teclado y badge de dependencias. |
 | 0013 | HDB-244 | — | `0013-fix-a11y-studio-teclado-ampliacion-lector-HDB-244.patch` | Teclado, ampliación al 200 %, lector de pantalla y avisos en Studio. |
 | 0014 | HDB-277 | `7174497` | `0014-feat-web-acerca-de-con-licencias-HDB-277.patch` | Sección About en Ajustes: MIT de Backlog.md, OFL completa de Geist y avisos transitivos del grafo JS (`src/web/lib/legal-notices.ts`). |
+| 0015 | HDB-309 | — | `0015-feat-web-marco-studio-completo-HDB-309.patch` | Marco Studio completo (R9-02): rail azul noche a ras de 234 px, marca Hodei Boards, selector de proyecto, 18 destinos en el orden de la referencia con iconos Lucide (ISC), paisaje decorativo, pie con actor local compartido, menú móvil y destinos declarados para las pantallas de tareas R9 posteriores. |
+
+
+## Marco Studio completo (HDB-309 / R9-02)
+
+El parche `0015` entrega solo el marco (frame): tokens, rutas y navegación
+completa con el paisaje original. El rail pasa a ocupar 234 px a ras (sin
+relleno ni radio externos cuando el marco Studio está activo), con la marca
+«Hodei Boards» (nube Lucide), la barra azul noche `#161e34`, el selector de
+proyecto («Proyecto activo», `studio-project-select`), los 18 destinos de la
+referencia en su orden (Cartera, Biblioteca y Mi trabajo; grupo «PROYECTO
+ACTIVO» con selector y Tareas, Planificación, Preguntas, Borradores,
+Documentos y Decisiones; grupo «COORDINACIÓN» con Agentes, Recetas y
+relevos, Ejecuciones, Revisiones, Sincronización, Estadísticas, Archivo y
+Ajustes), el sol y las montañas SVG decorativos (`aria-hidden`, fuera del
+orden de tabulación) y el pie con Recorridos y el actor local
+(`studio-actor-select`, misma clave `hodei-local-actor` que Coordinación y
+Mi trabajo). Los iconos de navegación son trazos Lucide (licencia ISC)
+copiados del prototipo; el resto del grafo JS no cambia.
+
+Rutas: cada destino abre su pantalla real existente (Cartera al overview del
+workspace o a la home del proyecto, Tareas con la disposición recordada,
+Planificación, Preguntas con el filtro de feedback, Borradores, Documentos,
+Decisiones, Mi trabajo, Estadísticas, Archivo y Ajustes) o una vista
+declarada (`StudioDeclaredView`) que nombra la tarea R9 responsable
+(Biblioteca R9-12, Agentes R9-18, Revisiones R9-20, Recetas y relevos R9-21,
+Ejecuciones R9-22, Sincronización R9-23 y Recorridos R9-26) sin simularla.
+Ninguna ruta antigua se pierde: el modo clásico (preferencia Studio
+desactivada) conserva su lista y todos los destinos clásicos siguen
+presentes en el marco. En el rail del marco no hay campo de búsqueda (Ctrl+K
+sigue abriendo el buscador; la cabecera con búsqueda es R9-03) y los toggles
+de tema y de marco viven compactos en la fila de marca. El menú móvil abre
+el mismo rail como drawer con botón «Menú» y devuelve el foco al cerrarlo.
 
 ### Verificación y manifiesto
 
 El script [`scripts/rebuild_web_bundle.py`](../../../../scripts/rebuild_web_bundle.py)
 extrae `compat/oracle.lock` en un directorio temporal limpio (sin modificar el
-checkout del oráculo), aplica los parches `0001..0014` en orden, ejecuta
+checkout del oráculo), aplica los parches `0001..0015` en orden, ejecuta
 `bun scripts/build.ts` offline con el `node_modules` del oráculo, normaliza
 `web/index.html` a las rutas declaradas en `src/interfaces/web_assets.rs` y
 verifica byte a byte contra los ficheros embebidos:
@@ -346,25 +379,26 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 451 839 | `32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 360 044 | `123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 316 | `1042ad2cee190648fa8a7966a55a075f5d58b74dda8c5a048b681ec88081fa03` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 365 431 | `b98d983bc1a3c7aa5c3c7cac0b9ae67d6740eb9ddd095f12308d9a0d2f89e74c` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 ### Diferencias justificadas respecto al oráculo sin modificar
 
-- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +75 584 bytes
-  (7 451 839 frente a 7 376 255). Corresponde íntegramente a los parches
-  `0001..0014` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo y About de licencias),
+- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +94 061 bytes
+  (7 470 316 frente a 7 376 255). Corresponde íntegramente a los parches
+  `0001..0015` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo, About de licencias y marco completo de HDB-309),
   más el plegado de `process.platform === "win32"` por Bun al compilar en
   Linux y el sufijo hash del chunk asignado por Bun.
 - **`index.html`:** Bun emite rutas relativas `../` y el sufijo hash de cada
   compilación; al normalizarlas a las constantes de `src/interfaces/web_assets.rs`
   el fichero coincide byte a byte (4 351 bytes).
-- **CSS:** difiere del fijado solo en las utilidades nuevas que usa la
-  sección About del parche `0014` (`whitespace-pre-wrap`, `break-words`,
-  `max-h-96`, `overflow-auto` en los bloques de texto; +45 bytes sobre el
-  CSS de la serie `0001..0013`). El favicon coincide byte a byte con el
-  oráculo fijado.
+- **CSS:** difiere del fijado en las utilidades nuevas que usa la sección
+  About del parche `0014` (`whitespace-pre-wrap`, `break-words`, `max-h-96`,
+  `overflow-auto` en los bloques de texto) y en los estilos de navegación
+  Studio de los parches `0011`, `0013` y `0015` (rail nocturno, marco a ras y
+  destinos del frame; +5 193 bytes sobre el CSS servido de la serie
+  `0001..0014`). El favicon coincide byte a byte con el oráculo fijado.
 - **Páginas auxiliares de Hodei (`assets/hodei/`):** `changes.html` (6 870 B),
   `changes.js` (43 221 B), `projects.html` (3 983 B) y `projects.js` (19 648 B)
   se sirven aparte desde `src/interfaces/local_api.rs`; no forman parte de este

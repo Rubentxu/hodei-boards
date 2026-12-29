@@ -1,0 +1,1661 @@
+From b6fcd4042155d75ef1c0fdca459e707f182633cd Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 21:01:47 +0100
+Subject: [PATCH] feat(web): marco Studio completo con 18 destinos y paisaje
+ (HDB-309)
+
+---
+ src/test/web-side-navigation-loading.test.tsx |  33 +-
+ src/test/web-studio-a11y.test.tsx             |   4 +-
+ src/test/web-studio-frame.test.tsx            | 103 ++++
+ src/test/web-studio-navigation.test.tsx       |  11 +-
+ src/web/App.tsx                               |  10 +
+ src/web/components/BrowserFrame.tsx           |  40 +-
+ src/web/components/SideNavigation.tsx         | 476 +++++++++++++++++-
+ src/web/components/StudioDeclaredView.tsx     |  37 ++
+ src/web/components/StudioIcons.tsx            | 183 +++++++
+ src/web/components/ThemeToggle.tsx            |   9 +-
+ src/web/lib/local-actor.ts                    |   8 +
+ src/web/lib/studio-frame.ts                   |  79 +++
+ src/web/lib/studio-navigation.ts              |   8 +
+ src/web/styles/studio-navigation.css          | 371 ++++++++++++++
+ 14 files changed, 1338 insertions(+), 34 deletions(-)
+ create mode 100644 src/test/web-studio-frame.test.tsx
+ create mode 100644 src/web/components/StudioDeclaredView.tsx
+ create mode 100644 src/web/components/StudioIcons.tsx
+ create mode 100644 src/web/lib/studio-frame.ts
+
+diff --git a/src/test/web-side-navigation-loading.test.tsx b/src/test/web-side-navigation-loading.test.tsx
+index 0022e70..0018d4a 100644
+--- a/src/test/web-side-navigation-loading.test.tsx
++++ b/src/test/web-side-navigation-loading.test.tsx
+@@ -65,7 +65,7 @@ const tasksEntry = (html: string): { href: string | null; current: string | null
+ 			},
+ 		})
+ 		.transform(html);
+-	const entry = links.find((link) => link.text.startsWith("Tasks"));
++	const entry = links.find((link) => link.text.startsWith("Tareas"));
+ 	return entry ?? { href: null, current: null, text: "" };
+ };
+ 
+@@ -116,14 +116,16 @@ describe("selected workspace project navigation", () => {
+ 					</WorkspaceProvider>
+ 				</ThemeProvider>,
+ 			);
+-			// The theme switch sits in the sidebar's foot in the workspace view too, as without a workspace file.
+-			expect(JSDOM.fragment(html).querySelector('button[aria-label="Switch to dark mode"]')).toBeTruthy();
+-			const pages = JSDOM.fragment(html).querySelector('[aria-label="beta pages"]');
++			// The theme switch sits in the Studio brand row in the workspace view too, as without a workspace file.
++			// Collapsed, the brand row instead carries the expand control.
++			if (!collapsed) expect(JSDOM.fragment(html).querySelector('button[aria-label="Switch to dark mode"]')).toBeTruthy();
++			else expect(JSDOM.fragment(html).querySelector('button[aria-label="Expand sidebar"]')).toBeTruthy();
++			const pages = JSDOM.fragment(html).querySelector('[data-testid="studio-rail"]');
+ 			expect(pages).toBeTruthy();
+ 			const expected = [
+-				["/board", "Tasks", "3"], ["/milestones", "Milestones", "4"], ["/drafts", "Drafts", "5"],
+-				["/documentation", "Docs", "1"], ["/decisions", "Decisions", "2"], ["/statistics", "Statistics", ""],
+-				["/settings", "Settings", ""],
++				["/board", "Tareas", "3"], ["/milestones", "Planificación", ""], ["/drafts", "Borradores", "5"],
++				["/documentation", "Documentos", ""], ["/decisions", "Decisiones", ""], ["/statistics", "Estadísticas", ""],
++				["/settings", "Ajustes", ""],
+ 			];
+ 			for (const [path, label, count] of expected) {
+ 				const link = pages?.querySelector(`a[href="${base}${path}"]`);
+@@ -142,21 +144,19 @@ describe("SideNavigation task loading", () => {
+ 	it("keeps navigation mounted while only the task count is loading", () => {
+ 		const loading = renderNavigation(true, 0);
+ 		expect(tasksEntry(loading).href).toBe("/board");
+-		expect(loading).toContain('aria-label="Loading task count"');
+-		expect(loading).toContain('aria-label="Loading document count"');
+-		expect(loading).toContain('aria-label="Loading decision count"');
++		expect(loading).toContain('aria-label="Loading Tareas count"');
+ 		expect(loading).not.toContain("No documents");
+ 		expect(loading).not.toContain("No decisions");
+ 
+ 		const loaded = renderNavigation(false, 3);
+ 		const loadedText = visibleText(loaded);
+-		// The entry's label followed by its count.
+-		expect(tasksEntry(loaded).text).toBe("Tasks3");
+-		expect(loadedText).toContain("Docs0");
+-		expect(loadedText).toContain("Decisions0");
++		// The entry's label followed by its count. Documentos and Decisiones carry no count chip in the Studio frame.
++		expect(tasksEntry(loaded).text).toBe("Tareas3");
++		expect(loadedText).toContain("Documentos");
++		expect(loadedText).not.toContain("Documentos0");
+ 		expect(loadedText).not.toContain("No documents");
+ 		expect(loadedText).not.toContain("No decisions");
+-		expect(loaded).not.toContain('aria-label="Loading task count"');
++		expect(loaded).not.toContain('aria-label="Loading Tareas count"');
+ 	});
+ 
+ 	it("offers one Tasks entry that is current on both layouts and opens the layout used last", () => {
+@@ -179,8 +179,7 @@ describe("SideNavigation task loading", () => {
+ 		const failed = renderNavigation(false, 0, new Error("corpus failed"));
+ 		expect(failed).toContain("Failed to load navigation");
+ 		expect(failed).toContain("Retry");
+-		expect(failed).toContain('aria-label="task count unavailable"');
+-		expect(failed).toContain('aria-label="document count unavailable"');
++		expect(failed).toContain('aria-label="Tareas count unavailable"');
+ 		expect(failed).not.toContain('aria-label="Loading task count"');
+ 		expect(failed).not.toContain("No documents");
+ 		expect(failed).not.toContain("No decisions");
+diff --git a/src/test/web-studio-a11y.test.tsx b/src/test/web-studio-a11y.test.tsx
+index dc2ac80..3c0c7f8 100644
+--- a/src/test/web-studio-a11y.test.tsx
++++ b/src/test/web-studio-a11y.test.tsx
+@@ -91,8 +91,10 @@ describe("Studio accessibility layer (HDB-244 / UXLAB-S23)", () => {
+ 		}
+ 
+ 		// Every button exposes an explicit type="button" and an accessible name (text or aria-label).
++		// The Studio frame (HDB-309) keeps only the brand-row theme and navigation toggles as
++		// buttons; destinations are links and search stays on Ctrl+K until the topbar task.
+ 		const buttons = Array.from(expandedDoc.querySelectorAll("button"));
+-		expect(buttons.length).toBeGreaterThanOrEqual(4);
++		expect(buttons.length).toBeGreaterThanOrEqual(2);
+ 		for (const button of buttons) {
+ 			expect(button.getAttribute("type")).toBe("button");
+ 			const name = (button.getAttribute("aria-label") ?? button.textContent ?? "").trim();
+diff --git a/src/test/web-studio-frame.test.tsx b/src/test/web-studio-frame.test.tsx
+new file mode 100644
+index 0000000..1bdd6aa
+--- /dev/null
++++ b/src/test/web-studio-frame.test.tsx
+@@ -0,0 +1,103 @@
++import { describe, expect, it, beforeEach } from "bun:test";
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++import { JSDOM } from "jsdom";
++import { renderToString } from "react-dom/server";
++import { MemoryRouter } from "react-router-dom";
++import SideNavigation from "../web/components/SideNavigation";
++import { ThemeProvider } from "../web/contexts/ThemeContext";
++
++const storage = new Map<string, string>();
++globalThis.localStorage = {
++	getItem: (key) => storage.get(key) ?? null,
++	setItem: (key, value) => storage.set(key, value),
++	removeItem: (key) => storage.delete(key),
++	clear: () => storage.clear(),
++	key: (index) => [...storage.keys()][index] ?? null,
++	get length() {
++		return storage.size;
++	},
++} as Storage;
++
++const renderSidebar = (path = "/board"): string =>
++	renderToString(
++		<ThemeProvider>
++			<MemoryRouter initialEntries={[path]}>
++				<SideNavigation taskCount={10} feedbackCount={1} milestoneCount={3} docs={[]} decisions={[]} isLoading={false} />
++			</MemoryRouter>
++		</ThemeProvider>,
++	);
++
++const readSrc = (rel: string) => readFileSync(resolve(import.meta.dir, rel), "utf8");
++
++describe("Studio frame (HDB-309 / R9-02)", () => {
++	beforeEach(() => {
++		storage.clear();
++		storage.set("backlog-theme", "light");
++	});
++
++	it("renders the 18 destinations in reference order with groups, selectors and actor footer", () => {
++		const dom = new JSDOM(renderSidebar("/board"));
++		const doc = dom.window.document;
++		const rail = doc.querySelector('[data-testid="studio-rail"]');
++		expect(rail).toBeTruthy();
++		expect(rail?.getAttribute("data-studio-nav")).toBe("true");
++		expect(doc.querySelector(".studio-brand-text")?.textContent).toContain("Hodei");
++		expect(doc.querySelector(".studio-brand-text")?.textContent).toContain("Boards");
++
++		const order = Array.from(doc.querySelectorAll("[data-studio-destination]")).map((el) => el.getAttribute("data-studio-destination"));
++		expect(order).toEqual([
++			"portfolio", "library", "mine",
++			"board", "plan", "feedback", "drafts", "docs", "adr",
++			"agents", "recipes", "execution", "review", "sync", "stats", "archive", "settings",
++			"guide",
++		]);
++		const labels = Array.from(doc.querySelectorAll("[data-studio-destination]")).map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").trim());
++		expect(labels[0]).toContain("Cartera");
++		expect(labels[3]).toContain("Tareas");
++		expect(labels[9]).toContain("Agentes");
++		expect(labels[17]).toContain("Recorridos");
++
++		const groups = Array.from(doc.querySelectorAll(".studio-nav-group")).map((el) => el.textContent?.trim());
++		expect(groups).toEqual(["PROYECTO ACTIVO", "COORDINACIÓN"]);
++
++		expect(doc.querySelector('[data-testid="studio-project-select"]')?.getAttribute("aria-label")).toBe("Proyecto activo");
++		expect(doc.querySelector('[data-testid="studio-actor-select"]')?.getAttribute("aria-label")).toBe("Actor local");
++		expect(doc.querySelector('[data-testid="studio-nav-board"]')?.getAttribute("aria-current")).toBe("page");
++		expect(doc.querySelector('[data-testid="my-work-open"]')).toBeTruthy();
++		expect(doc.querySelector('[data-testid="archived-open"]')).toBeTruthy();
++		// The rail search field is not part of the frame; Ctrl+K stays available.
++		expect(doc.querySelector('[data-testid="global-search-open"]')).toBeNull();
++	});
++
++	it("keeps the decorative landscape out of the accessibility tree and tab order", () => {
++		const dom = new JSDOM(renderSidebar("/board"));
++		const landscape = dom.window.document.querySelector('[data-testid="studio-landscape"]');
++		expect(landscape?.getAttribute("aria-hidden")).toBe("true");
++		expect(landscape?.querySelector("svg")?.getAttribute("focusable")).toBe("false");
++		expect(landscape?.querySelector("a, button, [tabindex]")).toBeNull();
++	});
++
++	it("registers declared routes for the destinations owned by later R9 tasks", () => {
++		const app = readSrc("../web/App.tsx");
++		for (const [path, task] of [
++			["library", "R9-12"], ["agents", "R9-18"], ["recipes", "R9-21"], ["execution", "R9-22"],
++			["review", "R9-20"], ["sync", "R9-23"], ["guide", "R9-26"],
++		] as const) {
++			expect(app).toContain(`path="${path}"`);
++			expect(app).toContain(task);
++		}
++		const declared = readSrc("../web/components/StudioDeclaredView.tsx");
++		expect(declared).toContain("studio-declared-view");
++		expect(declared).toContain("Ir a Tareas");
++	});
++
++	it("defines the flush 234px frame tokens in the Studio stylesheet", () => {
++		const css = readSrc("../web/styles/studio-navigation.css");
++		expect(css).toContain("--studio-navw: 234px");
++		expect(css).toContain("#161e34");
++		expect(css).toContain(".studio-frame-root");
++		expect(css).toContain(".studio-nav-item");
++		expect(css).toContain(".studio-nav-group");
++	});
++});
+diff --git a/src/test/web-studio-navigation.test.tsx b/src/test/web-studio-navigation.test.tsx
+index 255416a..ea9cc31 100644
+--- a/src/test/web-studio-navigation.test.tsx
++++ b/src/test/web-studio-navigation.test.tsx
+@@ -141,8 +141,15 @@ describe("Studio navigation layer (HDB-234 / UXLAB-S01)", () => {
+ 		expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+ 		expect(toggle?.getAttribute("aria-label")).toBe("Enable Studio navigation");
+ 
+-		// Identical route contract with and without Studio enabled.
+-		expect(classicLinks).toEqual(studioLinks);
++		// Route contract (HDB-309): every classic href still opens in Studio mode.
++		// Labels, order and the added destinations follow the reference frame, while
++		// disabling Studio restores the classic list exactly.
++		const studioHrefs = new Set(studioLinks.map((link) => link.href));
++		for (const link of classicLinks) expect(studioHrefs.has(link.href)).toBe(true);
++		expect(classicLinks.map((link) => link.href)).toEqual([
++			"/board", "/board?needsFeedback=true", "/milestones", "/drafts", "/documentation",
++			"/decisions", "/my-work", "/archived", "/statistics", "/settings",
++		]);
+ 	});
+ 
+ 	it("defines independent scroll, 1440x900 full landscape, short-height and forced-colors rules in CSS", () => {
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index aeecbc7..ac2f993 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -10,6 +10,7 @@ import { getDecisionStatusValues } from '../utils/decision-status';
+ import DraftsList from './components/DraftsList';
+ import ArchivedPage from './components/ArchivedPage';
+ import MyWorkPage from './components/MyWorkPage';
++import StudioDeclaredView from './components/StudioDeclaredView';
+ import Settings from './components/Settings';
+ import Statistics from './components/Statistics';
+ import MilestonesPage from './components/MilestonesPage';
+@@ -861,6 +862,15 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             )}
+             {projectRecordRoutes}
+             <Route path="settings" element={<Settings />} />
++            {/* Studio frame declared destinations (HDB-309): real routes that name
++                the later R9 task owning each screen instead of simulating it. */}
++            <Route path="library" element={<StudioDeclaredView viewKey="library" title="Biblioteca" taskRef="R9-12" />} />
++            <Route path="agents" element={<StudioDeclaredView viewKey="agents" title="Agentes" taskRef="R9-18" />} />
++            <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
++            <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
++            <Route path="review" element={<StudioDeclaredView viewKey="review" title="Revisiones" taskRef="R9-20" />} />
++            <Route path="sync" element={<StudioDeclaredView viewKey="sync" title="Sincronización" taskRef="R9-23" />} />
++            <Route path="guide" element={<StudioDeclaredView viewKey="guide" title="Recorridos" taskRef="R9-26" />} />
+             {canWrite
+               ? <Route path="*" element={<RouteNotFound to={landingPath} />} />
+               : <Route path="*" element={<Navigate to={landingPath} replace />} />}
+diff --git a/src/web/components/BrowserFrame.tsx b/src/web/components/BrowserFrame.tsx
+index a0528ff..61de5aa 100644
+--- a/src/web/components/BrowserFrame.tsx
++++ b/src/web/components/BrowserFrame.tsx
+@@ -1,6 +1,8 @@
+ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext";
+ import BrandMark from "./BrandMark";
++import { StudioIcons } from "./StudioIcons";
++import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from "../lib/studio-navigation";
+ 
+ const DRAWER_MEDIA_QUERY = "(width < 64rem)";
+ 
+@@ -21,6 +23,13 @@ export default function BrowserFrame({
+ 	const drawer = useRef<HTMLDialogElement>(null);
+ 	const openDrawerBtnRef = useRef<HTMLButtonElement>(null);
+ 	const [useDrawer, setUseDrawer] = useState(() => window.matchMedia?.(DRAWER_MEDIA_QUERY).matches ?? false);
++	// The Studio frame (HDB-309) sits flush: no outer padding, gap or panel rounding.
++	const [studioFrame, setStudioFrame] = useState<boolean>(() => readStudioNavigationEnabled());
++	useEffect(() => {
++		const update = (event: Event) => setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
+ 
+ 	const openDrawer = useCallback(() => {
+ 		const dialog = drawer.current;
+@@ -54,42 +63,53 @@ export default function BrowserFrame({
+ 	}, [addressBarLocation.key, closeDrawer]);
+ 
+ 	const sidebar = navigation(useDrawer ? { onCloseDrawer: closeDrawer } : {});
++	const MenuIcon = StudioIcons.menu;
+ 	return (
+-		<div className={`h-dvh flex gap-2 overflow-hidden p-2 ${useDrawer ? "flex-col" : ""}`}>
++		<div className={`h-dvh flex gap-2 overflow-hidden p-2 ${studioFrame ? "studio-frame-root" : ""} ${useDrawer ? "flex-col" : ""}`}>
+ 			{useDrawer ? (
+ 				<>
+ 					<dialog
+ 						ref={drawer}
+ 						id="backlog-navigation"
+ 						aria-label="Navigation menu"
+-						className="fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-80 max-w-full overflow-hidden border-e border-line bg-paper p-0 text-ink backdrop:bg-black/40"
++						className={`fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-80 max-w-full overflow-hidden border-e border-line bg-paper p-0 text-ink backdrop:bg-black/40 ${studioFrame ? "studio-frame-drawer" : ""}`}
+ 						onClick={(event) => {
+ 							if (event.target === event.currentTarget) closeDrawer();
+ 						}}
+ 					>
+ 						{sidebar}
+ 					</dialog>
+-					<header className="flex shrink-0 items-center gap-1">
++					<header className={studioFrame ? "flex shrink-0 items-center gap-1 px-2 pt-2 studio-frame-mobile-header" : "flex shrink-0 items-center gap-1"}>
+ 						<button
+ 							ref={openDrawerBtnRef}
+ 							type="button"
+ 							onClick={openDrawer}
+-							aria-label="Open navigation"
++							aria-label={studioFrame ? "Menú" : "Open navigation"}
+ 							aria-haspopup="dialog"
+ 							aria-controls="backlog-navigation"
+-							className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring"
++							data-testid={studioFrame ? "studio-menu-open" : undefined}
++							className={studioFrame
++								? "flex h-9 shrink-0 items-center gap-2 px-2 rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring studio-frame-menu-button"
++								: "flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring"}
+ 						>
+-							<svg aria-hidden="true" focusable="false" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+-								<path d="M3 6h18M3 12h18M3 18h18" strokeWidth="2" strokeLinecap="round" />
+-							</svg>
++							{studioFrame ? (
++								<>
++									<MenuIcon className="studio-frame-menu-icon" />
++									<span>Menú</span>
++								</>
++							) : (
++								<svg aria-hidden="true" focusable="false" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
++									<path d="M3 6h18M3 12h18M3 18h18" strokeWidth="2" strokeLinecap="round" />
++								</svg>
++							)}
+ 						</button>
+-						<BrandMark />
++						{!studioFrame && <BrandMark />}
+ 					</header>
+ 				</>
+ 			) : (
+ 				sidebar
+ 			)}
+-			<div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors duration-200">
++			<div className={`flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors duration-200 ${studioFrame ? "studio-frame-panel" : ""}`}>
+ 				{children}
+ 			</div>
+ 		</div>
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index def844e..e37b432 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -1,10 +1,25 @@
+ import { useWorkspace } from '../contexts/WorkspaceContext';
++import { usePageOwner } from '../contexts/ProjectContext';
+ import WorkspaceNavigation from './WorkspaceNavigation';
+ import { useState, useEffect, useCallback, useRef, memo, type ComponentType, type ReactNode } from 'react';
+ import { createPortal } from 'react-dom';
+ import { NavLink, useLocation } from 'react-router-dom';
+ import { Tooltip } from 'react-tooltip';
+-import { type Decision, type Document } from '../../types';
++import { type Decision, type Document, EntityType } from '../../types';
++import { ApiClient } from '../lib/api';
++import { projectPageBase } from '../lib/workspace';
++import { getPrefixForType } from '../../utils/prefix-config';
++import { LOCAL_ACTOR_CHANGED_EVENT, persistLocalActor, readStoredLocalActor } from '../lib/local-actor';
++import {
++	STUDIO_COORDINATION_DESTINATIONS,
++	STUDIO_FOOTER_DESTINATION,
++	STUDIO_PROJECT_DESTINATIONS,
++	STUDIO_TOP_DESTINATIONS,
++	declaredPathOf,
++	type StudioDestination,
++	type StudioDestinationKey,
++} from '../lib/studio-frame';
++import { StudioIcons } from './StudioIcons';
+ import { useBrowserAccess } from '../contexts/BrowserAccessContext';
+ import ErrorBoundary from './ErrorBoundary';
+ import { OpenQuestionsIcon } from './OpenQuestionsMark';
+@@ -197,6 +212,7 @@ const SideNavigation = memo(function SideNavigation({
+ 	const [searchOpen, setSearchOpen] = useState(false);
+ 	const [searchQuery, setSearchQuery] = useState('');
+ 	const searchTriggerRef = useRef<HTMLButtonElement>(null);
++	const searchOpenerRef = useRef<HTMLElement | null>(null);
+ 	const [version, setVersion] = useState<string>('');
+ 	const location = useLocation();
+ 
+@@ -238,9 +254,92 @@ const SideNavigation = memo(function SideNavigation({
+ 		};
+ 	}, [apiClient, location.pathname]);
+ 
++	// Studio frame data (HDB-309): the shared local actor, assignee options and
++	// per-actor counts from the tasks API, the context project's draft count, and
++	// workspace task prefixes for the project selector labels.
++	const pageOwner = usePageOwner();
++	const [storedActor, setStoredActor] = useState<string | null>(() => readStoredLocalActor());
++	const [actorOptions, setActorOptions] = useState<string[] | null>(null);
++	const [actorTaskCounts, setActorTaskCounts] = useState<Map<string, number>>(new Map());
++	const [draftCountLoaded, setDraftCountLoaded] = useState<number | null>(null);
++	const [projectPrefixes, setProjectPrefixes] = useState<Record<string, string>>({});
++	const studioContextProjectId = inWorkspace ? (workspace?.selectedId ?? workspace?.projects[0]?.id) : undefined;
++
++	useEffect(() => {
++		const syncActor = () => setStoredActor(readStoredLocalActor());
++		const onActorChanged = (event: Event) => {
++			const value = (event as CustomEvent<string>).detail;
++			setStoredActor(typeof value === 'string' && value.trim() ? value : readStoredLocalActor());
++		};
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++		window.addEventListener('storage', syncActor);
++		return () => {
++			window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++			window.removeEventListener('storage', syncActor);
++		};
++	}, []);
++
++	useEffect(() => {
++		if (!studioEnabled) return;
++		let active = true;
++		const targets: Array<string | undefined> = inWorkspace
++			? workspace!.projects.filter((project) => !project.error).map((project) => project.id)
++			: [undefined];
++		const clients = targets.map((id) => (id ? new ApiClient({ projectId: id }) : apiClient));
++		Promise.allSettled(clients.map((client) => client.fetchTasks())).then((results) => {
++			if (!active) return;
++			const options: string[] = [];
++			const counts = new Map<string, number>();
++			for (const result of results) {
++				if (result.status !== 'fulfilled') continue;
++				for (const task of result.value) {
++					if (task.source === 'archived') continue;
++					const isDraft = String(task.status ?? '').toLowerCase() === 'draft';
++					for (const raw of task.assignee ?? []) {
++						const name = String(raw ?? '').trim();
++						if (!name) continue;
++						if (!options.includes(name)) options.push(name);
++						if (!isDraft) counts.set(name, (counts.get(name) ?? 0) + 1);
++					}
++				}
++			}
++			setActorOptions(options);
++			setActorTaskCounts(counts);
++		});
++		const view = inWorkspace ? workspace!.projects.find((project) => project.id === studioContextProjectId) : undefined;
++		if (view?.draftCount !== undefined) {
++			setDraftCountLoaded(view.draftCount);
++		} else {
++			const contextClient = studioContextProjectId ? new ApiClient({ projectId: studioContextProjectId }) : apiClient;
++			contextClient.fetchDrafts()
++				.then((drafts) => { if (active) setDraftCountLoaded(drafts.length); })
++				.catch(() => {});
++		}
++		return () => { active = false; };
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [studioEnabled, apiClient, inWorkspace, workspace?.selectedId, studioContextProjectId, location.pathname]);
++
++	useEffect(() => {
++		if (!studioEnabled || !inWorkspace) return;
++		let active = true;
++		for (const project of workspace!.projects) {
++			if (project.error) continue;
++			new ApiClient({ projectId: project.id }).fetchConfig()
++				.then((config) => {
++					if (!active) return;
++					const prefix = getPrefixForType(EntityType.Task, config);
++					setProjectPrefixes((prev) => (prev[project.id] ? prev : { ...prev, [project.id]: prefix }));
++				})
++				.catch(() => {});
++		}
++		return () => { active = false; };
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [studioEnabled, inWorkspace, workspace?.projects]);
++
+ 	// Search opens in a dialog over the page. From the navigation drawer it closes the drawer first: the drawer is a modal
+ 	// dialog and would cover it.
+ 	const openSearch = useCallback(() => {
++		searchOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+ 		onCloseDrawer?.();
+ 		setSearchOpen(true);
+ 	}, [onCloseDrawer]);
+@@ -249,6 +348,8 @@ const SideNavigation = memo(function SideNavigation({
+ 		setSearchOpen(false);
+ 		if (searchTriggerRef.current?.isConnected) {
+ 			searchTriggerRef.current.focus();
++		} else if (searchOpenerRef.current?.isConnected) {
++			searchOpenerRef.current.focus();
+ 		}
+ 	}, []);
+ 
+@@ -327,6 +428,379 @@ const SideNavigation = memo(function SideNavigation({
+ 	const sidebarHeight = onCloseDrawer || studioEnabled ? 'h-full min-h-0' : 'min-h-full';
+ 	const sidebarSize = onCloseDrawer ? 'h-full min-h-0 w-full' : `${sidebarHeight} transition-all duration-300 motion-reduce:transition-none ${desktopSidebarSize}`;
+ 
++	// Studio frame (HDB-309): the reference rail with its 18 destinations, project
++	// selector and actor footer. Classic rendering below is untouched for the
++	// opt-out preference; both modes serve the same routes.
++	if (studioEnabled) {
++		const studioActor = storedActor ?? actorOptions?.[0] ?? null;
++		const studioActorOptionList = actorOptions ?? [];
++		const studioSelectOptions = studioActor && !studioActorOptionList.includes(studioActor)
++			? [studioActor, ...studioActorOptionList]
++			: studioActorOptionList;
++		const studioAvatarIndex = studioActor ? Math.max(0, studioActorOptionList.indexOf(studioActor)) : 0;
++		const studioMineCount = studioActor
++			? (actorTaskCounts.get(studioActor) ?? (actorOptions === null ? undefined : 0))
++			: undefined;
++		const studioDraftCount = (inWorkspace
++			? workspace!.projects.find((project) => project.id === studioContextProjectId)?.draftCount
++			: undefined) ?? draftCountLoaded ?? undefined;
++		const studioProjectOptions = inWorkspace
++			? workspace!.projects.filter((project) => !project.error).map((project) => ({
++				id: project.id,
++				label: `${project.name ?? projectPrefixes[project.id] ?? project.id} · ${projectPrefixes[project.id] ?? project.id.toUpperCase()}`,
++			}))
++			: pageOwner && pageOwner !== 'loading' && pageOwner !== 'workspace'
++				? [{ id: pageOwner.id ?? '__single__', label: `${pageOwner.name} · ${pageOwner.taskPrefix}` }]
++				: [];
++		const studioSelectedProjectId = workspace?.selectedId ?? studioProjectOptions[0]?.id ?? '';
++		const studioAnchorMode = inWorkspace && !workspace?.selectedId;
++		const studioContextBase = studioAnchorMode && studioContextProjectId ? projectPageBase(studioContextProjectId) : '';
++
++		const chooseStudioProject = (id: string) => {
++			if (!inWorkspace || !id) return;
++			const section = location.pathname;
++			const globalSections = ['/', '/library', '/my-work', '/guide', '/portfolio'];
++			const keep = globalSections.includes(section) ? tasksPath : section + location.search;
++			window.location.href = projectPageBase(id) + keep;
++		};
++		const chooseStudioActor = (value: string) => {
++			setStoredActor(value);
++			persistLocalActor(value);
++		};
++		const studioVisible: Record<StudioDestinationKey, boolean> = {
++			portfolio: true,
++			library: true,
++			mine: canWrite,
++			board: sections.tasks,
++			plan: sections.milestones,
++			feedback: sections.tasks,
++			drafts: canWrite,
++			docs: sections.docs,
++			adr: sections.decisions,
++			agents: true,
++			recipes: true,
++			execution: true,
++			review: true,
++			sync: true,
++			stats: sections.tasks,
++			archive: canWrite,
++			settings: true,
++			guide: true,
++		};
++		const studioCounts: Partial<Record<StudioDestinationKey, number | undefined>> = {
++			portfolio: inWorkspace ? workspace!.projects.length : 1,
++			mine: studioMineCount,
++			board: taskCount,
++			feedback: feedbackCount,
++			drafts: studioDraftCount,
++		};
++		const studioPathFor = (dest: StudioDestination): string => {
++			if (dest.key === 'portfolio') return '/';
++			if (dest.key === 'board') return tasksPath;
++			if (dest.key === 'feedback') return feedbackPath;
++			if (dest.projectPath) return dest.projectPath;
++			return declaredPathOf(dest.key);
++		};
++		const studioIsCurrent = (dest: StudioDestination): boolean => {
++			const p = location.pathname;
++			switch (dest.key) {
++				case 'portfolio': return p === '/' || p === '';
++				case 'board': return (p === tasksPath || p.startsWith(`${tasksPath}/`)) && !viewingFeedback;
++				case 'feedback': return viewingFeedback && (p === tasksPath || p.startsWith(`${tasksPath}/`));
++				case 'plan': return p === '/milestones' || p.startsWith('/milestones/');
++				case 'drafts': return p === '/drafts';
++				case 'docs': return p === '/documentation' || p.startsWith('/documentation/');
++				case 'adr': return p === '/decisions' || p.startsWith('/decisions/');
++				case 'stats': return p === '/statistics';
++				case 'archive': return p === '/archived';
++				case 'settings': return p === '/settings';
++				case 'mine': return p === '/my-work';
++				default: return p === declaredPathOf(dest.key);
++			}
++		};
++		const studioChip = (dest: StudioDestination) => {
++			const value = studioCounts[dest.key];
++			if (value === undefined && !isLoading && !error) return null;
++			const label = `${dest.label} count`;
++			if (isLoading) return <span className="studio-nav-count studio-nav-count-loading" aria-label={`Loading ${label}`} />;
++			if (error) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
++			return <span className="studio-nav-count">{value ?? 0}</span>;
++		};
++		const studioItem = (dest: StudioDestination) => {
++			if (!studioVisible[dest.key]) return null;
++			const Icon = StudioIcons[dest.key];
++			const current = studioIsCurrent(dest);
++			const testId = dest.key === 'mine' ? 'my-work-open' : dest.key === 'archive' ? 'archived-open' : `studio-nav-${dest.key}`;
++			const inner = (
++				<>
++					<Icon className="studio-nav-icon" />
++					<span className="studio-nav-label">{dest.label}</span>
++					{studioChip(dest)}
++				</>
++			);
++			if (isCollapsed) {
++				if (studioAnchorMode) {
++					const href = dest.key === 'portfolio' ? '/' : studioContextBase + studioPathFor(dest);
++					return (
++						<a
++							key={dest.key}
++							href={href}
++							data-testid={testId}
++							data-studio-destination={dest.key}
++							aria-label={dest.label}
++							title={dest.label}
++							aria-current={current ? 'page' : undefined}
++							className={`studio-nav-item studio-nav-item-collapsed ${current ? 'on' : ''}`}
++						>
++							<Icon className="studio-nav-icon" />
++						</a>
++					);
++				}
++				return (
++					<NavLink
++						key={dest.key}
++						to={studioPathFor(dest)}
++						data-testid={testId}
++						data-studio-destination={dest.key}
++						aria-label={dest.label}
++						title={dest.label}
++						aria-current={current ? 'page' : undefined}
++						className={`studio-nav-item studio-nav-item-collapsed ${current ? 'on' : ''}`}
++						onClick={() => onCloseDrawer?.()}
++					>
++						<Icon className="studio-nav-icon" />
++					</NavLink>
++				);
++			}
++			if (studioAnchorMode) {
++				const href = dest.key === 'portfolio' ? '/' : studioContextBase + studioPathFor(dest);
++				return (
++					<a
++						key={dest.key}
++						href={href}
++						data-testid={testId}
++						data-studio-destination={dest.key}
++						aria-current={current ? 'page' : undefined}
++						className={`studio-nav-item ${current ? 'on' : ''}`}
++					>
++						{inner}
++					</a>
++				);
++			}
++			return (
++				<NavLink
++					key={dest.key}
++					to={studioPathFor(dest)}
++					data-testid={testId}
++					data-studio-destination={dest.key}
++					aria-current={current ? 'page' : undefined}
++					className={`studio-nav-item ${current ? 'on' : ''}`}
++					onClick={() => onCloseDrawer?.()}
++				>
++					{inner}
++				</NavLink>
++			);
++		};
++		const CloudIcon = StudioIcons.cloud;
++		const studioToggle = (
++			<button
++				type="button"
++				onClick={toggleStudio}
++				data-testid="studio-nav-toggle"
++				aria-pressed={studioEnabled}
++				aria-label={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
++				title={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
++				className="flex size-6 shrink-0 items-center justify-center rounded-control focus-ring studio-brand-tool"
++			>
++				<svg
++					className="size-4"
++					viewBox="0 0 16 16"
++					fill="none"
++					stroke="currentColor"
++					strokeWidth="1.4"
++					strokeLinecap="round"
++					strokeLinejoin="round"
++					aria-hidden="true"
++					focusable="false"
++				>
++					<path d="M1.5 12.5 5.5 6.5l3 4 2.2-2.8 3.8 4.8z" />
++					<circle cx="11.2" cy="4.2" r="1.4" />
++				</svg>
++			</button>
++		);
++
++		return (
++			<ErrorBoundary>
++				<div
++					data-studio-nav="true"
++					data-testid="studio-rail"
++					className={`flex flex-col studio-rail ${isCollapsed ? 'studio-collapsed w-16' : onCloseDrawer ? 'h-full min-h-0 w-full' : 'h-full min-h-0'}`}
++				>
++					<div className={`studio-brand-row ${isCollapsed ? 'studio-brand-row-collapsed' : ''}`}>
++						{isCollapsed ? (
++							<>
++								<CloudIcon className="studio-brand-icon-collapsed" />
++								{onCloseDrawer ? (
++									<button
++										type="button"
++										onClick={onCloseDrawer}
++										className="flex size-8 shrink-0 items-center justify-center rounded-control focus-ring studio-brand-tool"
++										aria-label="Close navigation menu"
++									>
++										×
++									</button>
++								) : (
++									<button
++										type="button"
++										onClick={toggleCollapse}
++										className="flex size-8 shrink-0 items-center justify-center rounded-control focus-ring studio-brand-tool"
++										aria-label="Expand sidebar"
++										title="Expand sidebar"
++									>
++										<Icons.ChevronRight />
++									</button>
++								)}
++							</>
++						) : (
++							<>
++								<CloudIcon className="studio-brand-icon" />
++								<span className="studio-brand-text"><strong>Hodei</strong> Boards</span>
++								{onCloseDrawer ? (
++									<button
++										type="button"
++										onClick={onCloseDrawer}
++										className="flex size-8 shrink-0 items-center justify-center rounded-control focus-ring studio-brand-tool"
++										aria-label="Close navigation menu"
++									>
++										×
++									</button>
++								) : (
++									<span className="studio-brand-tools">
++										<ThemeToggle compact />
++										{studioToggle}
++									</span>
++								)}
++							</>
++						)}
++					</div>
++
++					{canSearch && isCollapsed && (
++						<div className="studio-collapsed-search">
++							<button
++								ref={searchTriggerRef}
++								type="button"
++								onClick={openSearch}
++								aria-haspopup="dialog"
++								aria-label="Search"
++								className="flex items-center justify-center p-2 rounded-control transition-colors duration-200 motion-reduce:transition-none focus-ring studio-brand-tool"
++								title="Search (⌘K)"
++								data-testid="global-search-open"
++							>
++								<Icons.Search />
++							</button>
++						</div>
++					)}
++
++					{isCollapsed ? (
++						<nav aria-label={inWorkspace ? 'Workspace' : 'Primary navigation'} className="studio-rail-scroll studio-rail-scroll-collapsed">
++							{error && onRetry && (
++								<div className="studio-nav-error-collapsed" role="alert">
++									<button
++										type="button"
++										onClick={onRetry}
++										aria-label="Failed to load navigation. Retry"
++										title="Failed to load navigation. Retry"
++									>
++										<span aria-hidden="true">!</span>
++										<span className="sr-only">Retry</span>
++									</button>
++								</div>
++							)}
++							{[...STUDIO_TOP_DESTINATIONS, ...STUDIO_PROJECT_DESTINATIONS, ...STUDIO_COORDINATION_DESTINATIONS].map(studioItem)}
++						</nav>
++					) : (
++						<nav aria-label={inWorkspace ? 'Workspace' : 'Primary navigation'} className="studio-rail-scroll">
++							{error && (
++								<div className="studio-nav-error" role="alert">
++									<p>Failed to load navigation</p>
++									{onRetry && (
++										<button type="button" onClick={onRetry}>
++											Retry
++										</button>
++									)}
++								</div>
++							)}
++							{STUDIO_TOP_DESTINATIONS.map(studioItem)}
++							<div className="studio-nav-group">PROYECTO ACTIVO</div>
++							<select
++								aria-label="Proyecto activo"
++								data-testid="studio-project-select"
++								className="studio-project-select"
++								value={studioSelectedProjectId}
++								disabled={!inWorkspace}
++								onChange={(event) => chooseStudioProject(event.target.value)}
++							>
++								{studioProjectOptions.length === 0 && <option value="" disabled>Cargando proyecto</option>}
++								{studioProjectOptions.map((option) => (
++									<option key={option.id} value={option.id}>{option.label}</option>
++								))}
++							</select>
++							{STUDIO_PROJECT_DESTINATIONS.map(studioItem)}
++							<div className="studio-nav-group">COORDINACIÓN</div>
++							{STUDIO_COORDINATION_DESTINATIONS.map(studioItem)}
++						</nav>
++					)}
++
++					{!isCollapsed && <StudioLandscape />}
++
++					<div className="studio-footer">
++						{isCollapsed ? (
++							<div className="studio-footer-collapsed">
++								{studioItem(STUDIO_FOOTER_DESTINATION)}
++								<span className={`studio-avatar av${studioAvatarIndex > 4 ? 0 : studioAvatarIndex}`} aria-hidden="true" title={studioActor ?? undefined}>
++									{studioActor ? studioActor.slice(0, 2).toUpperCase() : '—'}
++								</span>
++							</div>
++						) : (
++							<>
++								{studioItem(STUDIO_FOOTER_DESTINATION)}
++								<div className="studio-actor-row">
++									<span className={`studio-avatar av${studioAvatarIndex > 4 ? 0 : studioAvatarIndex}`} aria-hidden="true">
++										{studioActor ? studioActor.slice(0, 2).toUpperCase() : '—'}
++									</span>
++									<select
++										aria-label="Actor local"
++										data-testid="studio-actor-select"
++										className="studio-actor-select"
++										value={studioActor ?? ''}
++										onChange={(event) => chooseStudioActor(event.target.value)}
++									>
++										{studioSelectOptions.length === 0 && <option value="" disabled>Actor local</option>}
++										{studioSelectOptions.map((name) => (
++											<option key={name} value={name}>{name}</option>
++										))}
++									</select>
++								</div>
++							</>
++						)}
++					</div>
++					<Tooltip id="sidebar-tooltip" place="right" className="z-20" />
++					{searchOpen &&
++						createPortal(
++							<SearchDialog
++								query={searchQuery}
++								onQueryChange={setSearchQuery}
++								statuses={statuses}
++								tasksPath={tasksPath}
++								onClose={closeSearch}
++							/>,
++							document.body,
++						)}
++				</div>
++			</ErrorBoundary>
++		);
++	}
++
+ 	return (
+ 		<ErrorBoundary>
+ 			<div
+diff --git a/src/web/components/StudioDeclaredView.tsx b/src/web/components/StudioDeclaredView.tsx
+new file mode 100644
+index 0000000..edba4ab
+--- /dev/null
++++ b/src/web/components/StudioDeclaredView.tsx
+@@ -0,0 +1,37 @@
++import { Link } from 'react-router-dom';
++import { TASK_LAYOUT_PATHS, readRememberedTaskLayout } from '../lib/task-view';
++import type { StudioDestinationKey } from '../lib/studio-frame';
++
++/**
++ * Declared-state view for Studio frame destinations whose screen belongs to a
++ * later R9 task (HDB-309). It opens for real, names the owning task and links
++ * back to Tasks; it never simulates the future screen.
++ */
++export default function StudioDeclaredView({
++	viewKey,
++	title,
++	taskRef,
++}: {
++	viewKey: Exclude<StudioDestinationKey, 'portfolio' | 'mine' | 'board' | 'plan' | 'feedback' | 'drafts' | 'docs' | 'adr' | 'stats' | 'archive' | 'settings'>;
++	title: string;
++	taskRef: string;
++}) {
++	const tasksPath = TASK_LAYOUT_PATHS[readRememberedTaskLayout()];
++	return (
++		<div data-testid="studio-declared-view" data-view={viewKey} className="px-4 py-8">
++			<h1 className="text-xl font-semibold text-ink">{title}</h1>
++			<p className="max-w-prose py-4 text-sm text-ink-2">
++				Esta vista está declarada en el marco y su entrega corresponde a la tarea {taskRef}.
++				Todavía no hay una pantalla real detrás de este destino: cuando llegue, ocupará esta
++				misma ruta sin cambiar la navegación.
++			</p>
++			<Link
++				data-testid="studio-declared-view-tasks-link"
++				to={tasksPath}
++				className="text-sm font-medium text-ink hover:underline focus-ring"
++			>
++				Ir a Tareas
++			</Link>
++		</div>
++	);
++}
+diff --git a/src/web/components/StudioIcons.tsx b/src/web/components/StudioIcons.tsx
+new file mode 100644
+index 0000000..b5e8d45
+--- /dev/null
++++ b/src/web/components/StudioIcons.tsx
+@@ -0,0 +1,183 @@
++/**
++ * Lucide icon paths for the Studio navigation frame (HDB-309), copied from the
++ * Studio prototype icon set so the rail glyphs match the reference. Lucide is
++ * ISC licensed; paths are stroke icons rendered at 17px (30px for the brand).
++ */
++import type { ComponentType, ReactNode } from 'react';
++
++type IconProps = { className?: string };
++
++function Svg({ className, children }: IconProps & { children: ReactNode }) {
++	return (
++		<svg
++			className={className}
++			viewBox="0 0 24 24"
++			fill="none"
++			stroke="currentColor"
++			strokeWidth={2}
++			strokeLinecap="round"
++			strokeLinejoin="round"
++			aria-hidden="true"
++			focusable={false}
++		>
++			{children}
++		</svg>
++	);
++}
++
++export const StudioIcons: Record<string, ComponentType<IconProps>> = {
++	portfolio: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
++			<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
++			<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
++		</Svg>
++	),
++	library: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<rect width="8" height="18" x="3" y="3" rx="1" />
++			<path d="M7 3v18" />
++			<path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />
++		</Svg>
++	),
++	mine: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
++			<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11" />
++		</Svg>
++	),
++	board: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<rect width="18" height="18" x="3" y="3" rx="2" />
++			<path d="M8 7v7" />
++			<path d="M12 7v4" />
++			<path d="M16 7v9" />
++		</Svg>
++	),
++	plan: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<rect x="3" y="3" width="18" height="18" rx="2" />
++			<path d="M16 2v3" />
++			<path d="M3 9h18" />
++			<path d="M8 2v3" />
++			<path d="M17 13h-6" />
++			<path d="M13 17H7" />
++			<path d="M7 13h.01" />
++			<path d="M17 17h.01" />
++		</Svg>
++	),
++	feedback: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />
++			<path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" />
++			<path d="M12 17h.01" />
++		</Svg>
++	),
++	drafts: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z" />
++			<path d="M14.487 7.858A1 1 0 0 1 14 7V2" />
++			<path d="M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516" />
++			<path d="M8 18h1" />
++		</Svg>
++	),
++	docs: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M12 5v16" />
++			<path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
++		</Svg>
++	),
++	adr: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M12 3v18" />
++			<path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
++			<path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
++			<path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
++			<path d="M7 21h10" />
++		</Svg>
++	),
++	agents: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M12 8V4H8" />
++			<rect width="16" height="12" x="4" y="8" rx="2" />
++			<path d="M2 14h2" />
++			<path d="M20 14h2" />
++			<path d="M15 13v2" />
++			<path d="M9 13v2" />
++		</Svg>
++	),
++	recipes: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<rect width="8" height="8" x="3" y="3" rx="2" />
++			<path d="M7 11v4a2 2 0 0 0 2 2h4" />
++			<rect width="8" height="8" x="13" y="13" rx="2" />
++		</Svg>
++	),
++	execution: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" />
++			<circle cx="12" cy="12" r="10" />
++		</Svg>
++	),
++	review: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<circle cx="18" cy="18" r="3" />
++			<circle cx="6" cy="6" r="3" />
++			<path d="M13 6h3a2 2 0 0 1 2 2v7" />
++			<line x1="6" x2="6" y1="9" y2="21" />
++		</Svg>
++	),
++	sync: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++			<path d="M21 3v5h-5" />
++			<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++			<path d="M8 16H3v5" />
++		</Svg>
++	),
++	stats: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M5 21v-6" />
++			<path d="M12 21V3" />
++			<path d="M19 21V9" />
++		</Svg>
++	),
++	archive: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<rect width="20" height="5" x="2" y="3" rx="1" />
++			<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
++			<path d="M10 12h4" />
++		</Svg>
++	),
++	settings: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
++			<circle cx="12" cy="12" r="3" />
++		</Svg>
++	),
++	guide: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<circle cx="12" cy="12" r="10" />
++			<path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" />
++		</Svg>
++	),
++	cloud: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9" />
++		</Svg>
++	),
++	menu: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M4 5h16" />
++			<path d="M4 12h16" />
++			<path d="M4 19h16" />
++		</Svg>
++	),
++	x: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M18 6 6 18" />
++			<path d="m6 6 12 12" />
++		</Svg>
++	),
++};
++
+diff --git a/src/web/components/ThemeToggle.tsx b/src/web/components/ThemeToggle.tsx
+index 7fb59b8..5617efc 100644
+--- a/src/web/components/ThemeToggle.tsx
++++ b/src/web/components/ThemeToggle.tsx
+@@ -3,9 +3,10 @@ import { useTheme } from '../contexts/ThemeContext';
+ 
+ /**
+  * The theme switch at the foot of the sidebar: an outline icon at the size of the sidebar's other icons, in a button as
+- * tall as a sidebar row (a touch target in the drawer, compact from lg up).
++ * tall as a sidebar row (a touch target in the drawer, compact from lg up). The compact variant (HDB-309) fits the
++ * Studio frame brand row without changing the default footer rendering.
+  */
+-const ThemeToggle: React.FC = () => {
++const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+ 	const { theme, toggleTheme } = useTheme();
+ 	const label = `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`;
+ 
+@@ -14,7 +15,9 @@ const ThemeToggle: React.FC = () => {
+ 			type="button"
+ 			data-testid="theme-toggle"
+ 			onClick={toggleTheme}
+-			className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring lg:size-8"
++			className={compact
++				? "flex size-6 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring"
++				: "flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring lg:size-8"}
+ 			aria-label={label}
+ 			title={label}
+ 		>
+diff --git a/src/web/lib/local-actor.ts b/src/web/lib/local-actor.ts
+index 3ac9f11..3f0105b 100644
+--- a/src/web/lib/local-actor.ts
++++ b/src/web/lib/local-actor.ts
+@@ -21,10 +21,18 @@ export function loadLocalActor(): string {
+ 	return readStoredLocalActor() ?? "local";
+ }
+ 
++/** Window event fired when the shared local actor changes (HDB-309). */
++export const LOCAL_ACTOR_CHANGED_EVENT = "hodei-local-actor-changed";
++
+ export function persistLocalActor(value: string): void {
+ 	try {
+ 		localStorage.setItem(ACTOR_STORAGE_KEY, value);
+ 	} catch {
+ 		// Storage can be unavailable (private mode); the actor still applies for this visit.
+ 	}
++	try {
++		window.dispatchEvent(new CustomEvent(LOCAL_ACTOR_CHANGED_EVENT, { detail: value }));
++	} catch {
++		// Events are best-effort coordination between rail, My work and coordination.
++	}
+ }
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+new file mode 100644
+index 0000000..076ab7e
+--- /dev/null
++++ b/src/web/lib/studio-frame.ts
+@@ -0,0 +1,79 @@
++/**
++ * The Studio navigation frame (HDB-309 / R9-02): the 18 destinations of the
++ * reference rail in their reference order, with the real Rust route each one
++ * opens. Destinations whose screen belongs to a later R9 task open a declared
++ * view that names that task instead of simulating the screen (see
++ * StudioDeclaredView); every other destination keeps its pre-existing route.
++ */
++
++export type StudioDestinationKey =
++	| 'portfolio'
++	| 'library'
++	| 'mine'
++	| 'board'
++	| 'plan'
++	| 'feedback'
++	| 'drafts'
++	| 'docs'
++	| 'adr'
++	| 'agents'
++	| 'recipes'
++	| 'execution'
++	| 'review'
++	| 'sync'
++	| 'stats'
++	| 'archive'
++	| 'settings'
++	| 'guide';
++
++export interface StudioDestination {
++	key: StudioDestinationKey;
++	label: string;
++	/** Project-relative route for real screens; null when the screen is declared. */
++	projectPath: string | null;
++	/** The later R9 task that owns the screen, for declared destinations. */
++	declaredTask: string | null;
++}
++
++export const STUDIO_TOP_DESTINATIONS: StudioDestination[] = [
++	{ key: 'portfolio', label: 'Cartera', projectPath: null, declaredTask: null },
++	{ key: 'library', label: 'Biblioteca', projectPath: null, declaredTask: 'R9-12' },
++	{ key: 'mine', label: 'Mi trabajo', projectPath: '/my-work', declaredTask: null },
++];
++
++export const STUDIO_PROJECT_DESTINATIONS: StudioDestination[] = [
++	{ key: 'board', label: 'Tareas', projectPath: '/board', declaredTask: null },
++	{ key: 'plan', label: 'Planificación', projectPath: '/milestones', declaredTask: null },
++	{ key: 'feedback', label: 'Preguntas', projectPath: '/board?needsFeedback=true', declaredTask: null },
++	{ key: 'drafts', label: 'Borradores', projectPath: '/drafts', declaredTask: null },
++	{ key: 'docs', label: 'Documentos', projectPath: '/documentation', declaredTask: null },
++	{ key: 'adr', label: 'Decisiones', projectPath: '/decisions', declaredTask: null },
++];
++
++export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
++	{ key: 'agents', label: 'Agentes', projectPath: null, declaredTask: 'R9-18' },
++	{ key: 'recipes', label: 'Recetas y relevos', projectPath: null, declaredTask: 'R9-21' },
++	{ key: 'execution', label: 'Ejecuciones', projectPath: null, declaredTask: 'R9-22' },
++	{ key: 'review', label: 'Revisiones', projectPath: null, declaredTask: 'R9-20' },
++	{ key: 'sync', label: 'Sincronización', projectPath: null, declaredTask: 'R9-23' },
++	{ key: 'stats', label: 'Estadísticas', projectPath: '/statistics', declaredTask: null },
++	{ key: 'archive', label: 'Archivo', projectPath: '/archived', declaredTask: null },
++	{ key: 'settings', label: 'Ajustes', projectPath: '/settings', declaredTask: null },
++];
++
++export const STUDIO_FOOTER_DESTINATION: StudioDestination = {
++	key: 'guide',
++	label: 'Recorridos',
++	projectPath: null,
++	declaredTask: 'R9-26',
++};
++
++/** Route of a declared destination inside a project (its declared view). */
++export function declaredPathOf(key: StudioDestinationKey): string {
++	return `/${key}`;
++}
++
++export const STUDIO_GROUPS = [
++	{ id: 'project', label: 'PROYECTO ACTIVO' },
++	{ id: 'coordination', label: 'COORDINACIÓN' },
++] as const;
+diff --git a/src/web/lib/studio-navigation.ts b/src/web/lib/studio-navigation.ts
+index b3d1b22..65dc699 100644
+--- a/src/web/lib/studio-navigation.ts
++++ b/src/web/lib/studio-navigation.ts
+@@ -16,10 +16,18 @@ export function readStudioNavigationEnabled(): boolean {
+ 	}
+ }
+ 
++/** Window event fired when the Studio frame preference changes (HDB-309). */
++export const STUDIO_NAVIGATION_CHANGED_EVENT = 'hodei-studio-navigation-changed';
++
+ export function writeStudioNavigationEnabled(enabled: boolean): void {
+ 	try {
+ 		globalThis.localStorage?.setItem(STUDIO_NAVIGATION_STORAGE_KEY, enabled ? 'true' : 'false');
+ 	} catch {
+ 		// Storage may be unavailable in restricted browser contexts.
+ 	}
++	try {
++		globalThis.dispatchEvent(new CustomEvent(STUDIO_NAVIGATION_CHANGED_EVENT, { detail: enabled }));
++	} catch {
++		// Events are best-effort coordination for the shell frame.
++	}
+ }
+diff --git a/src/web/styles/studio-navigation.css b/src/web/styles/studio-navigation.css
+index aca4fce..2b43219 100644
+--- a/src/web/styles/studio-navigation.css
++++ b/src/web/styles/studio-navigation.css
+@@ -298,3 +298,374 @@ main > div,
+ 		outline-offset: 2px;
+ 	}
+ }
++
++/* Studio frame (HDB-309 / R9-02): the flush reference rail — 234px night-blue
++ * bar, brand, 18 destinations with groups and selectors, lavender landscape and
++ * actor footer. Values mirror the Studio prototype stylesheet (`#rail` rules)
++ * so the delivered region matches the reference within the R9-02 tolerances. */
++:root {
++	--studio-navw: 234px;
++}
++
++@media (max-width: 1190px) {
++	:root {
++		--studio-navw: 208px;
++	}
++}
++
++.studio-frame-root {
++	padding: 0;
++	gap: 0;
++}
++
++.studio-frame-panel {
++	border: 0;
++	border-radius: 0;
++}
++
++.studio-frame-drawer {
++	width: var(--studio-navw);
++	background: transparent;
++	border: 0;
++	box-shadow: 10px 0 60px rgba(0, 0, 0, 0.33);
++}
++
++.studio-frame-menu-button {
++	font-family: Inter, Arial, sans-serif;
++	font-size: 13px;
++	font-weight: 550;
++	color: #172239;
++}
++
++.studio-frame-menu-icon {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++[data-studio-nav="true"].studio-rail {
++	width: var(--studio-navw);
++	border-radius: 0;
++	font-family: Inter, Arial, sans-serif;
++	background: #161e34;
++	color: #e5e9f8;
++}
++
++[data-studio-nav="true"].studio-rail.studio-collapsed {
++	width: 64px;
++}
++
++.studio-brand-row {
++	display: flex;
++	align-items: center;
++	padding: 17px 20px;
++	font-size: 19px;
++	letter-spacing: -0.7px;
++	color: #e5e9f8;
++	flex: none;
++}
++
++.studio-brand-icon {
++	width: 30px;
++	height: 30px;
++	color: #b4a9ff;
++	flex: none;
++	margin-right: 8px;
++}
++
++.studio-brand-icon-collapsed {
++	width: 30px;
++	height: 30px;
++	color: #b4a9ff;
++	flex: none;
++}
++
++.studio-brand-text {
++	font-weight: 400;
++	white-space: nowrap;
++}
++
++.studio-brand-text strong {
++	font-weight: 700;
++}
++
++.studio-brand-tools {
++	margin-left: auto;
++	display: flex;
++	align-items: center;
++	gap: 2px;
++}
++
++.studio-brand-row-collapsed {
++	flex-direction: column;
++	gap: 6px;
++	padding: 10px 6px;
++	justify-content: center;
++}
++
++.studio-brand-tool {
++	color: #d4dcef;
++}
++
++.studio-brand-tool:hover {
++	background: #303a59;
++	color: #fff;
++}
++
++.studio-collapsed-search {
++	display: flex;
++	justify-content: center;
++	padding: 0 8px 8px;
++	flex: none;
++}
++
++[data-studio-nav="true"] .studio-rail-scroll {
++	flex: 1 1 auto;
++	min-height: 0;
++	overflow-y: auto;
++	overflow-x: hidden;
++	padding: 0 12px 12px;
++	scrollbar-width: thin;
++	scrollbar-color: transparent transparent;
++	overscroll-behavior: contain;
++}
++
++.studio-rail-scroll-collapsed {
++	padding: 0 8px 12px;
++}
++
++[data-studio-nav="true"] .studio-nav-item {
++	display: flex;
++	align-items: center;
++	gap: 10px;
++	width: 100%;
++	padding: 8px 12px;
++	margin: 2px 0;
++	background: none;
++	border: 0;
++	border-radius: 8px;
++	color: #d4dcef;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	text-align: left;
++	text-decoration: none;
++	min-height: 0;
++	height: auto;
++	overflow-wrap: normal;
++}
++
++[data-studio-nav="true"] .studio-nav-item:hover,
++[data-studio-nav="true"] .studio-nav-item.on,
++[data-studio-nav="true"] .studio-nav-item[aria-current="page"] {
++	background: #303a59;
++	color: #fff;
++}
++
++[data-studio-nav="true"] .studio-nav-item.on,
++[data-studio-nav="true"] .studio-nav-item[aria-current="page"] {
++	box-shadow: inset 3px 0 #ada1ff;
++}
++
++[data-studio-nav="true"] .studio-nav-item:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-nav-icon {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++.studio-nav-label {
++	white-space: nowrap;
++}
++
++.studio-nav-count {
++	margin-left: auto;
++	font-size: 11px;
++	color: #ccd4f4;
++	background: rgba(255, 255, 255, 0.08);
++	padding: 1px 6px;
++	border-radius: 5px;
++	line-height: 1.45;
++	flex: none;
++}
++
++.studio-nav-count-loading {
++	display: inline-block;
++	width: 20px;
++	height: 12px;
++	background: rgba(255, 255, 255, 0.18);
++}
++
++.studio-nav-item-collapsed {
++	justify-content: center;
++	width: auto;
++	padding: 8px;
++	margin: 2px auto;
++}
++
++.studio-nav-group {
++	color: #aab8d5;
++	font-size: 10px;
++	letter-spacing: 1.4px;
++	font-weight: 650;
++	margin: 17px 12px 6px;
++	line-height: 1.45;
++}
++
++[data-studio-nav="true"] .studio-project-select,
++[data-studio-nav="true"] .studio-actor-select {
++	font-family: Inter, Arial, sans-serif;
++	font-size: 13px;
++	background: #26314e;
++	color: #fff;
++	border: 1px solid #3e4a6b;
++	border-radius: 8px;
++	max-width: 100%;
++	line-height: 1.48;
++}
++
++[data-studio-nav="true"] .studio-project-select {
++	font-weight: 600;
++	width: 100%;
++	padding: 8px 11px;
++	margin: 10px 0 4px;
++	min-width: 0;
++}
++
++[data-studio-nav="true"] .studio-project-select:disabled {
++	color: #fff;
++	-webkit-text-fill-color: #fff;
++	opacity: 1;
++}
++
++[data-studio-nav="true"] .studio-actor-select {
++	font-weight: 600;
++	padding: 8px 11px;
++	margin: 0;
++	flex: 1;
++	min-width: 0;
++}
++
++[data-studio-nav="true"] .studio-project-select:focus-visible,
++[data-studio-nav="true"] .studio-actor-select:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++[data-studio-nav="true"] .studio-footer {
++	padding: 8px 12px;
++	border-top: 1px solid #34405c;
++	background: #161e34;
++}
++
++.studio-actor-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-avatar {
++	display: inline-grid;
++	place-items: center;
++	width: 26px;
++	height: 26px;
++	flex: none;
++	border-radius: 50%;
++	font-size: 11px;
++	font-weight: 700;
++	color: #313560;
++	background: #dbdcff;
++}
++
++.studio-avatar.av1 {
++	background: #ffdebf;
++	color: #793a22;
++}
++
++.studio-avatar.av2 {
++	background: #c9efe3;
++	color: #075547;
++}
++
++.studio-avatar.av3 {
++	background: #f6d8ea;
++	color: #743259;
++}
++
++.studio-avatar.av4 {
++	background: #cce8ff;
++	color: #164477;
++}
++
++.studio-footer-collapsed {
++	display: flex;
++	flex-direction: column;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-nav-error {
++	margin: 4px 0 8px;
++	padding: 12px;
++	border: 1px solid var(--studio-rail-border);
++	background: #232e50;
++	color: #f1f3fa;
++	border-radius: 8px;
++	font-size: 13px;
++}
++
++.studio-nav-error button {
++	margin-top: 8px;
++	padding: 4px 10px;
++	border: 1px solid var(--studio-rail-border);
++	border-radius: 6px;
++	background: #303a59;
++	color: #fff;
++	font: inherit;
++	cursor: pointer;
++}
++
++@media (min-height: 640px) and (max-height: 1000px) {
++	.studio-brand-row {
++		padding-block: 10px;
++	}
++
++	[data-studio-nav="true"] .studio-nav-item {
++		padding-block: 4.5px;
++		margin-block: 1px;
++	}
++
++	[data-studio-nav="true"] .studio-rail-scroll {
++		padding-bottom: 0;
++	}
++
++	.studio-nav-group {
++		margin-top: 9px;
++	}
++
++	[data-studio-nav="true"] .studio-footer {
++		padding-block: 6px;
++	}
++}
++
++.studio-nav-error-collapsed {
++	display: flex;
++	justify-content: center;
++	padding: 4px 0 8px;
++}
++
++.studio-nav-error-collapsed button {
++	width: 100%;
++	padding: 10px;
++	border: 1px solid var(--studio-rail-border);
++	border-radius: 8px;
++	background: #232e50;
++	color: #f1f3fa;
++	font: inherit;
++	font-weight: 700;
++	cursor: pointer;
++}
+-- 
+2.56.1
+
