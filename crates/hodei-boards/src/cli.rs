@@ -510,7 +510,7 @@ const AGENTS_HELP: &str = "Usage: backlog agents [options]\n\nmanage the short B
 const INSTRUCTIONS_HELP: &str = "Usage: hodei-boards instructions [options] [guide]\n\nShow Backlog.md workflow instructions.\n\nOptions:\n  --list     List available instruction guides\n  -h, --help Display this help\n";
 
 /// Guides printed by the instructions command, in the order of the oracle index.
-const CLI_INSTRUCTIONS: [(&str, &str, &str); 5] = [
+const CLI_INSTRUCTIONS: [(&str, &str, &str); 6] = [
     (
         "overview",
         "Required first read before answering any user request",
@@ -535,6 +535,11 @@ const CLI_INSTRUCTIONS: [(&str, &str, &str); 5] = [
         "init-required",
         "How to initialize Backlog.md in this directory",
         include_str!("../assets/cli-instructions/init-required.md"),
+    ),
+    (
+        "guided-tours",
+        "Isolated first-run tours linked to real capabilities",
+        include_str!("../assets/cli-instructions/guided-tours.md"),
     ),
 ];
 
@@ -676,7 +681,7 @@ fn run_instructions(args: &[String]) -> ExitCode {
     let guide = guide.expect("the presence of a guide was checked");
     let Some((_, _, text)) = CLI_INSTRUCTIONS.iter().find(|(key, _, _)| *key == guide) else {
         eprintln!("Unknown instruction guide: {guide}");
-        eprintln!("Valid guides: overview, task-creation, task-execution, task-finalization, init-required");
+        eprintln!("Valid guides: overview, task-creation, task-execution, task-finalization, init-required, guided-tours");
         eprintln!("Run \x60backlog instructions\x60 to see available guides.");
         return ExitCode::from(1);
     };

@@ -89,6 +89,9 @@ pub mod fabric_adapter;
 #[cfg(feature = "fabric-wire")]
 pub mod fabric_wire;
 pub mod federation;
+/// Isolated guided tours linked to `instructions.get` and real
+/// catalog capabilities, with denied-action alternatives (HDB-240).
+pub mod guided_tours;
 pub mod hosted;
 /// Hosted SQL claim provider over the operation journal (HDB-29).
 pub mod hosted_claims;
