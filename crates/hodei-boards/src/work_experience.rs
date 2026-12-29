@@ -50,7 +50,9 @@ use serde::Serialize;
 use crate::task_context;
 
 pub use panels::{
-    build_panels, panels_local, ContextPanel, EligibilityPanel, EvidencePanel, ExperiencePanels,
+    build_panels, check_review_revision_guard, inspector_review_local, panels_local,
+    panels_with_options_local, ContextPanel, CriterionStatus, EligibilityPanel, EvidencePanel,
+    ExperiencePanels, InspectorReviewSnapshot, PanelLoadOptions,
 };
 pub use presentation::{render_my_work_plain, render_parallel_plain};
 pub use queries::{

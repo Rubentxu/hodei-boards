@@ -6115,10 +6115,14 @@ async fn get_work_panels(
     if work_shell_scope_mismatch(&state, &scope).is_some() {
         return error_response(StatusCode::NOT_FOUND, "task not found");
     }
-    match crate::work_experience::panels_local(
+    let options = crate::work_experience::PanelLoadOptions::from_query(
+        params.get("include").map(String::as_str),
+    );
+    match crate::work_experience::panels_with_options_local(
         &project,
         &id,
         params.get("actor").map(String::as_str),
+        options,
     ) {
         Ok(panels) => json_response(
             StatusCode::OK,
