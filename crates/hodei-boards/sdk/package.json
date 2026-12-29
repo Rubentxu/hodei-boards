@@ -50,7 +50,7 @@
     "prepack": "tsc -p tsconfig.json",
     "test": "npm run build && node --test client.test.mjs console.test.mjs continuity.test.mjs recipe.test.mjs",
     "example": "npm run build && node dist/example.js",
-    "pack:check": "python3 ../../scripts/npm_pack_check.py"
+    "pack:check": "python3 ../../../scripts/npm_pack_check.py"
   },
   "devDependencies": {
     "typescript": "7.0.2"
