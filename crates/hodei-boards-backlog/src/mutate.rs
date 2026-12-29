@@ -11,7 +11,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use crate::config::{
     priority_options, project_values, task_type_values, BacklogConfig, ConfigNumber,
@@ -38,13 +38,12 @@ mod yaml_patch;
 
 use hodei_boards_core::extension::{ExtensionDocument, EXTENSION_KEY};
 pub(crate) use write_set::{
-    io_error, is_existing_path_collision, move_to_new_path, path_identity, rollback_renamed_path,
-    write_document_atomically, write_existing_file_atomically, write_existing_file_atomically_with,
+    io_error, is_existing_path_collision, move_to_new_path, write_document_atomically,
     write_new_file_owned, AtomicWrite,
 };
 pub(crate) use yaml_patch::{
     collect_unknown_frontmatter, collect_unknown_frontmatter_with, decode_yaml_key, is_owned_key,
-    line_without_eol, preserved_merge_conflict, preserved_merge_conflict_with, push_unique,
+    preserved_merge_conflict, preserved_merge_conflict_with, push_unique,
     replace_top_level_block, serialize_owned_frontmatter, split_document, top_level_key_of,
     validate_merged_owned_fields, validate_merged_owned_fields_with, validate_owned_yaml_fields,
     validate_owned_yaml_fields_with, validate_preserved_yaml, validate_preserved_yaml_with,
@@ -1008,113 +1007,6 @@ pub(crate) fn section_lines(text: &str, eol: &str) -> Vec<String> {
         .collect()
 }
 
-fn line_text(line: &str) -> &str {
-    line_without_eol(line)
-}
-
-fn find_section(lines: &[String], titles: &[&str]) -> Option<(usize, usize)> {
-    let mut start = None;
-    for (index, line) in lines.iter().enumerate() {
-        let text = line_text(line);
-        if let Some(rest) = text.strip_prefix("## ") {
-            if start.is_some() {
-                return start.map(|start_index| (start_index, index));
-            }
-            let heading = rest.trim();
-            if titles
-                .iter()
-                .any(|title| heading.eq_ignore_ascii_case(title))
-            {
-                start = Some(index);
-            }
-        } else if text.starts_with("# ") && start.is_some() {
-            return start.map(|start_index| (start_index, index));
-        }
-    }
-    start.map(|start_index| (start_index, lines.len()))
-}
-
-fn write_section(
-    body: &mut String,
-    titles: &[&str],
-    canonical_title: &str,
-    marker: &str,
-    content: Option<Vec<String>>,
-    blank_after_heading: bool,
-    eol: &str,
-) {
-    let mut lines: Vec<String> = body.split_inclusive('\n').map(str::to_string).collect();
-    if body.is_empty() {
-        lines.clear();
-    }
-    let begin_marker = format!("<!-- {marker}:BEGIN -->");
-    let end_marker = format!("<!-- {marker}:END -->");
-    let existing = find_section(&lines, titles);
-    match (existing, content) {
-        (Some((heading, end)), Some(content_lines)) => {
-            let mut begin_index = None;
-            let mut end_index = None;
-            for index in heading + 1..end {
-                let trimmed = line_text(&lines[index]).trim();
-                if trimmed == begin_marker {
-                    begin_index = Some(index);
-                } else if trimmed == end_marker && begin_index.is_some() {
-                    end_index = Some(index);
-                    break;
-                }
-            }
-            if let (Some(begin), Some(end_marker_index)) = (begin_index, end_index) {
-                let mut replacement: Vec<String> = Vec::new();
-                for line in content_lines {
-                    replacement.push(line);
-                }
-                lines.splice(begin + 1..end_marker_index, replacement);
-            } else {
-                let mut replacement: Vec<String> = Vec::new();
-                if blank_after_heading {
-                    replacement.push(eol.to_string());
-                }
-                replacement.push(format!("{begin_marker}{eol}"));
-                replacement.extend(content_lines);
-                replacement.push(format!("{end_marker}{eol}"));
-                lines.splice(heading + 1..end, replacement);
-            }
-        }
-        (Some((heading, end)), None) => {
-            let mut start = heading;
-            if start > 0 && line_text(&lines[start - 1]).trim().is_empty() {
-                start -= 1;
-            }
-            lines.drain(start..end);
-        }
-        (None, Some(content_lines)) => {
-            if content_lines.is_empty() {
-                return;
-            }
-            if !lines.is_empty()
-                && !line_text(lines.last().map(String::as_str).unwrap_or(""))
-                    .trim()
-                    .is_empty()
-            {
-                lines.push(eol.to_string());
-            }
-            lines.push(format!("## {canonical_title}{eol}"));
-            if blank_after_heading {
-                lines.push(eol.to_string());
-            }
-            lines.push(format!("{begin_marker}{eol}"));
-            lines.extend(content_lines);
-            lines.push(format!("{end_marker}{eol}"));
-        }
-        (None, None) => {}
-    }
-    let mut rebuilt = lines.concat();
-    if !rebuilt.is_empty() && !rebuilt.ends_with('\n') {
-        rebuilt.push_str(eol);
-    }
-    *body = rebuilt;
-}
-
 pub(crate) fn checklist_lines(items: &[ChecklistItem], eol: &str) -> Vec<String> {
     items
         .iter()
@@ -1140,21 +1032,6 @@ pub(crate) fn checklist_lines(items: &[ChecklistItem], eol: &str) -> Vec<String>
             )
         })
         .collect()
-}
-
-fn reindex(items: &mut [ChecklistItem]) {
-    for (index, item) in items.iter_mut().enumerate() {
-        item.index = index as u32 + 1;
-    }
-}
-
-fn validate_index(index: usize, len: usize, label: &str) -> Result<(), MutationError> {
-    if index == 0 || index > len {
-        return Err(MutationError::Validation(format!(
-            "Invalid index: {index}. {label} index {index} not found."
-        )));
-    }
-    Ok(())
 }
 
 pub(crate) fn parse_checklist_items(items: &[String]) -> Vec<ChecklistItem> {
@@ -3416,8 +3293,10 @@ fn resolve_target_path(
 
 #[cfg(test)]
 mod rollback_tests {
+    use super::write_set::{path_identity, rollback_renamed_path};
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     static ROLLBACK_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -3613,8 +3492,10 @@ mod rollback_tests {
 
 #[cfg(test)]
 mod fencing_tests {
+    use super::write_set::{write_existing_file_atomically, write_existing_file_atomically_with};
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 

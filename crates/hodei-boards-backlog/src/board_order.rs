@@ -108,45 +108,6 @@ fn calculate_new_ordinal(previous: Option<i64>, next: Option<i64>, step: i64) ->
     }
 }
 
-/// Ordinals for a block of moved tasks between two neighbours.
-fn calculate_block_ordinals(
-    previous: Option<i64>,
-    next: Option<i64>,
-    count: usize,
-    step: i64,
-) -> (Vec<f64>, bool) {
-    let base = previous.unwrap_or(0) as f64;
-    let positions: Vec<f64> = (1..=count).map(|index| index as f64).collect();
-    let Some(next_ordinal) = next else {
-        let ordinals: Vec<f64> = positions
-            .iter()
-            .map(|position| base + step as f64 * position)
-            .collect();
-        let requires = ordinals.iter().any(|ordinal| !ordinal.is_finite());
-        return (ordinals, requires);
-    };
-    let gap = next_ordinal as f64 - base;
-    if gap <= EPSILON {
-        let ordinals: Vec<f64> = positions
-            .iter()
-            .map(|position| base + step as f64 * position)
-            .collect();
-        return (ordinals, true);
-    }
-    let step_size = gap / (count as f64 + 1.0);
-    let ordinals: Vec<f64> = positions
-        .iter()
-        .map(|position| base + step_size * position)
-        .collect();
-    let requires = ordinals.iter().any(|ordinal| {
-        !ordinal.is_finite()
-            || *ordinal <= base + EPSILON
-            || *ordinal >= next_ordinal as f64 - EPSILON
-            || (previous.is_none() && *ordinal <= 0.0)
-    });
-    (ordinals, requires)
-}
-
 /// Reassigns ordinals that collide or arrive without one.
 fn resolve_ordinal_conflicts(
     tasks: &[Task],

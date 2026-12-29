@@ -5,7 +5,6 @@
 //! - `identity` — prefix, numeric-body, equality, canonicalization,
 //!   resolution and oracle ordering of task IDs.
 //! - `frontmatter` — frontmatter scalar/flow/block decoding.
-//! - `sections` — body section and checklist extraction helpers.
 //! - `parse` — date/priority normalization and `parse_task`, which
 //!   assembles the normalized model (unknown fields preserved on it).
 //! - `serialize` — the rebuildable on-disk cache bytes: the only
@@ -32,7 +31,6 @@ use crate::project::ProjectContext;
 mod frontmatter;
 mod identity;
 mod parse;
-mod sections;
 mod serialize;
 
 #[cfg(test)]
@@ -453,6 +451,7 @@ pub fn parse_task_file(path: &Path) -> Result<Option<Task>, TaskError> {
 /// semantics). When the manifest changed, the new cache is published
 /// atomically; every cache failure is ignored and degrades to the same
 /// tasks the direct read would return.
+#[cfg(test)]
 fn read_task_dir_cached(
     directory: &Path,
     archived: bool,
@@ -481,7 +480,7 @@ fn read_task_dir_cached(
 }
 
 /// Resolves entries against already-statted stamps and already-decoded
-/// cache entries. Split from [`read_task_dir_cached`] so the directory
+/// cache entries. Split from `read_task_dir_cached` so the directory
 /// reader can overlap listing and stat with the cache decode.
 fn read_task_dir_resolved(
     directory: &Path,
