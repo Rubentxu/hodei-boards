@@ -7243,16 +7243,19 @@ async fn post_lifecycle_delete_confirmed(
         }
         Err(error) => return error_response(StatusCode::BAD_REQUEST, &error.to_string()),
     };
-    if let Err(error) = confirmation.validate(&impact, &project) {
-        return json_response(
-            StatusCode::CONFLICT,
-            json!({
-                "success": false,
-                "error": error.to_string(),
-                "impact": lifecycle_impact_json(&impact),
-            }),
-        );
-    }
+    let error_with_impact = |error: LifecycleError| -> Response {
+        match error {
+            LifecycleError::ConfirmationRequired { .. } => json_response(
+                StatusCode::CONFLICT,
+                json!({
+                    "success": false,
+                    "error": error.to_string(),
+                    "impact": lifecycle_impact_json(&impact),
+                }),
+            ),
+            other => lifecycle_task_error_response(other, id),
+        }
+    };
     match kind {
         lifecycle::LifecycleKind::Task => match lifecycle::delete_task_confirmed(&project, id, &confirmation) {
             Ok(outcome) => {
@@ -7270,7 +7273,7 @@ async fn post_lifecycle_delete_confirmed(
                     }),
                 )
             }
-            Err(error) => lifecycle_task_error_response(error, id),
+            Err(error) => error_with_impact(error),
         },
         lifecycle::LifecycleKind::Doc => match lifecycle::delete_document_confirmed(&project, id, &confirmation) {
             Ok(Some(change)) => {
@@ -7286,7 +7289,7 @@ async fn post_lifecycle_delete_confirmed(
                 )
             }
             Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Document not found: {id}")),
-            Err(error) => lifecycle_task_error_response(error, id),
+            Err(error) => error_with_impact(error),
         },
         lifecycle::LifecycleKind::Decision => match lifecycle::delete_decision_confirmed(&project, id, &confirmation) {
             Ok(Some(change)) => {
@@ -7302,7 +7305,7 @@ async fn post_lifecycle_delete_confirmed(
                 )
             }
             Ok(None) => error_response(StatusCode::NOT_FOUND, &format!("Decision not found: {id}")),
-            Err(error) => lifecycle_task_error_response(error, id),
+            Err(error) => error_with_impact(error),
         },
         lifecycle::LifecycleKind::Milestone => {
             let handling = match payload.get("taskHandling").and_then(Value::as_str) {
@@ -7325,7 +7328,7 @@ async fn post_lifecycle_delete_confirmed(
                         }),
                     )
                 }
-                Err(error) => lifecycle_task_error_response(error, id),
+                Err(error) => error_with_impact(error),
             }
         }
         lifecycle::LifecycleKind::Draft => json_response(

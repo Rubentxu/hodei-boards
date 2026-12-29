@@ -159,3 +159,125 @@ fn cli_lifecycle_impact_and_confirmed_delete_gate() {
     let dep_text = fs::read_to_string(root.join("backlog/tasks/task-2 - Dep.md")).expect("read dep");
     assert!(!dep_text.contains("TASK-1"));
 }
+
+fn http_request(
+    address: std::net::SocketAddr,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+) -> (u16, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(address).expect("connect");
+    let payload = body.unwrap_or_default();
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+        payload.len()
+    );
+    req.push_str(payload);
+    stream.write_all(req.as_bytes()).expect("write");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .unwrap_or((response.as_str(), ""));
+    let status = head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|code| code.parse::<u16>().ok())
+        .unwrap_or(0);
+    (status, body.to_string())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn http_lifecycle_impact_and_milestone_delete_with_tasks() {
+    use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
+    use hodei_boards_backlog::milestones::add_milestone;
+    use hodei_boards_backlog::project::ProjectContext;
+    use std::net::{IpAddr, Ipv4Addr};
+
+    let root = unique_project("http-ms-delete");
+    let project = ProjectContext::open(&root).expect("open project");
+    let ms = add_milestone(&project, "Release S10", Some("S10 release"), None).expect("add ms");
+    write_file(
+        &root,
+        "backlog/tasks/task-1 - Assigned.md",
+        "---\nid: TASK-1\ntitle: Assigned\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nmilestone: Release S10\n---\n\n## Description\n\nBody.\n",
+    );
+
+    let state = LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("addr");
+    let app = router(state);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    // 1. Impact endpoint reports linked task and taskHandling policy.
+    let (status, body) = http_request(
+        address,
+        "GET",
+        &format!("/api/lifecycle/impact?kind=milestone&id={}&action=delete", ms.id),
+        None,
+    );
+    assert_eq!(status, 200, "{body}");
+    let impact: Value = serde_json::from_str(&body).expect("parse impact");
+    assert_eq!(impact["linkPolicy"], "task_handling_required");
+    assert_eq!(impact["affectedLinks"], serde_json::json!(["TASK-1"]));
+    assert!(
+        impact["blockingReasons"].as_array().is_some_and(|b| !b.is_empty()),
+        "{impact}"
+    );
+
+    // 2. Unconfirmed delete returns 409 with impact payload.
+    let unconfirmed = serde_json::json!({
+        "kind": "milestone",
+        "id": ms.id,
+        "confirmTargetId": ms.id,
+        "confirmEffect": false,
+        "taskHandling": "clear",
+    })
+    .to_string();
+    let (status, body) = http_request(address, "POST", "/api/lifecycle/delete", Some(&unconfirmed));
+    assert_eq!(status, 409, "{body}");
+    let err_json: Value = serde_json::from_str(&body).expect("parse 409");
+    assert_eq!(err_json["success"], false);
+    assert_eq!(err_json["impact"]["affectedLinks"], serde_json::json!(["TASK-1"]));
+    assert!(ms.file_path.is_file());
+
+    // 3. Mismatched target returns 409.
+    let wrong_target = serde_json::json!({
+        "kind": "milestone",
+        "id": ms.id,
+        "confirmTargetId": "m-999",
+        "confirmEffect": true,
+        "taskHandling": "clear",
+    })
+    .to_string();
+    let (status, body) = http_request(address, "POST", "/api/lifecycle/delete", Some(&wrong_target));
+    assert_eq!(status, 409, "{body}");
+    assert!(ms.file_path.is_file());
+
+    // 4. Confirmed delete with taskHandling="clear" succeeds with 200 (not blocked by pre-validation).
+    let confirmed = serde_json::json!({
+        "kind": "milestone",
+        "id": ms.id,
+        "confirmTargetId": ms.id,
+        "confirmEffect": true,
+        "taskHandling": "clear",
+    })
+    .to_string();
+    let (status, body) = http_request(address, "POST", "/api/lifecycle/delete", Some(&confirmed));
+    assert_eq!(status, 200, "{body}");
+    let ok_json: Value = serde_json::from_str(&body).expect("parse 200");
+    assert_eq!(ok_json["success"], true);
+    assert_eq!(ok_json["id"], ms.id);
+    assert!(!ms.file_path.exists());
+
+    // Independent reread verifies milestone link was cleared from TASK-1.
+    let task_text =
+        fs::read_to_string(root.join("backlog/tasks/task-1 - Assigned.md")).expect("read task");
+    assert!(!task_text.contains("Release S10"), "{task_text}");
+}
