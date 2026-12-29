@@ -325,7 +325,7 @@ código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 | 0011 | HDB-234 | — | `0011-feat-web-navegacion-studio-con-paisaje-original-HDB.patch` | Navegación Studio con paisaje original (rail nocturno, sol y montañas SVG decorativos, toggle accesible). |
 | 0012 | HDB-237 | `9f09a7c` | `0012-feat-web-densidad-movimiento-teclado-y-dependencias-HDB.patch` | Densidad de tablero/lista, movimiento por teclado y badge de dependencias. |
 | 0013 | HDB-244 | — | `0013-fix-a11y-studio-teclado-ampliacion-lector-HDB-244.patch` | Teclado, ampliación al 200 %, lector de pantalla y avisos en Studio. |
-| 0014 | HDB-277 | `028ae36` | `0014-feat-web-acerca-de-con-licencias-HDB-277.patch` | Sección About en Ajustes: MIT de Backlog.md, OFL completa de Geist y avisos transitivos del grafo JS (`src/web/lib/legal-notices.ts`). |
+| 0014 | HDB-277 | `7174497` | `0014-feat-web-acerca-de-con-licencias-HDB-277.patch` | Sección About en Ajustes: MIT de Backlog.md, OFL completa de Geist y avisos transitivos del grafo JS (`src/web/lib/legal-notices.ts`). |
 
 ### Verificación y manifiesto
 
@@ -346,7 +346,7 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 451 839 | `80d497e1cdb74191f9aa36243e4c3f521071216ae3392dc13d17c6f3f8a2ebee` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 451 839 | `32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 360 044 | `123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 

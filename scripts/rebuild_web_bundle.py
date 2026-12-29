@@ -346,6 +346,29 @@ def check_licenses(
         if marker not in js_text:
             errors.append(f"built JS About section missing marker: {marker}")
 
+    # The About section must render exactly once per Settings component
+    # (interactive settings and published snapshot settings); a duplicated
+    # render would duplicate every data-testid on the page (HDB-277 fix).
+    settings_path = src_dir / "src" / "web" / "components" / "Settings.tsx"
+    settings_text = settings_path.read_text(encoding="utf-8")
+    interactive_at = settings_text.find("const Settings = () => {")
+    published_at = settings_text.find("function PublishedSettings(")
+    if interactive_at < 0 or published_at < 0 or published_at <= interactive_at:
+        errors.append("Settings.tsx: Settings/PublishedSettings markers not found")
+    else:
+        interactive_part = settings_text[interactive_at:published_at]
+        published_part = settings_text[published_at:]
+        for label, part in (
+            ("Settings", interactive_part),
+            ("PublishedSettings", published_part),
+        ):
+            renders = part.count("<LegalSection />")
+            if renders != 1:
+                errors.append(
+                    f"Settings.tsx: {label} renders <LegalSection /> "
+                    f"{renders} time(s), expected exactly 1"
+                )
+
     graph = compute_js_graph(src_dir, tmp, bun_bin)
     for entry in graph:
         if not entry["license"]:

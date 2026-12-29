@@ -3,11 +3,11 @@
   "assets": {
     "chunk-sv6qq5ky.js": {
       "built_bytes": 7451839,
-      "built_name": "chunk-xhr69kx4.js",
-      "built_sha256": "80d497e1cdb74191f9aa36243e4c3f521071216ae3392dc13d17c6f3f8a2ebee",
+      "built_name": "chunk-qcawtmk9.js",
+      "built_sha256": "32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68",
       "byte_identical": true,
       "embedded_bytes": 7451839,
-      "embedded_sha256": "80d497e1cdb74191f9aa36243e4c3f521071216ae3392dc13d17c6f3f8a2ebee",
+      "embedded_sha256": "32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68",
       "oracle_ref_bytes": 7376255,
       "oracle_ref_delta_bytes": 75584,
       "oracle_ref_name": "chunk-x36h4g4n.js",
@@ -1085,9 +1085,9 @@
       "sha256": "695728ba84a6b01d3e3fc19906c182fda15d1a5f01c644be595d3cbc933ca204"
     },
     {
-      "bytes": 22380,
+      "bytes": 22568,
       "file": "0014-feat-web-acerca-de-con-licencias-HDB-277.patch",
-      "sha256": "496ae156f13ea31790218e324fbf887fe1384f915d33f4ab48f91778cab3552d"
+      "sha256": "753a8118057f55c2f0f5debca33c5df11044454fbdc72f3aa5f2dc1d3845a3ab"
     }
   ],
   "patches_count": 14,

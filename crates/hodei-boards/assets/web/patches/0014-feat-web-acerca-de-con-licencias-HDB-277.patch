@@ -1,6 +1,6 @@
-From 028ae36f19beea358911714dec58df13621c4bd1 Mon Sep 17 00:00:00 2001
+From 7174497cf10897a15159d3f9103ad3d50bfb59b9 Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
-Date: Tue, 29 Dec 2026 19:06:50 +0100
+Date: Tue, 29 Dec 2026 19:17:54 +0100
 Subject: [PATCH] feat(web): acerca de con licencias y avisos transitivos
  (HDB-277)
 
@@ -9,13 +9,13 @@ Geist OFL 1.1 text and one notice line per bundled JavaScript package,
 all embedded offline from src/web/lib/legal-notices.ts. The rebuild
 control re-derives the graph and rejects drift.
 ---
- src/web/components/Settings.tsx | 31 +++++++++++++++++++++++++++++++
+ src/web/components/Settings.tsx | 30 ++++++++++++++++++++++++++++++
  src/web/lib/legal-notices.ts    | 16 ++++++++++++++++
- 2 files changed, 47 insertions(+)
+ 2 files changed, 46 insertions(+)
  create mode 100644 src/web/lib/legal-notices.ts
 
 diff --git a/src/web/components/Settings.tsx b/src/web/components/Settings.tsx
-index b1da9dd..0b1371b 100644
+index b1da9dd..cb32aa2 100644
 --- a/src/web/components/Settings.tsx
 +++ b/src/web/components/Settings.tsx
 @@ -3,6 +3,7 @@ import type { BacklogConfig } from "../../types";
@@ -26,17 +26,23 @@ index b1da9dd..0b1371b 100644
  import { PageHeader } from "./PageHeader";
  import { TaskPrefix } from "./ProjectMark";
  import PropertySelect from "./PropertySelect";
-@@ -399,6 +400,9 @@ const Settings = () => {
+@@ -399,6 +400,7 @@ const Settings = () => {
  					</SettingRows>
  				</SettingsSection>
  			<ServerSection capabilities={capabilities} />
-+
-+			<LegalSection />
 +			<LegalSection />
  			</SettingsPage>
  
  			{showSuccess && (
-@@ -607,6 +611,33 @@ function ServerSection({ capabilities }: { capabilities: ServerCapabilities | nu
+@@ -478,6 +480,7 @@ function PublishedSettings({ config, statuses, capabilities }: { config: Backlog
+ 			</SettingsSection>
+ 
+ 			<ServerSection capabilities={capabilities} />
++			<LegalSection />
+ 		</>
+ 	);
+ }
+@@ -607,6 +610,33 @@ function ServerSection({ capabilities }: { capabilities: ServerCapabilities | nu
  	);
  }
  
