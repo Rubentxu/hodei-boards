@@ -218,7 +218,8 @@ fn ac2_no_private_leak_compensation_revision_and_reversible_migration() {
         "theme": "dark",
         "density": "compact",
         "route": "/decisions?token=secret-v1",
-        "token": "top-secret-token"
+        "token": "top-secret-token",
+        "apiKey": "top-secret-api-key"
     });
     fs::write(
         store.path_for(&legacy_scope),
@@ -231,10 +232,23 @@ fn ac2_no_private_leak_compensation_revision_and_reversible_migration() {
     assert_eq!(v2.revision, 4);
     assert_eq!(v2.preferences.location, "/decisions");
 
+    // Verify no file in the preferences directory retains raw legacy secrets or .v1.bak.
+    for entry in fs::read_dir(&prefs_dir).expect("read prefs dir") {
+        let entry = entry.expect("dir entry");
+        let name = entry.file_name().to_string_lossy().into_owned();
+        assert!(!name.ends_with(".v1.bak"), "unexpected unsanitized backup file: {name}");
+        let contents = fs::read_to_string(entry.path()).expect("read pref file");
+        assert!(!contents.contains("top-secret-token"), "leaked token in {name}");
+        assert!(!contents.contains("secret-v1"), "leaked query token in {name}");
+        assert!(!contents.contains("top-secret-api-key"), "leaked apiKey value in {name}");
+        assert!(!contents.contains("\"apiKey\""), "leaked apiKey key in {name}");
+    }
+
     let back_to_v1 = store.rollback_to_v1(&legacy_scope).expect("rollback v2->v1");
     assert_eq!(back_to_v1["version"], LEGACY_SCHEMA_VERSION);
     assert_eq!(back_to_v1["route"], "/decisions");
     assert!(back_to_v1.get("token").is_none());
+    assert!(back_to_v1.get("apiKey").is_none());
 
     let _ = fs::remove_dir_all(&root);
 }

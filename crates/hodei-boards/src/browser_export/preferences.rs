@@ -287,8 +287,9 @@ impl PreferenceStore {
         Ok(next)
     }
 
-    /// Migrates a persisted legacy v1 file for `scope` to v2, writing a `.v1.bak`
-    /// backup so `rollback_to_v1` can restore the previous representation.
+    /// Migrates a persisted legacy v1 file for `scope` to v2, stripping
+    /// sensitive keys and query tokens so no raw secret remains on disk.
+    /// Reversion to v1 is performed cleanly via `rollback_to_v1`.
     pub fn migrate_to_v2(&self, scope: &PreferenceScope) -> Result<PreferenceRecord, String> {
         let path = self.path_for(scope);
         let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
@@ -298,8 +299,6 @@ impl PreferenceStore {
         if &record.scope != scope {
             return Err("preference scope mismatch during migration".to_string());
         }
-        let backup = self.backup_path_for(scope);
-        self.write_raw(&backup, &value)?;
         self.write_raw(&path, &serde_json::to_value(&record).map_err(|e| e.to_string())?)?;
         Ok(record)
     }
@@ -310,10 +309,6 @@ impl PreferenceStore {
         let legacy = downgrade_record_v2_to_v1(&record);
         self.write_raw(&self.path_for(scope), &legacy)?;
         Ok(legacy)
-    }
-
-    fn backup_path_for(&self, scope: &PreferenceScope) -> PathBuf {
-        self.root.join(format!("{}.v1.bak", scope.storage_key()))
     }
 
     fn write_raw(&self, path: &Path, value: &Value) -> Result<(), String> {
