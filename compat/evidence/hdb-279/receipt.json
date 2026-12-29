@@ -1,0 +1,42 @@
+{
+  "artifact": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "f2278b8652582f16b22c9d2b8b92a73687f4e082dc8f540384faf5e9a1fd59c4",
+    "size_bytes": 31780568
+  },
+  "built_at": "2026-12-29T18:33:57Z",
+  "cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+  "cargo_lock_sha256": "0350d1707a9eecd5826e5ab0bc963d3932c6278c1b22567b5fdc2e32140ca0f7",
+  "dirty": false,
+  "expect_sha": "f69df2b58fa9e949a9dc2e2149e4f8bd2f1a0891",
+  "glibc_build_env": "2.44",
+  "glibc_required": "2.39",
+  "glibc_required_basis": "symbol-versions+runtime-probes",
+  "glibc_runtime_probes": [
+    {
+      "exit_code": 1,
+      "glibc": "2.36",
+      "image": "localhost/ikasforge-codemode:ikf310-9b7a89f8",
+      "output": "/tmp/probe-bin: /lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.39' not found (required by /tmp/probe-bin)"
+    },
+    {
+      "exit_code": 0,
+      "glibc": "2.39",
+      "image": "localhost/bevy2d-baseline-build:24.04",
+      "output": "hodei-boards 0.1.0 (revision f69df2b58fa9, profile release)"
+    },
+    {
+      "exit_code": 0,
+      "glibc": "2.41",
+      "image": "docker.io/library/python:3.12",
+      "output": "hodei-boards 0.1.0 (revision f69df2b58fa9, profile release)"
+    }
+  ],
+  "profile": "release",
+  "rustc_release": "1.99.0",
+  "source_sha": "f69df2b58fa9e949a9dc2e2149e4f8bd2f1a0891",
+  "target": "x86_64-unknown-linux-gnu",
+  "task": "HDB-279",
+  "toolchain_pin": "1.99.0",
+  "version": "0.1.0"
+}

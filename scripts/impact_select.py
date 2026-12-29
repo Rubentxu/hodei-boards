@@ -157,16 +157,16 @@ PIPELINE_SUITES = [
 # Narrow sub-suite inside workspace-tests for the CLI edit pilot.
 PILOT_SUITE = "workspace-tests(pilot-edit)"
 PILOT_COMMAND = (
-    "cargo test --offline -p hodei-boards "
+    "cargo test --locked --offline -p hodei-boards "
     "--test task_edit_command --test task_content_edit --test cli"
 )
 
 SUITE_COMMANDS = {
     "compat": "python3 compat/runner/run_compat.py self-test",
-    "contracts": "cargo test --offline --quiet -p hodei-boards-core compat",
-    "workspace-tests": "cargo test --offline --workspace",
+    "contracts": "cargo test --locked --offline --quiet -p hodei-boards-core compat",
+    "workspace-tests": "cargo test --locked --offline --workspace",
     PILOT_SUITE: PILOT_COMMAND,
-    "release-build": "cargo build --offline --release",
+    "release-build": "reuse build-once artifact x86_64-unknown-linux-gnu/release/hodei-boards",
     "binary-identity": "release binary --version and --help",
     "ops-chart": "python3 deploy/helm/validate_chart.py",
     "ops-image": "podman build -f deploy/oci/Dockerfile.runtime",
@@ -350,7 +350,7 @@ def build_plan(
                 "command": (
                     PILOT_COMMAND
                     if suite == PILOT_SUITE
-                    else f"cargo test --offline -p {crate_name.split('::')[0]} "
+                    else f"cargo test --locked --offline -p {crate_name.split('::')[0]} "
                     f"--test {crate_name.split('::')[1]}"
                 ),
                 "reasons": list(reasons.get(suite, [])),
