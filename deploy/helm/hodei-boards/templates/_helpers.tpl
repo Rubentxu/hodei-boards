@@ -30,3 +30,26 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Container startup script for this chart. The OCI image entrypoint must
+converge to this same script so chart and image cannot drift apart: a
+fresh volume is initialized only when bootstrap is enabled, partial
+data always fails loudly, an existing project is served as-is, and a
+missing project without bootstrap refuses to start.
+*/}}
+{{- define "hodei-boards.startupScript" -}}
+umask 077
+cd /var/lib/hodei-boards
+if [ ! -f backlog/config.yml ]; then
+{{- if .Values.bootstrap }}
+  test ! -e backlog && test ! -e .hodei-boards || { echo "Existing data requires recovery" >&2; exit 1; }
+  hodei-boards init "Hodei Boards" --defaults --no-git --agent-instructions none
+  test -s backlog/config.yml
+{{- else }}
+  echo "Missing project. Bootstrap or restore the volume first." >&2
+  exit 1
+{{- end }}
+fi
+exec hodei-boards browser --host 0.0.0.0 --port 6420
+{{- end }}

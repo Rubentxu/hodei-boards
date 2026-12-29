@@ -1,32 +1,39 @@
-# Valores del chart de Hodei Boards (perfil parcial OPS-01).
+# Private single-writer profile values.
 #
-# Seguridad por defecto: el chart no contiene ningun secreto. Las
-# credenciales llegan solo como referencia (SecretRef) a un Secret que
-# el operador crea fuera de Git (ver authz.existingSecret); ningun
-# valor de este fichero debe contener claves, tokens ni contrasenas.
-# Hodei Authz es un contrato externo: este chart no incrusta el
-# proveedor de identidad ni su bundle de politicas.
+# This chart implements only the private rehearsal profile: one
+# replica, a digest-pinned image, a retained persistent volume and
+# access through port-forward (ClusterIP service, empty network
+# policies). values.schema.json rejects every other combination, so
+# the chart cannot describe hosted serving, public exposure or a
+# second writer by accident. The chart holds no secret: any future
+# credential arrives as a reference to an operator-created Secret,
+# never as a versioned value.
+#
+# Required operator inputs (no safe default exists on purpose):
+#   image.repository / image.digest  verified OCI reference by digest
+#   bootstrap=true                   only for a fresh, empty volume
+#   persistence.existingClaim        restored volume, with bootstrap off
 
-# Modelo de escritor unico: la exclusion de escritores entre replicas
-# no esta demostrada, asi que el chart exige replicaCount == 1.
 replicaCount: 1
 
 image:
-  repository: hodei-boards
+  # Repository without tag or scheme, plus the verified manifest digest
+  # (sha256:<64 hex>). The deployment renders repository@digest; a bare
+  # tag such as "latest" is rejected by the schema.
+  repository: ''
+  digest: ''
   pullPolicy: IfNotPresent
-  # tag vacio = appVersion del chart (0.1.0).
-  tag: ""
 
-# Capacidades declaradas del despliegue. Deben coincidir con las que
-# el binario sirve en GET /api/capabilities; el ConfigMap las registra
-# como declaracion, pero la autoridad en tiempo de ejecucion es el
-# propio binario.
+# Capabilities this profile serves. They must match the binary behind
+# GET /api/capabilities; hosted serving and the operator stay off
+# until a separate hosted chart exists.
 capabilities:
   browserApi: true
   embeddedClient: true
   hostedHttpServer: false
   hostedPostgresServer: false
   operator: false
+  mcpStdio: true
 
 service:
   type: ClusterIP
@@ -34,10 +41,16 @@ service:
 
 persistence:
   enabled: true
-  storageClass: ""
+  # Empty storageClass defers to the cluster default StorageClass.
+  storageClass: ''
+  # ReadWriteOncePod is the certified path; ReadWriteOnce stays
+  # schema-allowed only as a laboratory compatibility mode.
   accessModes:
-    - ReadWriteOnce
+    - ReadWriteOncePod
   size: 1Gi
+  # Pre-existing claim holding a restored volume. When set, the chart
+  # renders no claim of its own and bootstrap must stay off.
+  existingClaim: ''
 
 resources:
   requests:
@@ -54,11 +67,15 @@ securityContext:
       - ALL
   runAsNonRoot: true
   runAsUser: 10001
+  readOnlyRootFilesystem: true
+  runAsGroup: 10001
 
 podSecurityContext:
   fsGroup: 10001
   runAsNonRoot: true
   runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
 
 probes:
   liveness:
@@ -70,27 +87,23 @@ probes:
 
 networkPolicy:
   enabled: true
-  # Sin reglas de ingreso por defecto (denegar todo): el operador
-  # anade aqui los origenes autorizados (p. ej. el ingress del equipo).
+  # Deny-all in both directions: the operator reaches the pod through
+  # port-forward, which does not widen the policy.
   ingress: []
-  # Solo DNS del cluster por defecto.
-  egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-      ports:
-        - protocol: UDP
-          port: 53
+  egress: []
 
 authz:
-  # Nombre de un Secret preexistente creado por el operador (referencia,
-  # nunca su contenido). Vacio = no se monta ningun secreto. Las
-  # credenciales de PostgreSQL alojado, cuando el perfil alojado se
-  # despliegue, llegan por este mismo mecanismo (SecretRef), nunca en
-  # valores versionados legibles.
-  existingSecret: ""
+  # Pinned empty in this profile: no secret is mounted. A hosted
+  # profile will reference an operator-created Secret by name.
+  existingSecret: ''
 
 serviceAccount:
   create: true
-  name: ""
+  name: ''
+
+# True only for the first install on an empty volume: the startup
+# script initializes a project there and refuses partial data. Leave
+# it off for upgrades and restored volumes.
+bootstrap: false
+
+imagePullSecrets: []

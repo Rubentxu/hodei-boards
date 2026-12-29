@@ -61,7 +61,13 @@ pipeline {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite binary-identity)\" || decision=\"HDB141-GATE suite=binary-identity decision=run-full reason=gate-command-failed\"; echo \"HDB141 binary-identity: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=binary-identity decision=omit-justified reason=\"*) echo \"OMITTED binary-identity: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/release/hodei-boards\"; \"\$bin\" --version; \"\$bin\" --help;; esac")
         }
         stage("ops-chart") {
-            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-chart)\" || decision=\"HDB141-GATE suite=ops-chart decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-chart: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-chart decision=omit-justified reason=\"*) echo \"OMITTED ops-chart: accredited pilot evidence already covers this suite\";; *) helm lint deploy/helm/hodei-boards && helm template hodei-boards deploy/helm/hodei-boards --namespace hodei-boards > /tmp/hodei-boards-rendered.yaml && grep -q 'kind: Deployment' /tmp/hodei-boards-rendered.yaml && grep -q 'kind: NetworkPolicy' /tmp/hodei-boards-rendered.yaml;; esac")
+            // Private-chart gate: strict lint, the alta / recuperacion /
+            // pvc-existente renders with strict schema validation
+            // (Recreate, claim retention and digest confirmed on the
+            // render) and rejection of the nine invalid variants. The
+            // script belongs to the chart consumer; a missing tool is
+            // BLOCKED (exit 2), never a bare PASS.
+            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-chart)\" || decision=\"HDB141-GATE suite=ops-chart decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-chart: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-chart decision=omit-justified reason=\"*) echo \"OMITTED ops-chart: accredited pilot evidence already covers this suite\";; *) python3 deploy/helm/validate_chart.py;; esac")
         }
         stage("ops-image") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; stage_dir=\$(mktemp -d); cp \"\$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/release/hodei-boards\" \"\$stage_dir/hodei-boards\"; podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 \"\$stage_dir\"; rm -rf \"\$stage_dir\";; esac")

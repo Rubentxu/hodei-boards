@@ -1,7 +1,9 @@
-{{- if .Values.persistence.enabled }}
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
+  annotations:
+    helm.sh/resource-policy: keep
   name: {{ include "hodei-boards.fullname" . }}-data
   labels:
     {{- include "hodei-boards.labels" . | nindent 4 }}

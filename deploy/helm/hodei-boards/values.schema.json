@@ -1,0 +1,426 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "replicaCount",
+    "image",
+    "capabilities",
+    "service",
+    "persistence",
+    "resources",
+    "securityContext",
+    "podSecurityContext",
+    "probes",
+    "networkPolicy",
+    "authz",
+    "serviceAccount",
+    "bootstrap",
+    "imagePullSecrets"
+  ],
+  "properties": {
+    "replicaCount": {
+      "enum": [
+        1
+      ]
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "digest",
+        "pullPolicy"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._/-]*$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "pullPolicy": {
+          "enum": [
+            "IfNotPresent"
+          ]
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "browserApi",
+        "embeddedClient",
+        "hostedHttpServer",
+        "hostedPostgresServer",
+        "operator",
+        "mcpStdio"
+      ],
+      "properties": {
+        "browserApi": {
+          "enum": [
+            true
+          ]
+        },
+        "embeddedClient": {
+          "enum": [
+            true
+          ]
+        },
+        "hostedHttpServer": {
+          "enum": [
+            false
+          ]
+        },
+        "hostedPostgresServer": {
+          "enum": [
+            false
+          ]
+        },
+        "operator": {
+          "enum": [
+            false
+          ]
+        },
+        "mcpStdio": {
+          "enum": [
+            true
+          ]
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "port"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP"
+          ]
+        },
+        "port": {
+          "enum": [
+            6420
+          ]
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "storageClass",
+        "accessModes",
+        "size",
+        "existingClaim"
+      ],
+      "properties": {
+        "enabled": {
+          "enum": [
+            true
+          ]
+        },
+        "storageClass": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        },
+        "accessModes": {
+          "enum": [
+            [
+              "ReadWriteOncePod"
+            ],
+            [
+              "ReadWriteOnce"
+            ]
+          ]
+        },
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(Gi|Ti)$"
+        },
+        "existingClaim": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "pattern": "^[0-9]+(m|Mi|Gi)?$"
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^[0-9]+(m|Mi|Gi)?$"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "pattern": "^[0-9]+(m|Mi|Gi)?$"
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^[0-9]+(m|Mi|Gi)?$"
+            }
+          }
+        }
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowPrivilegeEscalation",
+        "capabilities",
+        "runAsNonRoot",
+        "runAsUser",
+        "readOnlyRootFilesystem",
+        "runAsGroup"
+      ],
+      "properties": {
+        "allowPrivilegeEscalation": {
+          "enum": [
+            false
+          ]
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "drop"
+          ],
+          "properties": {
+            "drop": {
+              "enum": [
+                [
+                  "ALL"
+                ]
+              ]
+            }
+          }
+        },
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "enum": [
+            10001
+          ]
+        },
+        "readOnlyRootFilesystem": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsGroup": {
+          "enum": [
+            10001
+          ]
+        }
+      }
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fsGroup",
+        "runAsNonRoot",
+        "runAsUser",
+        "seccompProfile"
+      ],
+      "properties": {
+        "fsGroup": {
+          "enum": [
+            10001
+          ]
+        },
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "enum": [
+            10001
+          ]
+        },
+        "seccompProfile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "RuntimeDefault"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "liveness",
+        "readiness"
+      ],
+      "properties": {
+        "liveness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "initialDelaySeconds",
+            "periodSeconds"
+          ],
+          "properties": {
+            "initialDelaySeconds": {
+              "enum": [
+                5
+              ]
+            },
+            "periodSeconds": {
+              "enum": [
+                10
+              ]
+            }
+          }
+        },
+        "readiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "initialDelaySeconds",
+            "periodSeconds"
+          ],
+          "properties": {
+            "initialDelaySeconds": {
+              "enum": [
+                5
+              ]
+            },
+            "periodSeconds": {
+              "enum": [
+                5
+              ]
+            }
+          }
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "ingress",
+        "egress"
+      ],
+      "properties": {
+        "enabled": {
+          "enum": [
+            true
+          ]
+        },
+        "ingress": {
+          "enum": [
+            []
+          ]
+        },
+        "egress": {
+          "enum": [
+            []
+          ]
+        }
+      }
+    },
+    "authz": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "existingSecret"
+      ],
+      "properties": {
+        "existingSecret": {
+          "enum": [
+            ""
+          ]
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "create",
+        "name"
+      ],
+      "properties": {
+        "create": {
+          "enum": [
+            true
+          ]
+        },
+        "name": {
+          "enum": [
+            ""
+          ]
+        }
+      }
+    },
+    "bootstrap": {
+      "type": "boolean"
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]*$"
+          }
+        }
+      }
+    }
+  }
+}

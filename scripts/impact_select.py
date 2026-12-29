@@ -168,7 +168,7 @@ SUITE_COMMANDS = {
     PILOT_SUITE: PILOT_COMMAND,
     "release-build": "cargo build --offline --release",
     "binary-identity": "release binary --version and --help",
-    "ops-chart": "helm lint deploy/helm/hodei-boards",
+    "ops-chart": "python3 deploy/helm/validate_chart.py",
     "ops-image": "podman build -f deploy/oci/Dockerfile.runtime",
 }
 
