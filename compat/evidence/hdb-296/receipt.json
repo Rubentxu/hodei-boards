@@ -1,0 +1,463 @@
+{
+  "artifactSha256": "a636f318fc010e7e60555552daf1491b19c370a6df94c31ff3a4ad580d547f0b",
+  "artifacts": {
+    "chart": {
+      "artifactName": "hodei-boards-0.2.0-rc.1.tgz",
+      "artifactSha256": "99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72",
+      "bundleSha256": "3508f211273e58949f73a75bdb9377207e63ab7d4f29a2cb5193c71115c963a1",
+      "provenanceSha256": "1620669618d8d3341b578f086e9b202f22299cec760670105d000187f4216ad5",
+      "sbomSha256": "ce6a26802c539dd8feb7dadecce0944e10ec016354482f498a5456f9f0a3efab"
+    },
+    "oci": {
+      "artifactName": "oci-image-descriptor.json",
+      "artifactSha256": "07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b",
+      "bundleSha256": "02ffd05b4e018202293b60868f0a8988b7385b062fa81397fe6254b26c6a8348",
+      "provenanceSha256": "4ca40fe74743084c9c689f043bc67f9889ab5ccac3e6338104c8db086a46142d",
+      "sbomSha256": "e00c39c59585516f379b6b7d7c84b46a096feb624ba4d9df03a13e5f0e75d85f"
+    },
+    "package": {
+      "artifactName": "hodei-boards-0.1.0-7b0ba2811caa.tar.gz",
+      "artifactSha256": "3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086",
+      "bundleSha256": "8efbc43554f421109ba3abfc94c74013f49ddfad90ea6c0b430afee71959ee20",
+      "provenanceSha256": "d61971ca9be20c3ffc388c6638ad386ae5dccec40fcf0f0228de75f647e30282",
+      "sbomSha256": "d0ff9f11cbafd480d107b23faa1af21f44143b41837e3ebd68a76f2bb0b44dbb"
+    },
+    "sdk": {
+      "artifactName": "hodei-boards-sdk-0.1.0.tgz",
+      "artifactSha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+      "bundleSha256": "18571c1ff43978261029642ba5b60e576bfd918bba9a25d171c3fc75f1540a03",
+      "provenanceSha256": "28b60ec06d10520a32c80a4a72bf3b99677433a011a8621ecc5398c91cd114ba",
+      "sbomSha256": "d73d402fd69ab7fff625a995a6f4ae7fc8c845ff6b4039a37174c1852da5f31b"
+    }
+  },
+  "buildReceiptSha256": "935ea084e3a6dbafa78cbce67ebef8382f00b489ec92b68383c8984784d610b8",
+  "builtAt": "2026-12-29T21:18:32Z",
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "cosign=v3.1.7 podman=podman version 6.2.1 helm=v4.3.3+gcd79a89 node24=v24.21.0 registry_image=present memAvailable=77994368 kB",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 tag=localhost/hodei-boards:hdb296-7b0ba2811caa err=rmat and will be ignored. Must use `docker` format\"\ntime=\"2026-12-29T22:18:07+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "oci_build",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 chart=hodei-boards-0.2.0-rc.1.tgz err=",
+      "id": "helm_package",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 sdk=hodei-boards-sdk-0.1.0.tgz err=",
+      "id": "npm_pack_lane",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "fingerprint=d18a86e43fd27c82... pubkey+pin installed in evidence dir only; HDB-291 root in security/signing untouched",
+      "id": "generate_root",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=hodei-boards-0.1.0-7b0ba2811caa.tar.gz sha256=3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086 provenance_sha256=d61971ca9be20c3ffc388c6638ad386ae5dccec40fcf0f0228de75f647e30282 sbom_sha256=d0ff9f11cbafd480d err=",
+      "id": "issue_package",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=hodei-boards-0.2.0-rc.1.tgz sha256=99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72 provenance_sha256=1620669618d8d3341b578f086e9b202f22299cec760670105d000187f4216ad5 sbom_sha256=ce6a26802c539dd8feb7dadecce0 err=",
+      "id": "issue_chart",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=hodei-boards-sdk-0.1.0.tgz sha256=99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b provenance_sha256=28b60ec06d10520a32c80a4a72bf3b99677433a011a8621ecc5398c91cd114ba sbom_sha256=d73d402fd69ab7fff625a995a6f4a err=",
+      "id": "issue_sdk",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=oci-image-descriptor.json sha256=07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b provenance_sha256=4ca40fe74743084c9c689f043bc67f9889ab5ccac3e6338104c8db086a46142d sbom_sha256=e00c39c59585516f379b6b7d7c84b4 err=",
+      "id": "issue_oci_descriptor",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "registry=http://127.0.0.1:36547 container=hdb296-reg-8539784d token_port=58861 (loopback only)",
+      "id": "stack_started",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 ref=127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa err=lob sha256:b8a9f76dbe7be0e83d2ff4cf270e0887765b4c9a3da39df5f1ef90401f22c82d\nCopying config sha256:eeb05a208c1c82bcc713e5661fdc89d1696d30785be58ad3ea873723360d6db8\nWriting manifest to image destination",
+      "id": "image_push_publisher",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "digest=sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+      "id": "image_manifest_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-PASS publish version=0.1.0-7b0ba2811caa index_manifest=sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a artifacts=helm-chart=sha256:99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72,npm-tarball=sha256:99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955 err=",
+      "id": "publish_positive",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "index_manifest=sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a",
+      "id": "index_saved",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-VERIFY-PASS version=0.1.0-7b0ba2811caa index_manifest=sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a issuer=hodei-boards pipelinek build-once signer checks=helm-chart=sha256:99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72 chart-ok members=13 chart_version=0.2.0-rc.1 | npm-tarball=sha256:99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0 err=",
+      "id": "consumer_verify_positive",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 out=HDB296-NOOP version=0.1.0-7b0ba2811caa index_manifest=sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a retry-identical=true err=",
+      "id": "retry_identical_noop",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 err=",
+      "id": "sign_modified_chart",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB296-FAIL reason=version-conflict detail=version 0.1.0-7b0ba2811caa already exists in staging with different digests; refusing to repoint an immutable version",
+      "id": "version_conflict_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "deleted=True rc=1 err=HDB296-VERIFY-FAIL reason=signature-missing detail=helm-chart signature sha256:3508f211273e58949f73a75bdb9377207e63ab7d4f29a2cb5193c71115c963a1 not found in hdb296/meta",
+      "id": "signature_loss_aborts_consumer",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 err=",
+      "id": "consumer_verify_after_restore",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB296-VERIFY-FAIL reason=index-missing detail=index manifest sha256:0000000000000000000000000000000000000000000000000000000000000000 not found in hdb296/index: no manifest sha256:0000000000000000000000000000000000000000000000000000000000000000 in re",
+      "id": "unknown_digest_aborts",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB296-FAIL reason=registry-unauthorized detail=PUT /v2/hdb296/chart/manifests/0.1.0-7b0ba2811caa-negperm -> HTTP 401 {\"errors\":[{\"code\":\"UNAUTHORIZED\",\"message\":\"authentication required\",\"detail\":[{\"Type\":\"repository\",\"Class\":\"\",\"Name\":\"hdb296/chart",
+      "id": "consumer_publish_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=125 err=:eeb05a208c1c82bcc713e5661fdc89d1696d30785be58ad3ea873723360d6db8\nWriting manifest to image destination\nError: writing manifest: uploading manifest 0.1.0-7b0ba2811caa-negperm to 127.0.0.1:36547/hdb296/image: requested access to the resource is denied",
+      "id": "consumer_image_push_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB296-GC deleted=1 kept_blobs=41 referenced=40 digests=sha256:a5a456980ce7064c4c8182946de0c7dfab3269c2b18c3865938ba0c3c17784fc orphan_gone=True",
+      "id": "gc_deletes_only_orphan",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 err=",
+      "id": "retained_candidate_survives_gc",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "local build/push/pull image refs removed; registry container removed",
+      "id": "local_images_removed",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "destroyed_files=7 (cosign key, token signing key, credential files)",
+      "id": "private_keys_destroyed",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "hits=none scanned=$REPO/compat/evidence/hdb-296",
+      "id": "secret_scan",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086 source_sha=7b0ba2811caa3441afa54047b82d98dcd2a8015 err=",
+      "id": "reverify_package_after_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72 source_sha=7b0ba2811caa3441afa54047b82d98dcd2a8015 err=",
+      "id": "reverify_chart_after_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b source_sha=7b0ba2811caa3441afa54047b82d98dcd2a8015 err=",
+      "id": "reverify_sdk_after_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b source_sha=7b0ba2811caa3441afa54047b82d98dcd2a8015 err=",
+      "id": "reverify_oci_after_destruction",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "cosign version",
+    "$HOME/.asdf/installs/nodejs/24.21.0/bin/node --version",
+    "podman --version",
+    "helm version --short",
+    "podman build -f $REPO/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=7b0ba2811caa --pull=never -t localhost/hodei-boards:hdb296-7b0ba2811caa /tmp/muse-811dc235fc1b/hdb296-oci-stage-qw4xumvh",
+    "podman image inspect localhost/hodei-boards:hdb296-7b0ba2811caa",
+    "helm package $REPO/deploy/helm/hodei-boards --destination $WORK/chart",
+    "/usr/bin/python3 $REPO/scripts/npm_pack_check.py --out-dir $WORK/sdk --receipt $WORK/sdk/hdb284-receipt.json",
+    "cosign generate-key-pair --output-key-prefix $WORK/keys/signer",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb296-build-xBvCbM/hodei-boards-0.1.0-7b0ba2811caa.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $REPO/compat/evidence/hdb-296/provenance-package.json --bundle-out $REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json --artifact-bundle-out $REPO/compat/evidence/hdb-296/provenance-package.json.artifact.bundle.json --sbom-out $REPO/compat/evidence/hdb-296/sbom-package.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/chart/hodei-boards-0.2.0-rc.1.tgz --artifact-kind generic --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $REPO/compat/evidence/hdb-296/provenance-chart.json --bundle-out $REPO/compat/evidence/hdb-296/provenance-chart.json.bundle.json --artifact-bundle-out $REPO/compat/evidence/hdb-296/provenance-chart.json.artifact.bundle.json --sbom-out $REPO/compat/evidence/hdb-296/sbom-chart.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/sdk/hodei-boards-sdk-0.1.0.tgz --artifact-kind npm-tarball --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $REPO/compat/evidence/hdb-296/provenance-sdk.json --bundle-out $REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json --artifact-bundle-out $REPO/compat/evidence/hdb-296/provenance-sdk.json.artifact.bundle.json --sbom-out $REPO/compat/evidence/hdb-296/sbom-sdk.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/oci-image-descriptor.json --artifact-kind oci-image-descriptor --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $REPO/compat/evidence/hdb-296/provenance-oci.json --bundle-out $REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json --artifact-bundle-out $REPO/compat/evidence/hdb-296/provenance-oci.json.artifact.bundle.json --sbom-out $REPO/compat/evidence/hdb-296/sbom-oci.json",
+    "podman tag localhost/hodei-boards:hdb296-7b0ba2811caa 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa",
+    "podman push --tls-verify=false --authfile $WORK/publisher-auth.json 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:36547 --version 0.1.0-7b0ba2811caa --token-file $WORK/stack/publisher-token.json --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --trust-pub $REPO/compat/evidence/hdb-296/trust-root.pub --trust-pin $REPO/compat/evidence/hdb-296/trust-root.json --cosign-key $WORK/keys/signer.key --artifact package-tarball=/tmp/hdb296-build-xBvCbM/hodei-boards-0.1.0-7b0ba2811caa.tar.gz:$REPO/compat/evidence/hdb-296/provenance-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.artifact.bundle.json --artifact helm-chart=$WORK/chart/hodei-boards-0.2.0-rc.1.tgz:$REPO/compat/evidence/hdb-296/provenance-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.artifact.bundle.json --artifact npm-tarball=$WORK/sdk/hodei-boards-sdk-0.1.0.tgz:$REPO/compat/evidence/hdb-296/provenance-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.artifact.bundle.json --artifact oci-image-descriptor=$WORK/oci-image-descriptor.json:$REPO/compat/evidence/hdb-296/provenance-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.artifact.bundle.json --oci-image-manifest-digest sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "/usr/bin/python3 $REPO/scripts/verify_staging.py --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/consumer-token.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json --out-dir $WORK/consumer-1 --version 0.1.0-7b0ba2811caa --pull-image-authfile $WORK/consumer-auth.json",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:36547 --version 0.1.0-7b0ba2811caa --token-file $WORK/stack/publisher-token.json --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --trust-pub $REPO/compat/evidence/hdb-296/trust-root.pub --trust-pin $REPO/compat/evidence/hdb-296/trust-root.json --cosign-key $WORK/keys/signer.key --artifact package-tarball=/tmp/hdb296-build-xBvCbM/hodei-boards-0.1.0-7b0ba2811caa.tar.gz:$REPO/compat/evidence/hdb-296/provenance-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.artifact.bundle.json --artifact helm-chart=$WORK/chart/hodei-boards-0.2.0-rc.1.tgz:$REPO/compat/evidence/hdb-296/provenance-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.artifact.bundle.json --artifact npm-tarball=$WORK/sdk/hodei-boards-sdk-0.1.0.tgz:$REPO/compat/evidence/hdb-296/provenance-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.artifact.bundle.json --artifact oci-image-descriptor=$WORK/oci-image-descriptor.json:$REPO/compat/evidence/hdb-296/provenance-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.artifact.bundle.json --oci-image-manifest-digest sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/mod/hodei-boards-0.2.0-rc.1.tgz --artifact-kind generic --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $WORK/keys/signer.pub --pin $WORK/trust-root.json --provenance-out $WORK/mod/signed/provenance.json --bundle-out $WORK/mod/signed/provenance.json.bundle.json --sbom-out $WORK/mod/signed/sbom.json",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:36547 --version 0.1.0-7b0ba2811caa --token-file $WORK/stack/publisher-token.json --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --trust-pub $REPO/compat/evidence/hdb-296/trust-root.pub --trust-pin $REPO/compat/evidence/hdb-296/trust-root.json --cosign-key $WORK/keys/signer.key --artifact package-tarball=/tmp/hdb296-build-xBvCbM/hodei-boards-0.1.0-7b0ba2811caa.tar.gz:$REPO/compat/evidence/hdb-296/provenance-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.artifact.bundle.json --artifact helm-chart=$WORK/mod/hodei-boards-0.2.0-rc.1.tgz:$WORK/mod/signed/provenance.json:$WORK/mod/signed/provenance.json.bundle.json:$WORK/mod/signed/sbom.json --artifact npm-tarball=$WORK/sdk/hodei-boards-sdk-0.1.0.tgz:$REPO/compat/evidence/hdb-296/provenance-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.artifact.bundle.json --artifact oci-image-descriptor=$WORK/oci-image-descriptor.json:$REPO/compat/evidence/hdb-296/provenance-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.artifact.bundle.json --oci-image-manifest-digest sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "/usr/bin/python3 $REPO/scripts/verify_staging.py --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/consumer-token.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json --out-dir $WORK/consumer-sigloss --version 0.1.0-7b0ba2811caa",
+    "/usr/bin/python3 $REPO/scripts/verify_staging.py --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/consumer-token.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json --out-dir $WORK/consumer-restored --version 0.1.0-7b0ba2811caa",
+    "/usr/bin/python3 $REPO/scripts/verify_staging.py --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/consumer-token.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json --out-dir $WORK/consumer-ghost --index-manifest-digest sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py publish --staging-url http://127.0.0.1:36547 --version 0.1.0-7b0ba2811caa-negperm --token-file $WORK/stack/consumer-token.json --build-receipt /tmp/hdb296-build-xBvCbM/hdb279-receipt.json --trust-pub $REPO/compat/evidence/hdb-296/trust-root.pub --trust-pin $REPO/compat/evidence/hdb-296/trust-root.json --cosign-key $WORK/keys/signer.key --artifact package-tarball=/tmp/hdb296-build-xBvCbM/hodei-boards-0.1.0-7b0ba2811caa.tar.gz:$REPO/compat/evidence/hdb-296/provenance-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-package.json:$REPO/compat/evidence/hdb-296/provenance-package.json.artifact.bundle.json --artifact helm-chart=$WORK/chart/hodei-boards-0.2.0-rc.1.tgz:$REPO/compat/evidence/hdb-296/provenance-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-chart.json:$REPO/compat/evidence/hdb-296/provenance-chart.json.artifact.bundle.json --artifact npm-tarball=$WORK/sdk/hodei-boards-sdk-0.1.0.tgz:$REPO/compat/evidence/hdb-296/provenance-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-sdk.json:$REPO/compat/evidence/hdb-296/provenance-sdk.json.artifact.bundle.json --artifact oci-image-descriptor=$WORK/oci-image-descriptor.json:$REPO/compat/evidence/hdb-296/provenance-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json:$REPO/compat/evidence/hdb-296/sbom-oci.json:$REPO/compat/evidence/hdb-296/provenance-oci.json.artifact.bundle.json --oci-image-manifest-digest sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "podman tag localhost/hodei-boards:hdb296-7b0ba2811caa 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa-negperm",
+    "podman push --tls-verify=false --authfile $WORK/consumer-auth.json 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa-negperm",
+    "podman rmi -f 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa-negperm",
+    "/usr/bin/python3 $REPO/scripts/publish_staging.py gc --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/publisher-token.json --storage-dir $WORK/stack/registry-storage",
+    "/usr/bin/python3 $REPO/scripts/verify_staging.py --staging-url http://127.0.0.1:36547 --token-file $WORK/stack/consumer-token.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json --out-dir $WORK/consumer-after-gc --version 0.1.0-7b0ba2811caa",
+    "podman rmi -f 127.0.0.1:36547/hdb296/image:0.1.0-7b0ba2811caa",
+    "podman rmi -f localhost/hodei-boards:hdb296-7b0ba2811caa",
+    "podman rmi -f 127.0.0.1:36547/hdb296/image@sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance-only --provenance $REPO/compat/evidence/hdb-296/provenance-package.json --signature $REPO/compat/evidence/hdb-296/provenance-package.json.bundle.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance-only --provenance $REPO/compat/evidence/hdb-296/provenance-chart.json --signature $REPO/compat/evidence/hdb-296/provenance-chart.json.bundle.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance-only --provenance $REPO/compat/evidence/hdb-296/provenance-sdk.json --signature $REPO/compat/evidence/hdb-296/provenance-sdk.json.bundle.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance-only --provenance $REPO/compat/evidence/hdb-296/provenance-oci.json --signature $REPO/compat/evidence/hdb-296/provenance-oci.json.bundle.json --pubkey $REPO/compat/evidence/hdb-296/trust-root.pub --pin $REPO/compat/evidence/hdb-296/trust-root.json"
+  ],
+  "host": {
+    "cosign": "v3.1.7",
+    "helm": "v4.3.3+gcd79a89",
+    "kernel": "x86_64",
+    "memAvailable": "77994368 kB",
+    "node24": "v24.21.0",
+    "podman": "podman version 6.2.1",
+    "python": "3.15.3",
+    "registryImagePresent": true
+  },
+  "notRun": [
+    "external registry publish (GHCR/npm/Docker Hub/public OCI): NOT_RUN, no operator credentials; staging is loopback-only by design",
+    "production trust root (KMS/keyless OIDC/operator key): NOT_RUN, same probe result as HDB-291",
+    "registry por red fuera de loopback: NOT_RUN en este sandbox; el mismo contrato Bearer/digest aplica a un registro del operador"
+  ],
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "passed": 32,
+    "total": 32
+  },
+  "sourceSha": "7b0ba2811caa3441afa54047b82d98dcd2a80153",
+  "staging": {
+    "imageManifestDigest": "sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "indexManifestDigest": "sha256:c790245e3424b72acef90af1ee59976c2cfce7c706c9935e957f1b3eedb2fe4a",
+    "ociImageIdLocal": "eeb05a208c1c82bcc713e5661fdc89d1696d30785be58ad3ea873723360d6db8",
+    "publishedIndex": {
+      "artifacts": [
+        {
+          "artifact_signature": {
+            "digest": "sha256:20f3f8525db870b17f4be169b80839aa4ef6ec61e672dbfd3fee3b3f1c2c98cb",
+            "repo": "hdb296/meta",
+            "size": 383
+          },
+          "blob": {
+            "digest": "sha256:99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72",
+            "size": 10085
+          },
+          "kind": "helm-chart",
+          "manifest_digest": "sha256:306dcd8e71f75b7743f95e6dac20325a2f1b493005ebddbf706a548d46fbadf8",
+          "manifest_tag": "0.1.0-7b0ba2811caa",
+          "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+          "name": "hodei-boards-0.2.0-rc.1.tgz",
+          "provenance": {
+            "digest": "sha256:1620669618d8d3341b578f086e9b202f22299cec760670105d000187f4216ad5",
+            "repo": "hdb296/meta",
+            "size": 6721
+          },
+          "repo": "hdb296/chart",
+          "sbom": {
+            "digest": "sha256:ce6a26802c539dd8feb7dadecce0944e10ec016354482f498a5456f9f0a3efab",
+            "repo": "hdb296/meta",
+            "size": 169042
+          },
+          "signature": {
+            "digest": "sha256:3508f211273e58949f73a75bdb9377207e63ab7d4f29a2cb5193c71115c963a1",
+            "repo": "hdb296/meta",
+            "size": 383
+          }
+        },
+        {
+          "artifact_signature": {
+            "digest": "sha256:aabc5c194b65a6312c7073af6be99fdfe36e5a7a173e609d61144a874719f941",
+            "repo": "hdb296/meta",
+            "size": 383
+          },
+          "blob": {
+            "digest": "sha256:99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+            "size": 43276
+          },
+          "kind": "npm-tarball",
+          "manifest_digest": "sha256:77edcd7c7861f9f474c094660409eed7b7ce8a1c02d8d776f11703f6b1e9322d",
+          "manifest_tag": "0.1.0-7b0ba2811caa",
+          "media_type": "application/vnd.hodei-boards.sdk.v1.tar+gzip",
+          "name": "hodei-boards-sdk-0.1.0.tgz",
+          "provenance": {
+            "digest": "sha256:28b60ec06d10520a32c80a4a72bf3b99677433a011a8621ecc5398c91cd114ba",
+            "repo": "hdb296/meta",
+            "size": 6724
+          },
+          "repo": "hdb296/sdk",
+          "sbom": {
+            "digest": "sha256:d73d402fd69ab7fff625a995a6f4ae7fc8c845ff6b4039a37174c1852da5f31b",
+            "repo": "hdb296/meta",
+            "size": 169041
+          },
+          "signature": {
+            "digest": "sha256:18571c1ff43978261029642ba5b60e576bfd918bba9a25d171c3fc75f1540a03",
+            "repo": "hdb296/meta",
+            "size": 383
+          }
+        },
+        {
+          "artifact_signature": {
+            "digest": "sha256:ca554187743d45e6552bbd78c3898dae6582ffb0bb9442157ce70565d347f0f2",
+            "repo": "hdb296/meta",
+            "size": 383
+          },
+          "blob": {
+            "digest": "sha256:07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b",
+            "size": 11116
+          },
+          "kind": "oci-image-descriptor",
+          "manifest_digest": "sha256:db06e36232e5054218ff8b675c53d61e0efd5fc45a13a2c8330f6db1161e2412",
+          "manifest_tag": "0.1.0-7b0ba2811caa",
+          "media_type": "application/json",
+          "name": "oci-image-descriptor.json",
+          "provenance": {
+            "digest": "sha256:4ca40fe74743084c9c689f043bc67f9889ab5ccac3e6338104c8db086a46142d",
+            "repo": "hdb296/meta",
+            "size": 6732
+          },
+          "repo": "hdb296/image-descriptor",
+          "sbom": {
+            "digest": "sha256:e00c39c59585516f379b6b7d7c84b46a096feb624ba4d9df03a13e5f0e75d85f",
+            "repo": "hdb296/meta",
+            "size": 169040
+          },
+          "signature": {
+            "digest": "sha256:02ffd05b4e018202293b60868f0a8988b7385b062fa81397fe6254b26c6a8348",
+            "repo": "hdb296/meta",
+            "size": 383
+          }
+        },
+        {
+          "artifact_signature": {
+            "digest": "sha256:6ba31445f070950d254b1ef11b9f0449b98f53a9d3f37b769f7931f6ad8a112c",
+            "repo": "hdb296/meta",
+            "size": 383
+          },
+          "blob": {
+            "digest": "sha256:3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086",
+            "size": 16856141
+          },
+          "kind": "package-tarball",
+          "manifest_digest": "sha256:f83815d1cacffeb7e8eb5e6b3b6b547531b9285b6daefecc59456620d712d858",
+          "manifest_tag": "0.1.0-7b0ba2811caa",
+          "media_type": "application/vnd.hodei-boards.package.v1.tar+gzip",
+          "name": "hodei-boards-0.1.0-7b0ba2811caa.tar.gz",
+          "provenance": {
+            "digest": "sha256:d61971ca9be20c3ffc388c6638ad386ae5dccec40fcf0f0228de75f647e30282",
+            "repo": "hdb296/meta",
+            "size": 6751
+          },
+          "repo": "hdb296/package",
+          "sbom": {
+            "digest": "sha256:d0ff9f11cbafd480d107b23faa1af21f44143b41837e3ebd68a76f2bb0b44dbb",
+            "repo": "hdb296/meta",
+            "size": 169053
+          },
+          "signature": {
+            "digest": "sha256:8efbc43554f421109ba3abfc94c74013f49ddfad90ea6c0b430afee71959ee20",
+            "repo": "hdb296/meta",
+            "size": 383
+          }
+        }
+      ],
+      "build_receipt": {
+        "digest": "sha256:935ea084e3a6dbafa78cbce67ebef8382f00b489ec92b68383c8984784d610b8",
+        "repo": "hdb296/meta",
+        "size": 808
+      },
+      "image": {
+        "manifest_digest": "sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+        "repo": "hdb296/image",
+        "tag": "0.1.0-7b0ba2811caa"
+      },
+      "schema": "hdb296-staging-index/1",
+      "source_sha": "7b0ba2811caa3441afa54047b82d98dcd2a80153",
+      "trust": {
+        "issuer": "hodei-boards pipelinek build-once signer",
+        "pin": {
+          "digest": "sha256:6910e6e793f9a98614339d98e175852a2fb54effe40a5417eb2da3c9320b9d6f",
+          "repo": "hdb296/meta",
+          "size": 597
+        },
+        "pubkey": {
+          "digest": "sha256:d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97",
+          "repo": "hdb296/meta",
+          "size": 178
+        },
+        "public_key_sha256": "d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97"
+      },
+      "version": "0.1.0-7b0ba2811caa"
+    },
+    "registryImage": "docker.io/library/registry:2",
+    "type": "real local registry:2 on loopback with Bearer token auth (publisher pull+push+delete on hdb296/*, consumer pull-only; enforced by the registry)"
+  },
+  "task": "HDB-296",
+  "trustRoot": {
+    "basis": "HDB-296 ephemeral continuation of the HDB-291 exercise (see trust-root.json)",
+    "hdb291RootUntouched": "security/signing/ (unchanged by this exercise)",
+    "pinFile": "compat/evidence/hdb-296/trust-root.json",
+    "publicKeySha256": "d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97"
+  },
+  "version": "0.1.0-7b0ba2811caa"
+}

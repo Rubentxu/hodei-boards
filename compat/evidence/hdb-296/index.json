@@ -1,0 +1,159 @@
+{
+  "artifacts": [
+    {
+      "artifact_signature": {
+        "digest": "sha256:20f3f8525db870b17f4be169b80839aa4ef6ec61e672dbfd3fee3b3f1c2c98cb",
+        "repo": "hdb296/meta",
+        "size": 383
+      },
+      "blob": {
+        "digest": "sha256:99c2fd03d53a137a2aa85cd0b8a42725d236bcca6d99090fc796ae58041e3a72",
+        "size": 10085
+      },
+      "kind": "helm-chart",
+      "manifest_digest": "sha256:306dcd8e71f75b7743f95e6dac20325a2f1b493005ebddbf706a548d46fbadf8",
+      "manifest_tag": "0.1.0-7b0ba2811caa",
+      "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "name": "hodei-boards-0.2.0-rc.1.tgz",
+      "provenance": {
+        "digest": "sha256:1620669618d8d3341b578f086e9b202f22299cec760670105d000187f4216ad5",
+        "repo": "hdb296/meta",
+        "size": 6721
+      },
+      "repo": "hdb296/chart",
+      "sbom": {
+        "digest": "sha256:ce6a26802c539dd8feb7dadecce0944e10ec016354482f498a5456f9f0a3efab",
+        "repo": "hdb296/meta",
+        "size": 169042
+      },
+      "signature": {
+        "digest": "sha256:3508f211273e58949f73a75bdb9377207e63ab7d4f29a2cb5193c71115c963a1",
+        "repo": "hdb296/meta",
+        "size": 383
+      }
+    },
+    {
+      "artifact_signature": {
+        "digest": "sha256:aabc5c194b65a6312c7073af6be99fdfe36e5a7a173e609d61144a874719f941",
+        "repo": "hdb296/meta",
+        "size": 383
+      },
+      "blob": {
+        "digest": "sha256:99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+        "size": 43276
+      },
+      "kind": "npm-tarball",
+      "manifest_digest": "sha256:77edcd7c7861f9f474c094660409eed7b7ce8a1c02d8d776f11703f6b1e9322d",
+      "manifest_tag": "0.1.0-7b0ba2811caa",
+      "media_type": "application/vnd.hodei-boards.sdk.v1.tar+gzip",
+      "name": "hodei-boards-sdk-0.1.0.tgz",
+      "provenance": {
+        "digest": "sha256:28b60ec06d10520a32c80a4a72bf3b99677433a011a8621ecc5398c91cd114ba",
+        "repo": "hdb296/meta",
+        "size": 6724
+      },
+      "repo": "hdb296/sdk",
+      "sbom": {
+        "digest": "sha256:d73d402fd69ab7fff625a995a6f4ae7fc8c845ff6b4039a37174c1852da5f31b",
+        "repo": "hdb296/meta",
+        "size": 169041
+      },
+      "signature": {
+        "digest": "sha256:18571c1ff43978261029642ba5b60e576bfd918bba9a25d171c3fc75f1540a03",
+        "repo": "hdb296/meta",
+        "size": 383
+      }
+    },
+    {
+      "artifact_signature": {
+        "digest": "sha256:ca554187743d45e6552bbd78c3898dae6582ffb0bb9442157ce70565d347f0f2",
+        "repo": "hdb296/meta",
+        "size": 383
+      },
+      "blob": {
+        "digest": "sha256:07f25acee93af6d905a2a7c0a1c9cd3236124002f1f71a4e063412a84ecc9d3b",
+        "size": 11116
+      },
+      "kind": "oci-image-descriptor",
+      "manifest_digest": "sha256:db06e36232e5054218ff8b675c53d61e0efd5fc45a13a2c8330f6db1161e2412",
+      "manifest_tag": "0.1.0-7b0ba2811caa",
+      "media_type": "application/json",
+      "name": "oci-image-descriptor.json",
+      "provenance": {
+        "digest": "sha256:4ca40fe74743084c9c689f043bc67f9889ab5ccac3e6338104c8db086a46142d",
+        "repo": "hdb296/meta",
+        "size": 6732
+      },
+      "repo": "hdb296/image-descriptor",
+      "sbom": {
+        "digest": "sha256:e00c39c59585516f379b6b7d7c84b46a096feb624ba4d9df03a13e5f0e75d85f",
+        "repo": "hdb296/meta",
+        "size": 169040
+      },
+      "signature": {
+        "digest": "sha256:02ffd05b4e018202293b60868f0a8988b7385b062fa81397fe6254b26c6a8348",
+        "repo": "hdb296/meta",
+        "size": 383
+      }
+    },
+    {
+      "artifact_signature": {
+        "digest": "sha256:6ba31445f070950d254b1ef11b9f0449b98f53a9d3f37b769f7931f6ad8a112c",
+        "repo": "hdb296/meta",
+        "size": 383
+      },
+      "blob": {
+        "digest": "sha256:3aa1805da6d6ee70a6f4a029cd1e744134b0c145c62e791fc55ddec1138fc086",
+        "size": 16856141
+      },
+      "kind": "package-tarball",
+      "manifest_digest": "sha256:f83815d1cacffeb7e8eb5e6b3b6b547531b9285b6daefecc59456620d712d858",
+      "manifest_tag": "0.1.0-7b0ba2811caa",
+      "media_type": "application/vnd.hodei-boards.package.v1.tar+gzip",
+      "name": "hodei-boards-0.1.0-7b0ba2811caa.tar.gz",
+      "provenance": {
+        "digest": "sha256:d61971ca9be20c3ffc388c6638ad386ae5dccec40fcf0f0228de75f647e30282",
+        "repo": "hdb296/meta",
+        "size": 6751
+      },
+      "repo": "hdb296/package",
+      "sbom": {
+        "digest": "sha256:d0ff9f11cbafd480d107b23faa1af21f44143b41837e3ebd68a76f2bb0b44dbb",
+        "repo": "hdb296/meta",
+        "size": 169053
+      },
+      "signature": {
+        "digest": "sha256:8efbc43554f421109ba3abfc94c74013f49ddfad90ea6c0b430afee71959ee20",
+        "repo": "hdb296/meta",
+        "size": 383
+      }
+    }
+  ],
+  "build_receipt": {
+    "digest": "sha256:935ea084e3a6dbafa78cbce67ebef8382f00b489ec92b68383c8984784d610b8",
+    "repo": "hdb296/meta",
+    "size": 808
+  },
+  "image": {
+    "manifest_digest": "sha256:1235dceba158b3ba688e06bf96dfb920cd44664e23a547f452dbde8c95d72c73",
+    "repo": "hdb296/image",
+    "tag": "0.1.0-7b0ba2811caa"
+  },
+  "schema": "hdb296-staging-index/1",
+  "source_sha": "7b0ba2811caa3441afa54047b82d98dcd2a80153",
+  "trust": {
+    "issuer": "hodei-boards pipelinek build-once signer",
+    "pin": {
+      "digest": "sha256:6910e6e793f9a98614339d98e175852a2fb54effe40a5417eb2da3c9320b9d6f",
+      "repo": "hdb296/meta",
+      "size": 597
+    },
+    "pubkey": {
+      "digest": "sha256:d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97",
+      "repo": "hdb296/meta",
+      "size": 178
+    },
+    "public_key_sha256": "d18a86e43fd27c8236a833214d3ed8af8c0f8e5e103b0b7e6c05963648074c97"
+  },
+  "version": "0.1.0-7b0ba2811caa"
+}
