@@ -1,30 +1,30 @@
 {
   "task": "HDB-309",
   "case": "R9-02",
-  "generated_at": "2026-12-29T20:40:44.800051+00:00",
-  "head": "0728e4c80231b5372c6897b8d3b41786998fb946",
+  "generated_at": "2026-12-29T21:05:40.946051+00:00",
+  "head": "806dea247c6e367f1ea19d740cdd60b79a54b1d1",
   "binary": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "966e67684a70eb12cb45ed5c31dd167ce4d85e25863db4eb91f345ac9aee3791",
-    "size_bytes": 36572376,
-    "version_line": "hodei-boards 0.1.0 (revision 0728e4c80231, profile release)",
+    "sha256": "15886f4bb4cc79209f4055a5c987295e2bed0b5cb8f1828aa35bd31c513c98fb",
+    "size_bytes": 36716376,
+    "version_line": "hodei-boards 0.1.0 (revision 806dea247c6e, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "1c72c1c80ec6e3bfe77f18ef137ae2abf20be4808a049daacfdff08c70ffb784",
-      "chunk-sv6qq5ky.js": "9c3e8b04011c0fd2abe7c5f45878eb8c67929905e07b222c910cd5b9d8a4b0c2",
-      "chunk-t03whq8k.css": "8acaf1e6d41abaa7113d831ed44eaa7218fdf0283024d77256a776dd27870f02",
+      "NOTICE.md": "7ad6011d5eb92aab50d9b05d5804a16dd48c67937a4fb3d11f8313a80398576b",
+      "chunk-sv6qq5ky.js": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
+      "chunk-t03whq8k.css": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "dca8e9443a75735e839e104ffebf748a581404784e79ea35790465bcc28c4b6f",
+      "manifest.json": "ea5b27756ce52863b0ca2254f4b0a0ecb2f670599691005e08bd05f7ea248ee7",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
   "kit": {
-    "kit_dir_name": "muse-r9-PeScm1",
+    "kit_dir_name": "muse-r9-hdb309-fix",
     "location": "external kit via --kit; references are read by hash and never packaged into the binary/bundle",
     "sha256sums_sha256": "72b11fe8e0fc160ec960e17b9c51bac712e43f53312c158f85c2e3eb56dc16ed",
     "sha256sums_entries": 179,
@@ -506,7 +506,7 @@
         "candidate": "captures/run1/board-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "9a70c558ffe065fb410eec55fc3909215da31d1322172957f6a6c7a70f309361",
+        "candidate_sha256": "66bc51b7a2b522fe4d293f83222db4bfd8345d779793d89bc5e9618d12a22511",
         "reference_size": [
           390,
           844
@@ -516,7 +516,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -525,21 +543,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -571,7 +589,7 @@
         "candidate": "captures/run1/board-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "294b9117292b55e35b7eade8cded7ae0da59511e081032c6b33b54516431aa5a",
+        "candidate_sha256": "f87c39e318d6af4d8134f11943959ef03aa43043e8a711f22bb52272dbe9b0c2",
         "reference_size": [
           1280,
           720
@@ -580,7 +598,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 4.6569,
+        "pct_over_threshold": 1.4655,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1378
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 5.3176
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -702,7 +743,7 @@
         "candidate": "captures/run1/board-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "8ec136888ad21dc98b632ef7dadcdba87bb2c32cf715b3a7a7b56976e52c6a98",
+        "candidate_sha256": "d88c894fcdc375b9c6d1eb188dfdfee64585f8089fcbf4f5c9f7ed1cfd097089",
         "reference_size": [
           1440,
           900
@@ -711,7 +752,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.4948,
+        "pct_over_threshold": 0.5014,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1085
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 1.1905
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -821,8 +885,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -833,7 +897,7 @@
         "candidate": "captures/run1/guide-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "717f879a015afc0ff36d207965395024eedaeff45d4503ce02725c2b134bde1f",
+        "candidate_sha256": "e388d42f6579f9095f846b7e1a785c52b0c0b6b85ab2cd49ad5fff9a3974d2ae",
         "reference_size": [
           390,
           844
@@ -843,7 +907,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -852,21 +934,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -898,7 +980,7 @@
         "candidate": "captures/run1/guide-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "84d6996a3fd1eee36405f091053016cf6145e7f26001fe5d6d4c711c55cde4ed",
+        "candidate_sha256": "0b75e86e37a9fc0f80d166e66ca454cc1b388049eb6be7a79fe9909414d2a2c5",
         "reference_size": [
           1280,
           720
@@ -907,7 +989,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 5.0445,
+        "pct_over_threshold": 1.8584,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1378
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 8.5324
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1029,7 +1134,7 @@
         "candidate": "captures/run1/guide-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "2a4f1edb049cc86ef5e5a627db5709ed1f38798d0a9dffbbf5eb3846c559f3db",
+        "candidate_sha256": "aa332f34050027f523a11a0e7e8b1dd909c353899c089ac9d58ebcf9ba609fcc",
         "reference_size": [
           1440,
           900
@@ -1038,7 +1143,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.604,
+        "pct_over_threshold": 0.6064,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1085
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 2.3148
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1148,8 +1276,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -1160,7 +1288,7 @@
         "candidate": "captures/run1/portfolio-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "b2bb1a3e8186dc25651790881e9eafc120fa040153481331ca52fbe1a3afb90e",
+        "candidate_sha256": "d11fdd4de6c340f7628288bae8117a75b8ab665686753f96b55f41b13db3d9f1",
         "reference_size": [
           390,
           844
@@ -1170,7 +1298,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -1179,21 +1325,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -1225,7 +1371,7 @@
         "candidate": "captures/run1/portfolio-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "6cce6964522441f90bb2aea299e2bc065adf160968002692e4651428987eae4f",
+        "candidate_sha256": "bce609f8ae3f37c2a56d4e10f0081f97014b4b85d128ed862ac5ad59707c9805",
         "reference_size": [
           1280,
           720
@@ -1234,7 +1380,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 4.6641,
+        "pct_over_threshold": 1.4969,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1792
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 5.3176
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1356,7 +1525,7 @@
         "candidate": "captures/run1/portfolio-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "1545efaa6d641180e756ea184aea5de884d8414b428d8bc6065a496b0e3eddbf",
+        "candidate_sha256": "00b692fc4c9263ade60e0ee2ef54589b156ba1a98a571aa0bf0fafdfa5bca5f1",
         "reference_size": [
           1440,
           900
@@ -1365,7 +1534,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.5005,
+        "pct_over_threshold": 0.5266,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1412
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 1.1905
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1475,8 +1667,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       }
     ],
     "run2": [
@@ -1489,7 +1681,7 @@
         "candidate": "captures/run2/board-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "0e359e66cd46b65cff834185e186fae7b4e0d4d816c6ad81da4cbd17976af835",
+        "candidate_sha256": "66bc51b7a2b522fe4d293f83222db4bfd8345d779793d89bc5e9618d12a22511",
         "reference_size": [
           390,
           844
@@ -1499,7 +1691,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -1508,21 +1718,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -1554,7 +1764,7 @@
         "candidate": "captures/run2/board-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "294b9117292b55e35b7eade8cded7ae0da59511e081032c6b33b54516431aa5a",
+        "candidate_sha256": "f87c39e318d6af4d8134f11943959ef03aa43043e8a711f22bb52272dbe9b0c2",
         "reference_size": [
           1280,
           720
@@ -1563,7 +1773,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 4.6569,
+        "pct_over_threshold": 1.4655,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1378
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 5.3176
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1685,7 +1918,7 @@
         "candidate": "captures/run2/board-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "bc9766cf548676477d01a00e0671cfa9f458f36dd8a6ff8a649f9b4fe1e6a88f",
+        "candidate_sha256": "d60a5365215b5d2f876d88e1fa69ecc787c3a302dc1ad9666bfe087755ad960f",
         "reference_size": [
           1440,
           900
@@ -1694,7 +1927,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.4948,
+        "pct_over_threshold": 0.5014,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1085
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 1.1905
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -1804,8 +2060,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "guide",
@@ -1816,7 +2072,7 @@
         "candidate": "captures/run2/guide-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "717f879a015afc0ff36d207965395024eedaeff45d4503ce02725c2b134bde1f",
+        "candidate_sha256": "e388d42f6579f9095f846b7e1a785c52b0c0b6b85ab2cd49ad5fff9a3974d2ae",
         "reference_size": [
           390,
           844
@@ -1826,7 +2082,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -1835,21 +2109,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -1881,7 +2155,7 @@
         "candidate": "captures/run2/guide-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "84d6996a3fd1eee36405f091053016cf6145e7f26001fe5d6d4c711c55cde4ed",
+        "candidate_sha256": "0b75e86e37a9fc0f80d166e66ca454cc1b388049eb6be7a79fe9909414d2a2c5",
         "reference_size": [
           1280,
           720
@@ -1890,7 +2164,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 5.0445,
+        "pct_over_threshold": 1.8584,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1378
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 8.5324
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -2012,7 +2309,7 @@
         "candidate": "captures/run2/guide-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "2a4f1edb049cc86ef5e5a627db5709ed1f38798d0a9dffbbf5eb3846c559f3db",
+        "candidate_sha256": "9059c47c24cecc55023f6a84f479f40e4e1ad76da932cbe7f921d71feaeae2ff",
         "reference_size": [
           1440,
           900
@@ -2021,7 +2318,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.604,
+        "pct_over_threshold": 0.6064,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1085
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 2.3148
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -2131,8 +2451,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       },
       {
         "state": "portfolio",
@@ -2143,7 +2463,7 @@
         "candidate": "captures/run2/portfolio-390.png",
         "border_tolerance_px": 6,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "b2bb1a3e8186dc25651790881e9eafc120fa040153481331ca52fbe1a3afb90e",
+        "candidate_sha256": "d11fdd4de6c340f7628288bae8117a75b8ab665686753f96b55f41b13db3d9f1",
         "reference_size": [
           390,
           844
@@ -2153,7 +2473,25 @@
           844
         ],
         "region": "mobile menu glyph box",
-        "pct_over_threshold": 46.2865,
+        "ref_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 23,
+          "y1": 33
+        },
+        "cand_box": {
+          "x0": 22,
+          "x1": 79,
+          "y0": 22,
+          "y1": 33
+        },
+        "union_box": {
+          "x0": 22,
+          "x1": 80,
+          "y0": 22,
+          "y1": 34
+        },
+        "pct_over_threshold": 19.3966,
         "edges": {
           "left": {
             "reference": 22,
@@ -2162,21 +2500,21 @@
           },
           "top": {
             "reference": 23,
-            "candidate": 21,
-            "delta": -2
+            "candidate": 22,
+            "delta": -1
           },
           "right": {
             "reference": 79,
-            "candidate": 78,
-            "delta": -1
+            "candidate": 79,
+            "delta": 0
           },
           "bottom": {
             "reference": 33,
-            "candidate": 31,
-            "delta": -2
+            "candidate": 33,
+            "delta": 0
           }
         },
-        "edge_max_delta": 2,
+        "edge_max_delta": 1,
         "edge_tolerance_px": 6,
         "flats": {
           "topbar_bg": {
@@ -2208,7 +2546,7 @@
         "candidate": "captures/run2/portfolio-1280.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "6cce6964522441f90bb2aea299e2bc065adf160968002692e4651428987eae4f",
+        "candidate_sha256": "bce609f8ae3f37c2a56d4e10f0081f97014b4b85d128ed862ac5ad59707c9805",
         "reference_size": [
           1280,
           720
@@ -2217,7 +2555,30 @@
           1280,
           720
         ],
-        "pct_over_threshold": 4.6641,
+        "pct_over_threshold": 1.4969,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              546
+            ],
+            "pct_over_threshold": 0.1792
+          },
+          "paisaje": {
+            "rows": [
+              546,
+              632
+            ],
+            "pct_over_threshold": 5.9531
+          },
+          "pie": {
+            "rows": [
+              632,
+              720
+            ],
+            "pct_over_threshold": 5.3176
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -2339,7 +2700,7 @@
         "candidate": "captures/run2/portfolio-1440.png",
         "border_tolerance_px": 4,
         "color_tolerance_rgb": 5,
-        "candidate_sha256": "999a3a48b759378a87a579b256a47bc9ba4e48010b609d0e088cca75c3ff0bba",
+        "candidate_sha256": "00b692fc4c9263ade60e0ee2ef54589b156ba1a98a571aa0bf0fafdfa5bca5f1",
         "reference_size": [
           1440,
           900
@@ -2348,7 +2709,30 @@
           1440,
           900
         ],
-        "pct_over_threshold": 3.5005,
+        "pct_over_threshold": 0.5266,
+        "bands": {
+          "texto_nav": {
+            "rows": [
+              0,
+              693
+            ],
+            "pct_over_threshold": 0.1412
+          },
+          "paisaje": {
+            "rows": [
+              693,
+              816
+            ],
+            "pct_over_threshold": 2.2445
+          },
+          "pie": {
+            "rows": [
+              816,
+              900
+            ],
+            "pct_over_threshold": 1.1905
+          }
+        },
         "edges": {
           "rail_right": {
             "reference": 234,
@@ -2458,8 +2842,8 @@
         "flat_max_delta": 0,
         "pass_edges": true,
         "pass_flat_colors": true,
-        "pass_pixels": false,
-        "verdict": "DIFERENCIA"
+        "pass_pixels": true,
+        "verdict": "REQUIERE_REVISION"
       }
     ],
     "dom_run1": {
@@ -4160,37 +4544,4126 @@
     },
     "deterministic": true,
     "determinism_detail": [
-      "board-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
-      "board-1280: run1=DIFERENCIA/4.6569 run2=DIFERENCIA/4.6569 same=True",
-      "board-1440: run1=DIFERENCIA/3.4948 run2=DIFERENCIA/3.4948 same=True",
-      "guide-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
-      "guide-1280: run1=DIFERENCIA/5.0445 run2=DIFERENCIA/5.0445 same=True",
-      "guide-1440: run1=DIFERENCIA/3.604 run2=DIFERENCIA/3.604 same=True",
-      "portfolio-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
-      "portfolio-1280: run1=DIFERENCIA/4.6641 run2=DIFERENCIA/4.6641 same=True",
-      "portfolio-1440: run1=DIFERENCIA/3.5005 run2=DIFERENCIA/3.5005 same=True"
+      "board-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
+      "board-1280: run1=DIFERENCIA/1.4655 run2=DIFERENCIA/1.4655 same=True",
+      "board-1440: run1=REQUIERE_REVISION/0.5014 run2=REQUIERE_REVISION/0.5014 same=True",
+      "guide-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
+      "guide-1280: run1=DIFERENCIA/1.8584 run2=DIFERENCIA/1.8584 same=True",
+      "guide-1440: run1=REQUIERE_REVISION/0.6064 run2=REQUIERE_REVISION/0.6064 same=True",
+      "portfolio-390: run1=DIFERENCIA/19.3966 run2=DIFERENCIA/19.3966 same=True",
+      "portfolio-1280: run1=DIFERENCIA/1.4969 run2=DIFERENCIA/1.4969 same=True",
+      "portfolio-1440: run1=REQUIERE_REVISION/0.5266 run2=REQUIERE_REVISION/0.5266 same=True"
     ],
     "same_rasterizer": {
-      "html": "/tmp/muse-r9-PeScm1/referencia/Hodei-Boards-Studio-Montanas.html",
+      "html": "/tmp/muse-r9-hdb309-fix/referencia/Hodei-Boards-Studio-Montanas.html",
       "cases": {
         "board": {
-          "pct_over_threshold": 3.4957,
+          "pct_over_threshold": 0.5024,
           "edge_max_delta": 1,
           "flat_max_delta": 0,
-          "verdict": "DIFERENCIA",
+          "verdict": "REQUIERE_REVISION",
           "kit_vs_local_rail_pct": 0.0,
           "local_render": "captures/reference-local/local-ref-board-1440.png"
         },
         "guide": {
-          "pct_over_threshold": 3.6049,
+          "pct_over_threshold": 0.6073,
           "edge_max_delta": 1,
           "flat_max_delta": 0,
-          "verdict": "DIFERENCIA",
+          "verdict": "REQUIERE_REVISION",
           "kit_vs_local_rail_pct": 0.0,
           "local_render": "captures/reference-local/local-ref-guide-1440.png"
         }
       },
+      "prototype_dom": {
+        "1440x900": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 900
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 816.15625,
+              "w": 234,
+              "h": 83.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 858,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 234,
+              "y": 0,
+              "w": 1206,
+              "h": 60
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "28.8px",
+            "text": "MenúDemo local Todos los proyectos Buscar · Ctrl"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": {
+              "rect": {
+                "x": 12,
+                "y": 51,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Cartera3"
+            },
+            "Cartera_count": {
+              "rect": {
+                "x": 191,
+                "y": 55.953125,
+                "w": 19,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "3"
+            },
+            "Tareas": {
+              "rect": {
+                "x": 12,
+                "y": 217.328125,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Tareas10"
+            },
+            "Tareas_count": {
+              "rect": {
+                "x": 186,
+                "y": 222.28125,
+                "w": 24,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "10"
+            },
+            "menu_button": null
+          }
+        },
+        "1280x720": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 720
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 632.15625,
+              "w": 234,
+              "h": 87.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 678,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 234,
+              "y": 0,
+              "w": 1046,
+              "h": 60
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "25.6px",
+            "text": "MenúDemo local Hodei Boards Buscar · Ctrl K"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": {
+              "rect": {
+                "x": 12,
+                "y": 51,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Cartera3"
+            },
+            "Cartera_count": {
+              "rect": {
+                "x": 191,
+                "y": 55.953125,
+                "w": 19,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "3"
+            },
+            "Tareas": {
+              "rect": {
+                "x": 12,
+                "y": 217.328125,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Tareas10"
+            },
+            "Tareas_count": {
+              "rect": {
+                "x": 186,
+                "y": 222.28125,
+                "w": 24,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "10"
+            },
+            "menu_button": null
+          }
+        },
+        "390x844": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 98.6875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "7.8px",
+            "text": "MenúDemo local Hodei Boards Buscar · Ctrl K"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": null,
+            "Tareas": null,
+            "menu_button": {
+              "rect": {
+                "x": 7.796875,
+                "y": 10,
+                "w": 85,
+                "h": 36.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "8px",
+              "paddingLeft": "11px",
+              "text": "Menú"
+            }
+          }
+        }
+      },
       "status": "PASS"
+    },
+    "styles_run1": {
+      "board-1440": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 900
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(48, 58, 89)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas10"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 858,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 815,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "portfolio-1440": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 900
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(48, 58, 89)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas0"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 858,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 815,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "guide-1440": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 900
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas10"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 858,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 815,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "unloaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "board-1280": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 720
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(48, 58, 89)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas10"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 678,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 635,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "portfolio-1280": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 720
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(48, 58, 89)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas0"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 678,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 635,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "guide-1280": {
+        "rail": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 720
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+        },
+        "brand": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 234,
+            "h": 50
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "400",
+          "lineHeight": "28.12px",
+          "letterSpacing": "-0.7px",
+          "color": "rgb(229, 233, 248)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "10px",
+          "paddingLeft": "20px",
+          "text": "Hodei Boards"
+        },
+        "group": {
+          "rect": {
+            "x": 24,
+            "y": 145.53125,
+            "w": 186,
+            "h": 14.796875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "10px",
+          "fontWeight": "650",
+          "lineHeight": "14.8px",
+          "letterSpacing": "1.4px",
+          "color": "rgb(170, 184, 213)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "0px",
+          "text": "PROYECTO ACTIVO"
+        },
+        "nav_portfolio": {
+          "rect": {
+            "x": 12,
+            "y": 51,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Cartera3"
+        },
+        "nav_board": {
+          "rect": {
+            "x": 12,
+            "y": 217.328125,
+            "w": 210,
+            "h": 27.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(212, 220, 239)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "4.5px",
+          "paddingLeft": "12px",
+          "text": "Tareas10"
+        },
+        "count_portfolio": {
+          "rect": {
+            "x": 191,
+            "y": 55.953125,
+            "w": 19,
+            "h": 17.9375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11px",
+          "fontWeight": "550",
+          "lineHeight": "15.95px",
+          "letterSpacing": "normal",
+          "color": "rgb(204, 212, 244)",
+          "backgroundColor": "rgba(255, 255, 255, 0.08)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "1px",
+          "paddingLeft": "6px",
+          "text": "3"
+        },
+        "project_select": {
+          "rect": {
+            "x": 12,
+            "y": 176.328125,
+            "w": 210,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+        },
+        "actor_select": {
+          "rect": {
+            "x": 46,
+            "y": 678,
+            "w": 176,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "600",
+          "lineHeight": "normal",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(38, 49, 78)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "IlargiaAneMikelAdaUnai"
+        },
+        "footer": {
+          "rect": {
+            "x": 0,
+            "y": 635,
+            "w": 234,
+            "h": 85
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(201, 207, 232)",
+          "backgroundColor": "rgb(22, 30, 52)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "6px",
+          "paddingLeft": "12px",
+          "text": "RecorridosILIlargiaAneMikelAdaUnai"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "unloaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "board-390": {
+        "mobile_header": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 46
+          },
+          "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(14, 49, 73)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "\"liga\" 0",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "10px",
+          "paddingLeft": "12px",
+          "text": "Menú"
+        },
+        "menu_button": {
+          "rect": {
+            "x": 12,
+            "y": 10,
+            "w": 77,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "19.5px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "8px",
+          "text": "Menú"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "portfolio-390": {
+        "mobile_header": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 46
+          },
+          "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(14, 49, 73)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "\"liga\" 0",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "10px",
+          "paddingLeft": "12px",
+          "text": "Menú"
+        },
+        "menu_button": {
+          "rect": {
+            "x": 12,
+            "y": 10,
+            "w": 77,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "19.5px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "8px",
+          "text": "Menú"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "guide-390": {
+        "mobile_header": {
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 46
+          },
+          "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "normal",
+          "color": "rgb(14, 49, 73)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "\"liga\" 0",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "10px",
+          "paddingLeft": "12px",
+          "text": "Menú"
+        },
+        "menu_button": {
+          "rect": {
+            "x": 12,
+            "y": 10,
+            "w": 77,
+            "h": 36
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "19.5px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgba(0, 0, 0, 0)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "0px",
+          "paddingLeft": "8px",
+          "text": "Menú"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "unloaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      }
+    },
+    "font_isolation": {
+      "prototype_dom": {
+        "1440x900": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 900
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 816.15625,
+              "w": 234,
+              "h": 83.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 858,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 234,
+              "y": 0,
+              "w": 1206,
+              "h": 60
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "28.8px",
+            "text": "MenúDemo local Todos los proyectos Buscar · Ctrl"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": {
+              "rect": {
+                "x": 12,
+                "y": 51,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Cartera3"
+            },
+            "Cartera_count": {
+              "rect": {
+                "x": 191,
+                "y": 55.953125,
+                "w": 19,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "3"
+            },
+            "Tareas": {
+              "rect": {
+                "x": 12,
+                "y": 217.328125,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Tareas10"
+            },
+            "Tareas_count": {
+              "rect": {
+                "x": 186,
+                "y": 222.28125,
+                "w": 24,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "10"
+            },
+            "menu_button": null
+          }
+        },
+        "1280x720": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 720
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 632.15625,
+              "w": 234,
+              "h": 87.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 678,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 234,
+              "y": 0,
+              "w": 1046,
+              "h": 60
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "25.6px",
+            "text": "MenúDemo local Hodei Boards Buscar · Ctrl K"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": {
+              "rect": {
+                "x": 12,
+                "y": 51,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Cartera3"
+            },
+            "Cartera_count": {
+              "rect": {
+                "x": 191,
+                "y": 55.953125,
+                "w": 19,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "3"
+            },
+            "Tareas": {
+              "rect": {
+                "x": 12,
+                "y": 217.328125,
+                "w": 210,
+                "h": 27.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "4.5px",
+              "paddingLeft": "12px",
+              "text": "Tareas10"
+            },
+            "Tareas_count": {
+              "rect": {
+                "x": 186,
+                "y": 222.28125,
+                "w": 24,
+                "h": 17.9375
+              },
+              "fontSize": "11px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "15.95px",
+              "paddingTop": "1px",
+              "paddingLeft": "6px",
+              "text": "10"
+            },
+            "menu_button": null
+          }
+        },
+        "390x844": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei Boards Cerrar menú Cartera3 Biblioteca Mi "
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "14px",
+            "fontWeight": "400",
+            "lineHeight": "20.72px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 0,
+              "h": 0
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "topbar": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 98.6875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "400",
+            "lineHeight": "19.24px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "7.8px",
+            "text": "MenúDemo local Hodei Boards Buscar · Ctrl K"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          },
+          "labels": {
+            "Cartera": null,
+            "Tareas": null,
+            "menu_button": {
+              "rect": {
+                "x": 7.796875,
+                "y": 10,
+                "w": 85,
+                "h": 36.84375
+              },
+              "fontSize": "13px",
+              "fontWeight": "550",
+              "fontFamily": "Inter, Arial, sans-serif",
+              "letterSpacing": "normal",
+              "lineHeight": "18.85px",
+              "paddingTop": "8px",
+              "paddingLeft": "11px",
+              "text": "Menú"
+            }
+          }
+        }
+      },
+      "candidate_styles_run1": {
+        "board-1440": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 900
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(48, 58, 89)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas10"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 858,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 815,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "portfolio-1440": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 900
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(48, 58, 89)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas0"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 858,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 815,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "guide-1440": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 900
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas10"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 858,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 815,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "unloaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "board-1280": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 720
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(48, 58, 89)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas10"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 678,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 635,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "portfolio-1280": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 720
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(48, 58, 89)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas0"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 678,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 635,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "guide-1280": {
+          "rail": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 720
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECT"
+          },
+          "brand": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 234,
+              "h": 50
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "19px",
+            "fontWeight": "400",
+            "lineHeight": "28.12px",
+            "letterSpacing": "-0.7px",
+            "color": "rgb(229, 233, 248)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "10px",
+            "paddingLeft": "20px",
+            "text": "Hodei Boards"
+          },
+          "group": {
+            "rect": {
+              "x": 24,
+              "y": 145.53125,
+              "w": 186,
+              "h": 14.796875
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "10px",
+            "fontWeight": "650",
+            "lineHeight": "14.8px",
+            "letterSpacing": "1.4px",
+            "color": "rgb(170, 184, 213)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "0px",
+            "text": "PROYECTO ACTIVO"
+          },
+          "nav_portfolio": {
+            "rect": {
+              "x": 12,
+              "y": 51,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Cartera3"
+          },
+          "nav_board": {
+            "rect": {
+              "x": 12,
+              "y": 217.328125,
+              "w": 210,
+              "h": 27.84375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "18.85px",
+            "letterSpacing": "normal",
+            "color": "rgb(212, 220, 239)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "4.5px",
+            "paddingLeft": "12px",
+            "text": "Tareas10"
+          },
+          "count_portfolio": {
+            "rect": {
+              "x": 191,
+              "y": 55.953125,
+              "w": 19,
+              "h": 17.9375
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "11px",
+            "fontWeight": "550",
+            "lineHeight": "15.95px",
+            "letterSpacing": "normal",
+            "color": "rgb(204, 212, 244)",
+            "backgroundColor": "rgba(255, 255, 255, 0.08)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "1px",
+            "paddingLeft": "6px",
+            "text": "3"
+          },
+          "project_select": {
+            "rect": {
+              "x": 12,
+              "y": 176.328125,
+              "w": 210,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "Hodei Boards · HODPipelineK · PKNextDraw · ND"
+          },
+          "actor_select": {
+            "rect": {
+              "x": 46,
+              "y": 678,
+              "w": 176,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "600",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "color": "rgb(255, 255, 255)",
+            "backgroundColor": "rgb(38, 49, 78)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "8px",
+            "paddingLeft": "11px",
+            "text": "IlargiaAneMikelAdaUnai"
+          },
+          "footer": {
+            "rect": {
+              "x": 0,
+              "y": 635,
+              "w": 234,
+              "h": 85
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(201, 207, 232)",
+            "backgroundColor": "rgb(22, 30, 52)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "6px",
+            "paddingLeft": "12px",
+            "text": "RecorridosILIlargiaAneMikelAdaUnai"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "unloaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "board-390": {
+          "mobile_header": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 46
+            },
+            "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(14, 49, 73)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "\"liga\" 0",
+            "webkitFontSmoothing": "antialiased",
+            "paddingTop": "10px",
+            "paddingLeft": "12px",
+            "text": "Menú"
+          },
+          "menu_button": {
+            "rect": {
+              "x": 12,
+              "y": 10,
+              "w": 77,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "19.5px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "8px",
+            "text": "Menú"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "portfolio-390": {
+          "mobile_header": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 46
+            },
+            "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(14, 49, 73)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "\"liga\" 0",
+            "webkitFontSmoothing": "antialiased",
+            "paddingTop": "10px",
+            "paddingLeft": "12px",
+            "text": "Menú"
+          },
+          "menu_button": {
+            "rect": {
+              "x": 12,
+              "y": 10,
+              "w": 77,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "19.5px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "8px",
+            "text": "Menú"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        },
+        "guide-390": {
+          "mobile_header": {
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 46
+            },
+            "fontFamily": "Geist, ui-sans-serif, system-ui, sans-serif",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "24px",
+            "letterSpacing": "normal",
+            "color": "rgb(14, 49, 73)",
+            "backgroundColor": "rgb(255, 255, 255)",
+            "fontFeatureSettings": "\"liga\" 0",
+            "webkitFontSmoothing": "antialiased",
+            "paddingTop": "10px",
+            "paddingLeft": "12px",
+            "text": "Menú"
+          },
+          "menu_button": {
+            "rect": {
+              "x": 12,
+              "y": 10,
+              "w": 77,
+              "h": 36
+            },
+            "fontFamily": "Inter, Arial, sans-serif",
+            "fontSize": "13px",
+            "fontWeight": "550",
+            "lineHeight": "19.5px",
+            "letterSpacing": "normal",
+            "color": "rgb(23, 34, 57)",
+            "backgroundColor": "rgba(0, 0, 0, 0)",
+            "fontFeatureSettings": "normal",
+            "webkitFontSmoothing": "auto",
+            "paddingTop": "0px",
+            "paddingLeft": "8px",
+            "text": "Menú"
+          },
+          "_fonts": {
+            "faces": [
+              {
+                "family": "Inter",
+                "weight": "normal",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "loaded"
+              },
+              {
+                "family": "Geist Mono",
+                "weight": "100 900",
+                "style": "normal",
+                "status": "unloaded"
+              }
+            ],
+            "checks": {
+              "13px Inter": true,
+              "550 13px Inter": true,
+              "650 10px Inter": true,
+              "19px Inter": true
+            }
+          }
+        }
+      },
+      "inter_woff2_sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+      "inter_woff2_bytes": 49084,
+      "note": "Prototype embeds Inter as a single @font-face woff2 (no weight range); candidate embeds the same file via patch 0019. FontFaceSet faces and computed styles recorded per side; DOM rects recorded for rail/brand/group/nav/footer (candidate) and rail/brand/group/footer/topbar + label-matched nav (prototype)."
     }
   },
   "frame_dom": {
@@ -4321,16 +8794,16 @@
     "project_selector_keyboard": {
       "status": "PASS",
       "tab_from_mine_lands_on_selector": true,
-      "url_after_arrow": "http://127.0.0.1:36253/projects/pk/board",
+      "url_after_arrow": "http://127.0.0.1:60827/projects/pk/board",
       "selector_text_after": "PipelineK · PK"
     },
     "back_navigation": {
       "status": "PASS",
-      "url_after_back": "http://127.0.0.1:36253/projects/hod/board"
+      "url_after_back": "http://127.0.0.1:60827/projects/hod/board"
     },
     "activate_and_return": {
       "status": "PASS",
-      "docs_url": "http://127.0.0.1:36253/projects/hod/board",
+      "docs_url": "http://127.0.0.1:60827/projects/hod/board",
       "docs_current": [
         "docs"
       ]
@@ -4344,7 +8817,7 @@
         "mineChip": "3"
       },
       "after_reload": {
-        "url": "http://127.0.0.1:36253/projects/hod/board",
+        "url": "http://127.0.0.1:60827/projects/hod/board",
         "project": "Hodei Boards · HOD",
         "actor": "Ane"
       },
@@ -6530,7 +11003,7 @@
     "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
     "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
     "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
-    "Pixel threshold vs immutable PNGs: the kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and candidate DOM rects match the prototype to the fraction, yet glyph-edge antialiasing coverage still differs between the candidate (React/Tailwind ancestors, grayscale AA after --disable-lcd-text, font-smoothing/features aligned) and the prototype DOM in the same browser, leaving 3.5-5.0% of rail pixels above the >32 threshold while edges stay <=3px and flat colors are exact. Declared rasterization exception for independent review (AC5)."
+    "Pixel threshold vs immutable PNGs: kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and the candidate now embeds the same Inter woff2 as the prototype (patch 0019; FontFaceSet, computed styles and DOM rects for both sides recorded in visual.font_isolation). Band percentages (texto_nav/paisaje/pie, code-computed in each case) are recorded per case in visual.run1[].bands. Any residual above 1% with identical font file, styles and rects is the declared rasterization exception for independent review (AC5); see README for the per-case table."
   ],
   "verdict": "FAIL",
   "verdict_detail": "frame diverges from Studio or a journey failed; see visual cases, journeys and exceptions (harness integrity is separate)",
@@ -6538,5 +11011,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "3457f521f6059b2387c92da5943f404f39a4f650dacdedfe0a61c3e216cf2e7b"
+  "receipt_sha256": "2fc4b30486f92c4cb729c6093a933d4c761cfb67131aa88f026c21a2c7006ddb"
 }
