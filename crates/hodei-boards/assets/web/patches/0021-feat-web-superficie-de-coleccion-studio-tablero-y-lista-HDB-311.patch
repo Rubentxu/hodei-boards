@@ -1,0 +1,1809 @@
+From 8e88e331f311fa937a2cf956e882f3ae30e9cc05 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:39:48 +0100
+Subject: [PATCH] feat(web): superficie de coleccion Studio tablero y lista
+ (HDB-311)
+
+---
+ src/web/components/Board.tsx            | 129 ++++++-
+ src/web/components/StudioSummaryRow.tsx |  63 ++++
+ src/web/components/TaskCard.tsx         | 260 ++++++++++++++
+ src/web/components/TaskColumn.tsx       |  73 +++-
+ src/web/components/TaskList.tsx         | 239 +++++++++++-
+ src/web/components/TasksPage.tsx        | 314 +++++++++++++++-
+ src/web/styles/source.css               |   1 +
+ src/web/styles/studio-board.css         | 459 ++++++++++++++++++++++++
+ 8 files changed, 1526 insertions(+), 12 deletions(-)
+ create mode 100644 src/web/components/StudioSummaryRow.tsx
+ create mode 100644 src/web/styles/studio-board.css
+
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 8c175f4..f4b7ff8 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -16,6 +16,7 @@ import { useBrowserAccess } from '../contexts/BrowserAccessContext';
+ import { type TaskNesting, useSubtaskLevels } from '../lib/task-nesting';
+ import type { TaskDensity } from '../lib/task-density';
+ import MilestoneProgress from './MilestoneProgress';
++import StudioSummaryRow from './StudioSummaryRow';
+ import TaskColumn from './TaskColumn';
+ import { BoardLoadingSkeleton } from './BoardLoadingSkeleton';
+ 
+@@ -41,6 +42,17 @@ interface BoardProps {
+   dateFormat?: string;
+   /** Opens the cleanup dialog from the final column; absent without write access. */
+   onCleanup?: () => void;
++  /**
++   * Studio collection surface (HDB-311 / R9-04): single-lane status columns
++   * with the shared summary row. Selection can be controlled by the page so
++   * it survives the switch to the list layout and back.
++   */
++  studio?: boolean;
++  controlledSelectedTaskIds?: string[];
++  onControlledSelectionChange?: (taskIds: string[]) => void;
++  isFiltered?: boolean;
++  onClearFilters?: () => void;
++  onNewTaskInStatus?: (status: string) => void;
+ }
+ 
+ const SELECTION_CONTROL_CLASS =
+@@ -68,10 +80,34 @@ const Board: React.FC<BoardProps> = ({
+   hideEmptyColumns = false,
+   dateFormat,
+   onCleanup,
++  studio = false,
++  controlledSelectedTaskIds,
++  onControlledSelectionChange,
++  isFiltered = false,
++  onClearFilters,
++  onNewTaskInStatus,
+ }) => {
+   const { apiClient, canWrite } = useBrowserAccess();
+   const [updateError, setUpdateError] = useState<string | null>(null);
+-  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
++  const [internalSelectedTaskIds, setInternalSelectedTaskIds] = useState<string[]>([]);
++  const selectedTaskIdsRef = useRef<string[]>(controlledSelectedTaskIds ?? []);
++  const selectedTaskIds = controlledSelectedTaskIds ?? internalSelectedTaskIds;
++  useEffect(() => {
++    selectedTaskIdsRef.current = selectedTaskIds;
++  }, [selectedTaskIds]);
++  const setSelectedTaskIds = useCallback(
++    (update: string[] | ((previous: string[]) => string[])) => {
++      const next = typeof update === 'function' ? (update as (previous: string[]) => string[])(selectedTaskIdsRef.current) : update;
++      selectedTaskIdsRef.current = next;
++      if (controlledSelectedTaskIds !== undefined) {
++        onControlledSelectionChange?.(next);
++      } else {
++        setInternalSelectedTaskIds(next);
++      }
++    },
++    [controlledSelectedTaskIds, onControlledSelectionChange]
++  );
++  const [showStudioBatch, setShowStudioBatch] = useState(false);
+   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+   // True while a drag that moves the whole selection is in flight, so every selected card can
+   // carry the same dragging treatment as the grabbed one.
+@@ -98,6 +134,7 @@ const Board: React.FC<BoardProps> = ({
+ 
+   const clearSelection = React.useCallback(() => {
+     setSelectedTaskIds([]);
++    setShowStudioBatch(false);
+     setSelectionAnchorId(null);
+     // A completed batch drop can unmount the grabbed card before its dragend fires, so the
+     // selection-drag state resets here rather than trusting that event.
+@@ -382,7 +419,33 @@ const Board: React.FC<BoardProps> = ({
+     onSelectionDragChange: setIsSelectionDragging,
+   } : undefined;
+ 
++  const studioTasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
++
+   const renderColumns = (laneKey: string, targetMilestone?: string | null) => (
++    studio ? (
++      <div className="studio-board-tri" style={{ '--studio-cols': visibleStatuses.length } as React.CSSProperties}>
++        {visibleStatuses.map((status) => (
++          <TaskColumn
++            key={status}
++            title={status}
++            density={density}
++            statuses={statuses}
++            tasks={sortTasksForStatus(visibleTasks.filter((task) => resolveStatus(task.status) === status), status, statuses)}
++            onOpenTask={onOpenTask}
++            nesting={nesting}
++            subtaskLevels={subtaskLevels}
++            laneId={DEFAULT_LANE_KEY}
++            priorityOrder={availablePriorities}
++            availableProjects={availableProjects}
++            dateFormat={dateFormat}
++            studio
++            studioTasksById={studioTasksById}
++            onNewTaskInColumn={onNewTaskInStatus}
++            {...columnActions}
++          />
++        ))}
++      </div>
++    ) : (
+     <div className="grid grow grid-flow-col auto-cols-[minmax(11.5rem,1fr)] overflow-x-auto sm:auto-cols-[minmax(14rem,1fr)] lg:auto-cols-[minmax(16rem,1fr)]">
+       {visibleStatuses.map((status) => (
+         <TaskColumn
+@@ -404,8 +467,72 @@ const Board: React.FC<BoardProps> = ({
+         />
+       ))}
+     </div>
++    )
+   );
+ 
++  if (studio) {
++    const completedCount = terminalStatus
++      ? visibleTasks.filter((task) => resolveStatus(task.status) === terminalStatus).length
++      : 0;
++    return (
++      <div
++        onClick={(event) => {
++          if (selectedTaskIds.length > 0 && event.target === event.currentTarget) clearSelection();
++        }}
++      >
++        {updateError && (
++          <div className="studio-board-error" role="alert">
++            {updateError}
++          </div>
++        )}
++        <StudioSummaryRow
++          visibleCount={visibleTasks.length}
++          completedCount={completedCount}
++          isFiltered={isFiltered}
++          onClearFilters={onClearFilters}
++          selectedCount={selectedTaskIds.length}
++          onToggleBatch={() => setShowStudioBatch((previous) => !previous)}
++          onClearSelection={clearSelection}
++          onSelectVisible={() => setSelectedTaskIds(visibleTasks.map((task) => task.id))}
++        />
++        {showStudioBatch && selectedTaskIds.length > 0 && (
++          <div className="studio-board-batch-bar" role="toolbar" aria-label="Task selection">
++            <span>
++              <span>{selectedTaskIds.length}</span> seleccionadas
++            </span>
++            <label className="sr-only" htmlFor="batch-move-status">
++              Mover seleccionadas a
++            </label>
++            <select
++              id="batch-move-status"
++              value={batchMoveStatus}
++              onChange={(event) => setBatchMoveStatus(event.target.value)}
++            >
++              <option value="">Mover a…</option>
++              {statuses.map((status) => (
++                <option key={status} value={status}>
++                  {status}
++                </option>
++              ))}
++            </select>
++            <button
++              type="button"
++              className="studio-main"
++              disabled={!batchMoveStatus}
++              onClick={() => void handleBatchMove(batchMoveStatus)}
++            >
++              Mover
++            </button>
++            <button type="button" className="studio-flat" onClick={clearSelection}>
++              Limpiar
++            </button>
++          </div>
++        )}
++        {isLoading ? <BoardLoadingSkeleton columnCount={statuses.length} /> : renderColumns(DEFAULT_LANE_KEY)}
++      </div>
++    );
++  }
++
+   return (
+     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already clears the selection for keyboard users.
+     <div
+diff --git a/src/web/components/StudioSummaryRow.tsx b/src/web/components/StudioSummaryRow.tsx
+new file mode 100644
+index 0000000..f9be48c
+--- /dev/null
++++ b/src/web/components/StudioSummaryRow.tsx
+@@ -0,0 +1,63 @@
++import React from "react";
++
++interface StudioSummaryRowProps {
++	/** Tasks the current filters keep. */
++	visibleCount: number;
++	/** Of those, the ones already in the terminal status. */
++	completedCount: number;
++	isFiltered: boolean;
++	onClearFilters?: () => void;
++	selectedCount: number;
++	onToggleBatch?: () => void;
++	onClearSelection?: () => void;
++	onSelectVisible?: () => void;
++}
++
++/**
++ * The summary row of the Studio collection surface (HDB-311 / R9-04),
++ * shared by the board and the list layouts: how many tasks stay visible
++ * and complete, clearing the filters while they narrow the view, the
++ * batch actions for the current selection, and selecting every visible
++ * task. Rendering it from both layouts keeps one presentation for the
++ * same selection state, which TasksPage owns across the layout switch.
++ */
++const StudioSummaryRow: React.FC<StudioSummaryRowProps> = ({
++	visibleCount,
++	completedCount,
++	isFiltered,
++	onClearFilters,
++	selectedCount,
++	onToggleBatch,
++	onClearSelection,
++	onSelectVisible,
++}) => (
++	<div className="studio-row studio-wrap studio-board-summary-row">
++		<small>
++			{visibleCount} visibles · {completedCount} completadas
++		</small>
++		{isFiltered && onClearFilters && (
++			<button type="button" className="studio-flat" onClick={onClearFilters}>
++				Limpiar filtros
++			</button>
++		)}
++		{selectedCount > 0 && onToggleBatch && (
++			<button type="button" className="studio-main" onClick={onToggleBatch}>
++				Acciones · {selectedCount}
++			</button>
++		)}
++		{selectedCount > 0 && onClearSelection && (
++			<button type="button" className="studio-flat" onClick={onClearSelection}>
++				Deseleccionar
++			</button>
++		)}
++		<span className="studio-row studio-push">
++			{onSelectVisible && (
++				<button type="button" className="studio-flat" onClick={onSelectVisible}>
++					Seleccionar visibles
++				</button>
++			)}
++		</span>
++	</div>
++);
++
++export default StudioSummaryRow;
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 008adf4..4660ab4 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -14,6 +14,7 @@ import TaskLastChange from './TaskLastChange';
+ import { taskLinkLabel } from '../lib/task-links';
+ import TaskLink, { isTaskOpeningClick } from './TaskLink';
+ import TaskTags from './TaskTags';
++import { createStatusResolver, getTerminalStatus } from '../../utils/terminal-status';
+ 
+ interface TaskCardProps {
+   task: Task;
+@@ -43,8 +44,37 @@ interface TaskCardProps {
+   onKeyboardReorder?: (task: Task, direction: 'up' | 'down') => void;
+   canMoveUp?: boolean;
+   canMoveDown?: boolean;
++  /**
++   * Studio collection surface (HDB-311 / R9-04): render the shared tile of
++   * the Studio board/list instead of the classic card. The same component,
++   * handlers and move panel serve both layouts; the classic card below is
++   * untouched when this is absent.
++   */
++  studio?: boolean;
++  studioVariant?: 'board' | 'list';
++  /** Every page task by ID, for the tile's blocking-dependency warning. */
++  studioTasksById?: Map<string, Task>;
+ }
+ 
++const STUDIO_PEOPLE = ['Ilargia', 'Ane', 'Mikel', 'Ada', 'Unai'];
++
++const ListChecksIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++    <path d="M3 17l2 2 4-4" />
++    <path d="M3 7l2 2 4-4" />
++    <path d="M13 6h8" />
++    <path d="M13 12h8" />
++    <path d="M13 18h8" />
++  </svg>
++);
++
++const BookOpenIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++    <path d="M12 7v14" />
++    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
++  </svg>
++);
++
+ // Dragging a selected card moves the whole selection, so the drag image has to show it. Stacking
+ // empty cards (up to two) behind a copy of the dragged one, plus the count of every task that will
+ // move, keeps the board's own card styling.
+@@ -103,6 +133,9 @@ const TaskCard: React.FC<TaskCardProps> = ({
+   onKeyboardReorder,
+   canMoveUp = false,
+   canMoveDown = false,
++  studio = false,
++  studioVariant = 'board',
++  studioTasksById,
+ }) => {
+   const [isDragging, setIsDragging] = React.useState(false);
+   const [showBranchTooltip, setShowBranchTooltip] = React.useState(false);
+@@ -235,6 +268,233 @@ const TaskCard: React.FC<TaskCardProps> = ({
+     onDragEnd: handleDragEnd,
+   } : { draggable: false };
+ 
++  // Studio shared tile (HDB-311 / R9-04): one presentation for the board
++  // card and the list row — selection checkbox, ID, priority, title, the
++  // priority/label pill with its blocking warning, acceptance progress,
++  // assignee and avatar. Drag, click-to-open, selection modifiers and the
++  // accessible Move panel above are the classic card's own, unchanged; a
++  // rejected move never updates the task here, so the tile stays in its
++  // column and the board/list shows the server's reason.
++  if (studio) {
++    const studioResolve = createStatusResolver(statuses);
++    const studioTerminal = getTerminalStatus(statuses);
++    const studioIsTerminal = studioTerminal !== null && studioResolve(task.status) === studioTerminal;
++    const unfulfilledDependency = !studioIsTerminal
++      ? (task.dependencies ?? []).find((dependencyId) => {
++          const dependency = studioTasksById?.get(dependencyId);
++          return !dependency || studioResolve(dependency.status) !== studioTerminal;
++        })
++      : undefined;
++    const studioReason = unfulfilledDependency
++      ? `Espera a ${unfulfilledDependency}`
++      : !studioIsTerminal && openQuestionCount > 0
++        ? 'Falta respuesta'
++        : null;
++    const pillText = task.labels?.[0] || task.priority || '';
++    const isWarmPriority = Boolean(task.priority) && (priorities?.length ? task.priority === priorities[0] : task.priority === 'Alta');
++    const isCoolPriority = Boolean(task.priority) && priorities !== undefined && priorities.length > 1 && task.priority === priorities[priorities.length - 1];
++    const pillClass = `studio-pill${isWarmPriority ? ' studio-pill-warm' : isCoolPriority ? ' studio-pill-cool' : ''}`;
++    const acCounts = acceptanceCriteriaProgress ?? { checked: 0, total: 0 };
++    const assigneeName = task.assignee?.[0] ?? '';
++    const avatarIndex = STUDIO_PEOPLE.indexOf(assigneeName);
++    const moveButton = onQuickMove && !isFromOtherBranch ? (
++      <button
++        ref={moveTriggerRef}
++        type="button"
++        data-testid="task-move-trigger"
++        aria-label={`Move ${task.id}`}
++        aria-expanded={isMoveOpen}
++        aria-controls={movePanelId}
++        onClick={(event) => {
++          event.stopPropagation();
++          if (isMoveOpen) {
++            closeMovePanel(true);
++          } else {
++            setMoveTargetStatus(currentStatus);
++            setIsMoveOpen(true);
++          }
++        }}
++        className="studio-flat"
++        style={{ padding: '3px 7px', fontSize: '11.5px' }}
++      >
++        Move
++      </button>
++    ) : null;
++    const movePanel = isMoveOpen && onQuickMove && !isFromOtherBranch ? (
++      <div
++        id={movePanelId}
++        role="dialog"
++        aria-label={`Move ${task.id}`}
++        data-testid="task-move-panel"
++        className={`${studioVariant === 'list' ? 'studio-board-move-panel ' : ''}mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5`}
++        onClick={(event) => event.stopPropagation()}
++        onKeyDown={(event) => {
++          if (event.key === 'Escape') {
++            event.preventDefault();
++            event.stopPropagation();
++            closeMovePanel(true);
++          }
++        }}
++      >
++        <label className="sr-only" htmlFor={moveSelectId}>
++          Move {task.id} to status
++        </label>
++        <select
++          id={moveSelectId}
++          data-testid="task-move-select"
++          value={moveTargetStatus}
++          onChange={(event) => setMoveTargetStatus(event.target.value)}
++          className="h-7 min-w-0 flex-1 rounded-control border border-line bg-surface px-1.5 text-xs text-ink focus-ring"
++        >
++          {statuses.map((candidate) => (
++            <option key={candidate} value={candidate}>
++              {candidate}
++            </option>
++          ))}
++        </select>
++        <button
++          type="button"
++          data-testid="task-move-confirm"
++          onClick={handleMoveConfirm}
++          className="h-7 rounded-control border border-line bg-surface px-2 text-xs font-medium text-ink hover:bg-hover focus-ring"
++        >
++          Apply
++        </button>
++        {onKeyboardReorder && (
++          <>
++            <button
++              type="button"
++              data-testid="task-move-up"
++              disabled={!canMoveUp}
++              aria-label={`Move ${task.id} up`}
++              onClick={() => {
++                onKeyboardReorder(task, 'up');
++                closeMovePanel(true);
++              }}
++              className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
++            >
++              Up
++            </button>
++            <button
++              type="button"
++              data-testid="task-move-down"
++              disabled={!canMoveDown}
++              aria-label={`Move ${task.id} down`}
++              onClick={() => {
++                onKeyboardReorder(task, 'down');
++                closeMovePanel(true);
++              }}
++              className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
++            >
++              Down
++            </button>
++          </>
++        )}
++        <button
++          type="button"
++          data-testid="task-move-cancel"
++          onClick={() => closeMovePanel(true)}
++          className="h-7 rounded-control px-2 text-xs text-ink-2 hover:bg-hover hover:text-ink focus-ring"
++        >
++          Cancel
++        </button>
++      </div>
++    ) : null;
++    const headRow = (
++      <div className="studio-card-head">
++        <input
++          type="checkbox"
++          className="studio-card-check"
++          aria-label={`Seleccionar ${task.id}`}
++          checked={isSelected}
++          disabled={!onSelect}
++          onClick={(event) => event.stopPropagation()}
++          onChange={() => onSelect?.({ shiftKey: false })}
++        />
++        <small>{task.id}</small>
++        {studioVariant === 'board' && (
++          <>
++            <span className="studio-push">
++              <small>{task.priority}</small>
++            </span>
++            {moveButton}
++          </>
++        )}
++      </div>
++    );
++    const titleLink = (
++      <TaskLink
++        task={task}
++        draggable={false}
++        aria-label={accessibleLabel}
++        onKeyDown={handleTitleKeyDown}
++        className="studio-board-tasktitle"
++      >
++        {task.title}
++      </TaskLink>
++    );
++    const tendRow = (
++      <div className="studio-board-tend">
++        <ListChecksIcon />
++        <span>
++          {acCounts.checked}/{acCounts.total}
++        </span>
++        {(task.documentation?.length ?? 0) > 0 && <BookOpenIcon />}
++        <span className="studio-push">{assigneeName}</span>
++        <span className={`studio-av${avatarIndex > 0 ? ` studio-av-${avatarIndex}` : ''}`} title={assigneeName || undefined}>
++          {(assigneeName || '—').slice(0, 2).toUpperCase()}
++        </span>
++      </div>
++    );
++    return (
++      <div className="relative">
++        {showBranchTooltip && isFromOtherBranch && (
++          <div className="absolute -top-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-3 py-2 text-xs text-on-ink shadow-lg">
++            Switch to <span className="font-semibold">{task.branch}</span> branch to move this task
++            <div className="absolute bottom-0 left-1/2 h-2 w-2 -translate-x-1/2 translate-y-1/2 rotate-45 bg-ink"></div>
++          </div>
++        )}
++        <div
++          data-density={density}
++          data-testid={studioVariant === 'list' ? 'studio-task-row' : 'studio-task-card'}
++          className={`studio-box studio-taskcard${studioVariant === 'list' ? ' studio-listrow' : ''}${isSelected ? ' studio-taskcard-checked' : ''}${isDragging || (isSelected && isSelectionDragging) ? ' opacity-50' : ''}`}
++          aria-selected={isSelected}
++          {...dragEvents}
++          onClickCapture={selectOnModifierClick}
++          onClick={(event) => {
++            if (isTaskOpeningClick(event)) onOpenTask(task);
++          }}
++        >
++          {studioVariant === 'list' ? (
++            <>
++              {headRow}
++              {titleLink}
++              <span className="studio-board-list-state">
++                <span>{studioResolve(task.status)}</span>
++                {moveButton}
++              </span>
++              {tendRow}
++              {movePanel}
++            </>
++          ) : (
++            <>
++              {headRow}
++              {movePanel}
++              {titleLink}
++              {(pillText || studioReason) && (
++                <div className="studio-board-tag-row">
++                  {pillText && <span className={pillClass}>{pillText}</span>}
++                  {studioReason && <span className="studio-pill studio-pill-warm">{studioReason}</span>}
++                </div>
++              )}
++              {tendRow}
++            </>
++          )}
++        </div>
++      </div>
++    );
++  }
++
+   return (
+     <div className="relative">
+       {/* Shown when a read-only card from another branch is dragged. */}
+diff --git a/src/web/components/TaskColumn.tsx b/src/web/components/TaskColumn.tsx
+index 3a7996c..219ad8e 100644
+--- a/src/web/components/TaskColumn.tsx
++++ b/src/web/components/TaskColumn.tsx
+@@ -51,8 +51,39 @@ interface TaskColumnProps {
+   onSelectionDragChange?: (active: boolean) => void;
+   density?: TaskDensity;
+   onQuickMove?: (task: Task, targetStatus: string, targetMilestone?: string | null) => void;
++  /** Studio collection surface (HDB-311 / R9-04); see TaskCard's studio tile. */
++  studio?: boolean;
++  studioTasksById?: Map<string, Task>;
++  /** Opens the create dialog from the Studio lane header plus button. */
++  onNewTaskInColumn?: (status: string) => void;
+ }
+ 
++const LaneDashedIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++    <circle cx="12" cy="12" r="9" strokeDasharray="3.5 3" />
++  </svg>
++);
++
++const LaneDotIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
++    <circle cx="12" cy="12" r="9" />
++    <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
++  </svg>
++);
++
++const LaneCheckIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++    <circle cx="12" cy="12" r="9" />
++    <path d="M8 12.5l2.5 2.5L16 9.5" />
++  </svg>
++);
++
++const LanePlusIcon = () => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++    <path d="M5 12h14M12 5v14" />
++  </svg>
++);
++
+ type CreatedDateSortDirection = 'asc' | 'desc';
+ 
+ const getCreatedDateTime = (task: Task): number | null => {
+@@ -108,6 +139,9 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+   onSelectionDragChange,
+   density = 'comfortable',
+   onQuickMove,
++  studio = false,
++  studioTasksById,
++  onNewTaskInColumn,
+ }) => {
+   const [isDragOver, setIsDragOver] = React.useState(false);
+   const [draggedTaskId, setDraggedTaskId] = React.useState<string | null>(null);
+@@ -328,11 +362,31 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+     <div
+       role="group"
+       aria-labelledby={headingId}
+-      className={`h-full min-w-0 border-l border-line-soft px-2.5 pb-3 transition-colors duration-200 first:border-l-0 ${
+-        isEmpty ? 'min-h-24' : 'min-h-96'
+-      } ${isDropTarget ? 'bg-hover' : ''}`}
++      className={studio
++        ? `studio-board-lane${isDropTarget ? ' studio-board-lane-over' : ''}`
++        : `h-full min-w-0 border-l border-line-soft px-2.5 pb-3 transition-colors duration-200 first:border-l-0 ${
++            isEmpty ? 'min-h-24' : 'min-h-96'
++          } ${isDropTarget ? 'bg-hover' : ''}`}
+       {...dropEvents}
+     >
++      {studio ? (
++        <div className="studio-row studio-board-lane-head">
++          {statuses.indexOf(title) === 0 ? <LaneDashedIcon /> : statuses.indexOf(title) === statuses.length - 1 ? <LaneCheckIcon /> : <LaneDotIcon />}
++          <span id={headingId}>{title}</span>
++          <span className="studio-badge">{tasks.length}</span>
++          {onNewTaskInColumn && (
++            <button
++              type="button"
++              className="studio-flat studio-push"
++              aria-label={`Crear en ${title}`}
++              title={`Crear en ${title}`}
++              onClick={() => onNewTaskInColumn(title)}
++            >
++              <LanePlusIcon />
++            </button>
++          )}
++        </div>
++      ) : (
+       <div className="relative flex h-[42px] items-center gap-2">
+         <StatusMark status={title} statuses={statuses} decorative />
+         <h2 id={headingId} className="min-w-0 text-sm font-semibold text-ink wrap-anywhere">{title}</h2>
+@@ -362,8 +416,9 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+           )}
+         </span>
+       </div>
++      )}
+ 
+-      <div ref={cardListRef} className="space-y-2">
++      <div ref={cardListRef} className={studio ? undefined : 'space-y-2'}>
+         {tasks.map((task, index) => (
+           <div
+             key={task.id}
+@@ -398,6 +453,8 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+               priorities={priorityOrder}
+               availableProjects={availableProjects}
+               dateFormat={dateFormat}
++              studio={studio}
++              studioTasksById={studioTasksById}
+             />
+ 
+             {/* Drop indicator for after this task */}
+@@ -416,9 +473,11 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+ 
+         {isEmpty && !isDragOver && (
+           <div className="py-2 text-center text-xs text-ink-3 transition-colors duration-200">
+-            {dragSourceStatus && dragSourceStatus !== title
+-              ? `Drop to move`
+-              : `Empty`}
++            {studio
++              ? 'Sin tareas'
++              : dragSourceStatus && dragSourceStatus !== title
++                ? `Drop to move`
++                : `Empty`}
+           </div>
+         )}
+       </div>
+diff --git a/src/web/components/TaskList.tsx b/src/web/components/TaskList.tsx
+index b299a57..a3bab61 100644
+--- a/src/web/components/TaskList.tsx
++++ b/src/web/components/TaskList.tsx
+@@ -1,9 +1,10 @@
+ import { useId, useState } from "react";
+ import type { Task } from "../../types";
+-import { sectionTasks, sortTasks } from "../../utils/task-sorting.ts";
++import { compareTaskIds, sectionTasks, sortTasks } from "../../utils/task-sorting.ts";
+ import { newestOpenQuestion } from "../../utils/task-questions.ts";
+ import { findTopLevelTasks } from "../../utils/task-subtasks.ts";
+-import { getTerminalStatus } from "../../utils/terminal-status.ts";
++import { createStatusResolver, getTerminalStatus } from "../../utils/terminal-status.ts";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import {
+ 	readSubtaskLevel,
+ 	type SubtaskLevels,
+@@ -22,8 +23,10 @@ import StoredDate from "./StoredDate";
+ import { NO_MATCHING_SUBTASKS, ParentTaskLink, SubtaskMarker, SubtaskRails } from "./SubtaskControls";
+ import TaskBranch from "./TaskBranch";
+ import TaskLastChange from "./TaskLastChange";
++import TaskCard from "./TaskCard";
+ import TaskLink, { isTaskOpeningClick } from "./TaskLink";
+ import TaskTags from "./TaskTags";
++import StudioSummaryRow from "./StudioSummaryRow";
+ 
+ interface TaskListProps {
+ 	/** The tasks to show, already narrowed by the filters of the page. */
+@@ -50,6 +53,18 @@ interface TaskListProps {
+ 	onOpenTask: (task: Task) => void;
+ 	/** Opens the cleanup dialog; absent without write access. */
+ 	onCleanup?: () => void;
++	/**
++	 * Studio collection surface (HDB-311 / R9-04): flat shared tiles in
++	 * creation order instead of grouped classic rows. Selection is shared
++	 * with the board through the page; moves go through the same API.
++	 */
++	studio?: boolean;
++	studioSelectedIds?: string[];
++	onStudioSelectionChange?: (taskIds: string[]) => void;
++	isFiltered?: boolean;
++	onClearFilters?: () => void;
++	onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
++	onRefreshData?: () => Promise<void>;
+ }
+ 
+ /**
+@@ -71,10 +86,22 @@ export default function TaskList({
+ 	showNewestOpenQuestion,
+ 	onOpenTask,
+ 	onCleanup,
++	studio = false,
++	studioSelectedIds,
++	onStudioSelectionChange,
++	isFiltered = false,
++	onClearFilters,
++	onTasksUpdated,
++	onRefreshData,
+ }: TaskListProps) {
+ 	// Only the groups a person opened or closed are recorded; every other group follows its default.
+ 	const [openByStatus, setOpenByStatus] = useState<Record<string, boolean>>({});
+ 	const subtaskLevels = useSubtaskLevels();
++	const { apiClient } = useBrowserAccess();
++	const [studioBatchOpen, setStudioBatchOpen] = useState(false);
++	const [studioBatchStatus, setStudioBatchStatus] = useState("");
++	const [studioMoveError, setStudioMoveError] = useState<string | null>(null);
++	const [internalStudioSelected, setInternalStudioSelected] = useState<string[]>([]);
+ 
+ 	if (isLoading) {
+ 		return (
+@@ -86,6 +113,214 @@ export default function TaskList({
+ 		);
+ 	}
+ 
++	if (studio) {
++		const resolveStatus = createStatusResolver(statuses);
++		const terminalStatus = getTerminalStatus(statuses);
++		const ordered = tasks.slice().sort((a, b) => {
++			const ordinalA = a.ordinal ?? Number.MAX_SAFE_INTEGER;
++			const ordinalB = b.ordinal ?? Number.MAX_SAFE_INTEGER;
++			if (ordinalA !== ordinalB) return ordinalA - ordinalB;
++			const createdA = a.createdDate ?? "";
++			const createdB = b.createdDate ?? "";
++			if (createdA !== createdB) return createdA < createdB ? -1 : 1;
++			return compareTaskIds(a.id, b.id);
++		});
++		const tasksById = new Map(tasks.map((task) => [task.id, task]));
++		const selected = studioSelectedIds ?? internalStudioSelected;
++		const setSelected = (next: string[]) => {
++			if (studioSelectedIds !== undefined) onStudioSelectionChange?.(next);
++			else setInternalStudioSelected(next);
++		};
++		const columnIds = (status: string) =>
++			ordered.filter((task) => resolveStatus(task.status) === status).map((task) => task.id);
++		const handleStudioQuickMove = async (task: Task, targetStatus: string) => {
++			if (!targetStatus || resolveStatus(task.status) === targetStatus) return;
++			try {
++				const result = await apiClient.moveTasks({ taskIds: [task.id], targetStatus });
++				setStudioMoveError(
++					result.failures.length > 0
++						? `Could not move ${task.id}. ${result.failures.map((failure) => failure.reason).join(" ")}`
++						: null
++				);
++				const movedTasks = result.changedTasks ?? result.tasks;
++				if (onTasksUpdated && movedTasks.length > 0) onTasksUpdated(movedTasks, task);
++				else if (onRefreshData) await onRefreshData();
++			} catch (err) {
++				setStudioMoveError(err instanceof Error ? err.message : "Failed to move task");
++			}
++		};
++		const handleStudioReorder = async (payload: { taskId: string; targetStatus: string; orderedTaskIds: string[] }, requestTask: Task) => {
++			try {
++				const result = await apiClient.reorderTask(payload);
++				setStudioMoveError(null);
++				if (onTasksUpdated) onTasksUpdated(result.changedTasks ?? [result.task], requestTask);
++				else if (onRefreshData) await onRefreshData();
++			} catch (err) {
++				setStudioMoveError(err instanceof Error ? err.message : "Failed to reorder task");
++			}
++		};
++		const handleStudioKeyboardReorder = (task: Task, direction: "up" | "down") => {
++			const status = resolveStatus(task.status);
++			const ids = columnIds(status);
++			const index = ids.indexOf(task.id);
++			const targetIndex = direction === "up" ? index - 1 : index + 1;
++			if (index < 0 || targetIndex < 0 || targetIndex >= ids.length) return;
++			const nextOrder = ids.slice();
++			const [moved] = nextOrder.splice(index, 1);
++			if (!moved) return;
++			nextOrder.splice(targetIndex, 0, moved);
++			void handleStudioReorder({ taskId: moved, targetStatus: status, orderedTaskIds: nextOrder }, task);
++		};
++		const handleStudioDrop = (event: { dataTransfer: DataTransfer; preventDefault: () => void; stopPropagation: () => void }, target: Task) => {
++			event.preventDefault();
++			event.stopPropagation();
++			const draggedId = event.dataTransfer.getData("text/plain");
++			if (!draggedId || draggedId === target.id) return;
++			const dragged = tasksById.get(draggedId);
++			if (!dragged || dragged.branch) return;
++			const targetStatus = resolveStatus(target.status);
++			const ids = columnIds(targetStatus).filter((id) => id !== draggedId);
++			ids.splice(ids.indexOf(target.id), 0, draggedId);
++			void handleStudioReorder({ taskId: draggedId, targetStatus, orderedTaskIds: ids }, dragged);
++		};
++		const handleStudioBatchApply = async () => {
++			const visibleSelected = ordered.filter((task) => selected.includes(task.id));
++			if (!studioBatchStatus || visibleSelected.length === 0) return;
++			try {
++				const result = await apiClient.moveTasks({
++					taskIds: visibleSelected.map((task) => task.id),
++					targetStatus: studioBatchStatus,
++				});
++				setStudioMoveError(
++					result.failures.length > 0
++						? `Could not move ${result.failures.length} of ${visibleSelected.length} tasks. ${result.failures.map((failure) => `${failure.taskId}: ${failure.reason}`).join(" ")}`
++						: null
++				);
++				const movedTasks = result.changedTasks ?? result.tasks;
++				const movedIds = new Set(movedTasks.map((task) => task.id));
++				if (movedIds.size > 0) {
++					setSelected(selected.filter((id) => !movedIds.has(id)));
++					setStudioBatchOpen(false);
++					if (onTasksUpdated) onTasksUpdated(movedTasks, visibleSelected[0]);
++					else if (onRefreshData) await onRefreshData();
++				} else if (onRefreshData) {
++					await onRefreshData();
++				}
++			} catch (err) {
++				setStudioMoveError(err instanceof Error ? err.message : "Failed to move tasks");
++			}
++		};
++		const completedCount = terminalStatus
++			? ordered.filter((task) => resolveStatus(task.status) === terminalStatus).length
++			: 0;
++		return (
++			<div>
++				{studioMoveError && (
++					<div className="studio-board-error" role="alert">
++						{studioMoveError}
++					</div>
++				)}
++				<StudioSummaryRow
++					visibleCount={ordered.length}
++					completedCount={completedCount}
++					isFiltered={isFiltered}
++					onClearFilters={onClearFilters}
++					selectedCount={selected.length}
++					onToggleBatch={() => setStudioBatchOpen((previous) => !previous)}
++					onClearSelection={() => {
++						setSelected([]);
++						setStudioBatchOpen(false);
++					}}
++					onSelectVisible={() => setSelected(ordered.map((task) => task.id))}
++				/>
++				{studioBatchOpen && selected.length > 0 && (
++					<div className="studio-board-batch-bar" role="toolbar" aria-label="Task selection">
++						<span>
++							<span>{selected.length}</span> seleccionadas
++						</span>
++						<label className="sr-only" htmlFor="batch-move-status">
++							Mover seleccionadas a
++						</label>
++						<select
++							id="batch-move-status"
++							value={studioBatchStatus}
++							onChange={(event) => setStudioBatchStatus(event.target.value)}
++						>
++							<option value="">Mover a…</option>
++							{statuses.map((status) => (
++								<option key={status} value={status}>
++									{status}
++								</option>
++							))}
++						</select>
++						<button
++							type="button"
++							className="studio-main"
++							disabled={!studioBatchStatus}
++							onClick={() => void handleStudioBatchApply()}
++						>
++							Mover
++						</button>
++						<button
++							type="button"
++							className="studio-flat"
++							onClick={() => {
++								setSelected([]);
++								setStudioBatchOpen(false);
++							}}
++						>
++							Limpiar
++						</button>
++					</div>
++				)}
++				{ordered.map((task) => {
++					const ids = columnIds(resolveStatus(task.status));
++					const index = ids.indexOf(task.id);
++					return (
++						<div
++							key={task.id}
++							onDragOver={(event) => {
++								event.preventDefault();
++								event.dataTransfer.dropEffect = "move";
++							}}
++							onDrop={(event) => handleStudioDrop(event, task)}
++						>
++							<TaskCard
++								task={task}
++								density={density}
++								onOpenTask={onOpenTask}
++								nesting={nesting}
++								statuses={statuses}
++								subtaskLevels={subtaskLevels}
++								isSelected={selected.includes(task.id)}
++								selectionCount={selected.length}
++								onSelect={() =>
++									setSelected(
++										selected.includes(task.id)
++											? selected.filter((id) => id !== task.id)
++											: [...selected, task.id]
++									)
++								}
++								onDragStart={() => {}}
++								onQuickMove={(targetTask, targetStatus) => void handleStudioQuickMove(targetTask, targetStatus)}
++								onKeyboardReorder={handleStudioKeyboardReorder}
++								canMoveUp={index > 0}
++								canMoveDown={index >= 0 && index < ids.length - 1}
++								status={resolveStatus(task.status)}
++								priorities={priorities}
++								availableProjects={projects}
++								dateFormat={dateFormat}
++								studio
++								studioVariant="list"
++								studioTasksById={tasksById}
++							/>
++						</div>
++					);
++				})}
++			</div>
++		);
++	}
++
+ 	// The page says when its filters match nothing, so an empty list here means the project has no tasks.
+ 	const groups = sectionTasks(sortTasks(tasks, undefined, priorities), undefined, statuses).map((group) => ({
+ 		...group,
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index b613eca..891ce4a 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -1,5 +1,5 @@
+-import { useCallback, useEffect, useMemo, useState } from "react";
+-import { useSearchParams } from "react-router-dom";
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+ import type { Milestone, Task } from "../../types";
+ import { collectAvailableLabels } from "../../utils/label-filter.ts";
+ import { resolveTaskById } from "../../utils/task-id.ts";
+@@ -8,6 +8,8 @@ import { createTaskHierarchy } from "../../utils/task-subtasks.ts";
+ import { isTerminalStatus } from "../../utils/terminal-status.ts";
+ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext.tsx";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { usePageOwner } from "../contexts/ProjectContext";
++import { readStudioNavigationEnabled, STUDIO_NAVIGATION_CHANGED_EVENT } from "../lib/studio-navigation";
+ import { APP_PAGES } from "../lib/app-pages.ts";
+ import { createLaneMilestoneResolver, type LaneMode } from "../lib/lanes.ts";
+ import {
+@@ -57,6 +59,74 @@ interface TasksPageProps {
+ 
+ const FILTER_PANEL_ID = "task-filters";
+ 
++const StudioPlusIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++		<path d="M5 12h14M12 5v14" />
++	</svg>
++);
++
++const StudioColumnsIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
++		<rect x="3" y="4" width="4.5" height="16" rx="1" />
++		<rect x="9.75" y="4" width="4.5" height="16" rx="1" />
++		<rect x="16.5" y="4" width="4.5" height="16" rx="1" />
++	</svg>
++);
++
++const StudioListIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++		<path d="M9 6h11M9 12h11M9 18h11" />
++		<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
++		<circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
++		<circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
++	</svg>
++);
++
++const StudioFlowIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
++		<circle cx="12" cy="18" r="3" />
++		<circle cx="6" cy="6" r="3" />
++		<circle cx="18" cy="6" r="3" />
++		<path d="M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9" />
++		<path d="M12 12v3" />
++	</svg>
++);
++
++const StudioLayersIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
++		<path d="m2 17 10 5 10-5" />
++		<path d="m2 12 10 5 10-5" />
++	</svg>
++);
++
++const StudioCircleCheckIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<circle cx="12" cy="12" r="9" />
++		<path d="m8.5 12.5 2.5 2.5 4.5-5" />
++	</svg>
++);
++
++const StudioSlidersIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++		<line x1="21" x2="14" y1="4" y2="4" />
++		<line x1="10" x2="3" y1="4" y2="4" />
++		<line x1="21" x2="12" y1="12" y2="12" />
++		<line x1="8" x2="3" y1="12" y2="12" />
++		<line x1="21" x2="16" y1="20" y2="20" />
++		<line x1="12" x2="3" y1="20" y2="20" />
++		<line x1="14" x2="14" y1="2" y2="6" />
++		<line x1="8" x2="8" y1="10" y2="14" />
++		<line x1="16" x2="16" y1="18" y2="22" />
++	</svg>
++);
++
++const StudioBookmarkIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
++	</svg>
++);
++
+ /**
+  * The assignees the Assignee filter offers. The filter matches a name in any letter case, as the CLI does, so each
+  * name is offered once, spelled as the first task that has it spells it.
+@@ -103,6 +173,9 @@ export default function TasksPage({
+ 	// own location, so a write would replace the task's address and close it. The page tidies its query once it is the
+ 	// page again.
+ 	const isBeneathTask = taskRouteOf(useAddressBarLocation()) !== null;
++	const navigate = useNavigate();
++	const location = useLocation();
++	const pageOwner = usePageOwner();
+ 	const choices = useMemo(
+ 		() => ({ statuses, types: availableTypes, projects: availableProjects, priorities: availablePriorities }),
+ 		[statuses, availableTypes, availableProjects, availablePriorities],
+@@ -119,6 +192,30 @@ export default function TasksPage({
+ 		writeTaskDensity(next);
+ 	}, []);
+ 
++	// Studio collection surface (HDB-311 / R9-04): follows the navigation
++	// preference; selection and scroll position survive the layout switch.
++	const [studioEnabled, setStudioEnabled] = useState(() => readStudioNavigationEnabled());
++	useEffect(() => {
++		const syncStudio = () => setStudioEnabled(readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, syncStudio);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, syncStudio);
++	}, []);
++	const [studioSelectedIds, setStudioSelectedIds] = useState<string[]>([]);
++	const [studioDeclaredNotice, setStudioDeclaredNotice] = useState<string | null>(null);
++	const studioScrollRef = useRef<HTMLDivElement | null>(null);
++	const studioScrollByLayout = useRef<Record<string, number>>({});
++	const studioPreviousLayout = useRef(layout);
++	useEffect(() => {
++		if (!studioEnabled) return;
++		const scroller = studioScrollRef.current;
++		if (scroller) {
++			studioScrollByLayout.current[studioPreviousLayout.current] = scroller.scrollTop;
++			const target = studioScrollByLayout.current[layout] ?? 0;
++			if (Math.abs(scroller.scrollTop - target) > 1) scroller.scrollTop = target;
++		}
++		studioPreviousLayout.current = layout;
++	}, [layout, studioEnabled]);
++
+ 	// Writes only the filters a control changed, so an edit made before the configuration has loaded keeps the
+ 	// values that cannot be resolved yet.
+ 	const changeFilters = useCallback(
+@@ -226,6 +323,219 @@ export default function TasksPage({
+ 		setTimeout(() => setCleanupMessage(null), 4000);
+ 	};
+ 
++	if (studioEnabled) {
++		const studioTitle = filters.needsFeedback
++			? "Preguntas"
++			: typeof pageOwner === "object" && pageOwner !== null
++				? pageOwner.name
++				: APP_PAGES.tasks.label;
++		const activeFilterCount = countActiveFilters(filters);
++		const clearAllFilters = () => changeFilters(NO_TASK_FILTERS);
++		return (
++			<div className="studio-board-root flex min-h-full flex-col md:h-full" data-studio-board="true" data-density={density}>
++				<div className="studio-board-workspace">
++					<div className="studio-row studio-wrap studio-board-header-row">
++						<h1>{studioTitle}</h1>
++						<span className="studio-badge">{tasks.length} tareas</span>
++						{canWrite && (
++							<span className="studio-row studio-push">
++								<button type="button" className="studio-main" data-testid="task-create-open" onClick={onNewTask}>
++									<StudioPlusIcon />
++									Nueva tarea
++								</button>
++							</span>
++						)}
++					</div>
++					<div className="studio-row studio-wrap studio-board-tabs-row">
++						<span className="studio-tabs">
++							<button
++								type="button"
++								data-testid="studio-layout-board"
++								aria-current={layout === "board" ? "page" : undefined}
++								className={layout === "board" ? "studio-on" : undefined}
++								onClick={() => navigate({ pathname: TASK_LAYOUT_PATHS.board, search: location.search })}
++							>
++								<StudioColumnsIcon />
++								Tablero
++							</button>
++							<button
++								type="button"
++								data-testid="studio-layout-list"
++								aria-current={layout === "list" ? "page" : undefined}
++								className={layout === "list" ? "studio-on" : undefined}
++								onClick={() => navigate({ pathname: TASK_LAYOUT_PATHS.list, search: location.search })}
++							>
++								<StudioListIcon />
++								Lista
++							</button>
++							<button
++								type="button"
++								onClick={() => setStudioDeclaredNotice("Flujo: la vista de dependencias llega con R9-09.")}
++							>
++								<StudioFlowIcon />
++								Flujo
++							</button>
++						</span>
++						<button
++							type="button"
++							onClick={() => setStudioDeclaredNotice("Multiproyecto: el tablero conjunto llega con R9-06.")}
++						>
++							<StudioLayersIcon />
++							Multiproyecto
++						</button>
++						<button
++							type="button"
++							aria-pressed={filters.ready}
++							className={filters.ready ? "studio-on" : "studio-flat"}
++							onClick={() => changeFilters({ ready: !filters.ready })}
++						>
++							<StudioCircleCheckIcon />
++							Listas para empezar
++						</button>
++						<span className="studio-row studio-push studio-wrap">
++							<button
++								type="button"
++								aria-expanded={isFilterPanelOpen}
++								aria-controls={FILTER_PANEL_ID}
++								data-testid="task-filter-open"
++								className={isFilterPanelOpen ? "studio-on" : undefined}
++								onClick={() => setIsFilterPanelOpen((open) => !open)}
++							>
++								<StudioSlidersIcon />
++								{activeFilterCount > 0 ? "Filtros · activos" : "Filtros"}
++							</button>
++							<button
++								type="button"
++								onClick={() => setStudioDeclaredNotice("Vistas: las consultas guardadas llegan con R9-05.")}
++							>
++								<StudioBookmarkIcon />
++								Vistas
++							</button>
++						</span>
++					</div>
++					{studioDeclaredNotice && (
++						<p className="studio-board-declared-notice" role="status">
++							{studioDeclaredNotice}{" "}
++							<button type="button" className="studio-flat" onClick={() => setStudioDeclaredNotice(null)}>
++								Cerrar
++							</button>
++						</p>
++					)}
++					{isFilterPanelOpen && (
++						<TaskFilterPanel
++							id={FILTER_PANEL_ID}
++							filters={filters}
++							onChange={changeFilters}
++							statuses={statuses}
++							assignees={assignees}
++							labels={labels}
++							types={availableTypes}
++							projects={availableProjects}
++							priorities={availablePriorities}
++							milestones={milestones}
++							milestoneEntities={milestoneEntities}
++						/>
++					)}
++				</div>
++				<div ref={studioScrollRef} className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto">
++					<div className="studio-board-scroll-inner">
++						{loadError ? (
++							<div className="py-6">
++								<div className="rounded-control border border-line bg-blocked-bg px-6 py-10 text-center" role="alert">
++									<p className="font-medium text-blocked">Failed to load tasks</p>
++									<p className="mt-1 text-sm text-blocked">{loadError.message}</p>
++									<button
++										type="button"
++										onClick={() => void onRefreshData()}
++										className="mt-4 rounded-control bg-blocked px-3 py-1.5 text-sm font-medium text-on-ink transition-opacity duration-200 hover:opacity-90 focus-ring"
++									>
++										Retry
++									</button>
++								</div>
++							</div>
++						) : (
++							<>
++								{showsNoMatches && (
++									<p className="py-10 text-center text-sm">No hay resultados con esta selección.</p>
++								)}
++								<div hidden={showsNoMatches}>
++									{layout === "list" ? (
++										<TaskList
++											tasks={visibleTasks}
++											density={density}
++											nesting={nesting}
++											statuses={statuses}
++											priorities={availablePriorities}
++											projects={availableProjects}
++											finalGroupOpenByDefault={filters.statuses.some((status) => isTerminalStatus(status, statuses))}
++											isLoading={isLoading}
++											dateFormat={dateFormat}
++											showNewestOpenQuestion={filters.needsFeedback}
++											onOpenTask={onOpenTask}
++											onCleanup={openCleanup}
++											studio
++											studioSelectedIds={studioSelectedIds}
++											onStudioSelectionChange={setStudioSelectedIds}
++											isFiltered={filtered}
++											onClearFilters={clearAllFilters}
++											onTasksUpdated={onTasksUpdated}
++											onRefreshData={onRefreshData}
++										/>
++									) : (
++										<Board
++											tasks={tasks}
++											visibleTasks={visibleTasks}
++											density={density}
++											nesting={nesting}
++											onOpenTask={onOpenTask}
++											onRefreshData={onRefreshData}
++											onTasksUpdated={onTasksUpdated}
++											statuses={statuses}
++											isLoading={isLoading}
++											milestoneEntities={milestoneEntities}
++											archivedMilestones={archivedMilestones}
++											laneMode={laneMode}
++											availablePriorities={availablePriorities}
++											availableProjects={availableProjects}
++											hideEmptyColumns={hideEmptyColumns}
++											dateFormat={dateFormat}
++											onCleanup={openCleanup}
++											studio
++											controlledSelectedTaskIds={studioSelectedIds}
++											onControlledSelectionChange={setStudioSelectedIds}
++											isFiltered={filtered}
++											onClearFilters={clearAllFilters}
++											onNewTaskInStatus={() => onNewTask()}
++										/>
++									)}
++								</div>
++							</>
++						)}
++					</div>
++				</div>
++				{canWrite && (
++					<CleanupModal
++						isOpen={isCleanupOpen}
++						onClose={() => setIsCleanupOpen(false)}
++						onSuccess={handleCleanupSuccess}
++						dateFormat={dateFormat}
++					/>
++				)}
++				{cleanupMessage && (
++					<SuccessToast
++						message={cleanupMessage}
++						onDismiss={() => setCleanupMessage(null)}
++						icon={
++							<svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
++								<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
++							</svg>
++						}
++					/>
++				)}
++			</div>
++		);
++	}
++
+ 	// From md up the head stays in place and only the tasks below it scroll, so keyboard focus can never sit under it.
+ 	return (
+ 		<div className="flex min-h-full flex-col md:h-full">
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index e81aa16..65c0a57 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -100,6 +100,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "tailwindcss";
+ @import "./workspace-overview.css";
+ @import "./studio-navigation.css";
++@import "./studio-board.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+new file mode 100644
+index 0000000..8f4dd85
+--- /dev/null
++++ b/src/web/styles/studio-board.css
+@@ -0,0 +1,459 @@
++/* Studio collection surface (HDB-311 / R9-04): project header, layout
++   tabs, summary row, status columns, the shared task tile in board and
++   list variants, and the stacked mobile presentation. Metrics, colors
++   and type follow the Studio prototype (Hodei-Boards-Studio-Montanas.html
++   in the external R9 kit); the embedded Inter face declared by
++   studio-navigation.css (patch 0019) is reused, never redeclared. The
++   classic presentation is untouched: every rule is scoped under
++   .studio-board-root, which TasksPage only renders with Studio
++   navigation enabled. */
++
++.studio-board-root {
++	--studio-bg: #f6f7fb;
++	--studio-paper: #ffffff;
++	--studio-line: #dfe3ed;
++	--studio-ink: #172239;
++	--studio-muted: #58667b;
++	--studio-green: #10785d;
++	--studio-warn: #994511;
++	--studio-peach: #fff1df;
++	--studio-tint: #ececff;
++	--studio-accent: #5044c9;
++	--studio-gap: 16px;
++	font: 14px/1.48 Inter, Arial, sans-serif;
++	color: var(--studio-ink);
++	background: var(--studio-bg);
++	overflow-wrap: anywhere;
++}
++
++.studio-board-root *,
++.studio-board-root *::before,
++.studio-board-root *::after {
++	box-sizing: border-box;
++	min-width: 0;
++}
++
++.studio-board-root button,
++.studio-board-root input,
++.studio-board-root select {
++	font: inherit;
++	font-size: 13px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	color: inherit;
++	background: var(--studio-paper);
++	padding: 8px 11px;
++	max-width: 100%;
++}
++
++.studio-board-root button,
++.studio-board-root select {
++	cursor: pointer;
++}
++
++.studio-board-root button {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	font-weight: 550;
++	line-height: 1.45;
++}
++
++.studio-board-root button:hover,
++.studio-board-root button.studio-on {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	border-color: transparent;
++}
++
++.studio-board-root button.studio-flat {
++	border-color: transparent;
++	background: none;
++}
++
++.studio-board-root button.studio-main,
++.studio-board-root button.studio-main:hover {
++	background: #5646d7;
++	color: #ffffff;
++	border-color: transparent;
++}
++
++.studio-board-root button.studio-main:hover {
++	background: #4233b5;
++}
++
++.studio-board-root button:disabled {
++	opacity: 0.42;
++	cursor: default;
++}
++
++.studio-board-root :focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-board-root svg {
++	width: 17px;
++	height: 17px;
++	flex-shrink: 0;
++}
++
++.studio-board-root small {
++	color: var(--studio-muted);
++	font-size: 12px;
++}
++
++.studio-board-root .studio-push {
++	margin-inline-start: auto;
++}
++
++.studio-board-root .studio-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-board-root .studio-wrap {
++	flex-wrap: wrap;
++}
++
++.studio-board-root .studio-pill,
++.studio-board-root .studio-badge {
++	display: inline-flex;
++	align-items: center;
++	gap: 5px;
++	font-size: 11.5px;
++	font-weight: 580;
++	border-radius: 6px;
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	padding: 3px 7px;
++}
++
++.studio-board-root .studio-badge {
++	background: var(--studio-bg);
++	color: var(--studio-muted);
++}
++
++.studio-board-root .studio-pill-warm {
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++}
++
++.studio-board-root .studio-pill-cool {
++	background: #d8f3e8;
++	color: #10634b;
++}
++
++.studio-board-root .studio-pill svg {
++	width: 14px;
++	height: 14px;
++}
++
++.studio-board-root .studio-box {
++	border: 1px solid var(--studio-line);
++	padding: var(--studio-gap);
++	background: var(--studio-paper);
++	border-radius: 13px;
++	box-shadow: 0 2px 3px #16264504;
++}
++
++.studio-board-root .studio-av {
++	display: inline-grid;
++	place-items: center;
++	width: 26px;
++	height: 26px;
++	flex-shrink: 0;
++	border-radius: 50%;
++	font-size: 11px;
++	font-weight: 700;
++	color: #313560;
++	background: #dbdcff;
++}
++
++.studio-board-root .studio-av-1 { background: #ffdebf; color: #793a22; }
++.studio-board-root .studio-av-2 { background: #c9efe3; color: #075547; }
++.studio-board-root .studio-av-3 { background: #f6d8ea; color: #743259; }
++.studio-board-root .studio-av-4 { background: #cce8ff; color: #164477; }
++
++/* Workspace frame: the 60px topbar band belongs to R9-03; this surface
++   starts below it with the prototype workspace padding (23px 2vw). On
++   desktop the candidate main starts at the viewport top, so the header
++   carries the 60px band plus the 23px workspace padding. */
++.studio-board-workspace {
++	padding: 83px 2vw 0;
++	max-width: 1880px;
++	margin: 0 auto;
++	width: 100%;
++}
++
++.studio-board-scroll-inner {
++	padding: 0 2vw 23px;
++	max-width: 1880px;
++	margin: 0 auto;
++	width: 100%;
++}
++
++.studio-board-root h1 {
++	margin: 0;
++	letter-spacing: -0.025em;
++	font-size: 26px;
++	font-weight: 700;
++}
++
++.studio-board-header-row {
++	margin-bottom: 20px;
++}
++
++.studio-board-tabs-row {
++	margin-bottom: 14px;
++}
++
++.studio-board-root .studio-tabs {
++	display: flex;
++	align-items: center;
++	gap: 4px;
++	flex-wrap: wrap;
++}
++
++.studio-board-root .studio-tabs button {
++	border: 0;
++}
++
++.studio-board-declared-notice {
++	margin-bottom: 14px;
++	font-size: 13px;
++	color: var(--studio-muted);
++}
++
++.studio-board-summary-row {
++	margin-bottom: 12px;
++}
++
++.studio-board-tri {
++	display: grid;
++	grid-template-columns: repeat(var(--studio-cols, 3), minmax(0, 1fr));
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-board-lane {
++	min-height: 140px;
++	border-radius: 12px;
++}
++
++.studio-board-lane-over {
++	outline: 2px dashed var(--studio-accent);
++	background: var(--studio-tint);
++}
++
++.studio-board-lane-head {
++	font-weight: 650;
++	margin-bottom: 8px;
++	color: var(--studio-ink);
++}
++
++.studio-board-lane-head > svg {
++	color: var(--studio-muted);
++}
++
++.studio-board-lane:nth-child(2) .studio-board-lane-head > svg {
++	color: var(--studio-accent);
++}
++
++.studio-board-lane:nth-child(3) .studio-board-lane-head > svg {
++	color: var(--studio-green);
++}
++
++.studio-board-lane-empty {
++	color: var(--studio-muted);
++	font-size: 12px;
++}
++
++.studio-board-root .studio-taskcard {
++	margin-bottom: 12px;
++	cursor: grab;
++}
++
++.studio-board-root .studio-taskcard:hover,
++.studio-board-root .studio-taskcard-checked {
++	border-color: #9587e8;
++	box-shadow: 0 4px 12px #5042ce14;
++}
++
++.studio-board-card-head {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-board-root input.studio-card-check {
++	accent-color: var(--studio-accent);
++	width: 15px;
++	height: 15px;
++	margin: 0;
++	padding: 0;
++	border: 0;
++	border-radius: 0;
++	background: none;
++	flex-shrink: 0;
++}
++
++.studio-board-tasktitle {
++	font-size: 15px;
++	letter-spacing: -0.28px;
++	display: block;
++	text-align: start;
++	padding: 0;
++	margin: 9px 0 11px;
++	border: 0;
++	font-weight: 630;
++	width: 100%;
++	background: none;
++	line-height: 1.45;
++	max-width: 100%;
++}
++
++.studio-board-root button.studio-board-tasktitle:hover {
++	background: none;
++}
++
++.studio-board-tag-row {
++	display: flex;
++	align-items: center;
++	flex-wrap: wrap;
++	gap: 8px;
++}
++
++.studio-board-tend {
++	margin-top: 15px;
++	font-size: 12px;
++	color: var(--studio-muted);
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-board-root .studio-listrow {
++	display: grid;
++	grid-template-columns: 120px 2fr 1fr 1fr;
++	align-items: center;
++	gap: 10px;
++	margin-bottom: 6px;
++	padding: 10px;
++}
++
++.studio-board-root .studio-listrow .studio-board-tasktitle {
++	margin: 0;
++}
++
++.studio-board-root .studio-listrow .studio-board-tend {
++	margin-top: 0;
++}
++
++.studio-board-list-state {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-board-move-panel {
++	grid-column: 1 / -1;
++}
++
++.studio-board-error {
++	margin-bottom: 12px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 8px 11px;
++	font-size: 13px;
++}
++
++.studio-board-batch-bar {
++	margin-bottom: 12px;
++	display: flex;
++	align-items: center;
++	flex-wrap: wrap;
++	gap: 8px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	padding: 8px 11px;
++}
++
++.studio-board-batch-bar select {
++	padding: 8px 11px;
++}
++
++@media (max-width: 1190px) {
++	.studio-board-tri {
++		gap: 10px;
++	}
++}
++
++.studio-board-root[data-density="compact"] {
++	--studio-gap: 10px;
++}
++
++.studio-board-root[data-density="compact"] .studio-board-tasktitle {
++	margin: 4px 0;
++	font-size: 14px;
++}
++
++.studio-board-root[data-density="compact"] .studio-board-tend {
++	margin-top: 6px;
++}
++
++.studio-board-root[data-density="compact"] .studio-listrow .studio-board-tend {
++	margin-top: 6px;
++}
++
++.studio-board-root[data-density="compact"] .studio-taskcard {
++	margin-bottom: 7px;
++}
++
++.studio-board-root[data-density="compact"] .studio-board-workspace {
++	padding-top: 72px;
++}
++
++.studio-board-root[data-density="compact"] .studio-board-header-row {
++	margin-bottom: 10px;
++}
++
++@media (max-width: 760px) {
++	.studio-board-tri,
++	.studio-board-root .studio-listrow {
++		grid-template-columns: 1fr;
++	}
++
++	.studio-board-lane {
++		min-height: 0;
++	}
++
++	.studio-board-workspace {
++		padding: 58px 14px 0;
++	}
++
++	.studio-board-scroll-inner {
++		padding: 0 14px 14px;
++	}
++
++	.studio-board-root h1 {
++		font-size: 22px;
++	}
++
++	.studio-board-header-row {
++		margin-bottom: 12px;
++	}
++
++	.studio-board-lane-head {
++		margin-bottom: 4px;
++	}
++
++	.studio-board-tasktitle {
++		font-size: 14px;
++	}
++}
+-- 
+2.56.1
+

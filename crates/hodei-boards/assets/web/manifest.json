@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7470309,
-      "built_name": "chunk-ggfsejhr.js",
-      "built_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
+      "built_bytes": 7492728,
+      "built_name": "chunk-46p88xqs.js",
+      "built_sha256": "eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff",
       "byte_identical": true,
-      "embedded_bytes": 7470309,
-      "embedded_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
+      "embedded_bytes": 7492728,
+      "embedded_sha256": "eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 94054,
+      "oracle_ref_delta_bytes": 116473,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 431735,
-      "built_name": "chunk-5r2wq7ba.css",
-      "built_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
+      "built_bytes": 439301,
+      "built_name": "chunk-bws8b14b.css",
+      "built_sha256": "8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e",
       "byte_identical": true,
-      "embedded_bytes": 431735,
-      "embedded_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
+      "embedded_bytes": 439301,
+      "embedded_sha256": "8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1118,9 +1118,59 @@
       "bytes": 2749,
       "file": "0020-fix-web-iguala-el-boton-Menu-movil-y-el-pie-a-720-HDB-309.patch",
       "sha256": "0048d4573d7cf137c97252c005e5b0118a63f5c1ff5610a2e49a95890371fff3"
+    },
+    {
+      "bytes": 63202,
+      "file": "0021-feat-web-superficie-de-coleccion-studio-tablero-y-lista-HDB-311.patch",
+      "sha256": "32a0d082c2736af5159b8a9005fab84edcbb274bf515be8fdb96fe0c0f227de5"
+    },
+    {
+      "bytes": 1176,
+      "file": "0022-fix-web-importa-useCallback-en-el-tablero-y-alinea-la-cabecera-movil-HDB-311.patch",
+      "sha256": "3db72e994d38b9987b6fbebddf24d86b0e0300cc940d49b2a98510a01751c7d6"
+    },
+    {
+      "bytes": 10545,
+      "file": "0023-fix-web-iguala-la-fila-de-tarjeta-la-prioridad-y-los-iconos-HDB-311.patch",
+      "sha256": "8666ca3a01c6d925e1ec69e2395097747dfc77516ccd6b40ab5cf18380cb8e37"
+    },
+    {
+      "bytes": 3871,
+      "file": "0024-fix-web-iguala-metadatos-de-lista-altura-de-fila-e-iconos-HDB-311.patch",
+      "sha256": "5727ef2082d6a5cf4cbc023d852a634e4abda3663085d75b339a88508e80a99f"
+    },
+    {
+      "bytes": 1976,
+      "file": "0025-fix-web-revela-Move-accesible-al-enfocar-sin-alterar-la-tarjeta.patch",
+      "sha256": "ce0b808cdf4150d7cc04d3a598c86f7dfe445f35635518ea2be9ba3666bd128a"
+    },
+    {
+      "bytes": 1073,
+      "file": "0026-fix-web-fija-el-interlineado-de-la-fila-de-tarjeta-a-17-75px-HDB-311.patch",
+      "sha256": "1eae765d88c0225d94aededa9b29db1557e5c93f7e27c57d6a57c1d75fc42971"
+    },
+    {
+      "bytes": 1358,
+      "file": "0027-test-web-permite-solo-la-Inter-embebida-en-la-capa-a11y-HDB-311.patch",
+      "sha256": "5c6246116abeb9f0a466b7dfdb02fe86f54b07af96b889e03e85bd5c04a37b60"
+    },
+    {
+      "bytes": 1105,
+      "file": "0028-fix-web-importa-TASK_LAYOUT_PATHS-en-las-pestanas-Studio-HDB.patch",
+      "sha256": "cf842a3f9ee301d522cc6066751957122a7150c9cd58184486f52063721265ac"
+    },
+    {
+      "bytes": 1493,
+      "file": "0029-fix-web-restaura-el-scroll-al-volver-tras-cargar-las-tareas-HDB.patch",
+      "sha256": "9638ea84b941ce1183d537b4ac1170eb7278a58feb32f9a0110f11716a1d187b"
+    },
+    {
+      "bytes": 2282,
+      "file": "0030-fix-web-sigue-el-scroll-Studio-en-continuo-al-cambiar-de-vista.patch",
+      "sha256": "ff93ee8897ce43b541b25b93ee3b612529c3c98607601ba5ac09c010a80cae29"
     }
   ],
-  "patches_count": 20,
+  "patches_count": 30,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

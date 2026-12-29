@@ -1,0 +1,115 @@
+From ea44f61132d7d8032f098219df48eebb953e68ec Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:49:45 +0100
+Subject: [PATCH] fix(web): iguala metadatos de lista, altura de fila e iconos
+ del resumen (HDB-311)
+
+---
+ src/web/components/StudioSummaryRow.tsx | 28 +++++++++++++++++++++++++
+ src/web/components/TaskCard.tsx         |  2 +-
+ src/web/styles/studio-board.css         | 15 +++++++++++++
+ 3 files changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioSummaryRow.tsx b/src/web/components/StudioSummaryRow.tsx
+index f9be48c..ef18351 100644
+--- a/src/web/components/StudioSummaryRow.tsx
++++ b/src/web/components/StudioSummaryRow.tsx
+@@ -1,5 +1,29 @@
+ import React from "react";
+ 
++const XIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M18 6 6 18" />
++		<path d="m6 6 12 12" />
++	</svg>
++);
++
++const ListChecksIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M13 5h8" />
++		<path d="M13 12h8" />
++		<path d="M13 19h8" />
++		<path d="m3 17 2 2 4-4" />
++		<path d="m3 7 2 2 4-4" />
++	</svg>
++);
++
++const SquareCheckIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<rect width="18" height="18" x="3" y="3" rx="2" />
++		<path d="m16 9-5.5 5.5L8 12" />
++	</svg>
++);
++
+ interface StudioSummaryRowProps {
+ 	/** Tasks the current filters keep. */
+ 	visibleCount: number;
+@@ -37,22 +61,26 @@ const StudioSummaryRow: React.FC<StudioSummaryRowProps> = ({
+ 		</small>
+ 		{isFiltered && onClearFilters && (
+ 			<button type="button" className="studio-flat" onClick={onClearFilters}>
++				<XIcon />
+ 				Limpiar filtros
+ 			</button>
+ 		)}
+ 		{selectedCount > 0 && onToggleBatch && (
+ 			<button type="button" className="studio-main" onClick={onToggleBatch}>
++				<ListChecksIcon />
+ 				Acciones · {selectedCount}
+ 			</button>
+ 		)}
+ 		{selectedCount > 0 && onClearSelection && (
+ 			<button type="button" className="studio-flat" onClick={onClearSelection}>
++				<XIcon />
+ 				Deseleccionar
+ 			</button>
+ 		)}
+ 		<span className="studio-row studio-push">
+ 			{onSelectVisible && (
+ 				<button type="button" className="studio-flat" onClick={onSelectVisible}>
++					<SquareCheckIcon />
+ 					Seleccionar visibles
+ 				</button>
+ 			)}
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index ad8879a..a600c4d 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -317,7 +317,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+           }
+         }}
+         className="studio-flat"
+-        style={{ padding: '0px 6px', fontSize: '11px' }}
++        style={{ padding: '0px 5px', fontSize: '10.5px' }}
+       >
+         Move
+       </button>
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index 8cdc2ec..560165b 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -352,6 +352,21 @@
+ 	margin-top: 0;
+ }
+ 
++/* The prototype list tile's last cell is a plain .row (no .tend), so its
++   progress and assignee text inherit the 14px body size, unlike the
++   board card's 12px .tend. */
++.studio-board-root .studio-listrow .studio-board-tend {
++	font-size: 14px;
++	line-height: 20.72px;
++}
++
++/* The priority label's push wrapper carries the 12px size of its small
++   text, so the head row keeps the prototype's 17.76px line height. */
++.studio-card-head .studio-push {
++	font-size: 12px;
++	line-height: 17.76px;
++}
++
+ .studio-board-list-state {
+ 	display: flex;
+ 	align-items: center;
+-- 
+2.56.1
+

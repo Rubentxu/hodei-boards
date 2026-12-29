@@ -1,0 +1,57 @@
+From 61a9e7eb753c6e74c9a55f2af25d424ea20fc68e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:12:53 +0100
+Subject: [PATCH] fix(web): sigue el scroll Studio en continuo al cambiar de
+ vista (HDB-311)
+
+---
+ src/web/components/TasksPage.tsx | 20 +++++++++++++++-----
+ 1 file changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index a0d63b4..19d7f8b 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -207,16 +207,20 @@ export default function TasksPage({
+ 	const studioScrollRef = useRef<HTMLDivElement | null>(null);
+ 	const studioScrollByLayout = useRef<Record<string, number>>({});
+ 	const studioPreviousLayout = useRef(layout);
++	const studioLayoutRef = useRef(layout);
++	useEffect(() => {
++		studioLayoutRef.current = layout;
++	}, [layout]);
+ 	useEffect(() => {
+ 		if (!studioEnabled) return;
+ 		const scroller = studioScrollRef.current;
+ 		if (!scroller) return;
+-		if (studioPreviousLayout.current !== layout) {
+-			studioScrollByLayout.current[studioPreviousLayout.current] = scroller.scrollTop;
+-			studioPreviousLayout.current = layout;
+-		}
++		studioPreviousLayout.current = layout;
+ 		// Restore only once the tasks have loaded: setting scrollTop while
+ 		// the content is still short clamps it away and loses the position.
++		// The saved value is tracked on every scroll event (see the
++		// scroller below), because by the time the layout changes the
++		// shorter sibling layout has already clamped scrollTop to its max.
+ 		if (!isLoading) {
+ 			const target = studioScrollByLayout.current[layout] ?? 0;
+ 			if (Math.abs(scroller.scrollTop - target) > 1) scroller.scrollTop = target;
+@@ -444,7 +448,13 @@ export default function TasksPage({
+ 						/>
+ 					)}
+ 				</div>
+-				<div ref={studioScrollRef} className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto">
++				<div
++					ref={studioScrollRef}
++					className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto"
++					onScroll={(event) => {
++						studioScrollByLayout.current[studioLayoutRef.current] = event.currentTarget.scrollTop;
++					}}
++				>
+ 					<div className="studio-board-scroll-inner">
+ 						{loadError ? (
+ 							<div className="py-6">
+-- 
+2.56.1
+

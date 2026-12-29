@@ -440,6 +440,53 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
   manifiesto.
 
 
+## Superficie de colección Studio (HDB-311 / R9-04)
+
+Los parches `0021` a `0030` entregan la superficie de colección y la
+tarjeta compartida sin duplicar el motor: con la navegación Studio activa, la
+página de tareas muestra el título del proyecto con su contador, el botón
+«Nueva tarea», las pestañas Tablero/Lista (con Flujo, Multiproyecto,
+Listas para empezar, Filtros y Vistas declarados o funcionales según su
+tarea R9), la fila de resumen («N visibles · M completadas», limpiar
+filtros, acciones sobre la selección y seleccionar visibles), las
+columnas por estado configurado con contador y alta, y una única tarjeta
+compartida entre tablero y lista (checkbox de selección, ID, prioridad,
+título, píldora de etiqueta o prioridad con su aviso de bloqueo, progreso
+de criterios «hechos/total», responsable y avatar). En móvil las columnas
+se apilan. El icono «Move» accesible de cada tarjeta y su panel (cambio
+de estado y reorden por teclado) se conservan en ambas disposiciones, y
+los movimientos usan las operaciones existentes (`moveTasks` /
+`reorderTask`); un rechazo del servidor no actualiza la tarea y muestra
+su causa. La presentación clásica queda intacta cuando la preferencia
+Studio está desactivada. La superficie reutiliza la misma fuente Inter
+embebida por el parche `0019` (sin declarar ninguna otra) y no añade
+paquetes al grafo JS. Los estilos viven en
+`src/web/styles/studio-board.css`; las métricas y colores siguen el
+prototipo del kit externo R9 (`referencia/Hodei-Boards-Studio-Montanas.html`,
+fuera del bundle) y Rust conserva la autoridad de estados, orden y datos.
+
+Rebuild desde la raíz del repo del producto (en un worktree bajo
+`lab/worktrees/`, el checkout del oráculo puede no resolverse solo y hay
+que pasarlo explícito):
+
+```sh
+python3 scripts/rebuild_web_bundle.py --oracle <checkout-oraculo> --write-assets --out-manifest crates/hodei-boards/assets/web/manifest.json
+```
+
+Con la serie `0001..0030`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | --- | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 492 728 | `eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 439 301 | `8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 116 473 bytes sobre la referencia fijada (7 492 728 frente a
+7 376 255), correspondientes a la serie completa `0001..0030`; el CSS
+crece 7 566 bytes sobre la serie de HDB-309 (439 301 frente a 431 735)
+por `studio-board.css` y la fila de resumen compartida.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye
