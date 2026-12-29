@@ -80,7 +80,7 @@
       "signing": {
         "production": "none (sin firma de produccion declarada para linux/arm64)",
         "exercise": "Cuando exista candidata arm64, el mismo carril efimero HDB-291/296/300 que en amd64",
-        "requirement": "Sin firma de produccion: ninguna clave de produccion existe hoy para esta plataforma; no se anuncia ni se promueve a stable sin prueba nativa."
+        "requirement": "Sin firma de produccion: ninguna clave de produccion existe hoy para esta plataforma; la guarda rechaza en stable toda plataforma cuya politica estampada firmada no sea supported con prueba registrada; la correccion de esa declaracion es responsabilidad del firmante."
       }
     },
     {
