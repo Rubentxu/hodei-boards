@@ -235,10 +235,11 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     };
     let id = normalize_task_id(&raw_id);
     let body = parsed.body;
-    use crate::structured::{
-        get_structured_sections, parse_all_checklist_items, parse_comments, ChecklistKind,
-    };
-    let sections = get_structured_sections(&body);
+    // One private per-invocation analysis: sections, both checklists
+    // and comments share the LF body, the managed-section ranges and
+    // the sentinel tokens instead of recomputing them per reader.
+    let analysis = crate::structured::analyze_task_body(&body);
+    let sections = analysis.sections;
     let description = sections.description.unwrap_or_default();
     let implementation_plan = sections
         .implementation_plan
@@ -249,11 +250,9 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
     let final_summary = sections
         .final_summary
         .filter(|text| !text.trim().is_empty());
-    let acceptance_criteria_items =
-        parse_all_checklist_items(&body, ChecklistKind::AcceptanceCriteria);
-    let definition_of_done_items =
-        parse_all_checklist_items(&body, ChecklistKind::DefinitionOfDone);
-    let comments = parse_comments(&body);
+    let acceptance_criteria_items = analysis.acceptance_criteria_items;
+    let definition_of_done_items = analysis.definition_of_done_items;
+    let comments = analysis.comments;
     let questions = crate::questions::parse_questions(&body)
         .map_err(|message| TaskError::Questions { message })?;
     let assignee = match values.get("assignee") {

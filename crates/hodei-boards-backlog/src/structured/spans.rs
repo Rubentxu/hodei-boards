@@ -27,6 +27,18 @@ pub(super) fn normalize_lf(content: &str) -> (String, bool) {
     (content.replace("\r\n", "\n"), use_crlf)
 }
 
+/// LF-normalizes `content` without copying when it has no CRLF pairs.
+///
+/// The borrowed case is byte-identical to `content.replace("\r\n", "\n")`
+/// because that replacement is a no-op without the two-byte sequence.
+pub(super) fn lf_cow(content: &str) -> std::borrow::Cow<'_, str> {
+    if content.contains("\r\n") {
+        std::borrow::Cow::Owned(content.replace("\r\n", "\n"))
+    } else {
+        std::borrow::Cow::Borrowed(content)
+    }
+}
+
 pub(super) fn restore_line_endings(text: &str, use_crlf: bool) -> String {
     if use_crlf {
         text.replace('\n', "\r\n")

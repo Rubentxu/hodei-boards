@@ -337,3 +337,54 @@ fn repeated_criteria_sections_and_comment_blocks_roundtrip() {
     let rewritten = update_comments_content(&updated, &comments).expect("comment blocks again");
     assert_eq!(parse_comments(&rewritten), expected_comments);
 }
+
+#[test]
+fn shared_body_analysis_matches_individual_readers() {
+    let body = "\
+## Description\n<!-- SECTION:DESCRIPTION:BEGIN -->\nShared description.\n<!-- SECTION:DESCRIPTION:END -->\n\n\
+## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 First criterion\n- [x] #2 Second criterion\n<!-- AC:END -->\n\n\
+## Definition of Done\n<!-- DOD:BEGIN -->\n- [x] #1 Done item\n<!-- DOD:END -->\n\n\
+## Comments\n<!-- COMMENTS:BEGIN -->\nauthor: Ana\ncreated: 2026-01-01\n\n---\n\nShared comment.\n\n---\n<!-- COMMENTS:END -->\n";
+    for candidate in [body.to_string(), body.replace('\n', "\r\n")] {
+        let analysis = analyze_task_body(&candidate);
+        assert_eq!(analysis.sections, get_structured_sections(&candidate));
+        assert_eq!(
+            analysis.acceptance_criteria_items,
+            parse_all_checklist_items(&candidate, ChecklistKind::AcceptanceCriteria)
+        );
+        assert_eq!(
+            analysis.definition_of_done_items,
+            parse_all_checklist_items(&candidate, ChecklistKind::DefinitionOfDone)
+        );
+        assert_eq!(analysis.comments, parse_comments(&candidate));
+        assert_eq!(
+            analysis.sections.description.as_deref(),
+            Some("Shared description.")
+        );
+        assert_eq!(analysis.acceptance_criteria_items.len(), 2);
+        assert_eq!(analysis.definition_of_done_items.len(), 1);
+        assert_eq!(analysis.comments.len(), 1);
+    }
+}
+
+#[test]
+fn shared_body_analysis_keeps_ambiguous_and_foreign_sentinels_out() {
+    // Negative control: a repeated AC begin is ambiguous, so the
+    // shared analysis must yield no acceptance criteria at all.
+    let ambiguous = "\
+## Description\n<!-- SECTION:DESCRIPTION:BEGIN -->\nDesc.\n<!-- SECTION:DESCRIPTION:END -->\n\n\
+## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 One\n<!-- AC:BEGIN -->\n- [ ] #2 Two\n<!-- AC:END -->\n";
+    let analysis = analyze_task_body(ambiguous);
+    assert!(analysis.acceptance_criteria_items.is_empty());
+    assert_eq!(analysis.sections.description.as_deref(), Some("Desc."));
+
+    // Foreign control: AC markers inside the Description sentinel
+    // body stay description text and never become criteria.
+    let foreign = "\
+## Description\n<!-- SECTION:DESCRIPTION:BEGIN -->\nText before.\n<!-- AC:BEGIN -->\n- [ ] #1 Fake\n<!-- AC:END -->\nText after.\n<!-- SECTION:DESCRIPTION:END -->\n";
+    let analysis = analyze_task_body(foreign);
+    assert!(analysis.acceptance_criteria_items.is_empty());
+    let description = analysis.sections.description.expect("description");
+    assert!(description.contains("<!-- AC:BEGIN -->"));
+    assert!(description.contains("- [ ] #1 Fake"));
+}
