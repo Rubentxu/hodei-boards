@@ -1,6 +1,22 @@
 {
-  "binaryVersion": "hodei-boards 0.1.0 (revision e3a93337f081, profile release)",
-  "head": "e3a93337f081b5a3b6e86db9fe4ef7065eec0624",
+  "binaryVersion": "hodei-boards 0.1.0 (revision 9487cebe1617, profile release)",
+  "head": "9487cebe16173010d5317dfc8a91edcf04ef1690",
+  "liveDiscoverRevision": "9487cebe1617",
+  "negativeDiscoverNoRevision": {
+    "errors": [
+      "discover document carries no revision; SHA crossing impossible"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
+  "negativeDiscoverWrongRevision": {
+    "errors": [
+      "discover revision '000000000000' does not match expected HEAD '9487cebe1617'",
+      "discover revision '000000000000' != binary revision '9487cebe1617'"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
   "negativeTeamStable": {
     "errors": [
       "stable-blocked team: required capability absent or false: hostedHttpServer",
@@ -22,7 +38,8 @@
     "discover": {
       "count": 52,
       "profile": "local",
-      "revisionCarriedByDocument": false,
+      "revision": "9487cebe1617",
+      "revisionCarriedByDocument": true,
       "schemaVersion": 1
     },
     "errors": [],
@@ -45,10 +62,11 @@
       }
     ],
     "revision": {
-      "api": "e3a93337f081",
-      "binary": "e3a93337f081",
+      "api": "9487cebe1617",
+      "binary": "9487cebe1617",
       "dirty": false,
-      "expectedHead": "e3a93337f081b5a3b6e86db9fe4ef7065eec0624",
+      "discover": "9487cebe1617",
+      "expectedHead": "9487cebe16173010d5317dfc8a91edcf04ef1690",
       "known": true
     },
     "verdict": "PASS"
@@ -56,7 +74,7 @@
   "readyz": {
     "initialized": true,
     "ready": true,
-    "revision": "e3a93337f081",
+    "revision": "9487cebe1617",
     "store": "ok",
     "version": "0.1.0"
   },
