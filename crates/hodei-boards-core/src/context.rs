@@ -64,7 +64,8 @@ pub use bootstrap::{
     BOOTSTRAP_SCHEMA_VERSION,
 };
 pub use budget::{
-    ContextBudgetReport, ContextOmission, BUDGET_COUNTER, BUDGET_UNIT, DEFAULT_BUDGET_BYTES,
+    approx_tokens_for_bytes, ContextBudgetReport, ContextOmission, ContextSizeComparison,
+    APPROX_BYTES_PER_TOKEN, BUDGET_COUNTER, BUDGET_UNIT, DEFAULT_BUDGET_BYTES,
 };
 pub use checkpoint::{
     ContextCheckpoint, ContextDelta, ContextResync, ContextSnapshot, CriteriaDelta,
@@ -609,6 +610,10 @@ pub struct ContextCapsule {
     /// Incremental delta when a fresh checkpoint was supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delta: Option<ContextDelta>,
+    /// Measured bytes and approximate tokens comparing the delta
+    /// against the full capsule body, when a delta is carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_comparison: Option<ContextSizeComparison>,
     /// Explicit resync marker when a checkpoint was too old.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resync: Option<ContextResync>,
@@ -1393,12 +1398,31 @@ pub fn build_capsule(
         resync: resync_candidate.as_ref(),
     };
     let body_bytes = measure_body(&body);
+    let delta_comparison = current_delta.as_ref().map(|delta| {
+        let full_body = CapsuleBody {
+            delta: None,
+            ..body
+        };
+        let full_capsule_bytes = measure_body(&full_body).len() as u32;
+        let full_capsule_approx_tokens = approx_tokens_for_bytes(full_capsule_bytes);
+        let delta_bytes = serde_json::to_vec(delta).unwrap_or_default().len() as u32;
+        let delta_approx_tokens = approx_tokens_for_bytes(delta_bytes);
+        ContextSizeComparison {
+            full_capsule_bytes,
+            full_capsule_approx_tokens,
+            delta_bytes: Some(delta_bytes),
+            delta_approx_tokens: Some(delta_approx_tokens),
+            saved_bytes: full_capsule_bytes.saturating_sub(delta_bytes),
+            saved_approx_tokens: full_capsule_approx_tokens.saturating_sub(delta_approx_tokens),
+        }
+    });
     let digest_body = DigestBody {
         body,
         omissions: &omissions,
     };
     let content_digest = sha256_hex(&serde_json::to_vec(&digest_body).unwrap_or_default());
     let used = body_bytes.len() as u32;
+    let approx_tokens = approx_tokens_for_bytes(used);
     let manifest_digest = manifest.digest();
     let fingerprint = request_fingerprint(&task_hrn, options.budget, options.checkpoint.as_ref());
     let checkpoint_snapshot_digest = snapshot_digest(&head_snapshot);
@@ -1424,6 +1448,7 @@ pub fn build_capsule(
         data: current_data,
         resources: current_resources,
         delta: current_delta,
+        delta_comparison,
         resync: resync_candidate,
         omissions,
         provenance: ContextProvenance {
@@ -1438,6 +1463,7 @@ pub fn build_capsule(
             counter: BUDGET_COUNTER.to_string(),
             limit: options.budget,
             used,
+            approx_tokens,
             mandatory_minimum: minimum_budget,
         },
     })

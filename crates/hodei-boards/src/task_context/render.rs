@@ -119,6 +119,17 @@ pub fn render_plain(capsule: &ContextCapsule) -> String {
             delta.evidence_changed
         ));
     }
+    if let Some(comparison) = &capsule.delta_comparison {
+        out.push_str(&format!(
+            "deltaSize: fullBytes={} fullApproxTokens={} deltaBytes={} deltaApproxTokens={} savedBytes={} savedApproxTokens={}\n",
+            comparison.full_capsule_bytes,
+            comparison.full_capsule_approx_tokens,
+            comparison.delta_bytes.unwrap_or(0),
+            comparison.delta_approx_tokens.unwrap_or(0),
+            comparison.saved_bytes,
+            comparison.saved_approx_tokens
+        ));
+    }
     if let Some(resync) = &capsule.resync {
         out.push_str(&format!(
             "resync: reason={} fullSnapshot={}\n",
@@ -137,12 +148,13 @@ pub fn render_plain(capsule: &ContextCapsule) -> String {
         }
     }
     out.push_str(&format!(
-        "budget: used={} limit={} unit={} counter={} mandatoryMinimum={}\n",
+        "budget: used={} limit={} unit={} counter={} mandatoryMinimum={} approxTokens={}\n",
         capsule.budget.used,
         capsule.budget.limit,
         capsule.budget.unit,
         capsule.budget.counter,
-        capsule.budget.mandatory_minimum
+        capsule.budget.mandatory_minimum,
+        capsule.budget.approx_tokens
     ));
     out.push_str(&format!(
         "provenance: contentDigest={} manifestDigest={} requestFingerprint={}\n",
