@@ -110,6 +110,7 @@ pub mod interfaces;
 pub(crate) mod milestone_presentation;
 /// MCP stdio server for the project surface.
 pub mod mcp;
+pub mod mcp_remote;
 /// Multi-project portfolio use cases (HDB-41 / UX-03).
 pub mod portfolio;
 pub mod registry;

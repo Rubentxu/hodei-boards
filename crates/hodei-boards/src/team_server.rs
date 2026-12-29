@@ -80,7 +80,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PROTOCOL_HEADER: &str = "x-hodei-boards-protocol";
 
 /// Help text for `serve-team`.
-pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
 
 /// Configuration of the explicit team server process.
 #[derive(Debug, Clone)]
@@ -120,6 +120,15 @@ pub struct TeamConfig {
     /// environment verifies ready; otherwise it stays disabled
     /// and the admin diagnostics say why.
     pub code_mode: bool,
+    /// Expected delegated audience for the remote MCP endpoint
+    /// (HDB-295). Empty derives the served project HRN at compose
+    /// time. A credential declaring a different audience is
+    /// rejected by that endpoint.
+    pub mcp_audience: String,
+    /// Declared `Origin` allowlist for the remote MCP endpoint
+    /// (HDB-295), in addition to loopback origins and the public
+    /// host. Repeat `--mcp-allowed-origin` to extend it.
+    pub mcp_allowed_origins: Vec<String>,
 }
 
 /// Identity kind in the digest file. Admin credentials authenticate
@@ -144,6 +153,76 @@ pub struct Identity {
     pub kind: IdentityKind,
     /// Lowercase hex SHA-256 of the bearer token.
     pub token_digest: String,
+    /// Delegated audience this credential was issued for, when the
+    /// identity row declares one (HDB-295). `None` is the legacy
+    /// four-column row shape: the credential was issued before
+    /// audience scoping and matches any expected audience. A
+    /// declared audience that differs from the resource audience
+    /// is rejected by the remote MCP endpoint.
+    pub audience: Option<String>,
+    /// Project path segments this credential may act on, when the
+    /// identity row declares them (HDB-295). `None` is the legacy
+    /// row shape and stays unrestricted within the account; a
+    /// declared list (or `*`) confines the credential to those
+    /// projects. The remote MCP endpoint enforces it per request.
+    pub projects: Option<Vec<String>>,
+}
+
+impl Identity {
+    /// Whether this credential may act on `project` (path segment).
+    #[must_use]
+    pub fn allows_project(&self, project: &str) -> bool {
+        match &self.projects {
+            None => true,
+            Some(list) => list.iter().any(|p| p == "*" || p == project),
+        }
+    }
+
+    /// Whether this credential was issued for `audience`.
+    #[must_use]
+    pub fn allows_audience(&self, audience: &str) -> bool {
+        match &self.audience {
+            None => true,
+            Some(issued) => issued == audience,
+        }
+    }
+}
+
+/// Hot-revocable token digests shared by the authenticator, the
+/// admin listener and the remote MCP endpoint (HDB-295). Inserting
+/// a digest revokes that credential immediately, without a restart:
+/// the next request presenting it fails closed everywhere the set
+/// is consulted. Digests only; raw tokens never enter the set.
+pub type RevokedDigests = Arc<Mutex<std::collections::HashSet<String>>>;
+
+/// Creates an empty revocation set.
+#[must_use]
+pub fn new_revoked_digests() -> RevokedDigests {
+    Arc::new(Mutex::new(std::collections::HashSet::new()))
+}
+
+/// Whether `digest` is currently revoked.
+#[must_use]
+pub fn is_revoked(revoked: &RevokedDigests, digest: &str) -> bool {
+    revoked.lock().map_or(false, |set| set.contains(digest))
+}
+
+/// Revokes every credential issued to `subject` (hot, HDB-295).
+/// Returns false when no identity carries that subject.
+pub fn revoke_subject(identities: &Identities, revoked: &RevokedDigests, subject: &str) -> bool {
+    let digests: Vec<String> = identities
+        .entries
+        .iter()
+        .filter(|entry| entry.subject == subject)
+        .map(|entry| entry.token_digest.clone())
+        .collect();
+    if digests.is_empty() {
+        return false;
+    }
+    if let Ok(mut set) = revoked.lock() {
+        set.extend(digests);
+    }
+    true
 }
 
 /// Loaded identity digests with the fail-closed shape rules applied.
@@ -183,6 +262,17 @@ impl Identities {
     #[must_use]
     pub fn first_user(&self, account: &str) -> Option<&Identity> {
         self.users().find(|e| e.account == account)
+    }
+
+    /// User identity whose digest matches `digest` (constant-time
+    /// comparison per entry), when one exists. The remote MCP
+    /// endpoint resolves the presented credential this way so it
+    /// can enforce the declared audience and project scope before
+    /// delegating to the hosted tool core.
+    #[must_use]
+    pub fn user_by_digest(&self, digest: &str) -> Option<&Identity> {
+        self.users()
+            .find(|entry| constant_time_eq(entry.token_digest.as_bytes(), digest.as_bytes()))
     }
 
     /// Whether `token` matches any admin digest (constant-time).
@@ -228,8 +318,10 @@ pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, Stri
         }
         let bad = |why: &str| format!("identities line {}: {why}", index + 1);
         let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() != 4 {
-            return Err(bad("expected subject, account, kind and token digest"));
+        if !(4..=6).contains(&parts.len()) {
+            return Err(bad(
+                "expected subject, account, kind, token digest and optional audience and projects",
+            ));
         }
         let (subject, entry_account, kind_raw, digest) = (parts[0], parts[1], parts[2], parts[3]);
         let kind = match kind_raw {
@@ -256,11 +348,33 @@ pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, Stri
         if !subjects.insert(subject.to_string()) {
             return Err(bad("duplicate subject"));
         }
+        // Optional delegated columns (HDB-295): audience, then a
+        // comma-separated project scope list. Empty means the
+        // legacy unrestricted declaration.
+        let audience = parts
+            .get(4)
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let projects = parts
+            .get(5)
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                value
+                    .split(',')
+                    .map(|item| item.trim().to_string())
+                    .filter(|item| !item.is_empty())
+                    .collect::<Vec<String>>()
+            })
+            .filter(|list| !list.is_empty());
         entries.push(Identity {
             subject: subject.to_string(),
             account: entry_account.to_string(),
             kind,
             token_digest: digest.to_string(),
+            audience,
+            projects,
         });
     }
     let identities = Identities { entries };
@@ -286,13 +400,30 @@ pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, Stri
 #[derive(Debug, Clone)]
 pub struct DigestAuthenticator {
     identities: Arc<Identities>,
+    revoked: RevokedDigests,
 }
 
 impl DigestAuthenticator {
     /// Builds the authenticator over loaded identities.
     #[must_use]
     pub fn new(identities: Arc<Identities>) -> Self {
-        Self { identities }
+        Self {
+            identities,
+            revoked: new_revoked_digests(),
+        }
+    }
+
+    /// Builds the authenticator sharing a revocation set (HDB-295),
+    /// so an admin revocation lands here without a restart.
+    #[must_use]
+    pub fn with_revocation(identities: Arc<Identities>, revoked: RevokedDigests) -> Self {
+        Self { identities, revoked }
+    }
+
+    /// The revocation set consulted on every authentication.
+    #[must_use]
+    pub fn revoked_digests(&self) -> &RevokedDigests {
+        &self.revoked
     }
 }
 
@@ -310,10 +441,12 @@ impl PrincipalAuthenticator for DigestAuthenticator {
             return Err(AuthenticationError::MissingCredentials);
         }
         let digest = sha256_hex(token.as_bytes());
-        let matched = self
-            .identities
-            .users()
-            .find(|entry| constant_time_eq(entry.token_digest.as_bytes(), digest.as_bytes()));
+        // Hot revocation (HDB-295): a revoked digest fails closed
+        // even though it still matches a configured identity.
+        if is_revoked(&self.revoked, &digest) {
+            return Err(AuthenticationError::InvalidCredentials);
+        }
+        let matched = self.identities.user_by_digest(&digest);
         let Some(entry) = matched else {
             return Err(AuthenticationError::InvalidCredentials);
         };
@@ -413,6 +546,8 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
     let mut tls_key: Option<PathBuf> = None;
     let mut audit_file: Option<PathBuf> = None;
     let mut code_mode = false;
+    let mut mcp_audience = String::new();
+    let mut mcp_allowed_origins: Vec<String> = Vec::new();
 
     let mut index = 0usize;
     while index < args.len() {
@@ -442,6 +577,8 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
             "--tls-key" => tls_key = Some(PathBuf::from(value(&mut index)?)),
             "--audit-file" => audit_file = Some(PathBuf::from(value(&mut index)?)),
             "--code-mode" => code_mode = true,
+            "--mcp-audience" => mcp_audience = value(&mut index)?,
+            "--mcp-allowed-origin" => mcp_allowed_origins.push(value(&mut index)?),
             other => return Err(format!("unknown option '{other}'")),
         }
         index += 1;
@@ -482,6 +619,8 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
         tls_key: tls_key.expect("checked above"),
         audit_file,
         code_mode,
+        mcp_audience,
+        mcp_allowed_origins,
     })
 }
 
@@ -569,6 +708,11 @@ pub struct TeamComposition {
     /// Team Code Mode profile verdict (HDB-289): enabled only when
     /// requested and the worker environment verified ready.
     pub code_mode_profile: TeamCodeModeProfile,
+    /// Hot-revocation digest set shared by the authenticator, the
+    /// admin listener and the remote MCP endpoint (HDB-295).
+    pub revoked_digests: RevokedDigests,
+    /// Remote MCP (Streamable HTTP) endpoint state (HDB-295).
+    pub mcp_state: crate::mcp_remote::McpRemoteState,
 }
 
 fn source_hrn(account: &str, source: &str) -> Result<Hrn, String> {
@@ -626,8 +770,10 @@ pub async fn compose_with_code_mode_worker(
     }
     validate(config)?;
     let identities = Arc::new(load_identities(&config.identities, &config.account)?);
-    let authenticator: Arc<dyn PrincipalAuthenticator> =
-        Arc::new(DigestAuthenticator::new(Arc::clone(&identities)));
+    let revoked = new_revoked_digests();
+    let authenticator: Arc<dyn PrincipalAuthenticator> = Arc::new(
+        DigestAuthenticator::with_revocation(Arc::clone(&identities), Arc::clone(&revoked)),
+    );
 
     let policy_text = std::fs::read_to_string(&config.policy)
         .map_err(|e| format!("cannot read policy file {}: {e}", config.policy.display()))?;
@@ -739,8 +885,31 @@ pub async fn compose_with_code_mode_worker(
     .with_hosted_service(Arc::clone(&hosted_service))
     .with_hosted_project(project_context);
 
-    let public_router =
-        local_router(local_state.clone()).merge(crate::interfaces::http::router(http_state));
+    // Remote MCP over Streamable HTTP (HDB-295): same delegated
+    // bearer scheme, same hosted tool core; the expected audience
+    // defaults to the served project HRN.
+    let mcp_audience = if config.mcp_audience.trim().is_empty() {
+        project.canonical()
+    } else {
+        config.mcp_audience.clone()
+    };
+    let mcp_state = crate::mcp_remote::McpRemoteState::new(crate::mcp_remote::McpRemoteConfig {
+        authenticator: Arc::clone(&authenticator),
+        identities: Arc::clone(&identities),
+        revoked: Arc::clone(&revoked),
+        hosted: Arc::clone(&hosted_service),
+        audit: Arc::clone(&audit),
+        account: config.account.clone(),
+        project_id: config.project_id.clone(),
+        source_hrn: source.clone(),
+        project_hrn: project.clone(),
+        audience: mcp_audience,
+        public_host: config.public_host.clone(),
+        allowed_origins: config.mcp_allowed_origins.clone(),
+    });
+    let public_router = local_router(local_state.clone())
+        .merge(crate::interfaces::http::router(http_state))
+        .merge(crate::mcp_remote::router(mcp_state.clone()));
     // Additive protocol negotiation for the remote CLI (HDB-287):
     // every public response names the version, older servers send
     // no header and clients read that as this same version.
@@ -762,11 +931,14 @@ pub async fn compose_with_code_mode_worker(
         admin_router: admin_router(
             Arc::clone(&identities),
             Arc::clone(&authorizer),
+            Arc::clone(&revoked),
             config,
             code_mode_profile.clone(),
         ),
         local_state,
         code_mode_profile,
+        revoked_digests: revoked,
+        mcp_state,
     })
 }
 
@@ -781,6 +953,7 @@ fn canonical_location(project: &Path) -> Result<CanonicalLocation, String> {
 struct AdminState {
     identities: Arc<Identities>,
     authorizer: Arc<HostedAuthorizer>,
+    revoked: RevokedDigests,
     account: String,
     source: String,
     code_mode_profile: TeamCodeModeProfile,
@@ -794,19 +967,56 @@ struct AdminState {
 fn admin_router(
     identities: Arc<Identities>,
     authorizer: Arc<HostedAuthorizer>,
+    revoked: RevokedDigests,
     config: &TeamConfig,
     code_mode_profile: TeamCodeModeProfile,
 ) -> Router {
     Router::new()
         .route("/admin/healthz", get(admin_healthz))
         .route("/admin/diagnostics", get(admin_diagnostics))
+        .route("/admin/revoke", axum::routing::post(admin_revoke))
         .with_state(AdminState {
             identities,
             authorizer,
+            revoked,
             account: config.account.clone(),
             source: config.source.clone(),
             code_mode_profile,
         })
+}
+
+/// Hot revocation (HDB-295): an admin credential revokes every
+/// credential issued to the named subject; the next request with
+/// any of those tokens fails closed on every surface, with no
+/// restart. The body carries the subject HRN only, never a token.
+async fn admin_revoke(State(state): State<AdminState>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let authorized = token.is_some_and(|t| state.identities.is_admin_token(t));
+    if !authorized {
+        return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+    }
+    let parsed: Result<serde_json::Value, _> = serde_json::from_slice(&body);
+    let subject = parsed
+        .ok()
+        .and_then(|value| value.get("subject")?.as_str().map(str::to_string));
+    let Some(subject) = subject else {
+        return (StatusCode::BAD_REQUEST, "expected JSON body {\"subject\": \"<hrn>\"}").into_response();
+    };
+    if revoke_subject(&state.identities, &state.revoked, &subject) {
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            serde_json::json!({"revoked": subject}).to_string(),
+        )
+            .into_response()
+    } else {
+        (StatusCode::NOT_FOUND, "unknown subject").into_response()
+    }
 }
 
 async fn admin_healthz() -> Response {

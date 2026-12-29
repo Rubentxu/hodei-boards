@@ -190,6 +190,9 @@ fn setup_with_project(label: &str, project_id: &str, policy: &str) -> Setup {
         tls_cert: cert_path.clone(),
         tls_key: key_path,
         audit_file: None,
+        code_mode: false,
+        mcp_audience: String::new(),
+        mcp_allowed_origins: Vec::new(),
     };
     Setup {
         config,
