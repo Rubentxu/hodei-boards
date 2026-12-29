@@ -1638,15 +1638,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
             return crate::browser::run(&args[1..]);
         }
         "serve-team" => return crate::team_server::run(&args[1..]),
-            "-h" | "--help"
-                | "-V"
-                | "--version"
-                | "capabilities"
-                | "discover"
-                | "describe"
-                | "serve-team"
-                | "remote"
-                | "code-mode-worker"
+        "remote" => return crate::interfaces::remote_cli::run_cli(&args[1..]),
+        "code-mode-worker" => return crate::code_mode_worker::run_worker_cli(&args[1..]),
         "instructions" => return run_instructions(&args[1..]),
         "agents" => return run_agents(&args[1..]),
         "workspace" => return run_workspace(&args[1..]),
