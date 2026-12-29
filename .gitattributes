@@ -1,0 +1,8 @@
+# HDB-276 (KUBE-02): the vendored Fabric proto is pinpointed
+# byte-identical to pipelinek-fabric@7f9da6bf505add115a3eb386b913135f66fbea59
+# (AGPL-3.0-or-later per that repo's tools/license-spdx.tsv) and no
+# additional permissive grant covering Boards is recorded yet
+# (legal/fabric-concession.md). Automatic source tarballs are built
+# with `git archive`, so export-ignore keeps the proto out of those
+# lots; clones still receive the file for local fabric-wire builds.
+crates/hodei-boards/proto/fabric_control.proto export-ignore

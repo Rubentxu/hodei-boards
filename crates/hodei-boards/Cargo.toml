@@ -4,6 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 build = "build.rs"
+# The vendored Fabric proto below is pinpointed byte-identical to
+# pipelinek-fabric@7f9da6bf505add115a3eb386b913135f66fbea59, whose
+# inventory (tools/license-spdx.tsv) licenses that module as
+# AGPL-3.0-or-later. No additional permissive grant covering Boards
+# is recorded in this repo (see legal/fabric-concession.md), so the
+# base package lot must ship neither the proto nor the code generated
+# from it (tonic-build stubs only ever exist under OUT_DIR). The
+# fabric-wire feature therefore cannot be packaged from this lot
+# until a holder decision is recorded and this exclusion is lifted
+# deliberately. Enforced by scripts/fabric_gate.py (HDB-276, AC1).
+exclude = ["proto/**"]
 description = "Hodei Boards application: composition, use cases, CLI/MCP/HTTP surfaces"
 
 [features]
