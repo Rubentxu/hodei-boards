@@ -1,0 +1,907 @@
+{
+  "binarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+  "buildReceiptSha256": "28972cd7a145a14a8cfe715b4b21329e5d74ced90b1374d6a6b4b7c5e3057507",
+  "builds": [
+    {
+      "binarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+      "buildRc": 0,
+      "compatible": true,
+      "dockerfileEvidence": "Dockerfile.lab301-nminus1.txt",
+      "labBuild": "nminus1",
+      "labSchema": "1",
+      "label": "nminus1",
+      "localTag": "localhost/hodei-boards:hdb301-nminus1-7ae857775e6c",
+      "manifestDigest": "sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "nodeRef": "registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "pushRc": 0,
+      "pushRef": "127.0.0.1:52807/hodei-boards/image:hdb301-nminus1",
+      "sourceSha": "7ae857775e6c0a2116f7d2a748497a2c4a18340d"
+    },
+    {
+      "binarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+      "buildRc": 0,
+      "compatible": true,
+      "dockerfileEvidence": "Dockerfile.lab301-n.txt",
+      "labBuild": "n",
+      "labSchema": "1",
+      "label": "n",
+      "localTag": "localhost/hodei-boards:hdb301-n-7ae857775e6c",
+      "manifestDigest": "sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "nodeRef": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "pushRc": 0,
+      "pushRef": "127.0.0.1:52807/hodei-boards/image:hdb301-n",
+      "sourceSha": "7ae857775e6c0a2116f7d2a748497a2c4a18340d"
+    },
+    {
+      "binarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+      "buildRc": 0,
+      "compatible": false,
+      "dockerfileEvidence": "Dockerfile.lab301-bad.txt",
+      "labBuild": "bad-incompatible",
+      "labSchema": "2",
+      "label": "bad",
+      "localTag": "localhost/hodei-boards:hdb301-bad-7ae857775e6c",
+      "manifestDigest": "sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139",
+      "nodeRef": "registry:5000/hodei-boards/image@sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139",
+      "pushRc": 0,
+      "pushRef": "127.0.0.1:52807/hodei-boards/image:hdb301-bad",
+      "realBinarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+      "sourceSha": "7ae857775e6c0a2116f7d2a748497a2c4a18340d",
+      "wrapper": "shell wrapper at /usr/local/bin/hodei-boards execs hodei-boards.real unless baked /usr/local/share/hodei-boards/lab-schema.txt declares status=incompatible (LAB301_SCHEMA_GUARD); laboratory simulator, not product code"
+    }
+  ],
+  "builtAt": "2026-12-29T22:45:24Z",
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=63687596 kB (threshold 20971520); kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; podman=podman version 6.2.1",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "EVIDENCE_SCHEMA_VERSION=1; sqlite user_version marker present=False CREATE-IF-NOT-EXISTS tables=10 column-migrations=['migrate_operations_payload', 'migrate_writer_leases']; postgres CURRENT_SCHEMA_VERSION=2 (not used by private profile); mechanism recorded in receipt host probe",
+      "id": "schema_mechanism_identified",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "serial podman builds (--pull=never) from the same build-once binary; differentiation = appended lab301 LABEL/ENV tail (+ wrapper/marker for bad); binarySha256=0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901; nminus1 rc=0 tag=localhost/hodei-boards:hdb301-nminus1-7ae857775e6c err=t\" time=\"2026-12-29T23:39:34+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-29T23:39:35+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"; n rc=0 tag=localhost/hodei-boards:hdb301-n-7ae857775e6c err=time=\"2026-12-29T23:39:38+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-29T23:39:38+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"; bad rc=0 tag=localhost/hodei-boards:hdb301-bad-7ae857775e6c err=t\" time=\"2026-12-29T23:39:45+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-29T23:39:46+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "lab_builds_built",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 cluster=hdb301 provider=podman cni=kindnetd(default) node=containerd://2.3.4 unit=v1.37.0; kindnetd=docker.io/kindest/kindnetd:v20260820-69b56db7; provisioner=docker.io/kindest/local-path-provisioner:v20260820-69b56db7; storageclass-provisioner=rancher.io/local-path; create-out= err== Ready \u23f3 \u2022 Ready after 16s \ud83d\udc9a Set kubectl context to \"kind-hdb301\" You can now use your cluster with: kubectl cluster-info --context kind-hdb301 --kubeconfig /tmp/muse-811dc235fc1b/hdb301-f5w3kko9/kubeconfig Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community \ud83d\ude42",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 container=hdb301-registry network=kind alias=registry host_port=127.0.0.1:52807 unauthenticated-loopback/kind-network-only healthy=True err=",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "app digests pairwise-distinct=True ['sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad', 'sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a', 'sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139']; maint rc=0 digest=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 sqlite3-in-image=True (3.46.1) err=611a9 Copying blob sha256:73d1522365e9043532eca237c2fb0a75517baf98522504b948000c2766400eb5 Copying blob sha256:5b11032656790007429937b1b817bd11c005fbae30d9dc7733e7fadbe47c8f92 Copying config sha256:723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9 Writing manifest to image destination; nminus1 rc=0 digest=sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad err=20517 Copying blob sha256:30baeba75082789e4ee382d817e4ed38adcd2938cca47106ca02d8abc612b948 Copying blob sha256:12dfa6cf12f7a9ce0e55d7504d9a09b21967755425a9aefcdfbd4b2cb74682be Copying config sha256:969614531c733f2f5a35a8129d9cfae2aab5571570efbb6ff8f2b825fa1dd51c Writing manifest to image destination; n rc=0 digest=sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a err=269cb Copying blob sha256:30baeba75082789e4ee382d817e4ed38adcd2938cca47106ca02d8abc612b948 Copying blob sha256:12dfa6cf12f7a9ce0e55d7504d9a09b21967755425a9aefcdfbd4b2cb74682be Copying config sha256:1ab8cfa8c967fe219a896ca2bfb296000092eedc48206c7c3eddbf96b0ecfd6c Writing manifest to image destination; bad rc=0 digest=sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139 err=b83cb Copying blob sha256:4ff3350af5d5ad8f3c4004f77aa0b0feb7d8cdf7b94f3bee865e587f853800d0 Copying blob sha256:1e863afd6f8a1cf1a9a3b707d2e9cc9329b899f64e790942738389ac2de84312 Copying config sha256:2d3e1cdea9de3e02734ed53c3c641f627a33646a4caf68c50af37b9727957edd Writing manifest to image destination",
+      "id": "lab_images_pushed_distinct_digests",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm install N-1 rc=0; rollout rc=0 out=Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; image=registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad expected=registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad; pvc=boards-hodei-boards-data uid=31576d06-e7f9-4853-be3e-d107b87e6bfd volume=pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd phase=Bound modes=['ReadWriteOncePod'] sc=standard helm.sh/resource-policy='keep'",
+      "id": "install_nminus1_ready",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; GET /api/capabilities=200 schema-keys=[]; POST /api/tasks=201 id=TASK-1; POST evidence=200 body= rollback\",\"knowledgeClass\":\"declared\",\"result\":\"pass\",\"origin\":{\"kind\":\"local\"},\"recordedAt\":1798584050,\"note\":\"Evidencia registrada en N-1 antes del upgrade\"}; POST claim=200 body=\":1,\"leaseExpiresAtUnix\":1798587650,\"observedRevision\":\"15189b8cf6486a0d47dd2f0b4862e656a86e87fc76608e3c70dd6562953225a8\",\"quarantined\":false,\"unresolvedOperations\":0,\"expiryProvesStop\":false,\"delegationSupported\":false}; POST /api/tasks#2=201 id=TASK-2; GET task1=200; GET task2=200; GET evidence=200; GET eligibility=200; exec demo rc=0 ok-json=True out=\": [ \"current\", \"current\" ] } }, \"crossTenantCode\": \"binding-mismatch\", \"crossActorCode\": \"actor-mismatch\", \"staleCurrentResult\": null, \"receiptKinds\": { \"admitted\": \"admitted\", \"result\": \"result\" } } err=",
+      "id": "seed_snapshot_nminus1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm upgrade to N rc=0; rollout rc=0 out=replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; image=registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a expected=registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a; same PVC (uid+volume unchanged)=True uid=31576d06-e7f9-4853-be3e-d107b87e6bfd volume=pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd",
+      "id": "upgrade_nminus1_to_n_same_pvc",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /api/capabilities=200 schema-keys=[]; GET task1=200 field-mismatches=[]; GET task2=200; GET evidence=200; GET eligibility=200; evidence producer+pass+criterion=True body=od\": \"ensayo kind HDB-301 actualizacion y rollback\", \"knowledgeClass\": \"declared\", \"result\": \"pass\", \"origin\": {\"kind\": \"local\"}, \"recordedAt\": 1798584050, \"note\": \"Evidencia registrada en N-1 antes del upgrade\"}, \"derivedState\": \"declared\"}], \"fulfilledByVerifiedSupport\": false}], \"historical\": []}; eligibility holder='hdb301-agent' (seeded 'hdb301-agent') generation=1 (seeded 1) claimState=held-by-other match=True; task2 id+title=True",
+      "id": "content_after_upgrade_n",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm rollback boards 1 --wait rc=0 out=Rollback was a success! Happy Helming!; rollout rc=0 out=deployment \"boards-hodei-boards\" successfully rolled out err=; deployment image=registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad anterior-digest=registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad match=True; same PVC=True uid=31576d06-e7f9-4853-be3e-d107b87e6bfd",
+      "id": "rollback_to_nminus1_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /api/capabilities=200 schema-keys=[]; GET task1=200 field-mismatches=[]; GET task2=200; GET evidence=200; GET eligibility=200; evidence producer+pass+criterion=True body=od\": \"ensayo kind HDB-301 actualizacion y rollback\", \"knowledgeClass\": \"declared\", \"result\": \"pass\", \"origin\": {\"kind\": \"local\"}, \"recordedAt\": 1798584050, \"note\": \"Evidencia registrada en N-1 antes del upgrade\"}, \"derivedState\": \"declared\"}], \"fulfilledByVerifiedSupport\": false}], \"historical\": []}; eligibility holder='hdb301-agent' (seeded 'hdb301-agent') generation=1 (seeded 1) claimState=held-by-other match=True; task2 id+title=True",
+      "id": "content_after_rollback_matches_snapshot",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm upgrade to N rc=0; rollout rc=0 out=replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; image=registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a expected=registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a; same PVC (uid+volume unchanged)=True uid=31576d06-e7f9-4853-be3e-d107b87e6bfd volume=pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd",
+      "id": "upgrade_back_to_n",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "scale rc=0 err=; app_pod=''; replicas=0",
+      "id": "writer_stopped_before_backup",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "pod=hdb301-backup-tt5m9 BACKUP_READY sha256=63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7; extracted-bytes=9248 extracted-sha256=63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7 match=True; summary={'tarSha256': '63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7', 'tarBytes': 9248, 'manifestFiles': 6}; release-touch=True() job-exit=0 exec-rc=0 err=",
+      "id": "backup_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "manifest-files=6 sqlite-integrity=ok task1=backlog/tasks/task-1 - HDB-301-ensayo-tarea-de-referencia.md sha=15189b8cf6486a0d47dd2f0b4862e656a86e87fc76608e3c70dd6562953225a8 evidence=backlog/.evidence/TASK-1.json sha=47e34afef564904770d5e84012ec45d57dddc7f5fa9bf5e57d786d01c9624afc journal-ops=4 maxSeq=4 audit=4 maxSeq=4; db user_version=0 tables=['alias_assignments', 'audit_outbox', 'confirmed_heads', 'operational_receipts', 'operations', 'projection_entries', 'projection_heads', 'sqlite_sequence', 'sync_cursors', 'sync_staged_events', 'writer_leases'] schema-fingerprint=355ea813a1452eed1367b05efd4eeee9b6966f2d11c5545f7a780db979f5480c; AES-256-GCM ciphertext-sha256=777a81e043804ac7df857efa47de92308160d39e67014aa19a528486712213c7 bytes=9276 key-fingerprint=68f21e83569d48a3ee797ff1ccf3a5491a86dc0f1ca04c34a5be81d2dcd1dbcc roundtrip=True",
+      "id": "backup_encrypted_hostside",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "inspect boards-hodei-boards-data files=6 task1-match=True evidence-match=True journal-match=True err=''",
+      "id": "inspect_original_before_failure",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "helm upgrade --wait --timeout=150s to laboratory bad build rc=1 (must fail); out= err= error=\"resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: 0/1\\ncontext deadline exceeded\" Error: UPGRADE FAILED: resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: 0/1 context deadline exceeded; deployment image=registry:5000/hodei-boards/image@sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139 expected-bad=registry:5000/hodei-boards/image@sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139 match=True; guard-in-pod-logs=True log-tail='LAB301_SCHEMA_GUARD: laboratory build declares lab schema 2 (incompatible); data volume carries lab schema 1; refusing to start; volume untouched'; deployment available= ready= not-ready=False; tunnel reached /readyz=False (must be False); diag=0da07b8106344febf3\\\", IPv4: dial tcp4 127.0.0.1:6420: connect: connection refused IPv6 dial tcp6 [::1]:6420: connect: connection refused \" localPort=58793 remotePort=6420 error: lost connection to pod",
+      "id": "controlled_failure_incompatible_upgrade",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "scale rc=0 err=; app_pod=''; replicas=0",
+      "id": "writer_stopped_after_failure",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "inspect boards-hodei-boards-data after failed upgrade: task1-match=True evidence-match=True journal-match=True task/evidence-stable-vs-pre=True files=6 err=''",
+      "id": "original_pvc_intact_after_failure",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "new PVC boards-hodei-boards-data-restored (applied; binds on first consumer (WaitForFirstConsumer)); host decrypt sha-match=True; job exit=0; pod=hdb301-restore-4qrm5 stream-rc=0() touch=True() exit=0 logs=RESTORE_OK files=6 tarSha256=63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7",
+      "id": "restore_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "inspect boards-hodei-boards-data-restored files=6 task1-match=True evidence-match=True journal-match=True sidecars-absent=True mutex-absent=True err=''",
+      "id": "restored_files_and_journal_match",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "helm upgrade existingClaim=boards-hodei-boards-data-restored image=N rc=0; rollout rc=0 out=Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; claim=boards-hodei-boards-data-restored image=registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a; GET /api/capabilities=200 schema-keys=[]; GET task1=200 field-mismatches=[]; GET task2=200; GET evidence=200; GET eligibility=200; evidence producer+pass+criterion=True body=od\": \"ensayo kind HDB-301 actualizacion y rollback\", \"knowledgeClass\": \"declared\", \"result\": \"pass\", \"origin\": {\"kind\": \"local\"}, \"recordedAt\": 1798584050, \"note\": \"Evidencia registrada en N-1 antes del upgrade\"}, \"derivedState\": \"declared\"}], \"fulfilledByVerifiedSupport\": false}], \"historical\": []}; eligibility holder='hdb301-agent' (seeded 'hdb301-agent') generation=1 (seeded 1) claimState=held-by-other match=True; task2 id+title=True",
+      "id": "service_reconciles_on_new_pvc_before_writes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "POST /api/tasks=201 id=TASK-3; GET new task=200 title-present=True",
+      "id": "write_accepted_after_verify",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "helm uninstall rc=0 out=release \"boards\" uninstalled; deployment gone=True; chart PVC boards-hodei-boards-data exists=True uid=31576d06-e7f9-4853-be3e-d107b87e6bfd (install uid=31576d06-e7f9-4853-be3e-d107b87e6bfd) volume=pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd (install volume=pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd) phase=Bound helm.sh/resource-policy='keep'; manually-created restored PVC exists=True",
+      "id": "uninstall_keeps_pvc",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "inspect boards-hodei-boards-data AFTER helm uninstall: task1-match=True evidence-match=True journal-match=True files=6 err=''; data survived uninstall",
+      "id": "uninstall_preserves_data",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0 err=using podman due to KIND_EXPERIMENTAL_PROVIDER enabling experimental podman provider Deleting cluster \"hdb301\" ... Deleted nodes: [\"hdb301-control-plane\"]; kind get clusters contains hdb301: False ()",
+      "id": "cleanup_cluster_deleted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm -f rc=0; ps-filter still lists it: False",
+      "id": "cleanup_registry_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rmi localhost/hodei-boards:hdb301-nminus1-7ae857775e6c rc=0; rmi localhost/hodei-boards:hdb301-n-7ae857775e6c rc=0; rmi localhost/hodei-boards:hdb301-bad-7ae857775e6c rc=0; rmi 127.0.0.1:52807/hodei-boards/image:hdb301-nminus1 rc=0; rmi registry:5000/hodei-boards/image:hdb301-nminus1 rc=0; rmi 127.0.0.1:52807/hodei-boards/image:hdb301-n rc=0; rmi registry:5000/hodei-boards/image:hdb301-n rc=0; rmi 127.0.0.1:52807/hodei-boards/image:hdb301-bad rc=0; rmi registry:5000/hodei-boards/image:hdb301-bad rc=0; rmi 127.0.0.1:52807/hodei-boards/maintenance:hdb301 rc=0; rmi registry:5000/hodei-boards/maintenance:hdb301 rc=0; leftover-hdb301-tags=[]",
+      "id": "cleanup_local_images",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman ps name=hdb301 empty=True; kind network inspect rc=0; attached containers total=0 ours=[] (shared provider network intentionally left in place; other workers' containers are not ours to remove)",
+      "id": "cleanup_kind_network",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "kubectl version --client -o json",
+    "helm version --short",
+    "podman --version",
+    "git rev-parse HEAD",
+    "git status --porcelain",
+    "openssl version",
+    "podman build -f /tmp/muse-811dc235fc1b/hdb301-oci-stage-u2htmk_s/Dockerfile.lab301 --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=7ae857775e6c --pull=never -t localhost/hodei-boards:hdb301-nminus1-7ae857775e6c /tmp/muse-811dc235fc1b/hdb301-oci-stage-u2htmk_s",
+    "podman build -f /tmp/muse-811dc235fc1b/hdb301-oci-stage-41_dk61d/Dockerfile.lab301 --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=7ae857775e6c --pull=never -t localhost/hodei-boards:hdb301-n-7ae857775e6c /tmp/muse-811dc235fc1b/hdb301-oci-stage-41_dk61d",
+    "podman build -f /tmp/muse-811dc235fc1b/hdb301-oci-stage-47ld8_a4/Dockerfile.lab301 --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=7ae857775e6c --pull=never -t localhost/hodei-boards:hdb301-bad-7ae857775e6c /tmp/muse-811dc235fc1b/hdb301-oci-stage-47ld8_a4",
+    "kind delete cluster --name hdb301",
+    "kind create cluster --name hdb301 --config /tmp/muse-811dc235fc1b/hdb301-f5w3kko9/kind-config.yaml --kubeconfig /tmp/muse-811dc235fc1b/hdb301-f5w3kko9/kubeconfig --wait 180s",
+    "kubectl --context kind-hdb301 get node hdb301-control-plane -o jsonpath={.status.nodeInfo.containerRuntimeVersion} unit={.status.nodeInfo.kubeletVersion}",
+    "kubectl --context kind-hdb301 get ds kindnet -n kube-system -o jsonpath={.spec.template.spec.containers[0].image}",
+    "kubectl --context kind-hdb301 get pods -n local-path-storage -o jsonpath={.items[0].spec.containers[0].image}",
+    "kubectl --context kind-hdb301 get sc standard -o jsonpath={.provisioner}",
+    "podman inspect hdb301-control-plane --format {{json .NetworkSettings.Networks}}",
+    "podman rm -f hdb301-registry",
+    "podman run -d --name hdb301-registry --network kind --network-alias registry -p 127.0.0.1:52807:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb301-nminus1-7ae857775e6c 127.0.0.1:52807/hodei-boards/image:hdb301-nminus1",
+    "podman push --tls-verify=false 127.0.0.1:52807/hodei-boards/image:hdb301-nminus1",
+    "podman tag localhost/hodei-boards:hdb301-n-7ae857775e6c 127.0.0.1:52807/hodei-boards/image:hdb301-n",
+    "podman push --tls-verify=false 127.0.0.1:52807/hodei-boards/image:hdb301-n",
+    "podman tag localhost/hodei-boards:hdb301-bad-7ae857775e6c 127.0.0.1:52807/hodei-boards/image:hdb301-bad",
+    "podman push --tls-verify=false 127.0.0.1:52807/hodei-boards/image:hdb301-bad",
+    "podman image exists docker.io/library/python:3.12-slim",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:52807/hodei-boards/maintenance:hdb301",
+    "podman push --tls-verify=false 127.0.0.1:52807/hodei-boards/maintenance:hdb301",
+    "podman run --rm docker.io/library/python:3.12-slim python3 -c import sqlite3; print(sqlite3.sqlite_version)",
+    "kubectl --context kind-hdb301 create ns hodei-boards",
+    "kubectl --context kind-hdb301 label ns hodei-boards pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm install boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad --set bootstrap=true",
+    "kubectl --context kind-hdb301 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 51695:6420 (detached; /readyz gated)",
+    "kubectl --context kind-hdb301 exec pod/boards-hodei-boards-65967bf4c5-6c9ml -n hodei-boards -- sh -c cd /var/lib/hodei-boards && hodei-boards task execution demo TASK-1 --criterion 1 --actor hdb301-exercise",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a --set bootstrap=false --set resources.limits.memory=768Mi",
+    "kubectl --context kind-hdb301 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 53811:6420 (detached; /readyz gated)",
+    "helm history boards -n hodei-boards",
+    "helm rollback boards 1 -n hodei-boards --wait --timeout=300s",
+    "kubectl --context kind-hdb301 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 40763:6420 (detached; /readyz gated)",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a --set bootstrap=false --set resources.limits.memory=768Mi",
+    "kubectl --context kind-hdb301 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 scale deployment/boards-hodei-boards -n hodei-boards --replicas=0",
+    "kubectl --context kind-hdb301 delete configmap hdb299-volume-job-scripts -n hodei-boards --ignore-not-found=true",
+    "kubectl --context kind-hdb301 create configmap hdb299-volume-job-scripts -n hodei-boards --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec pod/hdb301-backup-tt5m9 -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup.tar.gz','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-backup-tt5m9 -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup-summary.json','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-backup-tt5m9 -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-backup -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-pre-dhf9p -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-pre-dhf9p -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-inspect-pre -n hodei-boards --wait=true --ignore-not-found=true",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139 --set bootstrap=false --wait --timeout=150s",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 58793:6420 (detached; /readyz gated)",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 scale deployment/boards-hodei-boards -n hodei-boards --replicas=0",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-postfailure-s7mrf -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-postfailure-s7mrf -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-inspect-postfailure -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec -i pod/hdb301-restore-4qrm5 -n hodei-boards -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-restore-4qrm5 -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-restore -n hodei-boards --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-restored-5mpkm -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-restored-5mpkm -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-inspect-restored -n hodei-boards --wait=true --ignore-not-found=true",
+    "helm upgrade boards /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-301/deploy/helm/hodei-boards -n hodei-boards --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a --set bootstrap=false --set persistence.existingClaim=boards-hodei-boards-data-restored --set resources.limits.memory=768Mi",
+    "kubectl --context kind-hdb301 rollout status deployment/boards-hodei-boards -n hodei-boards --timeout=600s",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 36697:6420 (detached; /readyz gated)",
+    "helm history boards -n hodei-boards",
+    "kubectl --context kind-hdb301 port-forward -n hodei-boards svc/boards-hodei-boards 43111:6420 (detached; /readyz gated)",
+    "helm uninstall boards -n hodei-boards",
+    "kubectl --context kind-hdb301 apply -f - -n hodei-boards",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-after-uninstall-6jd9t -n hodei-boards -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb301 exec pod/hdb301-inspect-after-uninstall-6jd9t -n hodei-boards -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb301 delete job hdb301-inspect-after-uninstall -n hodei-boards --wait=true --ignore-not-found=true",
+    "kind delete cluster --name hdb301 --kubeconfig /tmp/muse-811dc235fc1b/hdb301-f5w3kko9/kubeconfig",
+    "kind get clusters",
+    "podman rm -f hdb301-registry",
+    "podman ps -a --format {{.Names}} --filter name=hdb301-registry",
+    "podman rmi -f localhost/hodei-boards:hdb301-nminus1-7ae857775e6c",
+    "podman rmi -f localhost/hodei-boards:hdb301-n-7ae857775e6c",
+    "podman rmi -f localhost/hodei-boards:hdb301-bad-7ae857775e6c",
+    "podman rmi -f 127.0.0.1:52807/hodei-boards/image:hdb301-nminus1",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb301-nminus1",
+    "podman rmi -f 127.0.0.1:52807/hodei-boards/image:hdb301-n",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb301-n",
+    "podman rmi -f 127.0.0.1:52807/hodei-boards/image:hdb301-bad",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb301-bad",
+    "podman rmi -f 127.0.0.1:52807/hodei-boards/maintenance:hdb301",
+    "podman rmi -f registry:5000/hodei-boards/maintenance:hdb301",
+    "podman images --format {{.Repository}}:{{.Tag}}",
+    "podman ps -a --format {{.Names}} --filter name=hdb301",
+    "podman network inspect kind"
+  ],
+  "host": {
+    "backup": {
+      "jobPod": "hdb301-backup-tt5m9",
+      "manifestFiles": 6,
+      "tarBytes": 9248,
+      "tarSha256": "63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7"
+    },
+    "binarySha256": "0fb75a24f113089f970a328678d668b279438f5030ef66a9eb51fba11f958901",
+    "buildReceiptSha256": "28972cd7a145a14a8cfe715b4b21329e5d74ced90b1374d6a6b4b7c5e3057507",
+    "cluster": {
+      "kindnetdImage": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+      "node": "containerd://2.3.4 unit=v1.37.0",
+      "provisionerImage": "docker.io/kindest/local-path-provisioner:v20260820-69b56db7",
+      "storageClassProvisioner": "rancher.io/local-path"
+    },
+    "confirmedWrites": [
+      {
+        "at": "2026-12-29T22:40:50Z",
+        "id": "TASK-1",
+        "op": "create_task_1",
+        "status": 201
+      },
+      {
+        "at": "2026-12-29T22:40:50Z",
+        "id": "TASK-1",
+        "op": "evidence_add",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T22:40:50Z",
+        "id": "TASK-1",
+        "op": "claim",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T22:40:50Z",
+        "id": "TASK-2",
+        "op": "create_task_2",
+        "status": 201
+      }
+    ],
+    "dbSchemaFingerprintPreFailure": {
+      "columnsByTable": {
+        "alias_assignments": [
+          "source_key:TEXT",
+          "stable_id:TEXT",
+          "provisional_alias:TEXT",
+          "final_alias:TEXT",
+          "parent_stable_id:TEXT",
+          "pre_existing:INTEGER"
+        ],
+        "audit_outbox": [
+          "seq:INTEGER",
+          "event_id:TEXT",
+          "operation_key:TEXT",
+          "action:TEXT",
+          "actor_kind:TEXT",
+          "actor_identity:TEXT",
+          "actor_account:TEXT",
+          "source_key:TEXT",
+          "outcome:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT",
+          "delivered:INTEGER",
+          "delivery_ref:TEXT"
+        ],
+        "confirmed_heads": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "ref_value:TEXT",
+          "confirmed_commit:TEXT"
+        ],
+        "operational_receipts": [
+          "idempotency_key:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "kind:TEXT",
+          "payload_hash:TEXT",
+          "detail:TEXT"
+        ],
+        "operations": [
+          "seq:INTEGER",
+          "idempotency_key:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "payload_hash:TEXT",
+          "payload:BLOB",
+          "profile:TEXT",
+          "state:TEXT",
+          "writer_id:TEXT",
+          "generation:INTEGER",
+          "expected_old_ref_value:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT",
+          "failure_reason:TEXT",
+          "publication_state:TEXT"
+        ],
+        "projection_entries": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "ord:INTEGER",
+          "item_id:TEXT",
+          "content:TEXT"
+        ],
+        "projection_heads": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT"
+        ],
+        "sqlite_sequence": [
+          "name:",
+          "seq:"
+        ],
+        "sync_cursors": [
+          "account:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "sequence:INTEGER",
+          "revision_kind:TEXT",
+          "revision_value:TEXT",
+          "revision_provider:TEXT",
+          "revision_git_ref:TEXT",
+          "content_digest:TEXT",
+          "observed_at_unix:INTEGER",
+          "last_page_complete:INTEGER",
+          "needs_rebuild:INTEGER"
+        ],
+        "sync_staged_events": [
+          "account:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "sequence:INTEGER",
+          "item_id:TEXT",
+          "kind:TEXT",
+          "content:TEXT"
+        ],
+        "writer_leases": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "writer_id:TEXT",
+          "generation:INTEGER",
+          "lease_expires_at_unix:INTEGER"
+        ]
+      },
+      "fingerprintSha256": "355ea813a1452eed1367b05efd4eeee9b6966f2d11c5545f7a780db979f5480c",
+      "tables": [
+        "alias_assignments",
+        "audit_outbox",
+        "confirmed_heads",
+        "operational_receipts",
+        "operations",
+        "projection_entries",
+        "projection_heads",
+        "sqlite_sequence",
+        "sync_cursors",
+        "sync_staged_events",
+        "writer_leases"
+      ],
+      "userVersion": 0
+    },
+    "encryption": {
+      "ciphertextBytes": 9276,
+      "ciphertextSha256": "777a81e043804ac7df857efa47de92308160d39e67014aa19a528486712213c7",
+      "inJobEncryption": "NOT_RUN: python:3.12-slim carries no cryptography module; tar crossed to the host in clear over local kubectl exec (same boundary as HDB-299)",
+      "keySha256Fingerprint": "68f21e83569d48a3ee797ff1ccf3a5491a86dc0f1ca04c34a5be81d2dcd1dbcc",
+      "mechanism": "AES-256-GCM host-side (python cryptography AESGCM) after host manifest verification; ephemeral 32-byte key generated in the exercise host process, never sent to the cluster; nonce 12 bytes prepended; AAD=b'hdb301-backup-v1'",
+      "plaintextTarBytes": 9248,
+      "plaintextTarSha256": "63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7"
+    },
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "kubectlClient": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"38\",\n    \"gitVersion\": \"v1.38.0\",\n    \"gitCommit\": \"bc998a1c03da86cbfa27d4904077a94ac827033f\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"202",
+    "memAvailableKb": 63687596,
+    "openssl": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)",
+    "podman": "podman version 6.2.1",
+    "postRestoreWrite": {
+      "accepted": true,
+      "id": "TASK-3"
+    },
+    "pythonCryptographyHost": "50.0.0",
+    "schemaCodeProbe": {
+      "evidenceFile": "crates/hodei-boards-core/src/evidence.rs",
+      "evidenceFileSha256": "2bbdb68687f03bd59fda9d7731915cfd3e18e233933d3e4bb1fd6d7525cf6a57",
+      "evidenceSchemaVersion": "1",
+      "mechanism": "Local (private profile) store: SQLite with NO explicit schema-version marker (no PRAGMA user_version); schema is CREATE TABLE IF NOT EXISTS plus two in-place column migrations (writer_leases.lease_expires_at_unix, operations.payload). Evidence records carry a strict EVIDENCE_SCHEMA_VERSION=1 equality guard. The Postgres store (CURRENT_SCHEMA_VERSION=2, newer-than-build refuses) is not wired into the private profile. N-1 and N share this schema by construction (same binary); the lab schema labels (1 compatible / 2 incompatible) are a laboratory declaration consumed only by the wrapper in the bad image.",
+      "postgresCurrentSchemaVersion": "2",
+      "postgresUsedByPrivateProfile": false,
+      "sqliteColumnMigrations": [
+        "migrate_operations_payload",
+        "migrate_writer_leases"
+      ],
+      "sqliteCreateTableIfNotExists": 10,
+      "sqliteFile": "crates/hodei-boards-store/src/sqlite/connection.rs",
+      "sqliteFileSha256": "913e4a8b9d36c98fb3965f543c8fa28c5d871d7295df064744dece58eb9b9334",
+      "sqliteUserVersionMarkerPresent": false
+    },
+    "sourceSha": "7ae857775e6c0a2116f7d2a748497a2c4a18340d"
+  },
+  "image": {
+    "badDigest": "sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139",
+    "buildIdentity": "N-1 and N are separate serial podman builds from the same build-once binary; they differ only in appended lab301 LABEL/ENV tail layers (lab schema 1, compatible) and therefore by manifest digest. The bad build additionally carries the declared laboratory migration-guard wrapper + marker (lab schema 2, incompatible).",
+    "nDigest": "sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+    "nminus1Digest": "sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+    "pullSource": "local registry:2 sibling on the kind network (host loopback publish for podman push); node pulled by digest via containerd mirror http://registry:5000 (see kind-config.yaml)",
+    "repository": "registry:5000/hodei-boards/image"
+  },
+  "maintenanceImage": {
+    "base": "docker.io/library/python:3.12-slim",
+    "manifestDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "repository": "registry:5000/hodei-boards/maintenance"
+  },
+  "notRun": [
+    "Real two-revision binary upgrade (different Rust builds): NOT_RUN; N-1/N are declared laboratory builds from the same binary differing by OCI labels/env tail layers, as the task allows for the first version. A product migration spanning different binaries is therefore NOT_RUN.",
+    "Product migration guard against a newer SQLite schema: NOT_RUN because the product has no such marker/guard for the local store; the incompatible upgrade is a declared laboratory wrapper simulator.",
+    "Postgres-store schema upgrade/downgrade (CURRENT_SCHEMA_VERSION=2): NOT_RUN; private profile uses the local SQLite store.",
+    "Encryption inside the maintenance Job: NOT_RUN (same boundary as HDB-299; host-side AES-256-GCM).",
+    "CSI-driver RWOP single-writer enforcement, Cilium or other CNI, team profile, multi-node cluster, external registry, docker provider: NOT_RUN."
+  ],
+  "phases": {
+    "after_rollback_nminus1": {
+      "capabilitiesSchemaKeys": [],
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "fieldMismatches": [],
+      "fullSnapshotEqual": true,
+      "snapshot0Sha256ExcludingClaim": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f",
+      "snapshotSha256": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f"
+    },
+    "after_uninstall": {
+      "deploymentGone": true,
+      "helmRc": 0,
+      "origPvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hodei-boards",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb301-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "31576d06-e7f9-4853-be3e-d107b87e6bfd",
+        "volume": "pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd"
+      },
+      "restoredPvcExists": true
+    },
+    "after_upgrade_n": {
+      "capabilitiesSchemaKeys": [],
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "fieldMismatches": [],
+      "fullSnapshotEqual": true,
+      "snapshot0Sha256ExcludingClaim": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f",
+      "snapshotSha256": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f"
+    },
+    "incompatible_upgrade_attempt": {
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139",
+      "deploymentStatus": "available= ready=",
+      "guardInLogs": true,
+      "helmErrTail": "level=WARN msg=\"upgrade failed\" name=boards error=\"resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: 0/1\\ncontext deadline exceeded\" Error: UPGRADE FAILED: resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: 0/1 context deadline exceeded",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION                                                                                                                          | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete                                                                                                                     | 2       \tTue Dec 29 23:40:50 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete                                                                                                                     | 3       \tTue Dec 29 23:41:03 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tRollback to 1                                                                                                                        | 4       \tTue Dec 29 23:41:11 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete                                                                                                                     | 5       \tTue Dec 29 23:41:49 2026\tfailed    \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade \"boards\" failed: resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: ...",
+      "helmOutTail": "",
+      "helmRc": 1,
+      "podLogTail": "LAB301_SCHEMA_GUARD: laboratory build declares lab schema 2 (incompatible); data volume carries lab schema 1; refusing to start; volume untouched",
+      "tunnelReachedReadyz": false
+    },
+    "inspect_postfailure": {
+      "evidenceSha256": "47e34afef564904770d5e84012ec45d57dddc7f5fa9bf5e57d786d01c9624afc",
+      "files": 6,
+      "task1Sha256": "15189b8cf6486a0d47dd2f0b4862e656a86e87fc76608e3c70dd6562953225a8"
+    },
+    "inspect_pre": {
+      "evidenceSha256": "47e34afef564904770d5e84012ec45d57dddc7f5fa9bf5e57d786d01c9624afc",
+      "files": 6,
+      "journalOperations": {
+        "columns": "seq,idempotency_key,payload_hash,state,profile,writer_id,generation",
+        "count": 4,
+        "maxSeq": 4,
+        "sha256": "a7631cd649f86de71c6009bb9878ca1fefffb0698c3df534ee7a4b4aff8aa9ea"
+      },
+      "task1Sha256": "15189b8cf6486a0d47dd2f0b4862e656a86e87fc76608e3c70dd6562953225a8"
+    },
+    "inspect_restored": {
+      "evidenceSha256": "47e34afef564904770d5e84012ec45d57dddc7f5fa9bf5e57d786d01c9624afc",
+      "files": 6,
+      "task1Sha256": "15189b8cf6486a0d47dd2f0b4862e656a86e87fc76608e3c70dd6562953225a8"
+    },
+    "install_nminus1": {
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "helmRevision": "REVISION\tUPDATED                 \tSTATUS  \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tTue Dec 29 23:40:30 2026\tdeployed\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete",
+      "pvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hodei-boards",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb301-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "31576d06-e7f9-4853-be3e-d107b87e6bfd",
+        "volume": "pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd"
+      }
+    },
+    "nminus1_seeded": {
+      "capabilitiesSchemaKeys": [],
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "snapshotSha256": "52ff0fd5d930c27390e8d5f6107272ba803b1a06077c3fe093aa26e5b012561b"
+    },
+    "restored_deployment": {
+      "claim": "boards-hodei-boards-data-restored",
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION                                                                                                                          | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete                                                                                                                     | 2       \tTue Dec 29 23:40:50 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete                                                                                                                     | 3       \tTue Dec 29 23:41:03 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tRollback to 1                                                                                                                        | 4       \tTue Dec 29 23:41:11 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete                                                                                                                     | 5       \tTue Dec 29 23:41:49 2026\tfailed    \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade \"boards\" failed: resource Deployment/hodei-boards/boards-hodei-boards not ready. status: InProgress, message: Available: ... | 6       \tTue Dec 29 23:44:52 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete",
+      "origPvcUid": "31576d06-e7f9-4853-be3e-d107b87e6bfd"
+    },
+    "restored_on_new_pvc": {
+      "capabilitiesSchemaKeys": [],
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "fieldMismatches": [],
+      "fullSnapshotEqual": true,
+      "snapshot0Sha256ExcludingClaim": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f",
+      "snapshotSha256": "5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f"
+    },
+    "rollback_to_nminus1": {
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tTue Dec 29 23:40:50 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete | 3       \tTue Dec 29 23:41:03 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tRollback to 1",
+      "historyBefore": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tTue Dec 29 23:40:50 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete",
+      "pvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hodei-boards",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb301-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "31576d06-e7f9-4853-be3e-d107b87e6bfd",
+        "volume": "pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd"
+      }
+    },
+    "upgrade_back_to_n": {
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tTue Dec 29 23:40:50 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete | 3       \tTue Dec 29 23:41:03 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tRollback to 1    | 4       \tTue Dec 29 23:41:11 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete",
+      "pvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hodei-boards",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb301-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "31576d06-e7f9-4853-be3e-d107b87e6bfd",
+        "volume": "pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd"
+      }
+    },
+    "upgrade_nminus1_to_n_same_pvc": {
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tTue Dec 29 23:40:30 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tTue Dec 29 23:40:50 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete",
+      "pvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hodei-boards",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb301-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "31576d06-e7f9-4853-be3e-d107b87e6bfd",
+        "volume": "pvc-31576d06-e7f9-4853-be3e-d107b87e6bfd"
+      }
+    }
+  },
+  "platform": {
+    "cluster": "hdb301",
+    "cni": "kindnetd (kind default, disableDefaultCNI=false)",
+    "podSecurity": "enforce=restricted on app namespace",
+    "provider": "podman (KIND_EXPERIMENTAL_PROVIDER=podman)",
+    "storage": "kind bundled local-path provisioner (rancher.io/local-path, StorageClass standard); PVCs ReadWriteOncePod 1Gi; chart-created claim carries helm.sh/resource-policy=keep"
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "passed": 30,
+    "total": 30
+  },
+  "schema": {
+    "codeProbe": {
+      "evidenceFile": "crates/hodei-boards-core/src/evidence.rs",
+      "evidenceFileSha256": "2bbdb68687f03bd59fda9d7731915cfd3e18e233933d3e4bb1fd6d7525cf6a57",
+      "evidenceSchemaVersion": "1",
+      "mechanism": "Local (private profile) store: SQLite with NO explicit schema-version marker (no PRAGMA user_version); schema is CREATE TABLE IF NOT EXISTS plus two in-place column migrations (writer_leases.lease_expires_at_unix, operations.payload). Evidence records carry a strict EVIDENCE_SCHEMA_VERSION=1 equality guard. The Postgres store (CURRENT_SCHEMA_VERSION=2, newer-than-build refuses) is not wired into the private profile. N-1 and N share this schema by construction (same binary); the lab schema labels (1 compatible / 2 incompatible) are a laboratory declaration consumed only by the wrapper in the bad image.",
+      "postgresCurrentSchemaVersion": "2",
+      "postgresUsedByPrivateProfile": false,
+      "sqliteColumnMigrations": [
+        "migrate_operations_payload",
+        "migrate_writer_leases"
+      ],
+      "sqliteCreateTableIfNotExists": 10,
+      "sqliteFile": "crates/hodei-boards-store/src/sqlite/connection.rs",
+      "sqliteFileSha256": "913e4a8b9d36c98fb3965f543c8fa28c5d871d7295df064744dece58eb9b9334",
+      "sqliteUserVersionMarkerPresent": false
+    },
+    "dbFingerprintPreFailure": {
+      "columnsByTable": {
+        "alias_assignments": [
+          "source_key:TEXT",
+          "stable_id:TEXT",
+          "provisional_alias:TEXT",
+          "final_alias:TEXT",
+          "parent_stable_id:TEXT",
+          "pre_existing:INTEGER"
+        ],
+        "audit_outbox": [
+          "seq:INTEGER",
+          "event_id:TEXT",
+          "operation_key:TEXT",
+          "action:TEXT",
+          "actor_kind:TEXT",
+          "actor_identity:TEXT",
+          "actor_account:TEXT",
+          "source_key:TEXT",
+          "outcome:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT",
+          "delivered:INTEGER",
+          "delivery_ref:TEXT"
+        ],
+        "confirmed_heads": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "ref_value:TEXT",
+          "confirmed_commit:TEXT"
+        ],
+        "operational_receipts": [
+          "idempotency_key:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "kind:TEXT",
+          "payload_hash:TEXT",
+          "detail:TEXT"
+        ],
+        "operations": [
+          "seq:INTEGER",
+          "idempotency_key:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "payload_hash:TEXT",
+          "payload:BLOB",
+          "profile:TEXT",
+          "state:TEXT",
+          "writer_id:TEXT",
+          "generation:INTEGER",
+          "expected_old_ref_value:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT",
+          "failure_reason:TEXT",
+          "publication_state:TEXT"
+        ],
+        "projection_entries": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "ord:INTEGER",
+          "item_id:TEXT",
+          "content:TEXT"
+        ],
+        "projection_heads": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "confirmed_commit:TEXT",
+          "confirmed_ref_value:TEXT"
+        ],
+        "sqlite_sequence": [
+          "name:",
+          "seq:"
+        ],
+        "sync_cursors": [
+          "account:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "sequence:INTEGER",
+          "revision_kind:TEXT",
+          "revision_value:TEXT",
+          "revision_provider:TEXT",
+          "revision_git_ref:TEXT",
+          "content_digest:TEXT",
+          "observed_at_unix:INTEGER",
+          "last_page_complete:INTEGER",
+          "needs_rebuild:INTEGER"
+        ],
+        "sync_staged_events": [
+          "account:TEXT",
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "sequence:INTEGER",
+          "item_id:TEXT",
+          "kind:TEXT",
+          "content:TEXT"
+        ],
+        "writer_leases": [
+          "source_key:TEXT",
+          "ref_name:TEXT",
+          "writer_id:TEXT",
+          "generation:INTEGER",
+          "lease_expires_at_unix:INTEGER"
+        ]
+      },
+      "fingerprintSha256": "355ea813a1452eed1367b05efd4eeee9b6966f2d11c5545f7a780db979f5480c",
+      "tables": [
+        "alias_assignments",
+        "audit_outbox",
+        "confirmed_heads",
+        "operational_receipts",
+        "operations",
+        "projection_entries",
+        "projection_heads",
+        "sqlite_sequence",
+        "sync_cursors",
+        "sync_staged_events",
+        "writer_leases"
+      ],
+      "userVersion": 0
+    },
+    "labBadMechanism": "Fabricated laboratory incompatibility: the bad image's /usr/local/bin/hodei-boards is a shell wrapper that refuses to start (exit 1, LAB301_SCHEMA_GUARD) when the baked /usr/local/share/hodei-boards/lab-schema.txt declares status=incompatible, without touching the volume; otherwise it execs the real binary (hodei-boards.real, same sha256). The product itself has no SQLite schema-version marker to trigger (see codeProbe), so this simulator is the declared stand-in for a future build's migration guard."
+  },
+  "sourceSha": "7ae857775e6c0a2116f7d2a748497a2c4a18340d",
+  "task": "HDB-301",
+  "taskIds": {
+    "task1": "TASK-1",
+    "task2": "TASK-2"
+  }
+}
