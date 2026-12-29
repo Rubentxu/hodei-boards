@@ -19,7 +19,8 @@ use hodei_boards_backlog::claims::{file_revision, FileClaimStore};
 use hodei_boards_backlog::mutate::{edit_task, EditTaskInput};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_core::{
-    ClaimError, ClaimToken, VerifiedPrincipal, PRINCIPAL_LOCAL, PROVIDER_COMPATIBLE_FILE,
+    ClaimError, ClaimToken, VerifiedPrincipal, PRINCIPAL_LOCAL, PRINCIPAL_USER,
+    PROVIDER_COMPATIBLE_FILE, PROVIDER_HOSTED_SQL,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -671,4 +672,85 @@ async fn same_claim_and_eligibility_query_across_cli_mcp_and_api() {
     }
     assert_eq!(cli_report["claimState"], json!("held-by-you"));
     assert_eq!(cli_report["provider"], json!("compatible-file"));
+}
+
+/// HDB-270: reservation (claim) and acceptance share the same
+/// 2048-byte local subject limit. Overlong reservation actors are
+/// refused without echoing the actor and persist no claim; a
+/// 2048-byte actor reserves with the same local identity shape the
+/// acceptor carries. The hosted provider keeps requiring a
+/// verified account and never accepts the local actor shape.
+/// Assertions use byte lengths and field names only.
+#[test]
+fn local_actor_length_boundary_and_hosted_provider_requirements() {
+    let root = unique_project("actorlen");
+    let _path = write_task(&root, "TASK-1", &[], "To Do");
+    let actor_max: String = "a".repeat(2048);
+    let actor_over: String = "a".repeat(2049);
+    let actor_over2: String = "a".repeat(2050);
+    assert_eq!(actor_max.len(), 2048);
+    assert_eq!(actor_over.len(), 2049);
+    assert_eq!(actor_over2.len(), 2050);
+
+    let project = ProjectContext::open(&root).expect("open project");
+    let store = FileClaimStore::for_project(&project);
+
+    for actor in [&actor_over, &actor_over2] {
+        let refused = run(
+            &root,
+            &[
+                "task", "claim", "TASK-1", "--actor", actor, "--ttl", "3600", "--json",
+            ],
+        );
+        assert!(!refused.status.success());
+        assert!(!stderr(&refused).contains(actor.as_str()));
+        assert!(!stdout(&refused).contains(actor.as_str()));
+        assert!(store.current("TASK-1").expect("current").is_none());
+    }
+
+    let claimed = run(
+        &root,
+        &[
+            "task", "claim", "TASK-1", "--actor", &actor_max, "--ttl", "3600", "--json",
+        ],
+    );
+    assert!(claimed.status.success(), "{}", stderr(&claimed));
+    let record = store
+        .current("TASK-1")
+        .expect("current")
+        .expect("claim persisted");
+    assert_eq!(record.holder_subject.as_deref(), Some(actor_max.as_str()));
+    assert_eq!(record.holder_kind.as_deref(), Some(PRINCIPAL_LOCAL));
+    assert_eq!(record.holder_account, None);
+    assert_eq!(record.provider, PROVIDER_COMPATIBLE_FILE);
+
+    // The locally declared shape ({subject, local, no account})
+    // never validates under the hosted provider, and hosted user
+    // principals still require a verified account.
+    let local = VerifiedPrincipal::new(
+        actor_max.clone(),
+        PRINCIPAL_LOCAL,
+        None,
+        PROVIDER_COMPATIBLE_FILE,
+    )
+    .expect("local principal at the limit");
+    assert!(local.validate(PROVIDER_HOSTED_SQL).is_err());
+    assert!(VerifiedPrincipal::new(
+        actor_max.clone(),
+        PRINCIPAL_LOCAL,
+        None,
+        PROVIDER_HOSTED_SQL,
+    )
+    .is_err());
+    assert!(
+        VerifiedPrincipal::new("hosted-user", PRINCIPAL_USER, None, PROVIDER_HOSTED_SQL).is_err()
+    );
+    assert!(VerifiedPrincipal::new(
+        "hosted-user",
+        PRINCIPAL_USER,
+        Some("acct-1".to_string()),
+        PROVIDER_HOSTED_SQL,
+    )
+    .is_ok());
+    let _ = fs::remove_dir_all(&root);
 }
