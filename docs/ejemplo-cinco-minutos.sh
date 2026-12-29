@@ -81,12 +81,19 @@ from pathlib import Path
 binary, demo, config_path = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 config = json.loads(config_path.read_text(encoding="utf-8"))
 entry = next(iter(config["mcpServers"].values()))
-assert entry["command"] == binary, entry
+# mcp config canonicalizes the invoked symlink (prefix/bin/...) to the
+# real versions/<label>/bin/... path. It is the same installed binary;
+# spawn exactly what a real client would spawn: the generated entry.
+from pathlib import Path as _P
+assert _P(entry["command"]).resolve() == _P(binary).resolve(), entry
 assert "--cwd" in entry["args"] and demo in entry["args"], entry
 
+import os as _os
 proc = subprocess.Popen(
-    [binary, "mcp", "start", "--cwd", demo],
+    [entry["command"], *entry["args"]],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    cwd=entry.get("cwd") or demo,
+    env={**_os.environ, **entry.get("env", {})},
 )
 def send(payload):
     proc.stdin.write(json.dumps(payload) + "\n")

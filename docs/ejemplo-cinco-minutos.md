@@ -105,6 +105,7 @@ posibles abandonos; la guía ya los corrige en el texto:
 | `init` se niega o pide nombre | «Project name is required…» o falta repo Git | Nombre entrecomillado siempre y `--no-git` para un primer proyecto sin repo |
 | Build-once con destino compartido sucio | `lock-cache-mismatch` | Destino dedicado (`CARGO_TARGET_DIR` propio) al construir el paquete; ver [perfil local](perfiles.md#1-local-privado-una-persona-un-proyecto) |
 | Esperar una URL de MCP | No hay nada que abrir en el navegador | El paso 4 lo dice explícitamente: stdio, configuración por fichero, sin URL |
+| La configuración MCP no apunta a `prefix/bin` | Apunta a `versions/<etiqueta>/bin/hodei-boards` (ruta canonizada) | Es el mismo binario instalado, resuelto; al hacer rollback con `current` conviene regenerar la configuración para fijar la etiqueta activa |
 | Adjuntar la salida equivocada a una incidencia | Filtra tareas o secretos | Paso 5: se adjunta `doctor --support`, redactado por construcción |
 
 ## Tiempos
