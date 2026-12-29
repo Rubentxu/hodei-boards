@@ -107,8 +107,13 @@ pipeline {
             // BLOCKED (exit 2), never a bare PASS.
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-chart)\" || decision=\"HDB141-GATE suite=ops-chart decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-chart: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-chart decision=omit-justified reason=\"*) echo \"OMITTED ops-chart: accredited pilot evidence already covers this suite\";; *) python3 deploy/helm/validate_chart.py;; esac")
         }
+        // HDB-285: single OCI definition (deploy/oci/Dockerfile)
+        // built from the build-once binary staged by the checker,
+        // which also probes metadata, explicit bootstrap, partial
+        // state refusal, read-only root and SIGTERM. Podman here;
+        // the same Dockerfile builds unchanged with Docker.
         stage("ops-image") {
-            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; stage_dir=\$(mktemp -d); cp \"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\" \"\$stage_dir/hodei-boards\"; podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 \"\$stage_dir\"; rm -rf \"\$stage_dir\";; esac")
+            sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\"; python3 scripts/oci_image_check.py --binary \"\$bin\" --runner podman --tag hodei-boards:0.1.0;; esac")
         }
     }
 }

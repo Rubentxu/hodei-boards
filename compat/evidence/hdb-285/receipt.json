@@ -1,0 +1,107 @@
+{
+  "baseImage": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+  "binary": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb285/x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "cb8ccea9cfc4bc9d441c36044c9d0b9052a4aa377a69bd235d7ccd73d610c443",
+    "versionLine": "hodei-boards 0.1.0 (revision 846abf854d5c, profile release)"
+  },
+  "exitCode": 0,
+  "generatedAt": "2026-12-29T18:53:32Z",
+  "image": {
+    "entrypoint": [
+      "/usr/local/bin/hodei-boards-entrypoint"
+    ],
+    "id": "80692a505ef3f4b144f0b8e8da71b9929068cb81028dcdd2a8bebdf9443eaa65",
+    "labels": {
+      "io.buildah.version": "1.46.0",
+      "org.opencontainers.image.description": "Hodei Boards single-process server with embedded web client",
+      "org.opencontainers.image.licenses": "MIT",
+      "org.opencontainers.image.revision": "846abf854d5c",
+      "org.opencontainers.image.title": "hodei-boards",
+      "org.opencontainers.image.version": "0.1.0"
+    },
+    "user": "boards"
+  },
+  "imageTag": "hodei-boards:0.1.0",
+  "probes": [
+    {
+      "ac": "AC1",
+      "detail": "built hodei-boards:0.1.0 with podman from the staged build-once binary",
+      "id": "image_build",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "user='boards' entrypoint=['/usr/local/bin/hodei-boards-entrypoint'] cmd=['browser', '--host', '0.0.0.0', '--port', '6420'] labels(title=True version=True revision=True licenses=True) stopsig='SIGTERM' failed=[]",
+      "id": "image_metadata",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "healthcheck=present",
+      "id": "image_healthcheck_present",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 in-image='hodei-boards 0.1.0 (revision 846abf854d5c, profile release)' host='hodei-boards 0.1.0 (revision 846abf854d5c, profile release)'",
+      "id": "binary_identity_in_image",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 id=['10001', '10001', 'boards'] err=''",
+      "id": "runs_as_uid_10001",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 present=[] out='ABSENT git ABSENT python3 ABSENT python ABSENT podman ABSENT docker ABSENT cargo ABSENT rustc'",
+      "id": "no_git_python_podman_in_image",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out='REFUSED' err=''",
+      "id": "read_only_root_refuses_write",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 files=[] err='hodei-boards-entrypoint: missing project in this data directory; set HODEI_BOARDS_BOOTSTRAP=1 for a first install on an empty volume, or restore the volume first'",
+      "id": "empty_without_bootstrap_refused_no_write",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 before=['/var/lib/hodei-boards/backlog', '/var/lib/hodei-boards/backlog/sentinel.txt'] after=['/var/lib/hodei-boards/backlog', '/var/lib/hodei-boards/backlog/sentinel.txt'] err='hodei-boards-entrypoint: existing data requires recovery (partial state without backlog/config.yml); refusing to initialize'",
+      "id": "partial_state_refused_no_write",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "healthz=200 body='{\"status\":\"ok\"}' ready='{\"ready\":true,\"initialized\":true,\"store\":\"ok\",\"version\":\"0.1.0\",\"revision\":\"846abf854d5c\"}' initialized=True",
+      "id": "empty_with_bootstrap_serves",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "method=kill -s SIGTERM kill_rc=0 exit_code=0 elapsed_s=0.6",
+      "id": "sigterm_clean_exit",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "readyz 200 on the initialized volume without HODEI_BOARDS_BOOTSTRAP",
+      "id": "restart_without_bootstrap_serves",
+      "status": "PASS"
+    }
+  ],
+  "runner": "podman",
+  "runnerVersion": "podman version 6.2.1",
+  "task": "HDB-285",
+  "verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS"
+  }
+}

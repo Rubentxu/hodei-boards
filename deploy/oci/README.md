@@ -10,46 +10,72 @@ Backlog.md. La certificación de paridad completa corresponde a PAR-20
 
 ## Imagen OCI
 
-Hay dos rutas al mismo artefacto:
+Hay **una sola definición de imagen**:
+[`deploy/oci/Dockerfile`](Dockerfile) (HDB-285). Se construye igual
+con Podman y con Docker —misma sintaxis portable, sin reconstruir el
+binario— desde el binario release del carril build-once (HDB-279)
+preparado en un directorio de contexto con el entrypoint y los textos
+legales del producto:
 
-- **Build completo desde código** (multi-etapa, necesita red hacia
-  crates.io salvo caché pre-sembrada):
+```sh
+python3 scripts/build_once.py --expect-sha "$(git rev-parse HEAD)"
+stage=$(mktemp -d)
+cp "$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards" "$stage/hodei-boards"
+cp deploy/oci/entrypoint.sh LICENSE "$stage/"
+cp crates/hodei-boards/assets/web/NOTICE.md "$stage/NOTICE-web.md"
+cp crates/hodei-boards/assets/web/Geist-OFL.txt "$stage/"
+podman build -f deploy/oci/Dockerfile -t hodei-boards:0.1.0 "$stage"
+docker build -f deploy/oci/Dockerfile -t hodei-boards:0.1.0 "$stage"   # la misma imagen
+```
 
-  ```sh
-  podman build -f deploy/oci/Dockerfile -t hodei-boards:0.1.0 .
-  ```
+La comprobación completa (construcción y sondas) es ejecutable:
 
-- **Imagen runtime desde el binario release** (la que ejercita la
-  evidencia reproducible de HDB-36):
+```sh
+python3 scripts/oci_image_check.py --binary <binario-build-once> --runner podman
+```
 
-  ```sh
-  cargo build --offline --release -p hodei-boards
-  mkdir -p /tmp/boards-img
-  cp "$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/release/hodei-boards" /tmp/boards-img/
-  podman build -f deploy/oci/Dockerfile.runtime -t hodei-boards:0.1.0 /tmp/boards-img
-  ```
+La imagen lleva metadatos OCI (título, versión y revisión ligadas al
+`--version` del propio binario, licencia MIT), ejecuta como uid/gid
+10001 (`boards`), declara `STOPSIGNAL SIGTERM` y no contiene Git,
+Python, Podman, Docker, Cargo ni Rust: dentro solo hay el sistema
+base Debian, `busybox-static` y `ca-certificates` fijados por versión,
+con la base fijada por digest (véase
+[`OS-LICENSES.md`](OS-LICENSES.md) para las licencias del sistema
+operativo: referencias y procedencia, con los textos en
+`/usr/share/doc/<paquete>/copyright` dentro de la propia imagen).
 
-La imagen ejecuta `hodei-boards browser --host 0.0.0.0 --port 6420`
-como usuario sin privilegios (uid 10001) con el directorio de datos en
-`/var/lib/hodei-boards`. Si ese directorio está vacío, el entrypoint
-inicializa primero un proyecto local vacío
-(`hodei-boards init "Hodei Boards" --defaults --no-git`), de modo que
-una instalación limpia arranca sin pasos manuales; si el directorio ya
-contiene un proyecto, se sirve tal cual. La sonda de salud de la
-imagen (`HEALTHCHECK`) usa `busybox wget` contra `/healthz`. Ese directorio contiene la raíz del proyecto:
-el árbol `backlog/` (fuente canónica) y `.hodei-boards/` (estado
-operacional). El cliente web va embebido en el binario; no hay
-ficheros de assets separados que instalar. Al arrancar no se requieren
-Artifacts, Factory ni grafo: el servicio local funciona sin ellos y lo
-declara en `GET /api/capabilities`.
+El proceso principal es el binario: el entrypoint
+([`entrypoint.sh`](entrypoint.sh)) termina en `exec`, así que el
+servidor es el PID 1 y recibe `SIGTERM` directamente, sin init
+intermedio. El arranque es explícito: sobre un volumen vacío solo
+inicializa un proyecto cuando el operador pide el primer arranque con
+`HODEI_BOARDS_BOOTSTRAP=1`; sin esa petición se niega a arrancar, y
+ante un estado parcial (datos sin `backlog/config.yml`) falla sin
+escribir. Un fallo de inicialización aborta el arranque a la vista:
+nada de init silencioso. Si el volumen ya contiene un proyecto, se
+sirve tal cual. La sonda de salud de la imagen (`HEALTHCHECK`) usa
+`busybox wget` contra `/healthz`. El directorio de datos (`/var/lib/hodei-boards`)
+contiene la raíz del proyecto: el árbol `backlog/` (fuente canónica)
+y `.hodei-boards/` (estado operacional). El cliente web va embebido
+en el binario; no hay ficheros de assets separados que instalar. Al
+arrancar no se requieren Artifacts, Factory ni grafo: el servicio
+local funciona sin ellos y lo declara en `GET /api/capabilities`.
+
+Con la raíz de solo lectura, lo único escribible es el volumen de
+datos y un tmpfs en `/tmp` (donde la imagen apunta su caché):
 
 ```sh
 podman run --rm -p 127.0.0.1:6420:6420 \
+  --read-only --tmpfs /tmp \
+  -e HODEI_BOARDS_BOOTSTRAP=1 \
   -v boards-data:/var/lib/hodei-boards \
   hodei-boards:0.1.0
 curl -fsS http://127.0.0.1:6420/readyz
 curl -fsS http://127.0.0.1:6420/api/capabilities
 ```
+
+Tras el primer arranque, los siguientes se hacen sin
+`HODEI_BOARDS_BOOTSTRAP` sobre el mismo volumen.
 
 Ningún secreto va dentro de la imagen: la credencial, cuando exista,
 llega por volumen, por el entorno inyectado desde un Secret de
@@ -82,11 +108,14 @@ persistencia es propia de esta instancia (PVC `ReadWriteOncePod` en
 conservarse tras `helm uninstall`).
 
 Arranque compartido: el script de arranque del contenedor vive en el
-helper `hodei-boards.startupScript` del chart. En un volumen vacío
-solo inicializa un proyecto cuando `bootstrap=true`; con datos
-parciales falla sin escribir; sin proyecto y sin bootstrap se niega a
-arrancar. La entrada de la imagen OCI debe converger a ese mismo
-script para que chart e imagen no deriven.
+helper `hodei-boards.startupScript` del chart, y el entrypoint de la
+imagen OCI ([`entrypoint.sh`](entrypoint.sh)) implementa la misma
+semántica para que chart e imagen no deriven: en un volumen vacío
+solo inicializa un proyecto cuando el arranque está pedido
+explícitamente (`bootstrap=true` en el chart,
+`HODEI_BOARDS_BOOTSTRAP=1` en la imagen); con datos parciales falla
+sin escribir; sin proyecto y sin esa petición se niega a arrancar.
+Los tests de `scripts/test_oci_image.py` fijan esa semántica.
 
 Instalación en un clúster (paso del operador; sin clúster real la
 evidencia es local: `python3 deploy/helm/validate_chart.py` ejerce
@@ -229,8 +258,11 @@ El pipeline local ([`pipeline.kts`](../../pipeline.kts)) incluye las
 etapas `ops-chart` —que ejecuta
 `python3 deploy/helm/validate_chart.py`: lint estricto, los tres
 renders del perfil privado con validación estricta de esquemas y el
-rechazo de las nueve variantes inválidas— y `ops-image` (build OCI
-runtime desde el binario release), además de las suites del workspace.
+rechazo de las nueve variantes inválidas— y `ops-image` (construcción
+de la imagen OCI única desde el binario build-once con sus sondas de
+metadata, bootstrap explícito, estado parcial, raíz solo lectura y
+SIGTERM, vía `scripts/oci_image_check.py`), además de las suites del
+workspace.
 La evidencia
 reproducible es `compat/runner/hdb36_receipt.py` →
 `compat/evidence/hdb-36/receipt.json`, con veredicto por criterio

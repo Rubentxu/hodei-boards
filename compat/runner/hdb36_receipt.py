@@ -464,7 +464,8 @@ def helm_leg():
         targets = [
             chart / "values.yaml", chart / "Chart.yaml", REPO / "deploy/oci/README.md",
             REPO / "deploy/install-manifest.json", REPO / "deploy/oci/Dockerfile",
-            REPO / "deploy/oci/Dockerfile.runtime", REPO / "packaging/backup.sh",
+            REPO / "deploy/oci/entrypoint.sh", REPO / "deploy/oci/OS-LICENSES.md",
+            REPO / "packaging/backup.sh",
             REPO / "packaging/restore.sh",
         ]
         targets += sorted((chart / "templates").glob("*.yaml"))
@@ -514,6 +515,10 @@ def container_leg(binary, head12):
     stage = tmp / "stage"
     stage.mkdir(parents=True)
     shutil.copy2(binary, stage / "hodei-boards")
+    shutil.copy2(REPO / "deploy/oci/entrypoint.sh", stage / "entrypoint.sh")
+    shutil.copy2(REPO / "LICENSE", stage / "LICENSE")
+    shutil.copy2(REPO / "crates/hodei-boards/assets/web/NOTICE.md", stage / "NOTICE-web.md")
+    shutil.copy2(REPO / "crates/hodei-boards/assets/web/Geist-OFL.txt", stage / "Geist-OFL.txt")
     tag = f"hodei-boards:hdb36-{head12}"
     name = f"hdb36-{os.getpid()}"
     state = {}
@@ -534,7 +539,7 @@ def container_leg(binary, head12):
     def check_build():
         assert "seed_error" not in state, state.get("seed_error")
         code, out, err = run_cmd(
-            ["podman", "build", "-f", str(REPO / "deploy/oci/Dockerfile.runtime"), "-t", tag, str(stage)],
+            ["podman", "build", "-f", str(REPO / "deploy/oci/Dockerfile"), "-t", tag, str(stage)],
             timeout=600)
         assert code == 0, f"podman build rc={code}: {tail(out + err)}"
         code, out, err = run_cmd(
@@ -869,25 +874,35 @@ def manifest_leg(capabilities):
                 "detail": f"{type(error).__name__}: {error}"}
 
 
-def full_build_leg(head12):
+def full_build_leg(binary, head12):
     case_id = "full_multistage_image_build"
-    title = "build multi-etapa completo desde codigo (Dockerfile)"
+    title = "build OCI unico desde el binario release (Dockerfile, HDB-285)"
     if not shutil.which("podman"):
         return {"id": case_id, "ac": "AC1", "title": title, "status": "NOT_RUN",
-                "detail": "podman no esta en PATH. Operador: podman build -f deploy/oci/Dockerfile "
-                          "-t hodei-boards:0.1.0 ."}
+                "detail": "podman no esta en PATH. Operador: python3 scripts/oci_image_check.py "
+                          "--binary <binario build-once> --runner podman"}
     tag = f"hodei-boards:hdb36-full-{head12}"
-    code, out, err = run_cmd(["podman", "build", "-f", "deploy/oci/Dockerfile", "-t", tag, "."],
-                             timeout=900)
+    tmp = Path(tempfile.mkdtemp(prefix="hdb36-fullbuild-"))
+    try:
+        shutil.copy2(binary, tmp / "hodei-boards")
+        shutil.copy2(REPO / "deploy/oci/entrypoint.sh", tmp / "entrypoint.sh")
+        shutil.copy2(REPO / "LICENSE", tmp / "LICENSE")
+        shutil.copy2(REPO / "crates/hodei-boards/assets/web/NOTICE.md", tmp / "NOTICE-web.md")
+        shutil.copy2(REPO / "crates/hodei-boards/assets/web/Geist-OFL.txt", tmp / "Geist-OFL.txt")
+        code, out, err = run_cmd(
+            ["podman", "build", "-f", str(REPO / "deploy/oci/Dockerfile"), "-t", tag, str(tmp)],
+            timeout=900)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     if code != 0:
         return {"id": case_id, "ac": "AC1", "title": title, "status": "NOT_RUN",
-                "detail": f"build completo no completable en este sandbox rc={code}: {tail(out + err)}. "
-                          "Operador: podman build -f deploy/oci/Dockerfile -t hodei-boards:0.1.0 ."}
+                "detail": f"build OCI unico no completable en este sandbox rc={code}: {tail(out + err)}. "
+                          "Operador: python3 scripts/oci_image_check.py --binary <binario build-once> --runner podman"}
     code, out, err = run_cmd(
         ["podman", "run", "--rm", "--entrypoint", "/usr/local/bin/hodei-boards", tag, "--version"], timeout=120)
     if code != 0 or "hodei-boards 0.1.0" not in out:
         return {"id": case_id, "ac": "AC1", "title": title, "status": "FAIL",
-                "detail": f"imagen multi-etapa sin --version valido rc={code}: {tail(out + err)}"}
+                "detail": f"imagen OCI sin --version valido rc={code}: {tail(out + err)}"}
     return {"id": case_id, "ac": "AC1", "title": title, "status": "PASS"}
 
 
@@ -974,7 +989,7 @@ def main():
     cases.append(manifest_leg(capabilities))
     cases.extend(pipelinek_leg(env))
     cases.append(kind_leg(image_tag, head12))
-    cases.append(full_build_leg(head12))
+    cases.append(full_build_leg(binary, head12))
     cases.append({
         "id": "hosted_http_standalone_server", "ac": "AC1",
         "title": "servidor HTTP alojado standalone (router HST-03 compuesto en proceso por la suite hosted_authorization)",
@@ -1044,7 +1059,7 @@ def main():
             "El servicio OCI operado es el perfil local (browser embebido, sin credenciales). El router HTTP alojado (HST-03) no tiene entrada de servidor standalone en el binario: se compone en proceso y lo cubre la suite hosted_authorization; Hodei Authz queda como contrato externo (SecretRef), nunca incrustado.",
             "install en kind queda NOT_RUN si el sandbox no puede crear el cluster (causa exacta y comandos del operador en el caso kind_helm_install); helm lint/template si son PASS reales.",
             "La publicacion en registry/marketplace esta prohibida sin destino autorizado: paso documentado en deploy/oci/README.md y caso NOT_RUN honesto, jamas PASS.",
-            "El build multi-etapa completo desde codigo puede quedar NOT_RUN si el builder no alcanza crates.io en este sandbox (causa exacta en el caso); la imagen runtime ejercitada se construye de verdad desde el binario release con el target de sesion.",
+            "Desde HDB-285 hay una unica definicion OCI (deploy/oci/Dockerfile) construida desde el binario release build-once preparado en el contexto, identica con Podman y Docker; ya no existe build multi-etapa desde codigo dentro de la imagen.",
             "La imagen queda local (sin publicar): tag e id en el campo docker del recibo; el contenedor de evidencia se elimina al terminar.",
             "El respaldo local no cifra (copia consistente de SQLite + SHA-256): proteja el destino; ningun secreto debe vivir en el arbol del proyecto.",
             "Readiness exige proyecto inicializado y store SQLite abrible: con el perfil alojado PostgreSQL la sonda equivalente es la apertura del almacen hosted (misma familia de fallo honesto, probada en SQLite y en el leg PG de restore).",
