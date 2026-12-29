@@ -1,0 +1,87 @@
+{
+  "task": "HDB-303",
+  "title": "Ampliar destinos segun demanda demostrada (plataformas y guarda experimental)",
+  "generatedAt": "2026-12-29",
+  "base": "main 5b13787",
+  "codeCommit": "4ca1abb26bf5 (feat(plataformas): manifiestos por plataforma y guarda experimental en canal (HDB-303))",
+  "hostProbe": {
+    "file": "compat/evidence/hdb-303/host-probe.txt",
+    "summary": "Host x86_64 Linux (Bazzite 45, kernel 7.3.9). Toolchain fijado 1.99.0. Sin hardware arm64/macOS/Windows. qemu-aarch64-static presente pero NO es runner nativo y no se uso como prueba.",
+    "crossArm64": {
+      "verdict": "NOT_RUN (no viable en este host)",
+      "detail": "rustup target add --toolchain 1.99.0 aarch64-unknown-linux-gnu descargo el std (red via proxy necesaria; sin red no estaria). Aun asi el enlace GNU falla: no hay sysroot glibc aarch64 (/usr/aarch64-linux-gnu ausente, sin aarch64-linux-gnu-gcc); con cc del host: --fix-cortex-a53-843419 is only supported on AArch64; con rust-lld directo: unable to find library -lgcc_s/-lutil/-lrt/-lpthread/-lm/-ldl/-lc. Sin binario cruzado no hay verificacion file/readelf que declarar; no se maquilla."
+    },
+    "ociBase": "podman 6.2.1. Base fijada en deploy/oci/Dockerfile = amd64 (inspect arch=amd64). El indice upstream docker.io/library/debian:trixie-slim si publica linux/arm64 sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7."
+  },
+  "platforms": [
+    {
+      "id": "linux/amd64",
+      "status": "supported",
+      "runner": "nativo x86_64 (este host)",
+      "nativeTest": "PASS compat/evidence/hdb-303/amd64-exercise.json (16/16: build-once+paquete con sello linux/amd64, instalacion limpia, MCP initialize+tools/list (protocolo 2025-06-18, 48 tools, task_list presente), SDK discover schema=1 revision coincidente, rollback N-1, desinstalacion con centinela intacto). glibc_required=2.39.",
+      "signing": "sin firma de produccion; carril efimero cosign HDB-291/296/300 para staging/canal"
+    },
+    {
+      "id": "linux/arm64",
+      "status": "experimental",
+      "runner": "NOT_RUN (sin hardware nativo)",
+      "nativeTest": null,
+      "signing": "sin firma de produccion declarada",
+      "note": "Fuera de stable por guarda (ver channelGuard). Prioridad de expansion n.1."
+    },
+    {
+      "id": "macos/arm64",
+      "status": "not-announced",
+      "runner": "NOT_RUN (sin host macOS)",
+      "nativeTest": null,
+      "signing": "sin firma de produccion declarada"
+    },
+    {
+      "id": "windows/amd64",
+      "status": "not-announced",
+      "runner": "NOT_RUN (sin host Windows)",
+      "nativeTest": null,
+      "signing": "sin firma de produccion declarada"
+    }
+  ],
+  "channelGuard": {
+    "implementation": "scripts/platform_guard.py (politica packaging/platforms.json -> snapshot firmado en el indice HDB-296) + rechazo en todo movimiento a stable de scripts/promote_channel.py (init/promote/revoke) y re-chequeo de consumo en scripts/verify_channel.py. rc no se ve afectado. Indices pre-HDB-303 sin snapshot pasan (baseline linux/amd64 retrocompatible).",
+    "exercised": [
+      "scripts/test_promote_channel.py (registro efimero real): candidata 0.4.0 linux/arm64 experimental entra en rc (seq 8) y promote aborta reason=experimental-platform-stable-forbidden; stable sigue 0.2.0. Candidata 0.5.0 linux/arm64 supported con nativeTest PASS registrado: set-rc seq 9, promote seq 10 PASS, verify_channel PASS con platform_guard=platforms-supported. Lane completo HDB300-LANE-PASS.",
+      "scripts/test_platform_guard.py: politica valida; experimental/no-anunciada/supported-sin-prueba rechazadas; supported-con-prueba y legacy aceptadas.",
+      "scripts/test_publish_staging.py: HDB296-LANE-PASS con el nuevo sello de plataformas (derivado del recibo).",
+      "packaging/test_release_package.py: 11 tests OK con el manifiesto estampado por plataforma."
+    ]
+  },
+  "installExercise": {
+    "script": "packaging/run_platform_exercise.py --triple <triple>",
+    "amd64": "PASS 16/16 (compat/evidence/hdb-303/amd64-exercise.json; v1=4ca1abb26bf5, v2=cfe7922b1001, builds -j2 en serie en target del worktree)",
+    "arm64Gate": "NOT_RUN verificado: --triple aarch64-unknown-linux-gnu en este host sale 3 con recibo NOT_RUN sin construir (native-triple-gate). Mismo comando listo para un runner nativo."
+  },
+  "ociMultiarch": {
+    "file": "deploy/oci/multiarch.json",
+    "linux/amd64": "supported (imagen HDB-285, base fijada amd64)",
+    "linux/arm64": "experimental/NOT_RUN: manifiesto preparado con digest base arm64 upstream; imagen no construida (sin binario aarch64 ni runner nativo). Sin push a registros externos."
+  },
+  "notRun": [
+    "Runner nativo linux/arm64, macOS y Windows: NOT_RUN (sin hardware en este host); QEMU no se vende como nativo",
+    "Binario cruzado arm64 y su verificacion file/readelf: NOT_RUN (enlace imposible sin sysroot, ver hostProbe.crossArm64)",
+    "Imagen OCI linux/arm64 construida y verificada por arquitectura: NOT_RUN (manifiesto preparado en deploy/oci/multiarch.json)",
+    "SDK npm por plataforma: NOT_RUN en este ejercicio (la sonda SDK ejecutada es el documento discover del binario instalado; el tarball npm HDB-284 es agnostico al host y tiene su propio carril)",
+    "Firma de produccion en cualquier plataforma: NOT_RUN/inexistente (declarado por plataforma en packaging/platforms.json)",
+    "Publicacion a registros externos (GitHub Releases/npm/OCI registry): NOT_RUN, sin destino autorizado"
+  ],
+  "reproduce": [
+    "python3 scripts/test_platform_guard.py",
+    "python3 packaging/run_platform_exercise.py --triple x86_64-unknown-linux-gnu",
+    "python3 packaging/run_platform_exercise.py --triple aarch64-unknown-linux-gnu   # NOT_RUN esperado aqui (exit 3)",
+    "python3 scripts/test_promote_channel.py",
+    "python3 scripts/test_publish_staging.py",
+    "python3 packaging/test_release_package.py",
+    "python3 -m unittest deploy.test_validate_install_manifest"
+  ],
+  "verdicts": {
+    "AC1": "PASS parcial honesto: linux/amd64 anunciada con runner nativo + instalacion/MCP/SDK/retirada en verde e indice OCI amd64 (HDB-285). arm64 experimental sin declarar anunciada; macOS/Windows no anunciadas. Lo no ejecutado queda NOT_RUN explicito, no PASS.",
+    "AC2": "PASS: build cruzado/sin prueba nativa queda experimental y la guarda lo rechaza en stable (promote y verify), ejercitado en registro real."
+  }
+}

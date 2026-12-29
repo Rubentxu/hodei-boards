@@ -417,6 +417,26 @@ helm package deploy/helm/hodei-boards --destination /tmp/charts
 helm push /tmp/charts/hodei-boards-0.1.0.tgz oci://<registry-autorizado>/charts
 ```
 
+## Multi-arquitectura (HDB-303)
+
+La definición de imagen es única (`Dockerfile`); lo que cambia por
+arquitectura es la base fijada por digest y el binario, nunca al
+revés. El manifiesto preparado por arquitectura vive en
+[`multiarch.json`](multiarch.json): `linux/amd64` está soportada
+con la base fijada actual (HDB-285), y `linux/arm64` queda
+**experimental** con su digest base upstream
+(`debian:trixie-slim` sí publica `linux/arm64`, verificado en el
+índice) pero **sin imagen construida**: en el host de evidencia
+(x86_64) no hay binario aarch64 viable (sin sysroot glibc para el
+cruce) ni runner nativo arm64, y QEMU no cuenta como nativo. En un
+runner nativo arm64: `build_once.py --target
+aarch64-unknown-linux-gnu`, mismo contexto con ese binario, y
+`podman build --platform linux/arm64` con la base arm64 de
+`multiarch.json`; después, índice OCI con ambos descriptores y
+prueba por arquitectura antes de anunciar nada (la política de
+plataformas y la guarda de canal están en
+[`packaging/platforms.json`](../../packaging/platforms.json)).
+
 ## PipelineK
 
 El pipeline local ([`pipeline.kts`](../../pipeline.kts)) incluye las

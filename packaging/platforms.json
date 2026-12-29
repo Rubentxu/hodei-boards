@@ -1,0 +1,149 @@
+{
+  "schema": "hdb303-platforms/1",
+  "task": "HDB-303",
+  "announcedDefinition": "Una plataforma solo se anuncia (status=supported) cuando tiene runner nativo y una prueba de instalacion, MCP, SDK y retirada en verde registrada en nativeTest. Un build cruzado o una ejecucion bajo QEMU nunca cuentan como prueba nativa: quedan en experimental; la guarda rechaza en stable toda plataforma cuya politica estampada firmada no sea supported con prueba registrada (la correccion de esa declaracion es responsabilidad del firmante).",
+  "expansionPriority": [
+    "linux/arm64",
+    "macos/arm64",
+    "windows/amd64"
+  ],
+  "expansionPriorityNote": "Primero Linux arm64 nativo; despues macOS o Windows segun demanda demostrada de usuarios. linux/amd64 ya esta soportada y no entra en la cola de expansion.",
+  "platforms": [
+    {
+      "id": "linux/amd64",
+      "os": "linux",
+      "arch": "x86_64",
+      "ociPlatform": "linux/amd64",
+      "targetTriple": "x86_64-unknown-linux-gnu",
+      "package": {
+        "kind": "tarball",
+        "namePattern": "hodei-boards-<version>-<rev12>-linux-x86_64.tar.gz",
+        "installer": "packaging/install.sh"
+      },
+      "requirements": {
+        "os": "linux",
+        "arch": "x86_64",
+        "targetTriple": "x86_64-unknown-linux-gnu",
+        "libc": "glibc >= glibc_required del recibo build-once",
+        "python3": ">=3.8 (instalador y backup/restore)",
+        "network": "none"
+      },
+      "status": "supported",
+      "nativeRunner": {
+        "required": true,
+        "current": "x86_64 nativo (host de evidencia HDB-36/HDB-283/HDB-303)"
+      },
+      "nativeTest": {
+        "result": "PASS",
+        "evidence": "compat/evidence/hdb-303/receipt.json",
+        "steps": [
+          "package",
+          "install",
+          "mcp",
+          "sdk-discover",
+          "rollback",
+          "uninstall"
+        ]
+      },
+      "signing": {
+        "production": "none",
+        "exercise": "cosign efimero HDB-291/296/300 para indice de staging y promocion de canal (clave fuera del repo, destruida tras el ejercicio)",
+        "requirement": "Sin firma de produccion: la integridad del paquete se fija con el manifiesto SHA-256 por fichero y el recibo build-once embebido (HDB-283). No existe clave de produccion en el repo."
+      }
+    },
+    {
+      "id": "linux/arm64",
+      "os": "linux",
+      "arch": "aarch64",
+      "ociPlatform": "linux/arm64",
+      "targetTriple": "aarch64-unknown-linux-gnu",
+      "package": {
+        "kind": "tarball (mismo layout HDB-283; sin construir en esta corrida)",
+        "namePattern": "hodei-boards-<version>-<rev12>-linux-arm64.tar.gz",
+        "installer": "packaging/install.sh (el chequeo de triple ya distingue aarch64; instalacion nativa NOT_RUN)"
+      },
+      "requirements": {
+        "os": "linux",
+        "arch": "aarch64",
+        "targetTriple": "aarch64-unknown-linux-gnu",
+        "libc": "glibc >= glibc_required del recibo build-once de la plataforma (sin construir: suelo desconocido)",
+        "python3": ">=3.8 (instalador y backup/restore)",
+        "network": "none"
+      },
+      "status": "experimental",
+      "nativeRunner": {
+        "required": true,
+        "current": "NOT_RUN: sin hardware arm64 nativo en el host de evidencia (x86_64). QEMU presente en el host NO es un runner nativo."
+      },
+      "nativeTest": null,
+      "blocker": "Cruce no viable en este host sin red: el std aarch64-unknown-linux-gnu se instalo en el toolchain fijado 1.99.0 via rustup, pero no hay sysroot glibc aarch64 (/usr/aarch64-linux-gnu ausente, sin aarch64-linux-gnu-gcc) y el enlace falla (rust-lld: unable to find library -lgcc_s/-lc/...; con cc del host: --fix-cortex-a53-843419 is only supported on AArch64). Detalle en compat/evidence/hdb-303/host-probe.txt.",
+      "signing": {
+        "production": "none (sin firma de produccion declarada para linux/arm64)",
+        "exercise": "Cuando exista candidata arm64, el mismo carril efimero HDB-291/296/300 que en amd64",
+        "requirement": "Sin firma de produccion: ninguna clave de produccion existe hoy para esta plataforma; la guarda rechaza en stable toda plataforma cuya politica estampada firmada no sea supported con prueba registrada; la correccion de esa declaracion es responsabilidad del firmante."
+      }
+    },
+    {
+      "id": "macos/arm64",
+      "os": "macos",
+      "arch": "aarch64",
+      "ociPlatform": null,
+      "targetTriple": "aarch64-apple-darwin",
+      "package": {
+        "kind": "sin paquete anunciado",
+        "namePattern": null,
+        "installer": null
+      },
+      "requirements": {
+        "os": "macos",
+        "arch": "aarch64",
+        "targetTriple": "aarch64-apple-darwin",
+        "libc": "no aplica (sin glibc; requisitos minimos del SO por declarar en el runner nativo)",
+        "python3": "por declarar en el runner nativo",
+        "network": "none"
+      },
+      "status": "not-announced",
+      "nativeRunner": {
+        "required": true,
+        "current": "NOT_RUN: sin host macOS en la evidencia"
+      },
+      "nativeTest": null,
+      "signing": {
+        "production": "none (sin firma de produccion declarada para macos/arm64)",
+        "exercise": "Cuando exista candidata macOS, el mismo carril efimero HDB-291/296/300",
+        "requirement": "Sin firma de produccion: no hay notarizacion ni clave declaradas; la plataforma no se anuncia."
+      }
+    },
+    {
+      "id": "windows/amd64",
+      "os": "windows",
+      "arch": "x86_64",
+      "ociPlatform": null,
+      "targetTriple": "x86_64-pc-windows-msvc",
+      "package": {
+        "kind": "sin paquete anunciado",
+        "namePattern": null,
+        "installer": null
+      },
+      "requirements": {
+        "os": "windows",
+        "arch": "x86_64",
+        "targetTriple": "x86_64-pc-windows-msvc",
+        "libc": "no aplica (sin glibc; requisitos minimos del SO por declarar en el runner nativo)",
+        "python3": "por declarar en el runner nativo",
+        "network": "none"
+      },
+      "status": "not-announced",
+      "nativeRunner": {
+        "required": true,
+        "current": "NOT_RUN: sin host Windows en la evidencia"
+      },
+      "nativeTest": null,
+      "signing": {
+        "production": "none (sin firma de produccion declarada para windows/amd64)",
+        "exercise": "Cuando exista candidata Windows, el mismo carril efimero HDB-291/296/300",
+        "requirement": "Sin firma de produccion: no hay firma Authenticode ni clave declaradas; la plataforma no se anuncia."
+      }
+    }
+  ]
+}

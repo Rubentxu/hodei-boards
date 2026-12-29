@@ -1,0 +1,69 @@
+$ uname -a
+Linux bazzite-rubentxu 7.3.9-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Thu Dec 17 00:30:55 UTC 2026 x86_64 GNU/Linux
+$ uname -m
+x86_64
+$ head -3 /etc/os-release
+NAME="Bazzite"
+VERSION="45.20261221 (Kinoite)"
+RELEASE_TYPE=stable
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:            94Gi        27Gi       4,6Gi       2,5Gi        65Gi        67Gi
+Swap:           15Gi       7,6Gi       8,4Gi
+$ git -C <worktree> rev-parse HEAD (active-toolchain pin)
+4ca1abb
+$ rustup show active-toolchain
+1.99.0-x86_64-unknown-linux-gnu (overridden by '/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-303/rust-toolchain.toml')
+$ rustup target list --installed  (toolchain fijado 1.99.0)
+aarch64-unknown-linux-gnu
+wasm32-unknown-unknown
+x86_64-unknown-linux-gnu
+x86_64-unknown-linux-musl
+$ rustup target add --toolchain 1.99.0-x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+info: component rust-std for target aarch64-unknown-linux-gnu is up to date
+$ rustup target list --installed --toolchain 1.99.0-x86_64-unknown-linux-gnu (tras el add)
+aarch64-unknown-linux-gnu
+wasm32-unknown-unknown
+x86_64-unknown-linux-gnu
+x86_64-unknown-linux-musl
+$ which aarch64-linux-gnu-gcc aarch64-linux-gnu-cc
+which: no aarch64-linux-gnu-gcc in (/home/rubentxu/.qoder/entry:/home/rubentxu/.local/share/pnpm/bin:/home/rubentxu/.minimax/bin:/home/rubentxu/.minimax-code/bin:/home/rubentxu/.cognicode/bin:/home/rubentxu/.cognicode/shims:/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin:/home/rubentxu/.krew/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/bin:/home/rubentxu/.bun/bin:/home/rubentxu/.local/bin:/home/rubentxu/miniconda3/bin:/home/rubentxu/.opencode/bin:/home/rubentxu/.local/bin:/home/rubentxu/.asdf/shims:/home/rubentxu/.local/bin:/home/rubentxu/.local/share/pnpm/bin:/home/rubentxu/.minimax/bin:/home/rubentxu/.minimax-code/bin:/home/rubentxu/.cognicode/bin:/home/rubentxu/.cognicode/shims:/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin:/home/rubentxu/.krew/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/bin:/home/rubentxu/.bun/bin:/home/rubentxu/.local/bin:/home/rubentxu/miniconda3/bin:/home/rubentxu/.opencode/bin:/home/rubentxu/.local/bin:/home/rubentxu/.asdf/shims:/home/rubentxu/.local/bin:/home/rubentxu/.local/bin:/home/rubentxu/.local/bin:/home/rubentxu/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/share/JetBrains/Toolbox/scripts:/home/rubentxu/Apps/crc:/usr/lib/cuda:/home/rubentxu/go/bin:/home/rubentxu/Apps/crc:/usr/lib/cuda:/home/rubentxu/go/bin)
+which: no aarch64-linux-gnu-cc in (/home/rubentxu/.qoder/entry:/home/rubentxu/.local/share/pnpm/bin:/home/rubentxu/.minimax/bin:/home/rubentxu/.minimax-code/bin:/home/rubentxu/.cognicode/bin:/home/rubentxu/.cognicode/shims:/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin:/home/rubentxu/.krew/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/bin:/home/rubentxu/.bun/bin:/home/rubentxu/.local/bin:/home/rubentxu/miniconda3/bin:/home/rubentxu/.opencode/bin:/home/rubentxu/.local/bin:/home/rubentxu/.asdf/shims:/home/rubentxu/.local/bin:/home/rubentxu/.local/share/pnpm/bin:/home/rubentxu/.minimax/bin:/home/rubentxu/.minimax-code/bin:/home/rubentxu/.cognicode/bin:/home/rubentxu/.cognicode/shims:/var/home/rubentxu/.asdf/installs/nodejs/25.9.0/bin:/home/rubentxu/.krew/bin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/bin:/home/rubentxu/.bun/bin:/home/rubentxu/.local/bin:/home/rubentxu/miniconda3/bin:/home/rubentxu/.opencode/bin:/home/rubentxu/.local/bin:/home/rubentxu/.asdf/shims:/home/rubentxu/.local/bin:/home/rubentxu/.local/bin:/home/rubentxu/.local/bin:/home/rubentxu/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:/home/rubentxu/.local/share/JetBrains/Toolbox/scripts:/home/rubentxu/Apps/crc:/usr/lib/cuda:/home/rubentxu/go/bin:/home/rubentxu/Apps/crc:/usr/lib/cuda:/home/rubentxu/go/bin)
+$ ls /usr/aarch64-linux-gnu
+ls: no se puede acceder a '/usr/aarch64-linux-gnu': No existe el fichero o el directorio
+$ ls ~/.rustup/toolchains/1.99.0-.../lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld/
+ld64.lld
+ld.lld
+lld-link
+wasm-ld
+$ which podman cosign qemu-aarch64-static
+/home/rubentxu/.local/bin/podman
+/usr/bin/cosign
+/usr/bin/qemu-aarch64-static
+podman version 6.2.1
+Error: unknown flag: --short
+error during command execution: unknown flag: --short
+$ rustc cross probe aarch64-unknown-linux-gnu (cc del host)
+error: linking with `cc` failed: exit status: 1
+  = note: rust-lld: error: --fix-cortex-a53-843419 is only supported on AArch64
+          collect2: error: ld returned 1 exit status
+error: aborting due to 1 previous error
+$ rustc cross probe con rust-lld directo + -nostdlib
+  = note: rust-lld: error: unable to find library -lgcc_s
+          rust-lld: error: unable to find library -lutil
+          rust-lld: error: unable to find library -lrt
+          rust-lld: error: unable to find library -lpthread
+          rust-lld: error: unable to find library -lm
+          rust-lld: error: unable to find library -ldl
+          rust-lld: error: unable to find library -lc
+$ podman image inspect base fijada (arch)
+arch=amd64 os=linux
+$ podman manifest inspect debian:trixie-slim (os/arch/digest)
+linux amd64 sha256:110eb7328fd5fe79e6ffe98b9049db1d444f645f6978f5b3575aefdf998d4dea
+linux arm sha256:cec6ce49e276cc628ed46204c412861bcaf6afdd15148422f221770441ae02de
+linux arm sha256:81b0fac16f2f42607cc84e1c6d7523921702862e6d87940e3bcdde606c740ab1
+linux arm64 sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7
+linux 386 sha256:4e7ef04cc1b3a53f7c4ddfb86fdf6dee912d19213d568d45a496a7268be7d9fe
+linux ppc64le sha256:728b0b7791588925ed12347204ec0b6275a12abe5caf687c891668769955e1a1
+linux riscv64 sha256:e80ec8948745d20aceb13c503b8d28fd213603643bba98e4911767d431584224
+linux s390x sha256:4d9479e14aca9cef835a0001c1748edb3a25457832a0ee8a9657e04a89fa0208

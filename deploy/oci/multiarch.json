@@ -1,0 +1,35 @@
+{
+  "schema": "hdb303-oci-multiarch/1",
+  "task": "HDB-303",
+  "imageDefinition": "deploy/oci/Dockerfile (una sola definicion para todas las arquitecturas; nunca reconstruye el binario)",
+  "note": "La base va fijada por digest por arquitectura (el digest actual del Dockerfile es el de amd64). En un runner nativo arm64: construir el binario aarch64 con build-once, preparar el contexto con ese binario y construir con --platform linux/arm64 usando el digest arm64 de abajo. Sin publicar a ningun registro externo en esta corrida.",
+  "verifiedAt": "2026-12-29",
+  "verifiedOn": "host x86_64 (podman 6.2.1); indice upstream docker.io/library/debian:trixie-slim inspeccionado con podman manifest inspect",
+  "images": [
+    {
+      "platform": "linux/amd64",
+      "status": "supported",
+      "baseImage": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+      "binaryTriple": "x86_64-unknown-linux-gnu",
+      "evidence": "compat/evidence/hdb-285 (construccion y sondas con podman/docker)",
+      "aptPins": {
+        "busybox-static": "1:1.37.0-6+b9",
+        "ca-certificates": "20250419+deb13u1"
+      }
+    },
+    {
+      "id": "linux/arm64",
+      "platform": "linux/arm64",
+      "status": "experimental",
+      "baseImage": "docker.io/library/debian:trixie-slim@sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7",
+      "binaryTriple": "aarch64-unknown-linux-gnu",
+      "evidence": null,
+      "blocker": "NOT_RUN: sin binario aarch64 (cruce no viable sin sysroot en este host, ver compat/evidence/hdb-303/host-probe.txt) y sin runner nativo arm64. El digest base arm64 si existe en el indice upstream; la imagen arm64 no se ha construido ni verificado.",
+      "aptPins": {
+        "busybox-static": "1:1.37.0-6+b9",
+        "ca-certificates": "20250419+deb13u1",
+        "note": "Mismas versiones fijadas en el Dockerfile; confirmar que existen para arm64 en el pool de Debian en el primer build nativo (si una version sale del pool, el build falla cerrado)."
+      }
+    }
+  ]
+}
