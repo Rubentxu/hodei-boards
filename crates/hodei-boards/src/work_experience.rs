@@ -72,8 +72,12 @@ pub use queries::{
     WorkItemOut,
 };
 pub use source_status::{
-    boards_delivery_local, git_delivery_local, sources_local, task_contexts_local,
-    visible_sources_hosted, SourceAdminView, SourceSyncState,
+    boards_delivery_local, git_delivery_local, inspect_linked_repositories_local,
+    inspect_multirepo_sessions_local, inspect_task_session_local, prepare_task_session_local,
+    recover_task_session_local, sources_local, task_contexts_local, visible_sources_hosted,
+    LinkedRepositoryView, MultiRepoSessionOverview, SessionCheckoutContext,
+    SessionInspectionView, SessionPhase, SessionPreparationEntry, SessionPreparationOutcome,
+    SessionRecoveryAction, SessionRepoEntryView, SourceAdminView, SourceSyncState,
 };
 
 /// Typed failure of a work-experience request at the application seam.

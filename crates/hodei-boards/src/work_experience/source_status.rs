@@ -9,10 +9,16 @@ use std::path::{Path, PathBuf};
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::git_events::load_git_push_registry;
-use hodei_boards_backlog::project::ProjectContext;
+use hodei_boards_backlog::project::{checkout_identity_at, ProjectContext};
 use hodei_boards_backlog::proposals::FileProposalStore;
+use hodei_boards_backlog::repo_registry::load_repositories;
 use hodei_boards_backlog::task::Task;
-use hodei_boards_backlog::workspace::list_task_worktree_manifests;
+use hodei_boards_backlog::workspace::{
+    inspect_task_worktrees, list_task_worktree_manifests, start_task_worktrees, BoardsDirs,
+    TaskWorktreeClassification, TaskWorktreeEntryStatus, TaskWorktreeError,
+    TaskWorktreeInspectReport, TaskWorktreeRepoRequest, TaskWorktreeStartReport,
+    TaskWorktreeStartRequest,
+};
 use hodei_boards_core::{
     BacklogSource, BoardsDeliveryView, ExperienceScope, GitDeliveryView, GitRefView,
     TaskWorkContextView, BOARDS_PENDING, BOARDS_UNKNOWN, GIT_CONFIRMED, GIT_INTEGRATED,
@@ -361,4 +367,469 @@ pub fn task_contexts_local(
         );
     }
     contexts
+}
+
+/// Explicit phase of a multi-repository session operation (HDB-250).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionPhase {
+    /// Read-only inspection: never clones repositories or alters worktrees.
+    Inspect,
+    /// Explicit preparation: creates missing trees and reuses ready ones.
+    Prepare,
+    /// Explicit recovery: resumes an interrupted preparation preserving local changes.
+    Recover,
+}
+
+/// Recommended explicit follow-up action derived from read-only inspection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionRecoveryAction {
+    /// All bound worktrees are ready and clean.
+    None,
+    /// Preparation stopped partway; resume explicitly to reuse ready trees.
+    ResumePreparation,
+    /// Trees have uncommitted local changes that must be preserved.
+    PreserveDirty,
+    /// A foreign, missing or identity-mismatched tree requires manual review.
+    ManualReview,
+}
+
+/// Resolved Git checkout identity for the opened project directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCheckoutContext {
+    /// Current branch name, when attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Whether `HEAD` is detached.
+    pub detached: bool,
+    /// Worktree root resolved by Git, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_root: Option<PathBuf>,
+    /// Per-worktree Git directory, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_dir: Option<PathBuf>,
+    /// Clone-common Git directory distinguishing homonym clones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub common_dir: Option<PathBuf>,
+}
+
+/// Read-only view of one repository linked in the local account registry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedRepositoryView {
+    /// Canonical HRN of the owning project.
+    pub project_hrn: String,
+    /// Canonical HRN of the repository binding.
+    pub binding_hrn: String,
+    /// Canonical registered URL (never contains credentials).
+    pub canonical_url: String,
+    /// Recorded local checkout hint, when any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_path: Option<String>,
+    /// Whether the recorded local path currently resolves as a Git checkout.
+    pub present_locally: bool,
+    /// Current branch observed at `local_path`, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_branch: Option<String>,
+    /// Clone-common Git directory observed at `local_path`, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub common_dir: Option<PathBuf>,
+    /// Whether an explicit preparation would need to clone or attach this repo.
+    pub clone_required: bool,
+}
+
+/// Read-only view of one repository entry inside a task session manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRepoEntryView {
+    /// Source checkout top level recorded in the manifest.
+    pub source: PathBuf,
+    /// Clone-common Git directory (physical identity separating homonyms).
+    pub source_common_dir: PathBuf,
+    /// Bound linked-worktree destination path.
+    pub worktree: PathBuf,
+    /// Branch bound by the manifest.
+    pub branch: String,
+    /// Branch currently observed at `worktree`, when resolvable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_branch: Option<String>,
+    /// Manifest lifecycle status (`pending`, `ready`, `failed`, `removed`).
+    pub status: String,
+    /// Live inspection classification (`ready`, `dirty`, `moved-or-missing`, ...).
+    pub classification: String,
+    /// Whether clone-common dir, root and branch match the binding.
+    pub identity_ok: bool,
+    /// Whether Git registers a worktree at `worktree`.
+    pub registered: bool,
+    /// Git lock reason, when locked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<String>,
+    /// Uncommitted `git status --porcelain` entries found in the worktree.
+    pub dirty_entries: Vec<String>,
+    /// Human-readable classification detail.
+    pub detail: String,
+}
+
+/// Read-only inspection view of one bound task session (HDB-250).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionInspectionView {
+    /// Always [`SessionPhase::Inspect`].
+    pub phase: SessionPhase,
+    /// Canonical task identifier.
+    pub task_id: String,
+    /// Declared session identifier.
+    pub session_id: String,
+    /// Declared local actor owning the session binding.
+    pub actor: String,
+    /// Primary project root owning the reservation.
+    pub primary_root: PathBuf,
+    /// Current reservation holder, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_holder: Option<String>,
+    /// Current reservation generation, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_generation: Option<u64>,
+    /// Whether the reservation lease is active at inspection time.
+    pub claim_active: bool,
+    /// Whether the live reservation matches this manifest.
+    pub claim_matches_manifest: bool,
+    /// Whether the matching lease expired without confirmed session stop.
+    pub expired_unconfirmed: bool,
+    /// Recommended explicit follow-up action.
+    pub recovery_action: SessionRecoveryAction,
+    /// Per-repository inspected entries in manifest order.
+    pub entries: Vec<SessionRepoEntryView>,
+}
+
+/// Outcome for one repository after explicit preparation or recovery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPreparationEntry {
+    /// Source checkout top level.
+    pub source: PathBuf,
+    /// Clone-common Git directory (physical identity).
+    pub source_common_dir: PathBuf,
+    /// Prepared linked-worktree path.
+    pub worktree: PathBuf,
+    /// Bound branch name.
+    pub branch: String,
+    /// Entry lifecycle status after preparation/recovery.
+    pub status: String,
+    /// Whether an existing prepared tree was reused without re-cloning.
+    pub reused: bool,
+    /// Whether checkout identity verified against clone, root and branch.
+    pub identity_ok: bool,
+    /// Failure detail when preparation stopped on this entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Result of an explicit session preparation or recovery (HDB-250).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionPreparationOutcome {
+    /// [`SessionPhase::Prepare`] for a fresh start, [`SessionPhase::Recover`] when resumed.
+    pub phase: SessionPhase,
+    /// Canonical task identifier.
+    pub task_id: String,
+    /// Declared session identifier.
+    pub session_id: String,
+    /// Declared local actor owning the reservation.
+    pub actor: String,
+    /// Claim scope reserved in the primary project.
+    pub claim_scope: String,
+    /// Reservation generation confirmed by this call.
+    pub claim_generation: u64,
+    /// Whether an existing manifest was resumed.
+    pub resumed: bool,
+    /// Whether every bound repository ended in `ready` state.
+    pub complete: bool,
+    /// Per-repository preparation/recovery outcomes.
+    pub entries: Vec<SessionPreparationEntry>,
+}
+
+/// Read-only multi-repository session overview (HDB-250).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MultiRepoSessionOverview {
+    /// Always [`SessionPhase::Inspect`].
+    pub phase: SessionPhase,
+    /// Resolved checkout identity for the project root, when inside Git.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<SessionCheckoutContext>,
+    /// Linked repositories from the account registry (read-only).
+    pub linked_repositories: Vec<LinkedRepositoryView>,
+    /// Inspected DIST-WT1 task sessions for the requested tasks.
+    pub sessions: Vec<SessionInspectionView>,
+    /// Read-only guarantee: inspection never initiates repository clones.
+    pub clones_initiated: bool,
+}
+
+fn derive_recovery_action(report: &TaskWorktreeInspectReport) -> SessionRecoveryAction {
+    if report.entries.iter().any(|item| {
+        matches!(
+            item.entry.status,
+            TaskWorktreeEntryStatus::Pending | TaskWorktreeEntryStatus::Failed
+        )
+    }) {
+        return SessionRecoveryAction::ResumePreparation;
+    }
+    if report.entries.iter().any(|item| {
+        matches!(
+            item.classification,
+            TaskWorktreeClassification::Foreign
+                | TaskWorktreeClassification::IdentityMismatch
+                | TaskWorktreeClassification::MovedOrMissing
+        )
+    }) {
+        return SessionRecoveryAction::ManualReview;
+    }
+    if report
+        .entries
+        .iter()
+        .any(|item| item.classification == TaskWorktreeClassification::Dirty)
+    {
+        return SessionRecoveryAction::PreserveDirty;
+    }
+    SessionRecoveryAction::None
+}
+
+fn session_inspection_from_report(report: &TaskWorktreeInspectReport) -> SessionInspectionView {
+    let entries = report
+        .entries
+        .iter()
+        .map(|item| SessionRepoEntryView {
+            source: item.entry.source.clone(),
+            source_common_dir: item.entry.source_common_dir.clone(),
+            worktree: item.entry.worktree.clone(),
+            branch: item.entry.branch.clone(),
+            observed_branch: item
+                .identity
+                .as_ref()
+                .and_then(|identity| identity.branch.clone()),
+            status: item.entry.status.as_str().to_string(),
+            classification: item.classification.as_str().to_string(),
+            identity_ok: item.identity_ok,
+            registered: item.registered,
+            locked: item.locked.clone(),
+            dirty_entries: item.dirty_entries.clone(),
+            detail: item.detail.clone(),
+        })
+        .collect();
+    SessionInspectionView {
+        phase: SessionPhase::Inspect,
+        task_id: report.task_id.clone(),
+        session_id: report.session_id.clone(),
+        actor: report.actor.clone(),
+        primary_root: report.primary_root.clone(),
+        claim_holder: report.claim.holder.clone(),
+        claim_generation: report.claim.generation,
+        claim_active: report.claim.active,
+        claim_matches_manifest: report.claim.matches_manifest,
+        expired_unconfirmed: report.claim.expired_unconfirmed,
+        recovery_action: derive_recovery_action(report),
+        entries,
+    }
+}
+
+fn session_outcome_from_report(report: &TaskWorktreeStartReport) -> SessionPreparationOutcome {
+    let complete = report
+        .entries
+        .iter()
+        .all(|entry| entry.status == TaskWorktreeEntryStatus::Ready);
+    SessionPreparationOutcome {
+        phase: if report.resumed {
+            SessionPhase::Recover
+        } else {
+            SessionPhase::Prepare
+        },
+        task_id: report.task_id.clone(),
+        session_id: report.session_id.clone(),
+        actor: report.actor.clone(),
+        claim_scope: report.claim_scope.clone(),
+        claim_generation: report.claim_generation,
+        resumed: report.resumed,
+        complete,
+        entries: report
+            .entries
+            .iter()
+            .map(|entry| SessionPreparationEntry {
+                source: entry.source.clone(),
+                source_common_dir: entry.source_common_dir.clone(),
+                worktree: entry.worktree.clone(),
+                branch: entry.branch.clone(),
+                status: entry.status.as_str().to_string(),
+                reused: entry.reused,
+                identity_ok: entry.identity_ok,
+                error: entry.error.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Read-only inspection of repositories linked in the local account
+/// registry. Never clones repositories or modifies local checkouts.
+pub fn inspect_linked_repositories_local(
+    dirs: &BoardsDirs,
+    instance: &str,
+    tenant: &str,
+) -> Result<Vec<LinkedRepositoryView>, String> {
+    let file = load_repositories(dirs, instance, tenant).map_err(|error| error.to_string())?;
+    let views = file
+        .records()
+        .iter()
+        .map(|record| {
+            let identity = record
+                .local_path
+                .as_deref()
+                .map(Path::new)
+                .and_then(checkout_identity_at);
+            let present_locally = identity.is_some();
+            LinkedRepositoryView {
+                project_hrn: record.project_hrn.clone(),
+                binding_hrn: record.binding_hrn.clone(),
+                canonical_url: record.canonical_url.clone(),
+                local_path: record.local_path.clone(),
+                present_locally,
+                observed_branch: identity.as_ref().and_then(|id| id.branch.clone()),
+                common_dir: identity.and_then(|id| id.common_dir),
+                clone_required: !present_locally,
+            }
+        })
+        .collect();
+    Ok(views)
+}
+
+/// Read-only inspection of one task session binding discovered from
+/// `project`'s clone-common Git directory. Never clones repositories
+/// or modifies any worktree.
+pub fn inspect_task_session_local(
+    project: &ProjectContext,
+    task_id: &str,
+    session_id: Option<&str>,
+    now_unix: i64,
+) -> Result<SessionInspectionView, TaskWorktreeError> {
+    let report = inspect_task_worktrees(project, task_id, session_id, now_unix)?;
+    Ok(session_inspection_from_report(&report))
+}
+
+/// Read-only multi-repository overview combining checkout identity,
+/// linked account repositories (when provided) and all DIST-WT1 task
+/// sessions for `tasks`. Never clones repositories or alters trees.
+#[must_use]
+pub fn inspect_multirepo_sessions_local(
+    project: &ProjectContext,
+    tasks: &[Task],
+    account: Option<(&BoardsDirs, &str, &str)>,
+    now_unix: i64,
+) -> MultiRepoSessionOverview {
+    let checkout = checkout_identity_at(&project.root).map(|identity| SessionCheckoutContext {
+        branch: identity.branch,
+        detached: identity.detached,
+        worktree_root: identity.worktree_root,
+        git_dir: identity.git_dir,
+        common_dir: identity.common_dir,
+    });
+    let linked_repositories = account
+        .and_then(|(dirs, instance, tenant)| {
+            inspect_linked_repositories_local(dirs, instance, tenant).ok()
+        })
+        .unwrap_or_default();
+    let mut sessions = Vec::new();
+    if let Some(common) = git_common_dir(&project.root) {
+        for task in tasks {
+            let Ok(manifests) = list_task_worktree_manifests(&common, &task.id) else {
+                continue;
+            };
+            for manifest in &manifests {
+                if let Ok(report) = inspect_task_worktrees(
+                    project,
+                    &manifest.task_id,
+                    Some(&manifest.session_id),
+                    now_unix,
+                ) {
+                    sessions.push(session_inspection_from_report(&report));
+                }
+            }
+        }
+    }
+    MultiRepoSessionOverview {
+        phase: SessionPhase::Inspect,
+        checkout,
+        linked_repositories,
+        sessions,
+        clones_initiated: false,
+    }
+}
+
+/// Explicitly prepares (or resumes) worktrees for a multi-repository
+/// task session. Already-prepared trees matching the binding are reused
+/// without re-cloning or overwriting local changes.
+pub fn prepare_task_session_local(
+    project: &ProjectContext,
+    request: &TaskWorktreeStartRequest,
+) -> Result<SessionPreparationOutcome, TaskWorktreeError> {
+    let report = start_task_worktrees(project, request)?;
+    Ok(session_outcome_from_report(&report))
+}
+
+/// Explicitly recovers an interrupted task session binding from its
+/// existing manifest, preserving local changes in already-prepared
+/// worktrees and reusing the exact bound repositories and branches.
+/// Refuses without changes when the caller is not the owning actor.
+pub fn recover_task_session_local(
+    project: &ProjectContext,
+    task_id: &str,
+    session_id: &str,
+    actor: &str,
+    ttl_secs: i64,
+    now_unix: i64,
+) -> Result<SessionPreparationOutcome, TaskWorktreeError> {
+    let Some(common) = git_common_dir(&project.root) else {
+        return Err(TaskWorktreeError::Invalid(
+            "project root is not inside a Git repository".to_string(),
+        ));
+    };
+    let manifest = list_task_worktree_manifests(&common, task_id)?
+        .into_iter()
+        .find(|candidate| candidate.session_id == session_id)
+        .ok_or_else(|| TaskWorktreeError::ManifestNotFound {
+            task_id: task_id.to_string(),
+            session_id: Some(session_id.to_string()),
+        })?;
+    let actor_trimmed = actor.trim();
+    if manifest.actor != actor_trimmed {
+        return Err(TaskWorktreeError::SessionMismatch(format!(
+            "task {} session {} is bound to actor {}; refusing to recover another agent's session",
+            manifest.task_id, manifest.session_id, manifest.actor
+        )));
+    }
+    let worktrees_dir = manifest
+        .entries
+        .first()
+        .and_then(|entry| entry.worktree.parent())
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
+    let request = TaskWorktreeStartRequest {
+        task_id: manifest.task_id,
+        session_id: manifest.session_id,
+        actor: actor_trimmed.to_string(),
+        repos: manifest
+            .entries
+            .into_iter()
+            .map(|entry| TaskWorktreeRepoRequest {
+                source: entry.source,
+                branch: Some(entry.branch),
+            })
+            .collect(),
+        worktrees_dir,
+        branch: None,
+        ttl_secs,
+        now_unix,
+    };
+    let report = start_task_worktrees(project, &request)?;
+    Ok(session_outcome_from_report(&report))
 }
