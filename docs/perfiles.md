@@ -33,8 +33,13 @@ duplicados, rutas de ficheros y motivos de bloqueo para que
 puedas repararlos en tu máquina. Solo las líneas de referencia
 del corpus y los errores de reparación/diagnóstico pasan por el
 redactor de credenciales; eso no convierte la salida completa en
-material seguro para pegar tal cual en una incidencia. Para
-adjuntar a una incidencia usa únicamente `doctor --support`.
+material seguro para pegar tal cual en una incidencia. El redactor
+clasifica las claves por su significado (un solo criterio para
+todas las formas: una palabra, espaciada, JSON, con `=` o con `:`)
+y enmascara hasta el fin de la línea tras una clave credencial,
+con dos puntos o sin separador: el texto legítimo posterior en esa
+misma línea de referencia se pierde antes que arriesgar el valor.
+Para adjuntar a una incidencia usa únicamente `doctor --support`.
 
 ## 1. Local privado (una persona, un proyecto)
 

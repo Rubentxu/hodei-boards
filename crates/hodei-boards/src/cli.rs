@@ -13472,16 +13472,28 @@ fn support_installed_channels() -> (Option<String>, Vec<String>) {
 
 /// Redacts credential-looking values from diagnostic text (HDB-302).
 ///
-/// Covers `Authorization`/Bearer headers, `token=`/`password:`/
-/// `api_key`-style assignments in their spaced, quoted, JSON and
-/// hyphenated spellings (`token = x`, `"token": "x"`, `api-key=x`,
-/// `api key: x`), multi-word values after a colon form (masked to the
-/// end of the line), URL userinfo passwords and PEM blocks. Key
-/// recognition normalizes the `-`/`_`/`.`/space separators, so every
-/// spelling of a key matches the same normalized form. Ordinary prose
-/// (including task references without credentials) passes through
-/// unchanged, so the corpus doctor keeps its review output. When a
-/// form is doubtful the redactor errs on the side of masking more.
+/// Key recognition is by meaning, in one place: a candidate key is
+/// normalized (lowercased, surrounding quotes and brackets trimmed,
+/// and `-`/`_`/`.` separators removed; two-word keys such as
+/// `api key` are joined) and counts as a credential key when the
+/// normalized form contains a credential stem (see
+/// `SUPPORT_CREDENTIAL_STEMS`). The same classifier drives every
+/// branch — one-word (`api.key=x`), spaced (`access_token = x`),
+/// JSON (`"token": "x"`) and two-word keys — with `=` or `:`
+/// separators, so `access_token`, `api.key`, `my_password_hint` and
+/// `X-Api-Key` redact in all of them.
+///
+/// Value handling is fail-closed: a colon form masks to the end of
+/// the line, and so does the bare form with no separator
+/// (`password abc def`); legitimate text after a credential key on
+/// the same diagnostic line is sacrificed rather than risk leaking
+/// part of the value. An `=` form masks its single value (a quoted
+/// value may span words). URL userinfo passwords and PEM blocks are
+/// also masked. Ordinary prose without a credential stem passes
+/// through unchanged, so the corpus doctor keeps its review output.
+/// When a form looks like a credential the redactor masks more;
+/// words that merely contain a stem (for example `secretary`) are
+/// over-masked as a consequence.
 fn support_redact(text: &str) -> String {
     let without_pem = redact_pem_blocks(text);
     let cleaned = redact_url_userinfo(&without_pem);
@@ -13506,18 +13518,66 @@ fn support_key_norm(word: &str) -> String {
         .collect()
 }
 
-fn support_is_secret_key_norm(norm: &str) -> bool {
-    matches!(
-        norm,
-        "authorization"
-            | "proxyauthorization"
-            | "token"
-            | "password"
-            | "passwd"
-            | "secret"
-            | "apikey"
-            | "bearer"
-    )
+/// Credential stems: a normalized key counts as a credential key
+/// when it contains one of these. This is the single list every
+/// redaction branch uses; add new credential names here only.
+const SUPPORT_CREDENTIAL_STEMS: [&str; 10] = [
+    "authorization",
+    "apikey",
+    "accesskey",
+    "privatekey",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "bearer",
+    "credential",
+];
+
+/// Whether a normalized key form names a credential: it contains a
+/// credential stem, or ends with `auth` (`auth`, `x-auth`, `oauth`;
+/// `author` does not end with it and stays prose).
+fn support_norm_is_credential(norm: &str) -> bool {
+    !norm.is_empty()
+        && (SUPPORT_CREDENTIAL_STEMS
+            .iter()
+            .any(|stem| norm.contains(stem))
+            || norm.ends_with("auth"))
+}
+
+/// The single credential-key classifier: normalize the candidate
+/// (a whole word, or the part before a separator) and test it.
+fn support_is_credential_key(candidate: &str) -> bool {
+    support_norm_is_credential(&support_key_norm(candidate))
+}
+
+/// Punctuation a masked one-word value keeps at its end (a JSON
+/// closing quote or comma).
+fn support_value_suffix(word: &str) -> &'static str {
+    if word.ends_with("\",") {
+        "\","
+    } else if word.ends_with('"') {
+        "\""
+    } else if word.ends_with(',') {
+        ","
+    } else {
+        ""
+    }
+}
+
+/// Whether the word carries a value attached after its first `=` or
+/// `:` separator (`api.key=x`, `"token":"x"`), as opposed to being a
+/// standalone key word (`password:`, `token=`, `"password"`). Such
+/// words belong to the one-word branch, which masks the value in
+/// place instead of treating following words as the value.
+fn support_word_has_attached_value(word: &str) -> bool {
+    let Some((pos, separator)) = word.char_indices().find(|(_, ch)| *ch == '=' || *ch == ':')
+    else {
+        return false;
+    };
+    let rest = &word[pos + separator.len_utf8()..];
+    let rest = rest.trim_end_matches([',', ';', ')', ']', '}']);
+    !rest.trim_matches(['"', '\'']).is_empty()
 }
 
 /// A word that is only a separator (`=`, `:`, possibly quoted), as in
@@ -13535,19 +13595,54 @@ fn redact_support_line(line: &str) -> String {
     while index < words.len() {
         let word = words[index];
         let norm = support_key_norm(word);
+        // A word carrying its value (`api.key=x`) is not a standalone
+        // key: the one-word branch below masks it in place.
+        let standalone = !support_word_has_attached_value(word);
+        let single_key = standalone && support_norm_is_credential(&norm);
         // Two-word keys split by a space: `api key`, `proxy authorization`.
-        let pair_norm = if index + 1 < words.len() {
-            format!("{}{}", norm, support_key_norm(words[index + 1]))
-        } else {
-            String::new()
-        };
-        let is_pair_key = matches!(pair_norm.as_str(), "apikey" | "proxyauthorization")
-            && !support_is_secret_key_norm(&norm);
-        if support_is_secret_key_norm(&norm) || is_pair_key {
+        let is_pair_key = !single_key
+            && standalone
+            && index + 1 < words.len()
+            && support_norm_is_credential(&format!(
+                "{}{}",
+                norm,
+                support_key_norm(
+                    words[index + 1]
+                        .split(['=', ':'])
+                        .next()
+                        .unwrap_or(words[index + 1])
+                )
+            ));
+        if single_key || is_pair_key {
             let key_words = if is_pair_key { 2 } else { 1 };
+            // Two-word key whose second word carries the value
+            // (`api key=SECRET`): mask that value in place.
+            if is_pair_key && support_word_has_attached_value(words[index + 1]) {
+                out.push(word.to_string());
+                let second = words[index + 1];
+                let (pos, separator) = second
+                    .char_indices()
+                    .find(|(_, ch)| *ch == '=' || *ch == ':')
+                    .expect("attached value implies a separator");
+                let value_start = pos + separator.len_utf8();
+                out.push(format!(
+                    "{}<redacted>{}",
+                    &second[..value_start],
+                    support_value_suffix(second)
+                ));
+                index += key_words;
+                if separator == ':' && index < words.len() {
+                    out.push("<redacted>".to_string());
+                    break;
+                }
+                continue;
+            }
             let mut had_colon = words[index..index + key_words]
                 .iter()
                 .any(|key_word| key_word.contains(':'));
+            let mut had_equals = words[index..index + key_words]
+                .iter()
+                .any(|key_word| key_word.contains('='));
             for key_word in &words[index..index + key_words] {
                 out.push(key_word.to_string());
             }
@@ -13557,6 +13652,9 @@ fn redact_support_line(line: &str) -> String {
             while index < words.len() && support_is_separator_word(words[index]) {
                 if words[index].contains(':') {
                     had_colon = true;
+                }
+                if words[index].contains('=') {
+                    had_equals = true;
                 }
                 out.push(words[index].to_string());
                 index += 1;
@@ -13570,6 +13668,9 @@ fn redact_support_line(line: &str) -> String {
                     if words[index].contains(':') {
                         had_colon = true;
                     }
+                    if words[index].contains('=') {
+                        had_equals = true;
+                    }
                     out.push(words[index].to_string());
                     index += 1;
                 }
@@ -13577,13 +13678,16 @@ fn redact_support_line(line: &str) -> String {
             if index >= words.len() {
                 break;
             }
-            if had_colon {
+            if had_colon || !had_equals {
                 // A colon-form value may span several words
-                // (`password: two words`): mask to the end of the line.
+                // (`password: two words`), and the bare form names
+                // its value as the rest of the line (`password abc
+                // def`): mask to the end of the line either way,
+                // fail-closed.
                 out.push("<redacted>".to_string());
                 break;
             }
-            // `=`/bare forms carry a single value, except a quoted
+            // The `=` form carries a single value, except a quoted
             // value, which may itself contain spaces.
             let quote = if words[index].starts_with('"') {
                 '"'
@@ -13620,56 +13724,31 @@ fn redact_support_line(line: &str) -> String {
     out.join(" ")
 }
 
-/// Masks the value inside one word such as `token=abc`, `password:abc`,
-/// `api-key=abc` or `"token":"abc"`; returns the masked word and whether
-/// the separator was a colon. `None` when the word carries no
-/// credential: a key mention such as `secretary:` does not match
-/// because the separator must follow the key immediately (an optional
-/// JSON closing quote may sit between key and separator).
+/// Masks the value inside one word such as `token=abc`,
+/// `password:abc`, `api.key=abc` or `"token":"abc"`; returns the
+/// masked word and whether the separator was a colon. The key part
+/// before the separator goes through the same credential classifier
+/// as every other branch ([`support_is_credential_key`]); an
+/// optional JSON closing quote may sit between key and separator.
+/// `None` when no separator follows a credential key.
 fn redact_word_value(word: &str) -> Option<(String, bool)> {
-    const VARIANTS: [&str; 12] = [
-        "proxy-authorization",
-        "proxy_authorization",
-        "proxyauthorization",
-        "authorization",
-        "api-key",
-        "api_key",
-        "apikey",
-        "password",
-        "passwd",
-        "token",
-        "secret",
-        "bearer",
-    ];
-    let lower = word.to_ascii_lowercase();
-    for key in VARIANTS {
-        let Some(at) = lower.find(key) else {
-            continue;
-        };
-        let mut pos = at + key.len();
-        if lower[pos..].starts_with('"') || lower[pos..].starts_with('\'') {
-            pos += 1;
-        }
-        let separator = lower[pos..].chars().next()?;
+    for (pos, separator) in word.char_indices() {
         if separator != '=' && separator != ':' {
+            continue;
+        }
+        if !support_is_credential_key(&word[..pos]) {
             continue;
         }
         let value_start = pos + separator.len_utf8();
         if value_start >= word.len() {
             continue;
         }
-        // Keep a JSON closing quote/comma that ends the word.
-        let suffix = if word.ends_with("\",") {
-            "\","
-        } else if word.ends_with('"') {
-            "\""
-        } else if word.ends_with(',') {
-            ","
-        } else {
-            ""
-        };
         return Some((
-            format!("{}<redacted>{suffix}", &word[..value_start]),
+            format!(
+                "{}<redacted>{}",
+                &word[..value_start],
+                support_value_suffix(word)
+            ),
             separator == ':',
         ));
     }

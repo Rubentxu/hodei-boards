@@ -327,6 +327,111 @@ fn doctor_redacts_every_url_in_line() {
 }
 
 #[test]
+fn doctor_redacts_dotted_and_token_keys_all_forms() {
+    // Reviewer counterexamples (HDB-302 re-review): dotted keys and
+    // `*_token` keys must redact in every form — one-word, spaced
+    // equals and JSON — through the single stem classifier.
+    assert_reference_lines_redacted(
+        "doctor-dotted-token-keys",
+        &[
+            ("task-3", "See task-1 api.key=SUPPORT-DOT-EQ"),
+            ("task-4", "See task-1 \"api.key\":\"SUPPORT-DOT-JSON\""),
+            ("task-5", "See task-1 api.key = SUPPORT-DOT-SPACED"),
+            ("task-6", "See task-1 access_token = SUPPORT-ACC-SPACED"),
+            (
+                "task-7",
+                "See task-1 {\"access_token\": \"SUPPORT-ACC-JSON\"}",
+            ),
+            (
+                "task-8",
+                "See task-1 \"access_token\" : \"SUPPORT-ACC-JSPACE\"",
+            ),
+            ("task-9", "See task-1 access_token=SUPPORT-ACC-CONTROL"),
+        ],
+        &[
+            "SUPPORT-DOT-EQ",
+            "SUPPORT-DOT-JSON",
+            "SUPPORT-DOT-SPACED",
+            "SUPPORT-ACC-SPACED",
+            "SUPPORT-ACC-JSON",
+            "SUPPORT-ACC-JSPACE",
+            "SUPPORT-ACC-CONTROL",
+        ],
+    );
+}
+
+#[test]
+fn doctor_redacts_bare_password_to_end_of_line() {
+    // Reviewer counterexample: the bare form with no separator
+    // (`password abc def`) masks to the end of the line, fail-closed;
+    // nothing after the credential key survives.
+    let project = TempProject::new("doctor-bare-password");
+    project.write(
+        "backlog/tasks/task-1 - First.md",
+        &task_markdown("task-1", "First", "First body."),
+    );
+    project.write(
+        "backlog/tasks/task-1 - Second.md",
+        &task_markdown("task-1", "Second", "Second body."),
+    );
+    project.write(
+        "backlog/tasks/task-3 - Reviewer.md",
+        &task_markdown(
+            "task-3",
+            "Reviewer",
+            "See task-1 password SUPPORT-BARE-A SUPPORT-BARE-B tailword",
+        ),
+    );
+
+    let output = run_in(project.path(), &["doctor"]);
+    assert_eq!(output.status.code(), Some(1), "doctor fails on duplicates");
+    let text = stdout(&output);
+    for marker in ["SUPPORT-BARE-A", "SUPPORT-BARE-B", "tailword"] {
+        assert!(
+            !text.contains(marker),
+            "doctor leaked {marker:?} after bare password:\n{text}"
+        );
+    }
+    assert!(
+        text.contains("<redacted>"),
+        "redaction marker missing:\n{text}"
+    );
+    assert!(
+        text.contains("See task-1"),
+        "text before the credential key must survive:\n{text}"
+    );
+}
+
+#[test]
+fn doctor_redacts_stem_variant_credentials() {
+    // Own adversarial probes of the same class, not enumerated by
+    // the reviewer: suffixed/prefixed credential keys redact in
+    // every form through the shared stem classifier.
+    assert_reference_lines_redacted(
+        "doctor-stem-variants",
+        &[
+            ("task-3", "See task-1 refresh-token: SUPPORT-ADV-REFRESH"),
+            ("task-4", "See task-1 client_secret = SUPPORT-ADV-CLIENT"),
+            (
+                "task-5",
+                "See task-1 Authorization: Bearer SUPPORT-ADV-BEARER extra",
+            ),
+            ("task-6", "See task-1 my_password_hint=SUPPORT-ADV-HINT"),
+            ("task-7", "See task-1 X-Api-Key: SUPPORT-ADV-XAPI"),
+            ("task-8", "See task-1 api key=SUPPORT-ADV-SPACEKEY"),
+        ],
+        &[
+            "SUPPORT-ADV-REFRESH",
+            "SUPPORT-ADV-CLIENT",
+            "SUPPORT-ADV-BEARER",
+            "SUPPORT-ADV-HINT",
+            "SUPPORT-ADV-XAPI",
+            "SUPPORT-ADV-SPACEKEY",
+        ],
+    );
+}
+
+#[test]
 fn support_without_project_redacts_stderr() {
     // `doctor --support` with no resolvable project: stderr goes
     // through the redactor with $HOME collapsed, never raw.
