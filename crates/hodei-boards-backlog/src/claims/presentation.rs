@@ -26,6 +26,7 @@ pub fn claim_record_json(record: &ClaimRecord, claim_scope_visibility: &str) -> 
         "observedRevision": record.observed_revision,
         "quarantined": record.quarantined,
         "unresolvedOperations": record.unresolved_operations,
+        "expiryProvesStop": false,
         "delegationSupported": hodei_boards_core::provider_supports_verified_delegation(&record.provider),
     })
 }
@@ -45,6 +46,7 @@ pub fn eligibility_json(report: &EligibilityReport) -> Value {
         "claimHolderSubject": report.claim_holder_subject,
         "claimGeneration": report.claim_generation,
         "leaseExpiresAtUnix": report.lease_expires_at_unix,
+        "expiryProvesStop": false,
         "provider": report.provider,
         "claimScopeVisibility": report.claim_scope_visibility,
         "delegationSupported": report.delegation_supported,
@@ -84,6 +86,14 @@ pub fn render_eligibility_plain(report: &EligibilityReport) -> String {
     ));
     if let Some(holder) = &report.claim_holder_subject {
         out.push_str(&format!("Holder: {holder}\n"));
+    }
+    if let Some(expires) = report.lease_expires_at_unix {
+        let note = if report.claim_state == "expired" {
+            " (expiry does not prove holder stopped)"
+        } else {
+            ""
+        };
+        out.push_str(&format!("Lease expires at: {expires}{note}\n"));
     }
     out.push_str(&format!("Freshness: {}\n", report.freshness));
     out.push_str(&format!(
