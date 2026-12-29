@@ -5457,10 +5457,11 @@ async fn post_work_project_refresh(
 async fn get_work_portfolio(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
-    Query(params): Query<std::collections::HashMap<String, String>>,
+    RawQuery(raw): RawQuery,
 ) -> Response {
     let project = state.project.read().expect("project lock").clone();
-    let filter = work_filter_from_params(&params);
+    let params = parse_work_projects_query(raw.as_deref().unwrap_or(""));
+    let filter = params.filter();
     let now = crate::task_claims::claim_now();
     if let Some(gate) = &state.hosted {
         if LocalApiState::hosted_context(&context).is_none() {
@@ -5499,8 +5500,9 @@ async fn get_work_portfolio(
             serde_json::to_value(&view).unwrap_or(Value::Null),
         );
     }
+    let roots = params.roots(&project.root);
     let view = crate::portfolio::portfolio_local(
-        &[project.root.clone()],
+        &roots,
         &filter,
         now,
         Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),

@@ -605,18 +605,32 @@ pub fn parallel_work_authorized(
 }
 
 /// Opens one task detail by parallel stable key, pinned to the
-/// scope the key itself names: the local corpus is rebuilt per
-/// root and the core pin decides, so a homonym destination never
-/// substitutes the requested one.
+/// scope and lane the key itself names: only the matching lane
+/// root is opened (never unrelated siblings), so an unavailable
+/// sibling root does not block opening a healthy destination and
+/// the core pin guarantees a homonym never substitutes another.
 pub fn open_parallel_detail_local(
     roots: &[PathBuf],
     actor: &str,
     filter: &WorkFilter,
     stable_key: &str,
 ) -> Result<ParallelTaskView, WorkError> {
-    let (pinned_scope, _lane_id, _task_id) = parse_parallel_stable_key(stable_key)
+    let (pinned_scope, pinned_lane_id, _task_id) = parse_parallel_stable_key(stable_key)
         .ok_or_else(|| WorkError::Invalid("stable key is malformed".to_string()))?;
-    let view = parallel_work_local(roots, actor, filter)?;
+    let tokens = unique_lane_tokens(roots);
+    let Some((selected_root, selected_token)) = roots
+        .iter()
+        .zip(tokens)
+        .find(|(_, token)| token == &pinned_lane_id)
+    else {
+        return Err(WorkError::NotFound);
+    };
+    let project = open_exact_local_project(selected_root)?;
+    if local_scope(&project) != pinned_scope {
+        return Err(WorkError::NotFound);
+    }
+    let input = parallel_lane_input_local(&project, selected_token)?;
+    let view = build_parallel_work(&[input], actor, filter, crate::task_claims::claim_now());
     open_parallel_detail(&view, stable_key, &pinned_scope)
         .cloned()
         .map_err(|error| match error {

@@ -148,3 +148,45 @@ async fn api_and_cli_return_the_same_authorized_portfolio() {
     let _ = fs::remove_dir_all(&alpha);
     let _ = fs::remove_dir_all(&_beta);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_portfolio_multi_source_degrades_partial_and_keeps_homonyms_distinct() {
+    let (alpha, beta) = two_projects("hdb238api");
+    let missing = alpha
+        .parent()
+        .expect("parent")
+        .join("missing-portfolio-hdb238");
+    let project = ProjectContext::open(&alpha).expect("project");
+    let state = LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    let address = start_server(state).await;
+
+    // Multi-source portfolio with both healthy projects keeps homonym TASK-1 distinct.
+    let both_path = format!(
+        "/api/work/portfolio?source={}&source={}",
+        alpha.display(),
+        beta.display()
+    );
+    let (status, body) = http_request(address, "GET", &both_path, None);
+    assert_eq!(status, 200, "{body}");
+    let both: Value = serde_json::from_str(&body).expect("both json");
+    assert_eq!(both["coverageStatus"], "complete", "{both}");
+    assert_eq!(both["totalItems"], 9, "{both}");
+    assert_eq!(entries_by_task_id(&both, "TASK-1").len(), 2, "{both}");
+
+    // Unavailable sibling source marks partial coverage and preserves healthy local work.
+    let partial_path = format!(
+        "/api/work/portfolio?source={}&source={}",
+        alpha.display(),
+        missing.display()
+    );
+    let (status, body) = http_request(address, "GET", &partial_path, None);
+    assert_eq!(status, 200, "{body}");
+    let partial: Value = serde_json::from_str(&body).expect("partial json");
+    assert_eq!(partial["coverageStatus"], "partial", "{partial}");
+    assert_eq!(partial["partial"], true, "{partial}");
+    assert_eq!(partial["failedSources"], 1, "{partial}");
+    assert_eq!(partial["totalItems"], 6, "{partial}");
+
+    let _ = fs::remove_dir_all(&alpha);
+    let _ = fs::remove_dir_all(&beta);
+}

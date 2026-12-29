@@ -394,3 +394,112 @@ fn exact_duplicate_key_open_is_uniform_not_found_and_edit_writes_nothing() {
 
     let _ = fs::remove_dir_all(&dup);
 }
+
+#[test]
+fn homonym_id_and_title_across_sources_open_exact_record_and_selected_scope_only() {
+    let alpha = unique_project("hdb238-alpha");
+    let beta = unique_project("hdb238-beta");
+    // Same project name, same task id, same task title across two distinct sources.
+    write_project(&alpha, "Acme");
+    write_project(&beta, "Acme");
+    write_task(
+        &alpha,
+        "task-1 - Shared title.md",
+        "TASK-1",
+        "Shared title",
+        "To Do",
+        &[],
+        None,
+        Some(("acme", "src-a", "a1")),
+    );
+    write_task(
+        &beta,
+        "task-1 - Shared title.md",
+        "TASK-1",
+        "Shared title",
+        "In Progress",
+        &[],
+        None,
+        Some(("acme", "src-b", "b1")),
+    );
+    // Assign both tasks to alice so `work projects` lists both lanes.
+    let assign_alice = |root: &Path| {
+        let path = root.join("backlog/tasks/task-1 - Shared title.md");
+        let text = fs::read_to_string(&path).expect("read task");
+        fs::write(&path, text.replace("assignee: []", "assignee:\n  - alice")).expect("assign");
+    };
+    assign_alice(&alpha);
+    assign_alice(&beta);
+
+    let sources = list_sources(&alpha, &alpha, &beta);
+
+    // 1. Portfolio list & open distinguish both homonyms by canonicalKey.
+    let mut list_args: Vec<&str> = vec!["portfolio", "list"];
+    list_args.extend(sources.iter().map(String::as_str));
+    list_args.push("--json");
+    let portfolio = run_json(&alpha, &list_args);
+    assert_eq!(portfolio["coverageStatus"], "complete", "{portfolio}");
+    assert_eq!(portfolio["totalItems"], 2, "{portfolio}");
+    let p_a = entry(&portfolio, "acme/src-a/Acme/TASK-1@a1");
+    let p_b = entry(&portfolio, "acme/src-b/Acme/TASK-1@b1");
+    assert_eq!(p_a["title"], "Shared title");
+    assert_eq!(p_b["title"], "Shared title");
+    assert_eq!(p_a["status"], "To Do");
+    assert_eq!(p_b["status"], "In Progress");
+
+    for (key, expected_status) in [
+        ("acme/src-a/Acme/TASK-1@a1", "To Do"),
+        ("acme/src-b/Acme/TASK-1@b1", "In Progress"),
+    ] {
+        let mut open_args: Vec<&str> = vec!["portfolio", "open", key];
+        open_args.extend(sources.iter().map(String::as_str));
+        open_args.push("--json");
+        let opened = run_json(&alpha, &open_args);
+        assert_eq!(opened["canonicalKey"], key, "{opened}");
+        assert_eq!(opened["status"], expected_status, "{opened}");
+    }
+
+    // 2. `work projects` & `work projects open` distinguish both by stableKey.
+    let mut wp_args: Vec<&str> = vec!["work", "projects", "--actor", "alice"];
+    wp_args.extend(sources.iter().map(String::as_str));
+    wp_args.push("--json");
+    let wp = run_json(&alpha, &wp_args);
+    let lanes = wp["lanes"].as_array().expect("lanes");
+    assert_eq!(lanes.len(), 2, "{wp}");
+    assert_eq!(lanes[0]["isHomonym"], true, "{wp}");
+    assert_eq!(lanes[1]["isHomonym"], true, "{wp}");
+    let key_a = lanes[0]["tasks"][0]["stableKey"]
+        .as_str()
+        .expect("key a")
+        .to_string();
+    let key_b = lanes[1]["tasks"][0]["stableKey"]
+        .as_str()
+        .expect("key b")
+        .to_string();
+    assert_ne!(key_a, key_b);
+
+    for (key, expected_status) in [(&key_a, "To Do"), (&key_b, "In Progress")] {
+        let mut open_args: Vec<&str> = vec!["work", "projects", "open", key, "--actor", "alice"];
+        open_args.extend(sources.iter().map(String::as_str));
+        open_args.push("--json");
+        let opened = run_json(&alpha, &open_args);
+        assert_eq!(opened["stableKey"], key.as_str(), "{opened}");
+        assert_eq!(opened["status"], expected_status, "{opened}");
+    }
+
+    // 3. Budget: opening detail only queries the selected scope, so an
+    // unavailable sibling root does not block opening the healthy lane.
+    let missing = alpha.parent().expect("parent").join("missing-sibling-hdb238");
+    let detail_a = hodei_boards::work_experience::open_parallel_detail_local(
+        &[alpha.clone(), missing],
+        "alice",
+        &WorkFilter::default(),
+        &key_a,
+    )
+    .expect("selected healthy scope opens without touching missing sibling");
+    assert_eq!(detail_a.stable_key, key_a);
+    assert_eq!(detail_a.item.status, "To Do");
+
+    let _ = fs::remove_dir_all(&alpha);
+    let _ = fs::remove_dir_all(&beta);
+}
