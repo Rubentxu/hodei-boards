@@ -1,0 +1,578 @@
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 12:55:00 +0100
+Subject: [PATCH] feat(web): navegacion Studio con paisaje original (HDB-234)
+
+Integrate the opt-in Studio navigation layer (night-blue rail, inline
+SVG lavender sun and mountains before the footer, independent scroll
+region for laptop viewports, and accessible Studio toggle) without
+external requests or breaking existing routes and contracts.
+---
+diff --git a/src/web/lib/studio-navigation.ts b/src/web/lib/studio-navigation.ts
+new file mode 100644
+--- /dev/null
++++ b/src/web/lib/studio-navigation.ts
+@@ -0,0 +1,25 @@
++/**
++ * Storage key controlling whether the opt-in Studio navigation layer
++ * (night-blue rail, decorative lavender-sun landscape, compact laptop
++ * scrolling) is active. Defaults to enabled; setting `'false'` or `'0'`
++ * restores the classic sidebar while preserving every route and contract.
++ */
++export const STUDIO_NAVIGATION_STORAGE_KEY = 'hodei.studioNavigation';
++
++export function readStudioNavigationEnabled(): boolean {
++	try {
++		const raw = globalThis.localStorage?.getItem(STUDIO_NAVIGATION_STORAGE_KEY);
++		if (raw === null || raw === undefined) return true;
++		return raw !== 'false' && raw !== '0';
++	} catch {
++		return true;
++	}
++}
++
++export function writeStudioNavigationEnabled(enabled: boolean): void {
++	try {
++		globalThis.localStorage?.setItem(STUDIO_NAVIGATION_STORAGE_KEY, enabled ? 'true' : 'false');
++	} catch {
++		// Storage may be unavailable in restricted browser contexts.
++	}
++}
+diff --git a/src/web/components/StudioLandscape.tsx b/src/web/components/StudioLandscape.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/web/components/StudioLandscape.tsx
+@@ -0,0 +1,25 @@
++/**
++ * Decorative inline SVG landscape for the Studio navigation rail,
++ * reused verbatim from the Studio prototype (`src/02.js`).
++ * Requires zero external network requests and is hidden from the
++ * accessibility tree, pointer events, very short viewports, and
++ * forced-colors mode.
++ */
++export default function StudioLandscape() {
++	return (
++		<div className="studio-nav-landscape" data-testid="studio-landscape" aria-hidden="true">
++			<svg
++				className="studio-nav-landscape-art"
++				viewBox="0 0 220 145"
++				aria-hidden="true"
++				focusable="false"
++			>
++				<circle cx="145" cy="61" r="32" fill="#b3adff" />
++				<path fill="#57588f" d="M0 94L38 71 60 81 110 43 152 85 180 65 220 96V145H0" />
++				<path fill="#383f71" d="M0 72L55 103 77 91 119 110 189 74 220 88V145H0" />
++				<path fill="#232e50" d="M0 105L53 114 95 102 151 126 220 99V145H0" />
++				<path fill="#161e34" d="M0 115L70 135 136 120 220 141V145H0" />
++			</svg>
++		</div>
++	);
++}
+diff --git a/src/web/styles/studio-navigation.css b/src/web/styles/studio-navigation.css
+new file mode 100644
+--- /dev/null
++++ b/src/web/styles/studio-navigation.css
+@@ -0,0 +1,200 @@
++/* Studio navigation rail layer (HDB-234 / UXLAB-S01).
++ * Reuses the night-blue palette, lavender sun, and mountain silhouette
++ * from the Studio prototype (`paisaje.css` and `src/02.js`).
++ * Scoped strictly to `[data-studio-nav="true"]` so disabling Studio
++ * restores the classic sidebar without altering any route or contract.
++ */
++:root {
++	--studio-rail-bg: #161e34;
++	--studio-rail-surface: #232e50;
++	--studio-rail-hover: #2d3861;
++	--studio-rail-border: #2c3558;
++	--studio-rail-ink: #f1f3fa;
++	--studio-rail-ink-2: #c9cfe8;
++	--studio-rail-ink-3: #9ba5c9;
++	--studio-sun: #b3adff;
++	--studio-mountain-1: #57588f;
++	--studio-mountain-2: #383f71;
++	--studio-mountain-3: #232e50;
++	--studio-mountain-4: #161e34;
++}
++
++[data-studio-nav="true"] {
++	background: var(--studio-rail-bg);
++	color: var(--studio-rail-ink);
++	border-radius: var(--radius-panel);
++	overflow: hidden;
++	height: 100%;
++	min-height: 0;
++}
++
++[data-studio-nav="true"] .studio-brand {
++	flex: none;
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] .studio-brand .text-ink,
++[data-studio-nav="true"] .studio-brand .text-ink-2,
++[data-studio-nav="true"] .studio-brand .text-ink-3 {
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] .studio-brand .text-accent-text {
++	color: var(--studio-sun);
++}
++
++[data-studio-nav="true"] .studio-brand button {
++	color: var(--studio-rail-ink-2);
++}
++
++[data-studio-nav="true"] .studio-brand button:hover {
++	background: var(--studio-rail-hover);
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] [data-testid="global-search-open"] {
++	background: var(--studio-rail-surface);
++	border-color: var(--studio-rail-border);
++	color: var(--studio-rail-ink-2);
++}
++
++[data-studio-nav="true"] [data-testid="global-search-open"]:hover {
++	border-color: var(--studio-sun);
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] [data-testid="global-search-open"] kbd {
++	border-color: var(--studio-rail-border);
++	color: var(--studio-rail-ink-3);
++}
++
++/* Independent scroll area so every destination remains reachable on
++ * laptop viewports without overlapping the landscape or footer controls. */
++[data-studio-nav="true"] > nav {
++	flex: 1 1 0%;
++	min-height: 0;
++	overflow-y: auto;
++	overscroll-behavior: contain;
++	scrollbar-color: var(--studio-mountain-2) transparent;
++}
++
++[data-studio-nav="true"] > nav a,
++[data-studio-nav="true"] > nav button {
++	color: var(--studio-rail-ink-2);
++}
++
++[data-studio-nav="true"] > nav a:hover,
++[data-studio-nav="true"] > nav button:hover {
++	background: var(--studio-rail-hover);
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] > nav a[aria-current="page"] {
++	background: var(--studio-rail-surface);
++	color: var(--studio-rail-ink);
++	box-shadow: inset 0 0 0 1px rgba(179, 173, 255, 0.28);
++}
++
++[data-studio-nav="true"] > nav .text-ink-3 {
++	color: var(--studio-rail-ink-3);
++}
++
++[data-studio-nav="true"] .section-caption {
++	color: var(--studio-rail-ink-3);
++}
++
++[data-studio-nav="true"] .border-line {
++	border-color: var(--studio-rail-border);
++}
++
++/* Decorative landscape positioned immediately before the footer. */
++[data-studio-nav="true"] .studio-nav-landscape {
++	flex: none;
++	pointer-events: none;
++	overflow: hidden;
++	height: clamp(72px, calc(100dvh - 748px), 154px);
++	display: flex;
++	align-items: flex-end;
++}
++
++[data-studio-nav="true"] .studio-nav-landscape-art {
++	display: block;
++	width: 100%;
++	height: auto;
++	flex: none;
++}
++
++[data-studio-nav="true"] .studio-footer {
++	flex: none;
++	position: relative;
++	z-index: 1;
++	background: var(--studio-rail-bg);
++	border-top-color: var(--studio-rail-border);
++	color: var(--studio-rail-ink-2);
++}
++
++[data-studio-nav="true"] .studio-footer a,
++[data-studio-nav="true"] .studio-footer button {
++	color: var(--studio-rail-ink-2);
++}
++
++[data-studio-nav="true"] .studio-footer a:hover,
++[data-studio-nav="true"] .studio-footer button:hover {
++	background: var(--studio-rail-hover);
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] .studio-footer a[aria-current="page"] {
++	background: var(--studio-rail-surface);
++	color: var(--studio-rail-ink);
++}
++
++[data-studio-nav="true"] .studio-footer .text-ink-3 {
++	color: var(--studio-rail-ink-3);
++}
++
++@media (min-height: 640px) and (max-height: 1000px) {
++	[data-studio-nav="true"] .studio-brand {
++		padding-block: 10px;
++	}
++
++	[data-studio-nav="true"] > nav a,
++	[data-studio-nav="true"] > nav button {
++		padding-block: 4.5px;
++		margin-block: 1px;
++	}
++
++	[data-studio-nav="true"] .section-caption {
++		margin-top: 9px;
++	}
++
++	[data-studio-nav="true"] > nav {
++		padding-bottom: 0;
++	}
++
++	[data-studio-nav="true"] .studio-footer {
++		padding-block: 6px;
++	}
++}
++
++@media (max-height: 850px) {
++	[data-studio-nav="true"] .studio-nav-landscape {
++		height: 92px;
++	}
++
++	[data-studio-nav="true"] .studio-nav-landscape-art {
++		transform: translateY(37px);
++	}
++}
++
++@media (max-height: 560px) {
++	[data-studio-nav="true"] .studio-nav-landscape {
++		display: none;
++	}
++}
++
++@media (forced-colors: active) {
++	[data-studio-nav="true"] .studio-nav-landscape {
++		display: none;
++	}
++}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -99,6 +99,7 @@
+    scripts/smoke-compiled-build.ts fails if the text is missing from the built stylesheet. */
+ @import "tailwindcss";
+ @import "./workspace-overview.css";
++@import "./studio-navigation.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -15,6 +15,8 @@
+ import { APP_PAGES } from '../lib/app-pages';
+ import { ARCHIVED_UPDATED_EVENT } from './ArchivedPage';
+ import { readRememberedTaskLayout, TASK_LAYOUT_PATHS, taskLayoutOfPath } from '../lib/task-view';
++import { readStudioNavigationEnabled, writeStudioNavigationEnabled } from '../lib/studio-navigation';
++import StudioLandscape from './StudioLandscape';
+ 
+ const NavigationCount = ({
+ 	count,
+@@ -189,6 +191,7 @@
+ 		const saved = localStorage.getItem('sideNavCollapsed');
+ 		return saved ? JSON.parse(saved) : false;
+ 	});
++	const [studioEnabled, setStudioEnabled] = useState<boolean>(() => readStudioNavigationEnabled());
+ 	const isCollapsed = !onCloseDrawer && desktopCollapsed;
+ 	// The search dialog and its text, kept while the dialog is closed so search opens again on the last search.
+ 	const [searchOpen, setSearchOpen] = useState(false);
+@@ -200,6 +203,10 @@
+ 		localStorage.setItem('sideNavCollapsed', JSON.stringify(desktopCollapsed));
+ 	}, [desktopCollapsed]);
+ 
++	useEffect(() => {
++		writeStudioNavigationEnabled(studioEnabled);
++	}, [studioEnabled]);
++
+ 	// Fetch version on mount
+ 	useEffect(() => {
+ 		getWebVersion().then(setVersion).catch(() => setVersion(''));
+@@ -251,6 +258,7 @@
+ 	}, [canSearch, openSearch]);
+ 
+ 	const toggleCollapse = useCallback(() => setDesktopCollapsed(!isCollapsed), [isCollapsed]);
++	const toggleStudio = useCallback(() => setStudioEnabled((prev) => !prev), []);
+ 
+ 	// The Tasks entry follows the layout on screen, or the layout last used in this browser.
+ 	const tasksPath = TASK_LAYOUT_PATHS[taskLayoutOfPath(location.pathname) ?? readRememberedTaskLayout()];
+@@ -308,13 +316,17 @@
+ 	});
+ 
+ 	const desktopSidebarSize = isCollapsed ? 'w-16' : 'w-56 shrink-0';
+-	const sidebarSize = onCloseDrawer ? 'h-full w-full' : `min-h-full transition-all duration-300 ${desktopSidebarSize}`;
++	const sidebarHeight = onCloseDrawer || studioEnabled ? 'h-full min-h-0' : 'min-h-full';
++	const sidebarSize = onCloseDrawer ? 'h-full min-h-0 w-full' : `${sidebarHeight} transition-all duration-300 ${desktopSidebarSize}`;
+ 
+ 	return (
+ 		<ErrorBoundary>
+-			<div className={`flex flex-col ${sidebarSize}`}>
++			<div
++				data-studio-nav={studioEnabled ? 'true' : undefined}
++				className={`flex flex-col ${sidebarSize}`}
++			>
+ 			{/* Brand row: the logo, and the control that collapses the sidebar or closes the drawer. */}
+-			<div className={`flex h-14 shrink-0 items-center gap-2 lg:h-12 ${isCollapsed ? 'justify-center px-2' : 'pl-4 pr-2'}`}>
++			<div className={`flex h-14 shrink-0 items-center gap-2 lg:h-12 ${studioEnabled ? 'studio-brand' : ''} ${isCollapsed ? 'justify-center px-2' : 'pl-4 pr-2'}`}>
+ 				{!isCollapsed && <BrandMark />}
+ 				{onCloseDrawer ? (
+ 					<button
+@@ -413,9 +425,12 @@
+ 
+ 			</nav>}
+ 
++			{/* Decorative Studio landscape placed immediately before the footer when Studio navigation is active. */}
++			{studioEnabled && !isCollapsed && <StudioLandscape />}
++
+ 			{/* The foot, in the project and the workspace view: Settings without a workspace file (in a workspace each project
+-			    lists its own Settings), then the theme switch and the version. */}
+-			<div className={`shrink-0 border-t border-line py-2 ${isCollapsed ? 'mx-2' : 'mx-4 lg:ml-1.5 lg:mr-0.5'}`}>
++			    lists its own Settings), then the theme switch, Studio navigation toggle, and the version. */}
++			<div className={`shrink-0 border-t border-line py-2 ${studioEnabled ? 'studio-footer' : ''} ${isCollapsed ? 'mx-2' : 'mx-4 lg:ml-1.5 lg:mr-0.5'}`}>
+ 				{!workspace && (!isCollapsed ? (
+ 					<NavLink
+ 						to={APP_PAGES.settings.path}
+@@ -442,7 +457,33 @@
+ 					</NavLink>
+ 				))}
+ 				<div className={isCollapsed ? 'flex flex-col items-center gap-0.5' : 'flex items-center justify-between'}>
+-					<ThemeToggle />
++					<div className={isCollapsed ? 'flex flex-col items-center gap-0.5' : 'flex items-center gap-0.5'}>
++						<ThemeToggle />
++						<button
++							type="button"
++							onClick={toggleStudio}
++							data-testid="studio-nav-toggle"
++							aria-pressed={studioEnabled}
++							aria-label={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
++							title={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
++							className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 focus-ring lg:size-8"
++						>
++							<svg
++								className="size-4"
++								viewBox="0 0 16 16"
++								fill="none"
++								stroke="currentColor"
++								strokeWidth="1.4"
++								strokeLinecap="round"
++								strokeLinejoin="round"
++								aria-hidden="true"
++								focusable="false"
++							>
++								<path d="M1.5 12.5 5.5 6.5l3 4 2.2-2.8 3.8 4.8z" />
++								<circle cx="11.2" cy="4.2" r="1.4" />
++							</svg>
++						</button>
++					</div>
+ 					{version && (
+ 						<span className={`font-mono text-ink-3 ${isCollapsed ? 'text-[10px] wrap-anywhere text-center' : 'pr-1 text-xs'}`}>
+ 							v{version}
+diff --git a/src/test/web-studio-navigation.test.tsx b/src/test/web-studio-navigation.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/test/web-studio-navigation.test.tsx
+@@ -0,0 +1,178 @@
++import { describe, expect, it, beforeEach } from "bun:test";
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++import { JSDOM } from "jsdom";
++import { renderToString } from "react-dom/server";
++import { MemoryRouter } from "react-router-dom";
++import SideNavigation from "../web/components/SideNavigation";
++import StudioLandscape from "../web/components/StudioLandscape";
++import { ThemeProvider } from "../web/contexts/ThemeContext";
++import {
++	STUDIO_NAVIGATION_STORAGE_KEY,
++	readStudioNavigationEnabled,
++	writeStudioNavigationEnabled,
++} from "../web/lib/studio-navigation";
++
++const storage = new Map<string, string>();
++globalThis.localStorage = {
++	getItem: (key) => storage.get(key) ?? null,
++	setItem: (key, value) => storage.set(key, value),
++	removeItem: (key) => storage.delete(key),
++	clear: () => storage.clear(),
++	key: (index) => [...storage.keys()][index] ?? null,
++	get length() {
++		return storage.size;
++	},
++} as Storage;
++
++const renderSidebar = (path = "/board"): string =>
++	renderToString(
++		<ThemeProvider>
++			<MemoryRouter initialEntries={[path]}>
++				<SideNavigation
++					taskCount={10}
++					feedbackCount={1}
++					milestoneCount={3}
++					docs={[]}
++					decisions={[]}
++					isLoading={false}
++				/>
++			</MemoryRouter>
++		</ThemeProvider>,
++	);
++
++const collectLinks = (root: ParentNode): Array<{ href: string | null; text: string; testId: string | null; tabIndex: string | null }> =>
++	Array.from(root.querySelectorAll("a")).map((anchor) => ({
++		href: anchor.getAttribute("href"),
++		text: (anchor.textContent ?? "").trim(),
++		testId: anchor.getAttribute("data-testid"),
++		tabIndex: anchor.getAttribute("tabindex"),
++	}));
++
++describe("Studio navigation layer (HDB-234 / UXLAB-S01)", () => {
++	beforeEach(() => {
++		storage.clear();
++		storage.set("backlog-theme", "light");
++	});
++
++	it("renders the prototype SVG landscape before the footer with night-blue tokens (AC1)", () => {
++		const html = renderSidebar();
++		const dom = new JSDOM(html);
++		const doc = dom.window.document;
++
++		const rail = doc.querySelector('[data-studio-nav="true"]');
++		expect(rail).not.toBeNull();
++		expect(rail?.className).toContain("h-full");
++		expect(rail?.className).toContain("min-h-0");
++
++		const nav = rail?.querySelector("nav");
++		const landscape = rail?.querySelector('[data-testid="studio-landscape"]');
++		const footer = rail?.querySelector(".studio-footer");
++		expect(nav).not.toBeNull();
++		expect(landscape).not.toBeNull();
++		expect(footer).not.toBeNull();
++
++		// Order: nav -> landscape -> footer (never overlapping the footer or nav).
++		const children = Array.from(rail?.children ?? []);
++		const navIdx = children.indexOf(nav!);
++		const landscapeIdx = children.indexOf(landscape!);
++		const footerIdx = children.indexOf(footer!);
++		expect(navIdx).toBeGreaterThan(-1);
++		expect(landscapeIdx).toBeGreaterThan(navIdx);
++		expect(footerIdx).toBeGreaterThan(landscapeIdx);
++
++		// Verify exact prototype geometry and palette.
++		const svg = landscape!.querySelector("svg");
++		expect(svg?.getAttribute("viewBox")).toBe("0 0 220 145");
++		const circle = svg?.querySelector("circle");
++		expect(circle?.getAttribute("fill")).toBe("#b3adff");
++		expect(circle?.getAttribute("cx")).toBe("145");
++		expect(circle?.getAttribute("cy")).toBe("61");
++		expect(circle?.getAttribute("r")).toBe("32");
++
++		const fills = Array.from(svg?.querySelectorAll("path") ?? []).map((p) => p.getAttribute("fill"));
++		expect(fills).toEqual(["#57588f", "#383f71", "#232e50", "#161e34"]);
++	});
++
++	it("keeps the decorative SVG hidden from the accessibility tree and focus order (AC2)", () => {
++		const html = renderToString(<StudioLandscape />);
++		const dom = new JSDOM(html);
++		const landscape = dom.window.document.querySelector('[data-testid="studio-landscape"]');
++		const svg = landscape?.querySelector("svg");
++
++		expect(landscape?.getAttribute("aria-hidden")).toBe("true");
++		expect(svg?.getAttribute("aria-hidden")).toBe("true");
++		expect(svg?.getAttribute("focusable")).toBe("false");
++		expect(html).not.toContain("http://");
++		expect(html).not.toContain("https://");
++	});
++
++	it("keeps every navigation destination keyboard-reachable in the scroll region (AC1)", () => {
++		const html = renderSidebar();
++		const dom = new JSDOM(html);
++		const navLinks = collectLinks(dom.window.document.querySelector("nav")!);
++
++		expect(navLinks.length).toBeGreaterThanOrEqual(5);
++		for (const link of navLinks) {
++			expect(link.href).toBeTruthy();
++			expect(link.tabIndex).not.toBe("-1");
++		}
++
++		// Verify the Studio toggle exposes accessible state.
++		const toggle = dom.window.document.querySelector('[data-testid="studio-nav-toggle"]');
++		expect(toggle?.getAttribute("aria-pressed")).toBe("true");
++		expect(toggle?.getAttribute("aria-label")).toBe("Disable Studio navigation");
++	});
++
++	it("preserves all legacy routes and contracts when Studio navigation is disabled (AC2)", () => {
++		storage.set(STUDIO_NAVIGATION_STORAGE_KEY, "true");
++		const studioDom = new JSDOM(renderSidebar("/board"));
++		const studioLinks = collectLinks(studioDom.window.document);
++
++		writeStudioNavigationEnabled(false);
++		expect(readStudioNavigationEnabled()).toBe(false);
++		const classicDom = new JSDOM(renderSidebar("/board"));
++		const classicLinks = collectLinks(classicDom.window.document);
++
++		expect(classicDom.window.document.querySelector('[data-studio-nav="true"]')).toBeNull();
++		expect(classicDom.window.document.querySelector('[data-testid="studio-landscape"]')).toBeNull();
++
++		const toggle = classicDom.window.document.querySelector('[data-testid="studio-nav-toggle"]');
++		expect(toggle?.getAttribute("aria-pressed")).toBe("false");
++		expect(toggle?.getAttribute("aria-label")).toBe("Enable Studio navigation");
++
++		// Identical route contract with and without Studio enabled.
++		expect(classicLinks).toEqual(studioLinks);
++	});
++
++	it("defines independent scroll, 1440x900 full landscape, short-height and forced-colors rules in CSS", () => {
++		const cssPath = resolve(import.meta.dir, "../web/styles/studio-navigation.css");
++		const css = readFileSync(cssPath, "utf8");
++
++		// Night-blue palette & tokens.
++		expect(css).toContain("--studio-rail-bg: #161e34;");
++		expect(css).toContain("--studio-sun: #b3adff;");
++
++		// Independent scroll region with overscroll containment.
++		expect(css).toContain("flex: 1 1 0%;");
++		expect(css).toContain("min-height: 0;");
++		expect(css).toContain("overflow-y: auto;");
++		expect(css).toContain("overscroll-behavior: contain;");
++
++		// Full landscape at 1440x900 (900 - 748 = 152px inside [72px, 154px]).
++		expect(css).toContain("height: clamp(72px, calc(100dvh - 748px), 154px);");
++		expect(css).toContain("pointer-events: none;");
++
++		// Compact laptop rules & short/forced-colors hiding.
++		expect(css).toContain("@media (min-height: 640px) and (max-height: 1000px)");
++		expect(css).toContain("@media (max-height: 850px)");
++		expect(css).toContain("transform: translateY(37px);");
++		expect(css).toContain("@media (max-height: 560px)");
++		expect(css).toContain("@media (forced-colors: active)");
++
++		// Zero external network requests.
++		expect(css).not.toContain("http://");
++		expect(css).not.toContain("https://");
++		expect(css).not.toContain("url(");
++	});
++});
