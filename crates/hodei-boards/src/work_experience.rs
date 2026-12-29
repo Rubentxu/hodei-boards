@@ -23,6 +23,7 @@
 //! original paths.
 
 mod panels;
+mod planning_preview;
 mod presentation;
 mod queries;
 mod source_status;
@@ -53,6 +54,10 @@ pub use panels::{
     build_panels, check_review_revision_guard, inspector_review_local, panels_local,
     panels_with_options_local, ContextPanel, CriterionStatus, EligibilityPanel, EvidencePanel,
     ExperiencePanels, InspectorReviewSnapshot, PanelLoadOptions,
+};
+pub use planning_preview::{
+    apply_team_plan_local, preview_team_plan_local, MilestoneChange, TeamPlanEntry, TeamPlanReport,
+    TeamPlanRequest,
 };
 pub use presentation::{render_my_work_plain, render_parallel_plain};
 pub use queries::{

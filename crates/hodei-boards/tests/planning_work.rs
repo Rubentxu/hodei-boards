@@ -150,5 +150,7 @@ mod bulk;
 mod conflicts;
 #[path = "planning_work/hierarchy.rs"]
 mod hierarchy;
+#[path = "planning_work/team_plan.rs"]
+mod team_plan;
 #[path = "planning_work/views.rs"]
 mod views;
