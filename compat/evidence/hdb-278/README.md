@@ -1,113 +1,141 @@
 # HDB-278 — Licencias de crates por destino (KUBE-04)
 
-Base: `869b8f0` (main) en la rama `task/hdb-278`. Control ejecutable:
-`scripts/license_control.py`, con tests en `scripts/test_license_control.py`.
-Este directorio conserva el inventario completo (`inventory.json`), la
-salida del control sobre el repo real (`run-report.txt`) y la del control
-negativo en copia temporal (`negative-report.txt`). Parte del inventario
-de vendor de HDB-271 (`compat/evidence/hdb-271/README.md`).
+Base: `869b8f0` (main) en la rama `task/hdb-278`; ronda de corrección tras
+revisión independiente. Control ejecutable: `scripts/license_control.py`,
+tests en `scripts/test_license_control.py` (22 tests). Este directorio
+conserva los textos externos atribuidos (`texts/` con `provenance.json`),
+el inventario completo (`inventory.json`), la salida sobre el repo real
+(`run-report.txt`) y la del control negativo en copia temporal
+(`negative-report.txt`). Parte del inventario de vendor de HDB-271.
+
+**Resultado tras la corrección: PASS completo** (exit 0, AC1 y AC2 PASS,
+sin red en tiempo de ejecución del control: los textos atribuidos viven
+en el repo).
 
 ## 1. Alcance «enviado» y método
 
 El control cruza `Cargo.lock` con el grafo de resolución de
 `cargo metadata --locked --offline --filter-platform <target>` por
 destino y valida por componente: expresión SPDX válida (normalizada),
-elección OR registrada, texto raíz que la cubre y procedencia.
+elección OR registrada, texto que la cubre y procedencia completa.
 
 - **Destino/target cubierto:** `x86_64-unknown-linux-gnu` (host).
   Otros targets quedan **omitidos y declarados**: el grafo sin filtrar
   no resuelve sin red (`error: failed to download etcetera v0.8.0 ...
   --offline was specified`). Los 59 paquetes del lock inalcanzables en
-  el host figuran en `omitted_other_target` de `inventory.json`
-  (p. ej. `etcetera`, `crossterm_winapi`, `js-sys`); no se dan por
-  válidos.
+  el host figuran en `omitted_other_target` de `inventory.json`.
 - **Destinos (features del binario `hodei-boards`):** `default`
   (196 enviados), `hosted-postgres` (253), `fabric-wire` (210) y
   `all-features` (265, superconjunto verificado). «Enviado» =
-  cierre normal (aristas `normal`) desde `hodei-boards`.
-- **Aristas cruzadas:** `normal`, `build` y `dev` (contextos BFS
-  `max(contexto, arista)`): 265 enviados, 41 solo-build
-  (`cc`, `cfg_aliases`, …) y 2 solo-dev (`autocfg`, `version_check`).
-  Un hueco en cualquiera de los tres grafos bloquea el control.
-- **Elección OR:** primera rama (`left-first`): `OR` elige la
-  izquierda, `AND` exige ambas ramas, `WITH` anota la excepción.
-  La barra heredada (`MIT/Apache-2.0`, `Apache-2.0 / MIT`; 17 paquetes)
-  se normaliza a `OR`. Hay 21 expresiones SPDX distintas en el grafo
-  host, todas parseadas sin error.
-- **Texto:** ficheros raíz `LICENSE*`/`COPYING` (el `COPYRIGHT` solo
-  es aviso y nunca cubre). Cobertura por token de nombre (`MIT`,
-  `APACHE`, `UNICODE`, `BOOST` para BSL-1.0, `BSD`, `UNLICENSE`,
-  `ZLIB`) o consumo de un fichero genérico. Es un control de presencia
-  y procedencia por nombre de fichero, no una auditoría legal del
-  contenido. Procedencia: `source`+`checksum` del lock (registro),
-  ruta vendor atribuida o `LICENSE` raíz del repo (workspace).
+  cierre normal desde `hodei-boards`.
+- **Aristas cruzadas:** `normal`, `build` y `dev`: 265 enviados,
+  41 solo-build y 2 solo-dev. Un hueco en cualquiera bloquea.
+- **Elección OR:** primera rama (left-first). La barra heredada
+  (`MIT/Apache-2.0`, `Apache-2.0 / MIT`; 17 paquetes) se normaliza a
+  `OR`. Hay 21 expresiones SPDX distintas en el grafo host.
+- **Texto raíz:** ficheros `LICENSE*`/`COPYING` en el directorio del
+  paquete (el `COPYRIGHT` solo es aviso y nunca cubre), por token de
+  nombre o genérico consumido. Los miembros workspace se cubren con
+  el `LICENSE` raíz del repo cuando su expresión coincide con
+  `[workspace.package] license`.
 
-## 2. Las doce ausencias de texto raíz
+## 2. Textos externos atribuidos (mecanismo real de desbloqueo)
 
-| Componente | Versión | SPDX | Desenlace |
-| --- | --- | --- | --- |
-| `hodei-boards`, `-backlog`, `-core`, `-fs`, `-store` | 0.1.0 | `MIT` | **Resueltas.** Texto real: `LICENSE` raíz del repo (MIT, 2026 Rubentxu), igual a `[workspace.package] license`. Procedencia workspace registrada por componente. |
-| `cedar-policy`, `cedar-policy-core`, `cedar-policy-formatter` | 4.16.0 | `Apache-2.0` | **Bloqueadas.** Sin ningún fichero de licencia en el `.crate` (`tar -tzf` sin coincidencias) ni en el directorio extraído de la caché. |
-| `hodei-authz` 0.1.2, `hodei-authz-axum` 0.2.1, `hodei-derive` 0.1.0, `hodei-hrn` 0.2.1 | — | `MIT OR Apache-2.0` (elección `MIT`) | **Bloqueadas.** Igual que las anteriores: el `.crate` publicado no trae textos y no hay checkout fuente en esta máquina. |
+Los `.crate` de registro no siempre traen fichero de licencia, así que
+el control admite textos externos **guardados en el repo** en
+`compat/evidence/hdb-278/texts/`, gobernados por `texts/provenance.json`.
+Cada registro lleva: crate, **versión exacta del lock**, rama SPDX
+elegida, fichero relativo dentro de `texts/`, **sha256 del contenido**
+y fuente completa (`local-checkout` con repo+commit+path, o `url` con
+url+ref fijada). El control valida el registro completo, que la
+versión coincide con `Cargo.lock`, que la rama es la elegida y que el
+sha256 coincide con el fichero; cualquier registro incompleto,
+ambiguo o manipulado bloquea (`missing-text`). Nunca se acepta el
+`LICENSE` de otro componente como si fuera del evaluado: cada entrada
+exige su propio crate+versión+rama.
 
-No se ha inventado ningún texto ni se ha descargado nada: sin texto
-real en la caché local, las siete quedan como bloqueo declarado del
-lote. Desbloqueo futuro: obtener el texto verbatim de la fuente fijada
-por versión (checksum del lock) y dejarlo en el repo con su
-procedencia; el control pasará entonces sin cambios.
+| Crate | Versión (lock) | Rama | Texto en repo | Fuente |
+| --- | --- | --- | --- | --- |
+| `hodei-authz` | 0.1.2 | MIT | `texts/hodei-authz-0.1.2/LICENSE-MIT` | Checkout `hodei-authz` @ `4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc`, path `LICENSE-MIT` |
+| `hodei-authz-axum` | 0.2.1 | MIT | `texts/hodei-authz-axum-0.2.1/LICENSE-MIT` | Mismo checkout y commit |
+| `hodei-derive` | 0.1.0 | MIT | `texts/hodei-derive-0.1.0/LICENSE-MIT` | Mismo checkout y commit |
+| `hodei-hrn` | 0.2.1 | MIT | `texts/hodei-hrn-0.2.1/LICENSE-MIT` | Checkout `hodei-security-contracts` @ `56c5ef31fac1b90b09d64d2c4a6968a0f3327aea`, path `LICENSE-MIT` |
+| `cedar-policy` | 4.16.0 | Apache-2.0 | `texts/cedar-policy-4.16.0/LICENSE` | `https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE` (ref = commit fijado) |
+| `cedar-policy-core` | 4.16.0 | Apache-2.0 | `texts/cedar-policy-core-4.16.0/LICENSE` | Misma URL y ref |
+| `cedar-policy-formatter` | 4.16.0 | Apache-2.0 | `texts/cedar-policy-formatter-4.16.0/LICENSE` | Misma URL y ref |
+
+Sha256: MIT `223ec330…3a3c94d` (los cuatro textos hodei*, misma licencia
+del mismo titular); Apache-2.0 `09e8a9bc…5f1130b` (los tres cedar, copia
+verbatim por crate).
+
+Notas de atribución verificadas en esta ronda:
+
+- Las versiones del workspace hermano `hodei-authz` (0.1.2 / 0.2.1 /
+  0.1.0) y de `hodei-hrn` (0.2.1 en `hodei-security-contracts`) coinciden
+  con el lock, y su `license` workspace es `MIT OR Apache-2.0`, la misma
+  rama declarada en el lock; la rama elegida es MIT, cubierta por el
+  `LICENSE-MIT` propio del proyecto (titular: Ruben Dario Cabrera Garcia),
+  no por un texto genérico ajeno.
+- **Deriva post-publicación en `hodei-authz`:** el `src/` del checkout
+  difiere del registro 0.1.2 en un solo fichero (`src/hrn_mapper.rs`,
+  +16 líneas: rechazo fail-closed de variantes PascalCase ambiguas). Es
+  deriva posterior a la publicación del `.crate`; la licencia MIT se
+  otorga sobre el crate publicado y la rama MIT declarada en el lock no
+  cambió, así que el texto MIT del proyecto cubre exactamente esa rama.
+  En `hodei-authz-axum`, `hodei-derive` y `hodei-hrn` el `src/` es
+  idéntico al registro.
+- **Cedar:** `cedar-policy` 4.16.0 declara `Apache-2.0` en el lock y los
+  tres crates comparten el mismo commit fuente en
+  `.cargo_vcs_info.json` (`0fec0269…`, monorepo `cedar-policy/cedar`),
+  del que se obtuvo el `LICENSE` raíz (10 142 bytes) por la red
+  disponible en la ronda de corrección. La red solo se usó para obtener
+  el texto; el control en ejecución no necesita red (offline, textos en
+  el repo).
+
+Las 5 ausencias workspace restantes (crates `hodei-boards*`) se cubren
+con el `LICENSE` raíz de este repo, sin textos externos.
 
 ## 3. Vendor (de HDB-271)
 
 Los cuatro parches `[patch.crates-io]` están atribuidos por comparación
 de `src/` contra el original del registro en la caché local:
-
-| Parche | Estado |
-| --- | --- |
-| `fallible-iterator` 0.3.0 | Atribuido con la normalización documentada de HDB-271 (`usize::max_value()` → `usize::MAX`) |
-| `fallible-streaming-iterator` 0.1.9 | Idéntico |
-| `hashlink` 0.10.0 | Idéntico |
-| `unicode-bidi` 0.3.18 | Idéntico |
-
-Las licencias declaradas en vendor coinciden con `Cargo.toml.orig` en
-los cuatro casos. Cualquier diferencia adicional bloquea como
-`vendor-unattributed` (cubierto por test).
+`fallible-iterator` con la normalización documentada de HDB-271
+(`usize::max_value()` → `usize::MAX`) y los otros tres idénticos. Las
+licencias declaradas coinciden con `Cargo.toml.orig`. Cualquier
+diferencia adicional bloquea como `vendor-unattributed` (cubierto por
+test); la semántica de bloqueo ante desconocidos/vendor no cambió.
 
 ## 4. Comandos y resultados
 
-Entorno: cargo/rustc 1.99.0, siempre `--locked --offline`. Sin secretos.
+Entorno: cargo/rustc 1.99.0, control siempre `--locked --offline`. Sin secretos.
 
 | Comprobación | Resultado |
 | --- | --- |
-| `python3 scripts/test_license_control.py` (15 tests: SPDX/elección, cobertura, desconocido, vendor) | PASS (15 OK) |
-| `python3 scripts/license_control.py --repo-root .` sobre el repo real | **FAIL (exit 1)**: 7 bloqueados `missing-text`, todos enviados; AC1 FAIL, AC2 PASS. Salida en `run-report.txt`. |
-| Control negativo en copia temporal (`git archive HEAD`, retirado `vendor/hashlink/LICENSE-MIT`) | **FAIL (exit 1) y bloquea `hashlink`** además de los 7 previos. Salida en `negative-report.txt`. |
-| `python3 scripts/license_control.py --target <otro>` | No ejecutado: el grafo sin filtrar no resuelve offline (ver §1); queda omitido, no PASS. |
+| `python3 scripts/test_license_control.py` (22 tests: SPDX/elección, cobertura, desconocido, vendor, texto externo positivo y registros incompletos bloqueantes) | PASS (22 OK) |
+| `python3 scripts/license_control.py --repo-root .` sobre el repo real | **PASS (exit 0)**: 0 bloqueados, 7 textos externos registrados; AC1 PASS, AC2 PASS. Salida en `run-report.txt`. |
+| Control negativo en copia temporal (`git archive HEAD`, retirado `texts/hodei-hrn-0.2.1/LICENSE-MIT`) | **FAIL (exit 1)** bloqueando exactamente `hodei-hrn` (`missing-text`). Salida en `negative-report.txt`. |
+| `--target` distinto del host | No ejecutado: grafo sin filtrar no resoluble offline (§1); omitido declarado, no PASS. |
 
-El resultado positivo del control (exit 0) se demuestra en la suite de
-tests sobre fixtures completos; sobre el repo real el control bloquea
-honestamente hasta resolver las siete ausencias de registro.
-
-Por criterio de aceptación: **AC1 FAIL** (7 componentes enviados sin
-texto raíz en su `.crate`), **AC2 PASS** (ningún componente desconocido
-—los 308 del grafo host existen en el lock y los 59 restantes están
-declarados como omitidos por target— y ningún vendor sin atribuir).
+Por criterio: **AC1 PASS** (todo componente enviado tiene SPDX, elección
+OR, texto —raíz, workspace o externo atribuido— y procedencia) y **AC2
+PASS** (ningún desconocido: los 308 del grafo host están en el lock y
+los 59 restantes están declarados por target; ningún vendor sin atribuir).
 
 ## 5. Ejecutado / bloqueado / omitido
 
 - Ejecutado: cruce lock↔grafos por destino/features y aristas
-  normal/build/dev, validación SPDX con elección OR, cobertura de
-  textos raíz, atribución de los 4 vendor, inventario JSON completo,
-  positivo por tests y negativo por copia temporal.
-- Bloqueado: 7 componentes de registro sin texto (§2); el lote no debe
-  enviarse hasta resolverlos con texto y procedencia reales.
+  normal/build/dev, validación SPDX con elección OR, cobertura raíz +
+  workspace + externa atribuida con sha256, atribución vendor,
+  inventario JSON completo, positivo por tests y negativo temporal.
+- Bloqueado: nada en el target host cubierto.
 - Omitido: targets distintos de `x86_64-unknown-linux-gnu` (59 paquetes
-  del lock listados en el inventario); equivalencia legal de los textos
-  (el control es por presencia/procedencia, no por contenido).
+  del lock en el inventario); equivalencia legal del contenido más allá
+  de presencia/procedencia/sha256; cableado a PipelineK (fuera de alcance).
 
 ## Riesgos
 
-- Una máquina sin los `.crate` en caché necesitará descargarlos; para
-  los 7 bloqueados ni siquiera eso trae el texto (ausente del `.crate`),
-  así que el bloqueo es independiente del entorno.
-- El control no se ha cableado a PipelineK en esta tarea; queda como
-  comando reproducible comprometido para que el lote R8 lo invoque.
+- Los textos externos dependen de la procedencia registrada: si un
+  checkout hermano avanza, el commit fijado en `provenance.json` sigue
+  anclando la fuente exacta de cada copia.
+- Una máquina sin los `.crate` en caché necesitará descargarlos para
+  el grafo; eso no afecta a los textos externos, ya en el repo.

@@ -22,8 +22,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -63,8 +67,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -101,8 +109,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -134,8 +146,12 @@
       "election": [
         {
           "covering_file": "LICENSE.txt",
+          "covering_kind": "root",
           "exception": "LLVM-exception",
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -172,8 +188,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -206,8 +226,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -246,8 +270,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -283,8 +311,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -321,8 +353,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -357,8 +393,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -395,8 +435,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -432,8 +476,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -469,8 +517,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -508,8 +560,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -547,8 +603,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -581,8 +641,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -615,8 +679,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -656,8 +724,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -696,8 +768,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -735,8 +811,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -774,8 +854,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -812,8 +896,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -852,8 +940,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -890,8 +982,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -928,8 +1024,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -961,8 +1061,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -998,9 +1102,17 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:cedar-policy-4.16.0/LICENSE",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "cedar-policy-4.16.0/LICENSE",
+          "external_sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "external_source": {
+            "kind": "url",
+            "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+            "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+          },
           "license": "Apache-2.0"
         }
       ],
@@ -1008,14 +1120,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cedar-policy-4.16.0",
       "name": "cedar-policy",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 0133c16e9aa589a85f421b127b5bcc50f9a67aeb53bf7e7f7928b59b187cc528",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "Apache-2.0",
       "spdx_raw": "Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "4.16.0"
     },
     {
@@ -1035,9 +1145,17 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:cedar-policy-core-4.16.0/LICENSE",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "cedar-policy-core-4.16.0/LICENSE",
+          "external_sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "external_source": {
+            "kind": "url",
+            "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+            "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+          },
           "license": "Apache-2.0"
         }
       ],
@@ -1045,14 +1163,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cedar-policy-core-4.16.0",
       "name": "cedar-policy-core",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum e29a1aa8dc3605a1b77f5b91c1d13505dd1badec104ec539b7900ab12fc7228d",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "Apache-2.0",
       "spdx_raw": "Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "4.16.0"
     },
     {
@@ -1072,9 +1188,17 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:cedar-policy-formatter-4.16.0/LICENSE",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "cedar-policy-formatter-4.16.0/LICENSE",
+          "external_sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+          "external_source": {
+            "kind": "url",
+            "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+            "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+          },
           "license": "Apache-2.0"
         }
       ],
@@ -1082,14 +1206,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cedar-policy-formatter-4.16.0",
       "name": "cedar-policy-formatter",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 37944980bc02adb777e724870c4d85185a05fe92baa70ab555f6ac59d487ff10",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "Apache-2.0",
       "spdx_raw": "Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "4.16.0"
     },
     {
@@ -1113,8 +1235,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1146,8 +1272,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1184,8 +1314,12 @@
       "election": [
         {
           "covering_file": "LICENSE.txt",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1221,8 +1355,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1260,8 +1398,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1294,8 +1436,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1332,8 +1478,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1370,8 +1520,12 @@
       "election": [
         {
           "covering_file": "LICENSES/MIT.txt",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1408,8 +1562,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1446,8 +1604,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1484,8 +1646,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1523,8 +1689,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1557,8 +1727,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1595,8 +1769,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1632,8 +1810,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1669,8 +1851,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1706,8 +1892,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1743,8 +1933,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1780,8 +1974,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1818,8 +2016,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1856,8 +2058,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1896,8 +2102,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1930,8 +2140,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -1968,8 +2182,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2005,8 +2223,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2043,8 +2265,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2081,8 +2307,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2121,8 +2351,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2155,8 +2389,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2193,8 +2431,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2230,8 +2472,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2270,8 +2516,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -2311,8 +2561,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2349,8 +2603,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -2388,8 +2646,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2427,8 +2689,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2461,8 +2727,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -2495,8 +2765,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2529,8 +2803,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2568,8 +2846,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -2608,8 +2890,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Zlib"
         }
       ],
@@ -2646,8 +2932,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Zlib"
         }
       ],
@@ -2685,8 +2975,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2724,8 +3018,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2764,8 +3062,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2802,8 +3104,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2842,8 +3148,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2882,8 +3192,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2922,8 +3236,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -2962,8 +3280,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3002,8 +3324,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3041,8 +3367,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3078,8 +3408,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3119,8 +3453,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3155,8 +3493,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3193,8 +3535,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3234,8 +3580,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3275,8 +3625,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3313,8 +3667,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3354,8 +3712,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3394,8 +3756,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3432,8 +3798,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3470,8 +3840,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3508,9 +3882,18 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:hodei-authz-0.1.2/LICENSE-MIT",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "hodei-authz-0.1.2/LICENSE-MIT",
+          "external_sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+          "external_source": {
+            "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+            "kind": "local-checkout",
+            "path": "LICENSE-MIT",
+            "repo": "hodei-authz (hodei-security-platform)"
+          },
           "license": "MIT"
         }
       ],
@@ -3518,14 +3901,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hodei-authz-0.1.2",
       "name": "hodei-authz",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum fae015420cdb13edd8be6cc948142730edb6d426159dd45192d2e795a0772cea",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "MIT OR Apache-2.0",
       "spdx_raw": "MIT OR Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "0.1.2"
     },
     {
@@ -3546,9 +3927,18 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:hodei-authz-axum-0.2.1/LICENSE-MIT",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "hodei-authz-axum-0.2.1/LICENSE-MIT",
+          "external_sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+          "external_source": {
+            "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+            "kind": "local-checkout",
+            "path": "LICENSE-MIT",
+            "repo": "hodei-authz (hodei-security-platform)"
+          },
           "license": "MIT"
         }
       ],
@@ -3556,14 +3946,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hodei-authz-axum-0.2.1",
       "name": "hodei-authz-axum",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 6bf6bf2e0359f40852894de472ac3f38b504d4e36ce4b10377a65bffb0feb335",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "MIT OR Apache-2.0",
       "spdx_raw": "MIT OR Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "0.2.1"
     },
     {
@@ -3584,8 +3972,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3619,8 +4011,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3654,8 +4050,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3689,8 +4089,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3724,8 +4128,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3759,9 +4167,18 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:hodei-derive-0.1.0/LICENSE-MIT",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "hodei-derive-0.1.0/LICENSE-MIT",
+          "external_sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+          "external_source": {
+            "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+            "kind": "local-checkout",
+            "path": "LICENSE-MIT",
+            "repo": "hodei-authz (hodei-security-platform)"
+          },
           "license": "MIT"
         }
       ],
@@ -3769,14 +4186,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hodei-derive-0.1.0",
       "name": "hodei-derive",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 67f3fda5ecdad8397666e0590bae84b3f8fbabb7c889c7b602ab101af8b7e710",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "MIT OR Apache-2.0",
       "spdx_raw": "MIT OR Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "0.1.0"
     },
     {
@@ -3797,9 +4212,18 @@
       ],
       "election": [
         {
-          "covering_file": null,
+          "covering_file": "external:hodei-hrn-0.2.1/LICENSE-MIT",
+          "covering_kind": "external",
           "exception": null,
           "exception_covered": true,
+          "external_file": "hodei-hrn-0.2.1/LICENSE-MIT",
+          "external_sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+          "external_source": {
+            "commit": "56c5ef31fac1b90b09d64d2c4a6968a0f3327aea",
+            "kind": "local-checkout",
+            "path": "LICENSE-MIT",
+            "repo": "hodei-security-contracts (hodei-security-platform)"
+          },
           "license": "MIT"
         }
       ],
@@ -3807,14 +4231,12 @@
       "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hodei-hrn-0.2.1",
       "name": "hodei-hrn",
       "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum e5daa11b688d05393bfaca4fdec74ac4d4434b847889c16383de73095ce3d398",
-      "reasons": [
-        "missing-text"
-      ],
+      "reasons": [],
       "root_license_files": [],
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "spdx_normalized": "MIT OR Apache-2.0",
       "spdx_raw": "MIT OR Apache-2.0",
-      "status": "blocked",
+      "status": "ok",
       "version": "0.2.1"
     },
     {
@@ -3835,8 +4257,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3875,8 +4301,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3913,8 +4343,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3950,8 +4384,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -3989,8 +4427,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4028,8 +4470,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4062,8 +4508,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4100,8 +4550,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4136,8 +4590,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4174,8 +4632,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4212,8 +4674,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4249,8 +4715,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4285,8 +4755,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4321,8 +4795,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4357,8 +4835,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4393,8 +4875,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4429,8 +4915,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4465,8 +4955,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -4503,8 +4997,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4540,8 +5038,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4578,8 +5080,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -4617,8 +5123,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -4658,8 +5168,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -4697,8 +5211,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4735,8 +5253,12 @@
       "election": [
         {
           "covering_file": "LICENSE.md",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4773,8 +5295,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4813,8 +5339,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4853,8 +5383,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4893,8 +5427,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -4932,8 +5470,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -4971,8 +5513,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -5010,8 +5556,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -5049,8 +5599,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -5083,8 +5637,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5117,8 +5675,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5157,8 +5719,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5198,8 +5764,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5236,8 +5806,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5274,8 +5848,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5312,8 +5890,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5346,8 +5928,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": "LLVM-exception",
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5388,8 +5974,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": "LLVM-exception",
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5427,8 +6017,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -5467,8 +6061,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5508,8 +6106,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5547,8 +6149,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5586,8 +6192,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5625,8 +6235,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5663,8 +6277,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5701,14 +6319,22 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         },
         {
           "covering_file": "LICENSE.httprouter",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "BSD-3-Clause"
         }
       ],
@@ -5745,8 +6371,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5786,8 +6416,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -5824,8 +6458,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5861,8 +6499,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -5899,8 +6541,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5938,8 +6584,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -5971,8 +6621,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6004,8 +6658,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6041,8 +6699,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6078,8 +6740,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6116,8 +6782,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6156,8 +6826,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6190,8 +6864,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -6229,8 +6907,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6267,8 +6949,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -6309,8 +6995,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6350,8 +7040,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6389,8 +7083,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6429,8 +7127,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6463,8 +7165,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6497,8 +7203,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6530,8 +7240,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6562,8 +7276,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6598,8 +7316,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -6635,8 +7357,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -6675,8 +7401,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -6709,8 +7439,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6746,8 +7480,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -6784,8 +7522,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6824,8 +7566,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6857,8 +7603,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6894,8 +7644,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6927,8 +7681,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -6968,8 +7726,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7005,8 +7767,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7037,8 +7803,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7073,8 +7843,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7109,8 +7883,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7147,8 +7925,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7188,8 +7970,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7226,8 +8012,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7267,8 +8057,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7306,8 +8100,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7347,8 +8145,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7386,8 +8188,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7427,8 +8233,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7466,8 +8276,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7504,8 +8318,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7543,8 +8361,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7583,8 +8405,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7623,8 +8449,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7663,8 +8493,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7701,8 +8535,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7739,8 +8577,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7779,8 +8621,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": "LLVM-exception",
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7816,8 +8662,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": "LLVM-exception",
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7858,8 +8708,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -7897,8 +8751,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -7931,8 +8789,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -7969,8 +8831,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8006,8 +8872,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8046,8 +8916,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8085,8 +8959,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8126,8 +9004,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8167,8 +9049,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8208,8 +9094,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8248,8 +9138,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8287,8 +9181,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8326,8 +9224,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8365,8 +9267,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8404,8 +9310,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8444,8 +9354,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8484,8 +9398,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8518,8 +9436,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8552,8 +9474,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8591,8 +9517,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -8630,8 +9560,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8670,8 +9604,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8704,8 +9642,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8744,8 +9686,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8784,8 +9730,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8823,8 +9773,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8863,8 +9817,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8897,8 +9855,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8935,8 +9897,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -8973,8 +9939,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9011,8 +9981,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9049,8 +10023,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9087,8 +10065,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9125,8 +10107,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9164,8 +10150,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9203,8 +10193,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9237,8 +10231,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9275,8 +10273,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9313,8 +10315,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9350,8 +10356,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9387,8 +10397,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9425,8 +10439,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "BSD-3-Clause"
         }
       ],
@@ -9465,8 +10483,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9506,8 +10528,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9545,8 +10571,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -9581,8 +10611,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9614,8 +10648,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9648,8 +10686,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9688,8 +10730,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9728,8 +10774,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9767,8 +10817,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9806,8 +10860,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9845,8 +10903,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -9882,8 +10944,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -9922,8 +10988,12 @@
       "election": [
         {
           "covering_file": "LICENSE-ZLIB.md",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Zlib"
         }
       ],
@@ -9962,8 +11032,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10000,8 +11074,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10037,8 +11115,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10075,8 +11157,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10111,8 +11197,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10146,8 +11236,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10178,8 +11272,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10216,8 +11314,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10254,8 +11356,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10292,8 +11398,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10330,8 +11440,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10368,8 +11482,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10406,8 +11524,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10441,8 +11563,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10480,8 +11606,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10518,8 +11648,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10558,8 +11692,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10597,8 +11735,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10640,14 +11782,22 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         },
         {
           "covering_file": "LICENSE-UNICODE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -10688,14 +11838,22 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         },
         {
           "covering_file": "LICENSE-UNICODE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -10735,14 +11893,22 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         },
         {
           "covering_file": "LICENSE-UNICODE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -10782,8 +11948,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10821,8 +11991,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10861,8 +12035,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10901,8 +12079,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10941,8 +12123,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -10981,8 +12167,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11016,8 +12206,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11055,8 +12249,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11093,8 +12291,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -11132,8 +12334,12 @@
       "election": [
         {
           "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -11167,8 +12373,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11202,8 +12412,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11236,8 +12450,12 @@
       "election": [
         {
           "covering_file": "COPYING",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unlicense"
         }
       ],
@@ -11272,8 +12490,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -11310,8 +12532,12 @@
       "election": [
         {
           "covering_file": "LICENSE_APACHE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Apache-2.0"
         }
       ],
@@ -11348,8 +12574,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11384,8 +12614,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11420,8 +12654,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11460,8 +12698,12 @@
       "election": [
         {
           "covering_file": "LICENSE-BSD",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "BSD-2-Clause"
         }
       ],
@@ -11498,8 +12740,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11534,8 +12780,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11570,8 +12820,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11606,8 +12860,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11642,8 +12900,12 @@
       "election": [
         {
           "covering_file": "LICENSE",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "Unicode-3.0"
         }
       ],
@@ -11680,8 +12942,12 @@
       "election": [
         {
           "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
           "exception": null,
           "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
           "license": "MIT"
         }
       ],
@@ -12634,43 +13900,97 @@
       "zmij 1.0.23"
     ]
   },
-  "findings": [
+  "external_texts": [
     {
-      "category": "missing-text",
-      "component": "cedar-policy",
-      "detail": "no covering root text for Apache-2.0 (root files: none)"
+      "crate": "cedar-policy",
+      "file": "cedar-policy-4.16.0/LICENSE",
+      "license": "Apache-2.0",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+      },
+      "version": "4.16.0"
     },
     {
-      "category": "missing-text",
-      "component": "cedar-policy-core",
-      "detail": "no covering root text for Apache-2.0 (root files: none)"
+      "crate": "cedar-policy-core",
+      "file": "cedar-policy-core-4.16.0/LICENSE",
+      "license": "Apache-2.0",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+      },
+      "version": "4.16.0"
     },
     {
-      "category": "missing-text",
-      "component": "cedar-policy-formatter",
-      "detail": "no covering root text for Apache-2.0 (root files: none)"
+      "crate": "cedar-policy-formatter",
+      "file": "cedar-policy-formatter-4.16.0/LICENSE",
+      "license": "Apache-2.0",
+      "sha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+      "source": {
+        "kind": "url",
+        "ref": "0fec026978317f36d5f996bbfac0cc80defe5f0b",
+        "url": "https://raw.githubusercontent.com/cedar-policy/cedar/0fec026978317f36d5f996bbfac0cc80defe5f0b/LICENSE"
+      },
+      "version": "4.16.0"
     },
     {
-      "category": "missing-text",
-      "component": "hodei-authz",
-      "detail": "no covering root text for MIT (root files: none)"
+      "crate": "hodei-authz",
+      "file": "hodei-authz-0.1.2/LICENSE-MIT",
+      "license": "MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "kind": "local-checkout",
+        "path": "LICENSE-MIT",
+        "repo": "hodei-authz (hodei-security-platform)"
+      },
+      "version": "0.1.2"
     },
     {
-      "category": "missing-text",
-      "component": "hodei-authz-axum",
-      "detail": "no covering root text for MIT (root files: none)"
+      "crate": "hodei-authz-axum",
+      "file": "hodei-authz-axum-0.2.1/LICENSE-MIT",
+      "license": "MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "kind": "local-checkout",
+        "path": "LICENSE-MIT",
+        "repo": "hodei-authz (hodei-security-platform)"
+      },
+      "version": "0.2.1"
     },
     {
-      "category": "missing-text",
-      "component": "hodei-derive",
-      "detail": "no covering root text for MIT (root files: none)"
+      "crate": "hodei-derive",
+      "file": "hodei-derive-0.1.0/LICENSE-MIT",
+      "license": "MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "commit": "4e46eb7fac3b4b004a0e6c640d07fec0b1df69bc",
+        "kind": "local-checkout",
+        "path": "LICENSE-MIT",
+        "repo": "hodei-authz (hodei-security-platform)"
+      },
+      "version": "0.1.0"
     },
     {
-      "category": "missing-text",
-      "component": "hodei-hrn",
-      "detail": "no covering root text for MIT (root files: none)"
+      "crate": "hodei-hrn",
+      "file": "hodei-hrn-0.2.1/LICENSE-MIT",
+      "license": "MIT",
+      "sha256": "223ec330bbdb7aa11ea7709c2e2390ce93f45871e7d15e546e504416b3a3c94d",
+      "source": {
+        "commit": "56c5ef31fac1b90b09d64d2c4a6968a0f3327aea",
+        "kind": "local-checkout",
+        "path": "LICENSE-MIT",
+        "repo": "hodei-security-contracts (hodei-security-platform)"
+      },
+      "version": "0.2.1"
     }
   ],
+  "findings": [],
   "lock_total": 367,
   "omitted_other_target": [
     {
@@ -12910,8 +14230,9 @@
       "version": "0.8.66"
     }
   ],
-  "result": "FAIL",
+  "result": "PASS",
   "target": "x86_64-unknown-linux-gnu",
+  "texts_dir": "compat/evidence/hdb-278/texts",
   "vendor": [
     {
       "differing_paths": [],
