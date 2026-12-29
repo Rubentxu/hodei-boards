@@ -684,6 +684,180 @@ async fn ac2_promote_answer_file_symlink_outside_denied_hosted() {
     }
 }
 
+#[tokio::test]
+async fn ac2_unauthorized_answer_and_promote_create_no_records_s06() {
+    use hodei_boards_backlog::decisions::DecisionStore;
+    use hodei_boards_backlog::project::ProjectContext;
+    use hodei_boards_backlog::promotion::{promote_answer, PromoteAnswerEdits};
+    use hodei_boards_backlog::questions::needs_feedback;
+    use hodei_boards_backlog::task::load_all_tasks;
+
+    let open_question_block = "\n## Questions & answers\n\n\
+        <!-- SECTION:QUESTIONS:BEGIN -->\n\
+        ### Q1\n\nAsked 2026-01-01T00:00:00Z by @agent\n\n\
+        > Which timezone?\n<!-- SECTION:QUESTIONS:END -->\n";
+    let root = copy_fixture("s06-authz");
+    let src = root.join("backlog/tasks/task-1 - Alpha.md");
+    let mut content = std::fs::read_to_string(&src).expect("task-1");
+    content.push_str(open_question_block);
+    std::fs::write(&src, content).expect("rewrite task with open question");
+
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let app = gated_app(
+        &root,
+        "acme",
+        POLICY,
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    let decisions_before = std::fs::read_dir(root.join("backlog/decisions"))
+        .expect("decisions")
+        .count();
+
+    // Unauthenticated and read-only actors cannot answer Q1 or promote answers.
+    for token in [None, Some("tok-bob-SECRET")] {
+        let (status, _, body) = call(
+            app.clone(),
+            "PUT",
+            token,
+            "/api/tasks/TASK-1",
+            Some("{\"answerQuestion\":{\"index\":1,\"body\":\"Unauthorized answer\"}}"),
+        )
+        .await;
+        assert!(
+            matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
+            "expected auth refusal for answer, got {status}: {body}"
+        );
+        let (status, _, body) = call(
+            app.clone(),
+            "POST",
+            token,
+            "/api/tasks/TASK-1/promote-answer",
+            Some("{\"index\":1,\"title\":\"Unauthorized decision\"}"),
+        )
+        .await;
+        assert!(
+            matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN),
+            "expected auth refusal for promote, got {status}: {body}"
+        );
+    }
+
+    let project = ProjectContext::open(&root).expect("open project");
+    let tasks = load_all_tasks(&project).expect("load tasks");
+    let t1 = tasks.iter().find(|t| t.id == "TASK-1").expect("TASK-1");
+    assert!(needs_feedback(t1));
+    assert!(t1.questions[0].answer.is_none());
+    assert_eq!(
+        std::fs::read_dir(root.join("backlog/decisions"))
+            .expect("decisions after auth refusals")
+            .count(),
+        decisions_before
+    );
+
+    // Authorized actor answers Q1 (last open question clears needsFeedback).
+    let (status, _, body) = call(
+        app.clone(),
+        "PUT",
+        Some("tok-alice-SECRET"),
+        "/api/tasks/TASK-1",
+        Some("{\"answerQuestion\":{\"index\":1,\"body\":\"Use UTC.\",\"author\":\"@alice\"}}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let tasks = load_all_tasks(&project).expect("reload tasks after answer");
+    let t1 = tasks.iter().find(|t| t.id == "TASK-1").expect("TASK-1");
+    assert!(!needs_feedback(t1));
+
+    // Read-only actor still cannot promote the answered question.
+    let (status, _, body) = call(
+        app.clone(),
+        "POST",
+        Some("tok-bob-SECRET"),
+        "/api/tasks/TASK-1/promote-answer",
+        Some("{\"index\":1,\"title\":\"Bob must not promote\"}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(
+        std::fs::read_dir(root.join("backlog/decisions"))
+            .expect("decisions after bob promote")
+            .count(),
+        decisions_before
+    );
+
+    // Authorized GUI promotion creates decision-1; repeating via agent API keeps the same record.
+    let (status, _, body) = call(
+        app,
+        "POST",
+        Some("tok-alice-SECRET"),
+        "/api/tasks/TASK-1/promote-answer",
+        Some("{\"index\":1,\"title\":\"Use UTC for exports\"}"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let gui_json: serde_json::Value = serde_json::from_str(&body).expect("gui promote json");
+    let gui_id = gui_json["id"].as_str().expect("decision id");
+
+    let agent_repeat = promote_answer(
+        &project,
+        "TASK-1",
+        1,
+        PromoteAnswerEdits {
+            title: Some("Agent retry must not duplicate".to_string()),
+            decision: None,
+        },
+    )
+    .expect("agent repeat promote");
+    assert_eq!(agent_repeat.id, gui_id);
+    assert_eq!(agent_repeat.title, "Use UTC for exports");
+
+    let store = DecisionStore::from_project(&project);
+    let reopened_decision = store
+        .get_decision(gui_id)
+        .expect("get decision")
+        .expect("decision exists");
+    let reopened_tasks = load_all_tasks(&project).expect("reopen tasks");
+    let reopened_task = reopened_tasks
+        .iter()
+        .find(|t| t.id == "TASK-1")
+        .expect("TASK-1");
+    assert_eq!(
+        reopened_task.questions[0].decision_id.as_deref(),
+        Some(gui_id)
+    );
+    let all_decisions = store.list_decisions().expect("list decisions");
+    assert_eq!(
+        hodei_boards_backlog::decisions::validated_question_decision_links(
+            &reopened_task.id,
+            &reopened_task.questions,
+            &all_decisions,
+        )
+        .get(&1)
+        .map(String::as_str),
+        Some(gui_id)
+    );
+    assert_eq!(
+        reopened_decision
+            .source_question
+            .as_ref()
+            .map(|s| (s.task_id.as_str(), s.index)),
+        Some(("TASK-1", 1))
+    );
+    assert_eq!(
+        reopened_task.questions[0].promotion_id,
+        reopened_decision.promotion_id
+    );
+    assert_eq!(
+        std::fs::read_dir(root.join("backlog/decisions"))
+            .expect("decisions after repeat")
+            .count(),
+        decisions_before + 1
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn ac2_move_decision_to_workspace_dest_escape_denied_hosted() {
