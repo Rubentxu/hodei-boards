@@ -1,6 +1,8 @@
 {{- if ne (int .Values.replicaCount) 1 }}
 {{- fail "hodei-boards opera con un solo escritor: replicaCount debe ser 1 (la HA sin exclusion de escritores demostrada no esta soportada)" }}
 {{- end }}
+{{- include "hodei-boards.validateProfile" . }}
+{{- $team := eq (.Values.profile | default "private") "team" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -32,6 +34,49 @@ spec:
         - name: hodei-boards
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $team }}
+          ports:
+            - name: https
+              containerPort: {{ .Values.team.port }}
+              protocol: TCP
+            - name: admin
+              containerPort: {{ .Values.team.adminPort }}
+              protocol: TCP
+          {{- /* No command override: the OCI image entrypoint keeps
+                 its bootstrap semantics (refuses a missing project,
+                 execs the binary as PID 1). serve-team itself
+                 refuses missing TLS, identities, policy or project. */}}
+          args:
+            - "serve-team"
+            - "--project"
+            - "/var/lib/hodei-boards"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - {{ .Values.team.port | quote }}
+            - "--public-host"
+            - {{ .Values.team.publicHost | quote }}
+            - "--admin-host"
+            - "127.0.0.1"
+            - "--admin-port"
+            - {{ .Values.team.adminPort | quote }}
+            - "--account"
+            - {{ .Values.team.account | quote }}
+            - "--source"
+            - {{ .Values.team.source | quote }}
+            - "--project-id"
+            - {{ .Values.team.projectId | quote }}
+            - "--policy"
+            - "/run/secrets/hodei-boards/policy.cedar"
+            - "--policy-revision"
+            - {{ .Values.team.policyRevision | quote }}
+            - "--identities"
+            - "/run/secrets/hodei-boards/identities"
+            - "--tls-cert"
+            - "/run/secrets/hodei-boards/tls.crt"
+            - "--tls-key"
+            - "/run/secrets/hodei-boards/tls.key"
+          {{- else }}
           ports:
             - name: http
               containerPort: 6420
@@ -40,11 +85,42 @@ spec:
           args:
             - |
 {{- include "hodei-boards.startupScript" . | nindent 14 }}
+          {{- end }}
           env:
             - name: HOME
               value: /var/lib/hodei-boards
             - name: HODEI_BOARDS_CACHE_DIR
               value: /tmp/boards-cache
+            {{- if $team }}
+            {{- /* Hosted mode: the binary refuses the local browser
+                   command outright and serve-team stays exempt
+                   (cli dispatch, HDB-27/HDB-281). */}}
+            - name: HODEI_BOARDS_HOSTED_MODE
+              value: "1"
+            {{- end }}
+          {{- if $team }}
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: https
+              scheme: HTTPS
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          {{- else }}
           startupProbe:
             httpGet:
               path: /readyz
@@ -63,6 +139,7 @@ spec:
               port: http
             initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
             periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
@@ -75,6 +152,11 @@ spec:
             - name: capabilities
               mountPath: /etc/hodei-boards
               readOnly: true
+            {{- if $team }}
+            - name: team-secret
+              mountPath: /run/secrets/hodei-boards
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir:
@@ -90,3 +172,10 @@ spec:
         - name: capabilities
           configMap:
             name: {{ include "hodei-boards.fullname" . }}-capabilities
+        {{- if $team }}
+        - name: team-secret
+          secret:
+            secretName: {{ .Values.team.existingSecret | quote }}
+            optional: false
+            defaultMode: 256
+        {{- end }}

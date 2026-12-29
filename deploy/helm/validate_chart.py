@@ -1,25 +1,43 @@
 #!/usr/bin/env python3
-"""Validate the private Helm chart locally, without a cluster.
+"""Validate the Helm chart locally, without a cluster.
 
 Coverage (no secret, no cluster contact):
 
-- ``helm lint --strict`` and ``helm template`` for the three supported
-  configurations: fresh install (``bootstrap=true``), recovery or
-  upgrade (chart-managed claim, bootstrap off) and restored volume
-  (``persistence.existingClaim`` set, bootstrap off).
-- Strict Kubernetes schema validation of every rendered object for
-  Kubernetes 1.32.0, 1.34.0 and 1.36.0, through the
+- ``helm lint --strict`` and ``helm template`` for the three private
+  configurations (HDB-280): fresh install (``bootstrap=true``),
+  recovery or upgrade (chart-managed claim, bootstrap off) and
+  restored volume (``persistence.existingClaim`` set, bootstrap off).
+- The team profile (HDB-293, ``-f values-team.yaml``): base render,
+  existing-claim render and the opt-in Gateway API entry. On the
+  render: one replica, the unified image entrypoint kept (no
+  command override) with ``serve-team`` arguments pointing at the
+  referenced existing Secret, ``HODEI_BOARDS_HOSTED_MODE=1``, HTTPS
+  probes, ClusterIP exposing only the TLS listener, no Ingress and
+  no rendered Secret. Core objects get strict schema validation;
+  Gateway API CRDs (not in the core schemas) get structural checks
+  and are labelled as such, never as schema PASS.
+- Strict Kubernetes schema validation of every core rendered object
+  for Kubernetes 1.32.0, 1.34.0 and 1.36.0, through the
   ``kubernetes-validate`` Python package when importable, otherwise
   through ``kubeconform -strict``.
 - Confirmation on the render itself: ``Recreate`` strategy, the PVC
   retention annotation (``helm.sh/resource-policy: keep``), the
   digest-pinned image reference and service-account token automount
-  disabled, plus a ``sh -n`` syntax check of the startup script.
-- Rejection of the nine invalid variants of the rehearsal, hosted
-  serving, a second replica and public exposure included.
+  disabled, plus a ``sh -n`` syntax check of the private startup
+  script.
+- Rejection of the invalid variants of both profiles: hosted
+  serving under private, a second replica, public exposure, the
+  local browser surface under team, a missing operator Secret,
+  Gateway API outside the team profile or without class/hostname,
+  declared-but-unwired PostgreSQL, open egress and embedded
+  sensitive values (unknown credential keys, PEM-shaped revisions
+  and PEM markers are also scanned for in versioned values and in
+  every render).
 
 The repository and digest below are rehearsal placeholders only; a
 real install must supply the verified digest of the built image.
+Nothing here contacts a cluster: a live install stays NOT_RUN
+until an operator runs it against a real cluster.
 
 Usage: python3 deploy/helm/validate_chart.py
 
@@ -27,6 +45,7 @@ Exit 0: every executed check passed. Exit 1: a check failed.
 Exit 2: a required tool is unavailable (reported BLOCKED, never PASS).
 """
 
+import json
 import platform
 import re
 import shutil
@@ -60,6 +79,39 @@ REJECTED_VARIANTS = [
     "authz.existingSecret=auth",
     "securityContext.runAsUser=0",
 ]
+# Team profile (HDB-293). The Secret name is only a rehearsal
+# reference: the validator never creates or reads a Secret.
+TEAM_SECRET_NAME = "equipo-operador"
+TEAM_PUBLIC_HOST = "tablero.example.invalid"
+TEAM_BASE_SETS = [
+    *BASE_SETS,
+    "-f", str(CHART / "values-team.yaml"),
+    "--set", f"team.existingSecret={TEAM_SECRET_NAME}",
+    "--set", "team.account=acme",
+    "--set", "team.source=principal",
+    "--set", "team.projectId=tablero",
+    "--set", f"team.publicHost={TEAM_PUBLIC_HOST}",
+]
+TEAM_VALID_CASES = [
+    ("equipo", []),
+    ("equipo-pvc-existente",
+     ["--set", "persistence.existingClaim=datos-equipo"]),
+    ("equipo-gateway",
+     ["--set", "gateway.enabled=true",
+      "--set", "gateway.className=example-passthrough",
+      "--set", f"gateway.hostname={TEAM_PUBLIC_HOST}"]),
+]
+TEAM_SECRET_DIR = "/run/secrets/hodei-boards"
+# PEM markers and credential-carrying keys must never appear in
+# versioned values or in any render. References by name
+# (existingSecret) and the automount token flag are not matches:
+# the key patterns anchor at the mapping key.
+SENSITIVE_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE)-----"),
+    re.compile(r"(?im)^\s*(password|passwd|private[-_]?key)\s*:"),
+    re.compile(r"(?im)^\s*token\s*:\s*\S"),
+]
+GATEWAY_API_PREFIX = "gateway.networking.k8s.io/"
 
 
 class Report:
@@ -232,6 +284,150 @@ def check_render(report, label, case_sets, objects):
                  first_line(syntax.stderr))
 
 
+def scan_sensitive(report, label, text):
+    """Fail if PEM material or a credential literal appears."""
+    for index, pattern in enumerate(SENSITIVE_PATTERNS):
+        match = pattern.search(text)
+        report.check(match is None,
+                     f"sensitive[{label}] patron-{index} sin material embebido",
+                     f"pattern={pattern.pattern!r} match={match.group(0)[:80]!r}" if match else "")
+
+
+def check_team_render(report, label, objects, rendered):
+    by_kind = {}
+    for obj in objects:
+        by_kind.setdefault(obj["kind"], []).append(obj)
+    deployment = by_kind.get("Deployment", [{}])[0]
+    pod_spec = (deployment.get("spec", {}).get("template", {})
+                .get("spec", {}))
+    containers = pod_spec.get("containers", [])
+    container = containers[0] if containers else {}
+    args = [str(arg) for arg in container.get("args", [])]
+    joined = " ".join(args)
+    env = {entry.get("name"): entry.get("value")
+           for entry in container.get("env", [])}
+
+    report.check(deployment.get("spec", {}).get("replicas") == 1,
+                 f"render[{label}] replicas 1")
+    report.check(
+        deployment.get("spec", {}).get("strategy", {}).get("type")
+        == "Recreate",
+        f"render[{label}] strategy Recreate")
+    report.check(container.get("image") == EXPECTED_IMAGE,
+                 f"render[{label}] digest-pinned image",
+                 f"image={container.get('image')!r}")
+    report.check(pod_spec.get("automountServiceAccountToken") is False,
+                 f"render[{label}] pod token automount disabled")
+    report.check("Secret" not in by_kind,
+                 f"render[{label}] no Secret rendered")
+    report.check("Ingress" not in by_kind,
+                 f"render[{label}] no Ingress rendered")
+
+    # The unified image entrypoint stays in charge: no command
+    # override, serve-team as the first argument, hosted mode on
+    # (the binary then refuses the local browser command itself).
+    report.check("command" not in container,
+                 f"render[{label}] image entrypoint kept (no command)")
+    report.check(bool(args) and args[0] == "serve-team",
+                 f"render[{label}] serve-team is the process",
+                 f"args[0]={args[0] if args else None!r}")
+    for flag, suffix in (("--identities", "identities"),
+                         ("--tls-cert", "tls.crt"),
+                         ("--tls-key", "tls.key"),
+                         ("--policy", "policy.cedar")):
+        report.check(f"{TEAM_SECRET_DIR}/{suffix}" in joined
+                     and flag in args,
+                     f"render[{label}] {flag} from referenced Secret")
+    report.check("browser" not in args and "--host" in args,
+                 f"render[{label}] no local browser command")
+    report.check(env.get("HODEI_BOARDS_HOSTED_MODE") == "1",
+                 f"render[{label}] hosted mode requested")
+    report.check("HODEI_BOARDS_BOOTSTRAP" not in env,
+                 f"render[{label}] no bootstrap init")
+
+    ports = {port.get("name"): port.get("containerPort")
+             for port in container.get("ports", [])}
+    report.check(ports.get("https") == 6420 and ports.get("admin") == 6421,
+                 f"render[{label}] https+admin container ports",
+                 f"ports={ports!r}")
+
+    volumes = {vol.get("name"): vol for vol in pod_spec.get("volumes", [])}
+    secret_vol = volumes.get("team-secret", {}).get("secret", {})
+    report.check(secret_vol.get("secretName") == TEAM_SECRET_NAME,
+                 f"render[{label}] existing Secret referenced",
+                 f"secretName={secret_vol.get('secretName')!r}")
+    report.check(secret_vol.get("optional") is False,
+                 f"render[{label}] Secret mount required (not optional)")
+    mounts = {mount.get("name"): mount
+              for mount in container.get("volumeMounts", [])}
+    report.check(mounts.get("team-secret", {}).get("readOnly") is True,
+                 f"render[{label}] Secret mount read-only")
+
+    for probe_name in ("startupProbe", "readinessProbe", "livenessProbe"):
+        http_get = container.get(probe_name, {}).get("httpGet", {})
+        report.check(http_get.get("scheme") == "HTTPS"
+                     and http_get.get("port") == "https",
+                     f"render[{label}] {probe_name} over HTTPS")
+
+    services = by_kind.get("Service", [{}])
+    service = services[0] if services else {}
+    svc_ports = service.get("spec", {}).get("ports", [])
+    report.check(service.get("spec", {}).get("type") == "ClusterIP"
+                 and len(svc_ports) == 1
+                 and svc_ports[0].get("name") == "https"
+                 and svc_ports[0].get("port") == 6420,
+                 f"render[{label}] ClusterIP exposes only TLS listener",
+                 f"ports={svc_ports!r}")
+
+    configmaps = by_kind.get("ConfigMap", [{}])
+    configmap = configmaps[0] if configmaps else {}
+    data = configmap.get("data", {})
+    report.check(data.get("servingProfile") == "team",
+                 f"render[{label}] servingProfile team")
+    try:
+        caps = json.loads(data.get("capabilities.json", "{}"))
+    except Exception:  # noqa: BLE001 - reported as FAIL below
+        caps = {}
+    report.check(caps.get("hostedHttpServer") is True
+                 and caps.get("hostedPostgresServer") is False
+                 and caps.get("browserApi") is True,
+                 f"render[{label}] team capabilities declared",
+                 f"capabilities={caps!r}")
+
+    policies = by_kind.get("NetworkPolicy", [{}])
+    policy = policies[0] if policies else {}
+    policy_spec = policy.get("spec", {})
+    report.check(bool(policy_spec.get("podSelector")),
+                 f"render[{label}] network policy present")
+    report.check(not policy_spec.get("egress"),
+                 f"render[{label}] egress closed (PG declared, not wired)")
+
+    gateways = by_kind.get("Gateway", [])
+    tls_routes = by_kind.get("TLSRoute", [])
+    if label == "equipo-gateway":
+        report.check(len(gateways) == 1 and len(tls_routes) == 1,
+                     f"render[{label}] Gateway+TLSRoute rendered")
+        gw_spec = gateways[0].get("spec", {}) if gateways else {}
+        listeners = gw_spec.get("listeners", [])
+        listener = listeners[0] if listeners else {}
+        report.check(listener.get("protocol") == "TLS"
+                     and listener.get("port") == 443
+                     and listener.get("tls", {}).get("mode") == "Passthrough",
+                     f"render[{label}] Gateway TLS passthrough")
+        route_spec = tls_routes[0].get("spec", {}) if tls_routes else {}
+        backends = (route_spec.get("rules", [{}])[0].get("backendRefs", [])
+                    if route_spec.get("rules") else [])
+        report.check(route_spec.get("hostnames") == [TEAM_PUBLIC_HOST]
+                     and backends
+                     and backends[0].get("port") == 6420,
+                     f"render[{label}] TLSRoute to TLS listener")
+    else:
+        report.check(not gateways and not tls_routes,
+                     f"render[{label}] no Gateway entry by default")
+
+    scan_sensitive(report, label, rendered)
+
+
 def main():
     report = Report()
     print(f"versions: {tool_versions()}")
@@ -268,6 +464,7 @@ def main():
                    if doc]
         check_render(report, label, case_sets, objects)
         strict_validate(report, label, rendered_run.stdout, objects)
+        scan_sensitive(report, label, rendered_run.stdout)
 
     for variant in REJECTED_VARIANTS:
         rejected = run_helm(
@@ -279,6 +476,94 @@ def main():
                           "--namespace", "boards"])
     report.check(no_digest.returncode != 0, "reject[sin-digest]",
                  "helm template unexpectedly succeeded without digest")
+
+    # Team profile (HDB-293): valid renders, then fail-closed
+    # rejections. Gateway API kinds are not in the core schemas, so
+    # the gateway case strict-validates its core subset and relies
+    # on the structural checks in check_team_render for the CRDs.
+    for label, case_sets in TEAM_VALID_CASES:
+        lint = run_helm(["lint", str(CHART), "--strict",
+                         *TEAM_BASE_SETS, *case_sets])
+        report.check(lint.returncode == 0, f"lint[{label}] --strict",
+                     first_line(lint.stderr or lint.stdout))
+        rendered_run = run_helm(
+            ["template", "boards", str(CHART), "--namespace", "boards",
+             *TEAM_BASE_SETS, *case_sets])
+        report.check(rendered_run.returncode == 0, f"render[{label}]",
+                     first_line(rendered_run.stderr))
+        if rendered_run.returncode != 0:
+            continue
+        objects = [doc for doc in yaml.safe_load_all(rendered_run.stdout)
+                   if doc]
+        check_team_render(report, label, objects, rendered_run.stdout)
+        core_objects = [obj for obj in objects
+                        if not str(obj.get("apiVersion", "")).startswith(
+                            GATEWAY_API_PREFIX)]
+        if len(core_objects) != len(objects):
+            core_rendered = yaml.safe_dump_all(core_objects)
+            report.ok(f"strict[{label}] Gateway CRDs structural-only "
+                      "(core schemas do not cover gateway.networking.k8s.io)")
+        else:
+            core_rendered = rendered_run.stdout
+        strict_validate(report, label, core_rendered, core_objects)
+
+    def team_reject(label, sets, needle):
+        run = run_helm(["template", "boards", str(CHART),
+                        "--namespace", "boards", *sets])
+        detail = first_line(run.stderr or run.stdout)
+        report.check(run.returncode != 0 and needle in (run.stderr + run.stdout),
+                     f"reject[{label}]",
+                     detail if run.returncode == 0 else detail[:240])
+
+    team_fields = [item for item in TEAM_BASE_SETS]
+    team_reject("equipo-sin-secreto",
+                [*BASE_SETS, "-f", str(CHART / "values-team.yaml"),
+                 "--set", "team.account=acme", "--set", "team.source=principal",
+                 "--set", "team.projectId=tablero",
+                 "--set", f"team.publicHost={TEAM_PUBLIC_HOST}"],
+                "team.existingSecret")
+    team_reject("equipo-bootstrap", [*team_fields, "--set", "bootstrap=true"],
+                "bootstrap")
+    team_reject("equipo-perfil-browser",
+                [*team_fields, "--set", "profile=browser"], "profile")
+    team_reject("equipo-sin-browser-gated",
+                [*team_fields, "--set", "capabilities.browserApi=false"],
+                "capabilities")
+    team_reject("equipo-replicas-2", [*team_fields, "--set", "replicaCount=2"],
+                "replica")
+    team_reject("equipo-gateway-sin-clase",
+                [*team_fields, "--set", "gateway.enabled=true"], "gateway")
+    team_reject("privado-gateway",
+                [*BASE_SETS, "--set", "gateway.enabled=true",
+                 "--set", "gateway.className=example-passthrough",
+                 "--set", f"gateway.hostname={TEAM_PUBLIC_HOST}"],
+                "Gateway")
+    team_reject("equipo-postgres-cableado",
+                [*team_fields, "--set", "postgres.enabled=true"], "postgres")
+    team_reject("equipo-egress-abierto",
+                [*team_fields, "--set-json",
+                 'networkPolicy.egress=[{"to":[{"port":5432}]}]'], "egress")
+    team_reject("secreto-embebido-clave",
+                [*team_fields, "--set", "team.password=canary-293"],
+                "password")
+    team_reject("secreto-embebido-pem",
+                [*team_fields, "--set",
+                 "team.policyRevision=-----BEGIN-PRIVATE-KEY-----"],
+                "policyRevision")
+
+    # Versioned values must carry references only: every
+    # existingSecret entrypoint stays empty in the chart files and
+    # no PEM or credential literal is versioned.
+    for values_name in ("values.yaml", "values-team.yaml"):
+        text = (CHART / values_name).read_text(encoding="utf-8")
+        scan_sensitive(report, f"fuente:{values_name}", text)
+        leaked = [line.strip() for line in text.splitlines()
+                  if "existingSecret:" in line
+                  and not line.rstrip().endswith("''")
+                  and not line.rstrip().endswith('""')]
+        report.check(not leaked,
+                     f"sensitive[fuente:{values_name}] existingSecret solo nombre vacio en repo",
+                     "; ".join(leaked[:2]))
 
     print(f"RESULT passed={report.passed} failed={len(report.failed)} "
           f"blocked={len(report.blocked)}")

@@ -1,7 +1,9 @@
 {
+  "$schema": "https://json-schema.org/draft/2019-09/schema",
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "profile",
     "replicaCount",
     "image",
     "capabilities",
@@ -13,11 +15,20 @@
     "probes",
     "networkPolicy",
     "authz",
+    "team",
+    "gateway",
+    "postgres",
     "serviceAccount",
     "bootstrap",
     "imagePullSecrets"
   ],
   "properties": {
+    "profile": {
+      "enum": [
+        "private",
+        "team"
+      ]
+    },
     "replicaCount": {
       "enum": [
         1
@@ -60,34 +71,22 @@
       ],
       "properties": {
         "browserApi": {
-          "enum": [
-            true
-          ]
+          "type": "boolean"
         },
         "embeddedClient": {
-          "enum": [
-            true
-          ]
+          "type": "boolean"
         },
         "hostedHttpServer": {
-          "enum": [
-            false
-          ]
+          "type": "boolean"
         },
         "hostedPostgresServer": {
-          "enum": [
-            false
-          ]
+          "type": "boolean"
         },
         "operator": {
-          "enum": [
-            false
-          ]
+          "type": "boolean"
         },
         "mcpStdio": {
-          "enum": [
-            true
-          ]
+          "type": "boolean"
         }
       }
     },
@@ -358,14 +357,16 @@
           ]
         },
         "ingress": {
-          "enum": [
-            []
-          ]
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         },
         "egress": {
-          "enum": [
-            []
-          ]
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         }
       }
     },
@@ -379,6 +380,109 @@
         "existingSecret": {
           "enum": [
             ""
+          ]
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "existingSecret",
+        "account",
+        "source",
+        "projectId",
+        "publicHost",
+        "policyRevision",
+        "port",
+        "adminPort",
+        "codeMode"
+      ],
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        },
+        "account": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+        },
+        "projectId": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
+        },
+        "publicHost": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        },
+        "policyRevision": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "port": {
+          "enum": [
+            6420
+          ]
+        },
+        "adminPort": {
+          "enum": [
+            6421
+          ]
+        },
+        "codeMode": {
+          "enum": [
+            false
+          ]
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "className",
+        "hostname"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        },
+        "hostname": {
+          "type": "string",
+          "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+        }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "host",
+        "port"
+      ],
+      "properties": {
+        "enabled": {
+          "enum": [
+            false
+          ]
+        },
+        "host": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
+        },
+        "port": {
+          "enum": [
+            5432
           ]
         }
       }

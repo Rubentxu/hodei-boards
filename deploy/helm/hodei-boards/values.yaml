@@ -1,18 +1,23 @@
-# Private single-writer profile values.
-#
-# This chart implements only the private rehearsal profile: one
-# replica, a digest-pinned image, a retained persistent volume and
-# access through port-forward (ClusterIP service, empty network
-# policies). values.schema.json rejects every other combination, so
-# the chart cannot describe hosted serving, public exposure or a
-# second writer by accident. The chart holds no secret: any future
-# credential arrives as a reference to an operator-created Secret,
-# never as a versioned value.
+# Chart values for the two deployment profiles (HDB-280 private,
+# HDB-293 team). The default profile is private: one replica, a
+# digest-pinned image, a retained persistent volume and access
+# through port-forward (ClusterIP service, empty network policies).
+# values.schema.json plus the profile guards in
+# templates/_helpers.tpl reject every combination a profile cannot
+# serve, so the chart cannot describe a second writer, an open
+# ingress or a secret value by accident. The chart holds no secret:
+# credentials arrive only as references to operator-created Secrets,
+# never as versioned values. The team profile lives in
+# values-team.yaml (selected with -f); the blocks below stay inert
+# under profile=private and are rejected if activated there.
 #
 # Required operator inputs (no safe default exists on purpose):
 #   image.repository / image.digest  verified OCI reference by digest
 #   bootstrap=true                   only for a fresh, empty volume
 #   persistence.existingClaim        restored volume, with bootstrap off
+#   team.* (profile=team)            see values-team.yaml
+
+profile: private
 
 replicaCount: 1
 
@@ -24,9 +29,9 @@ image:
   digest: ''
   pullPolicy: IfNotPresent
 
-# Capabilities this profile serves. They must match the binary behind
-# GET /api/capabilities; hosted serving and the operator stay off
-# until a separate hosted chart exists.
+# Capabilities the private profile serves. They must match the
+# binary behind GET /api/capabilities; the team profile declares its
+# own set in values-team.yaml and both sets are guard-checked.
 capabilities:
   browserApi: true
   embeddedClient: true
@@ -93,9 +98,47 @@ networkPolicy:
   egress: []
 
 authz:
-  # Pinned empty in this profile: no secret is mounted. A hosted
-  # profile will reference an operator-created Secret by name.
+  # Pinned empty in the private profile: no secret is mounted. The
+  # team profile references its operator-created Secret under
+  # team.existingSecret instead; both names only, never values.
   existingSecret: ''
+
+# Team profile inputs (profile=team; see values-team.yaml). Inert
+# and pinned empty here: activating this block under profile=private
+# fails the render. existingSecret names the operator-created Secret
+# holding identities, tls.crt, tls.key and policy.cedar; account,
+# source, projectId and publicHost are the non-sensitive serve-team
+# registration values. Ports are pinned to the serve-team defaults.
+team:
+  existingSecret: ''
+  account: ''
+  source: ''
+  projectId: ''
+  publicHost: ''
+  policyRevision: team-1
+  port: 6420
+  adminPort: 6421
+  codeMode: false
+
+# Gateway API entry (profile=team only, disabled by default). When
+# enabled, the chart renders a TLS-passthrough Gateway plus a
+# TLSRoute to the pod TLS listener; className and hostname are
+# operator inputs with no safe default. There is no Ingress template
+# in this chart by construction.
+gateway:
+  enabled: false
+  className: ''
+  hostname: ''
+
+# External PostgreSQL topology (HDB-286), declared here and NOT
+# wired yet: serve-team composes an in-memory registry and the
+# local store (HDB-281), so postgres.enabled stays pinned false and
+# egress stays closed. Wiring it is a later composition change that
+# also opens egress to exactly this host and port.
+postgres:
+  enabled: false
+  host: ''
+  port: 5432
 
 serviceAccount:
   create: true
