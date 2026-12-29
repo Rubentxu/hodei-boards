@@ -17,7 +17,8 @@
        "overview",
        "task-creation",
        "task-execution",
-       "task-finalization"
+       "task-finalization",
+       "guided-tours"
       ]
      }
     },

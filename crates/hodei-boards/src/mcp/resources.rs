@@ -18,6 +18,8 @@ const TASK_EXECUTION: &str = include_str!("../../assets/mcp/workflow-task-execut
 const TASK_FINALIZATION: &str = include_str!("../../assets/mcp/workflow-task-finalization.md");
 /// Guide shown when no project is initialized.
 const INIT_REQUIRED: &str = include_str!("../../assets/mcp/init-required.md");
+/// Guide for isolated first-run tours linked to real capabilities.
+const GUIDED_TOURS: &str = include_str!("../../assets/cli-instructions/guided-tours.md");
 
 /// Description of one workflow guide.
 pub(crate) struct Guide {
@@ -34,7 +36,7 @@ pub(crate) struct Guide {
 }
 
 /// The workflow guides of the project surface.
-pub(crate) const GUIDES: [Guide; 4] = [
+pub(crate) const GUIDES: [Guide; 5] = [
     Guide {
         uri: "backlog://workflow/overview",
         name: "Backlog Workflow Overview",
@@ -63,6 +65,13 @@ pub(crate) const GUIDES: [Guide; 4] = [
         text: TASK_FINALIZATION,
         tool_text: TASK_FINALIZATION,
     },
+    Guide {
+        uri: "backlog://workflow/guided-tours",
+        name: "Guided Tours",
+        description: "Isolated first-run tours linked to real capabilities",
+        text: GUIDED_TOURS,
+        tool_text: GUIDED_TOURS,
+    },
 ];
 
 /// Returns the guide of an instruction key.
@@ -71,7 +80,8 @@ pub(crate) fn guide_by_key(key: &str) -> Option<&'static Guide> {
         "backlog://workflow/overview" => key == "overview",
         "backlog://workflow/task-creation" => key == "task-creation",
         "backlog://workflow/task-execution" => key == "task-execution",
-        _ => key == "task-finalization",
+        "backlog://workflow/task-finalization" => key == "task-finalization",
+        _ => key == "guided-tours",
     })
 }
 

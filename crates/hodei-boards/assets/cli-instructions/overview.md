@@ -33,6 +33,7 @@ Read the matching guide before taking these actions; this overview does not repl
 - `backlog instructions task-creation` — before creating or splitting tasks
 - `backlog instructions task-execution` — before planning, changing status or assignee, adding notes, or implementing
 - `backlog instructions task-finalization` — before checking acceptance criteria, writing final summaries, or marking work finished
+- `backlog instructions guided-tours` — isolated first-run tours (question to decision, agent to receipt) linked to real capabilities
 
 Use `backlog <command> --help` before unfamiliar operations. Help describes fields, output, and examples.
 
