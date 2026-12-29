@@ -881,9 +881,14 @@ fn tier_paired_perf_trial() {
                     let started = Instant::now();
                     let simulation = simulate_plan(&project, &binding, &items, &claims, NOW, None)
                         .expect("trial simulate");
-                    assert_eq!(
-                        simulation["planId"].as_str().expect("plan id"),
-                        plan_id.as_str()
+                    // Each simulate mints its own plan id; the
+                    // warm-up plan captured above is the one
+                    // applied at the end, as in the phase test.
+                    assert!(
+                        simulation["planId"]
+                            .as_str()
+                            .is_some_and(|id| !id.is_empty()),
+                        "simulate must return a plan id"
                     );
                     started.elapsed().as_micros() as u64
                 }
