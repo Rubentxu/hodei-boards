@@ -104,6 +104,58 @@ instalador (y de backup/restore), sin red. Otras plataformas quedan
 fuera de lo operado hasta tener evidencia propia; el instalador las
 rechaza por el chequeo de triple.
 
+## Plataformas y canales (HDB-303)
+
+La política por plataforma vive en
+[`platforms.json`](platforms.json) (`hdb303-platforms/1`): por cada
+plataforma declara su paquete, su triple y requisitos
+(glibc/Python/red), su estado, su runner nativo y prueba nativa, y
+su requisito de firma. `make_package.py` estampa esa declaración en
+el `package-manifest.json` de cada paquete (emparejada por el triple
+del recibo build-once; un triple no declarado aborta), y
+`scripts/publish_staging.py` estampa la misma política en el índice
+firmado de candidata (HDB-296). Decisiones de esta tarea:
+
+- **Orden de prioridad de expansión:** primero Linux arm64 nativo;
+  después macOS o Windows según la demanda demostrada de usuarios.
+  `linux/amd64` ya está soportada y no entra en la cola.
+- **Qué significa «anunciada»:** una plataforma solo se anuncia
+  (`supported`) con runner nativo **y** prueba de
+  instalación+MCP+SDK+retirada en verde registrada
+  (`nativeTest.result = PASS` con evidencia). Un build cruzado o
+  una ejecución bajo QEMU nunca cuentan como prueba nativa.
+- **Guarda de canal (AC2):** todo movimiento que escriba el puntero
+  `stable` (`init`/`promote`/`revoke` en
+  `scripts/promote_channel.py`, y la verificación de consumo en
+  `scripts/verify_channel.py`) exige que las plataformas declaradas
+  por la candidata sean todas `supported` con prueba nativa
+  registrada. Una plataforma `experimental` (o no anunciada, o
+  `supported` sin prueba) aborta antes de mover ninguna etiqueta;
+  en `rc` sí puede circular. Los índices anteriores a HDB-303 (sin
+  snapshot) son la baseline linux/amd64 y siguen pasando.
+- **Firma por plataforma:** no hay firma de producción para ninguna
+  plataforma. En `linux/amd64` existe el carril efímero de ejercicio
+  HDB-291/296/300 (cosign; clave fuera del repo, destruida tras el
+  ejercicio) para el índice de staging y la promoción, y la
+  integridad del paquete se fija por manifiesto SHA-256 + recibo
+  build-once. Para el resto de plataformas se declara expresamente
+  «sin firma de producción».
+- **Estado hoy (host x86_64, sin hardware ajeno):** `linux/amd64`
+  soportada (prueba nativa en
+  `compat/evidence/hdb-303/`); `linux/arm64` experimental (sin
+  runner nativo; el cruce GNU no es viable aquí sin sysroot glibc
+  aarch64 — detalle en la evidencia); `macos/arm64` y
+  `windows/amd64` no anunciadas. Imagen OCI multi-arquitectura:
+  `deploy/oci/multiarch.json` (amd64 soportada; arm64 preparada con
+  su digest base, build NOT_RUN).
+- **Procedimiento reproducible por plataforma:**
+  `python3 packaging/run_platform_exercise.py --triple <triple>`
+  ejecuta build-once → paquete → instalación → MCP → SDK
+  (documento discover) → rollback → desinstalación con proyecto
+  centinela. Si el triple pedido no es el del host, escribe un
+  recibo NOT_RUN y sale con código 3 sin construir: es el chequeo
+  a correr tal cual en un runner nativo futuro.
+
 ## Pruebas
 
 ```sh

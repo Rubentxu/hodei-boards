@@ -56,6 +56,18 @@ Promotion rules:
 - ``revoke`` restores the stable pointer to the previous stable
   value recorded in the history and records its reason; it is
   only allowed directly after a promotion.
+- Platform guard (HDB-303, AC2): every movement that writes the
+  ``stable`` pointer (``init`` / ``promote`` / ``revoke``) requires
+  the candidate index's stamped platform snapshot
+  (``scripts/platform_guard.py``) to declare only ``supported``
+  platforms with a registered green native test. An experimental
+  (cross-built, never natively tested) or not-announced platform
+  aborts with ``reason=experimental-platform-stable-forbidden``
+  (resp. ``platform-not-announced-stable-forbidden`` /
+  ``platform-native-test-missing``) before any tag moves. ``rc``
+  is unaffected: experimental candidates may circulate there.
+  Indexes published before HDB-303 (no snapshot) are the
+  linux/amd64 baseline and pass.
 
 External publication to GitHub Releases or npm is NOT_RUN: no
 credentials exist for them (declared since HDB-284). The
@@ -77,6 +89,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from platform_guard import evaluate_stable_guard  # noqa: E402
 from publish_staging import INDEX_SCHEMA, MANIFEST_MEDIA, manifest_bytes, sign_index_bytes  # noqa: E402
 from staging_client import (  # noqa: E402
     EMPTY_CONFIG_BYTES,
@@ -242,6 +255,19 @@ def load_tested_candidate(client, prefix, version, index_manifest_digest):
                 f"{entry.get('kind')} manifest {entry['manifest_digest']} missing: {exc.detail}",
             ) from exc
     return index
+
+
+def check_stable_platform_guard(index):
+    """Refuse any stable-bound candidate that is not fully supported.
+
+    Evaluates the platform snapshot stamped into the signed index at
+    publish time (HDB-303). Legacy indexes without a snapshot are
+    the linux/amd64 baseline and pass (see platform_guard).
+    """
+    allowed, reason, detail = evaluate_stable_guard(index.get("platforms"))
+    if not allowed:
+        raise ChannelError(reason, detail)
+    return reason
 
 
 def channel_repo(prefix):
@@ -420,7 +446,8 @@ def action_init(args):
             "stable-version-not-final",
             f"initial stable version {args.version!r} is not a final version",
         )
-    load_tested_candidate(client, prefix, args.version, args.index_manifest_digest)
+    index = load_tested_candidate(client, prefix, args.version, args.index_manifest_digest)
+    check_stable_platform_guard(index)
     channels = {"rc": None, "stable": pointer(args.version, args.index_manifest_digest)}
     return write_movement(
         args, client, prefix, "init", channels, args.version, args.index_manifest_digest
@@ -469,7 +496,8 @@ def action_promote(args):
     if stable and stable.get("index_manifest_digest") == digest:
         raise ChannelError("already-promoted", f"{version} is already the stable pointer")
     # Re-validate the exact bytes being promoted are still the tested ones.
-    load_tested_candidate(client, prefix, version, digest)
+    index = load_tested_candidate(client, prefix, version, digest)
+    check_stable_platform_guard(index)
     new_channels = {"rc": rc, "stable": pointer(version, digest)}
     return write_movement(args, client, prefix, "promote", new_channels, version, digest)
 
@@ -494,7 +522,8 @@ def action_revoke(args):
         raise ChannelError("nothing-to-revoke", "no previous stable pointer in history")
     version = target.get("version") or ""
     digest = target.get("index_manifest_digest") or ""
-    load_tested_candidate(client, prefix, version, digest)
+    index = load_tested_candidate(client, prefix, version, digest)
+    check_stable_platform_guard(index)
     channels = {"rc": (doc.get("channels") or {}).get("rc"), "stable": target}
     return write_movement(
         args, client, prefix, "revoke", channels, version, digest, reason=reason

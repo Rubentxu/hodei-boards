@@ -32,6 +32,18 @@ or publishing aborts before signing. The index bundle rides as
 the second layer of the index manifest, so a consumer needs no
 side channel to locate the signature.
 
+Per-platform declaration (HDB-303): the index stamps a snapshot of
+``packaging/platforms.json`` for every platform the candidate
+provides (derived from the build receipt target triple, override
+with repeated ``--platform-id``; policy file via
+``--platforms-file``). An undeclared target triple aborts before
+anything is written. The snapshot is policy metadata inside the
+signed bytes — identity (the NOOP/conflict map) stays the artifact
+digests, receipt, source SHA and trust root — and the channel
+guard in ``scripts/promote_channel.py`` refuses to place a
+candidate whose declared platforms are not all supported with a
+registered native test into ``stable``.
+
 ``gc`` mode implements the cleanup policy
 (``compat/evidence/hdb-296/cleanup-policy.md``): indexes, receipts
 and provenances of retained versions are never removed; only
@@ -56,6 +68,13 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from platform_guard import (  # noqa: E402
+    PlatformError,
+    default_platforms_path,
+    derive_platform_ids,
+    load_platforms,
+    snapshot_for,
+)
 from staging_client import (  # noqa: E402
     EMPTY_CONFIG_BYTES,
     RegistryClient,
@@ -327,6 +346,14 @@ def publish(args):
     entries, receipt, receipt_digest, meta_repo = prepare_artifacts(
         client, prefix, args.artifact, args.build_receipt
     )
+    try:
+        platforms_doc = load_platforms(
+            args.platforms_file or default_platforms_path()
+        )
+        platform_ids = args.platform_id or derive_platform_ids(platforms_doc, receipt)
+        platforms_snapshot = snapshot_for(platforms_doc, platform_ids)
+    except PlatformError as exc:
+        raise PublishError(exc.reason, exc.detail) from exc
     candidate = {e["kind"]: e["blob_digest"] for e in entries}
     candidate["__image__"] = args.oci_image_manifest_digest
     candidate["__receipt__"] = receipt_digest
@@ -422,6 +449,7 @@ def publish(args):
         "build_receipt": build_ref,
         "trust": trust,
         "artifacts": index_artifacts,
+        "platforms": platforms_snapshot,
     }
     if args.oci_image_manifest_digest:
         index["image"] = {
@@ -575,6 +603,11 @@ def main(argv=None):
     pub.add_argument("--artifact", action="append", required=True,
                      help="kind=artifact:provenance:bundle:sbom[:artifact_bundle]")
     pub.add_argument("--oci-image-manifest-digest", default=None)
+    pub.add_argument("--platforms-file", default=None,
+                     help="platforms policy JSON (default: packaging/platforms.json)")
+    pub.add_argument("--platform-id", action="append", default=None,
+                     help="platform id this candidate provides (repeatable; "
+                          "default: derived from the build receipt target)")
     pub.add_argument("--trust-pub", required=True)
     pub.add_argument("--trust-pin", required=True)
     pub.add_argument("--cosign-key", required=True)

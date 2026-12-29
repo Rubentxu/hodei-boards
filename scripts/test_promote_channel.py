@@ -11,7 +11,11 @@ revocation back to the previous stable pointer, and the negatives
 (untested digest, promotion without a registered approval,
 promotion without a usable signing key, prerelease rename,
 publisher credential on the consumer lane, tampered channel
-signature). Every positive consumer check runs the pull-only
+signature). A closing HDB-303 section exercises the platform
+guard (AC2): an experimental linux/arm64 candidate enters rc but
+its promotion to stable aborts, while the same platform marked
+supported with a registered native test promotes and verifies.
+Every positive consumer check runs the pull-only
 verify_channel.py in a fresh process under a dead proxy.
 
 Run with: python3 scripts/test_promote_channel.py
@@ -142,7 +146,7 @@ def sign_artifact(ctx, artifact, tag):
     return provenance, bundle, sbom
 
 
-def publish_candidate(ctx, version):
+def publish_candidate(ctx, version, publish_extra=()):
     safe = version.replace("-", "_")
     chart_path = make_chart_tgz(ctx["work"] / f"chart-{safe}.tgz", version)
     generic_path = ctx["work"] / f"generic-{safe}.bin"
@@ -159,6 +163,7 @@ def publish_candidate(ctx, version):
         "--artifact", f"generic={generic[0]}:{generic[1]}:{generic[2]}:{generic[3]}",
         "--trust-pub", str(ctx["pub"]), "--trust-pin", str(ctx["pin"]),
         "--cosign-key", str(ctx["key"]),
+        *publish_extra,
     ])
     check(f"publish-{safe}", proc.returncode == 0 and "HDB296-PASS" in proc.stdout,
           (proc.stdout + proc.stderr).strip()[:250])
@@ -419,6 +424,73 @@ def main():
               proc.returncode == 0 and field(proc.stdout, "movement") == "revoke",
               (proc.stdout + proc.stderr).strip()[:350])
 
+        # --- HDB-303 platform guard: experimental never reaches stable ---
+        # seq 8: linux/arm64 experimental candidate may enter rc...
+        digest_exp = publish_candidate(
+            ctx, "0.4.0", publish_extra=["--platform-id", "linux/arm64"])
+        proc = channel_cmd(
+            ctx, "set-rc",
+            approval_file(ctx, "rc04exp", "set-rc", "0.4.0", digest_exp, 12),
+            notes_file(ctx, "rc04exp", "Experimental arm64 candidate enters rc."), 12,
+            version="0.4.0", digest=digest_exp)
+        check("set-rc-arm64-experimental", proc.returncode == 0
+              and field(proc.stdout, "seq") == "8",
+              (proc.stdout + proc.stderr).strip()[:250])
+        # ...but promotion to stable must abort before any tag moves.
+        proc = channel_cmd(
+            ctx, "promote",
+            approval_file(ctx, "prom04exp", "promote", "0.4.0", digest_exp, 13),
+            notes_file(ctx, "prom04exp", "Must abort: experimental platform."), 13)
+        check("promote-arm64-experimental-aborts",
+              proc.returncode == 1
+              and "experimental-platform-stable-forbidden" in proc.stderr,
+              (proc.stdout + proc.stderr).strip()[:300])
+        proc = verify_channel(ctx, "consumer-after-arm64-abort",
+                              version="0.2.0", digest=final02)
+        check("stable-still-0.2.0-after-arm64-abort",
+              proc.returncode == 0 and field(proc.stdout, "channel_seq") == "8",
+              (proc.stdout + proc.stderr).strip()[:300])
+
+        # seq 9/10: same platform, now supported with a registered native
+        # test in a temporary policy copy -> promotion passes the guard.
+        policy = json.loads(
+            (REPO / "packaging/platforms.json").read_text(encoding="utf-8"))
+        for entry in policy["platforms"]:
+            if entry["id"] == "linux/arm64":
+                entry["status"] = "supported"
+                entry["nativeTest"] = {
+                    "result": "PASS",
+                    "evidence": "compat/evidence/hdb-303/receipt.json",
+                }
+        supported_policy = work / "platforms-supported.json"
+        supported_policy.write_text(json.dumps(policy, indent=2, sort_keys=True) + "\n")
+        digest_sup = publish_candidate(
+            ctx, "0.5.0",
+            publish_extra=["--platform-id", "linux/arm64",
+                           "--platforms-file", str(supported_policy)])
+        proc = channel_cmd(
+            ctx, "set-rc",
+            approval_file(ctx, "rc05sup", "set-rc", "0.5.0", digest_sup, 14),
+            notes_file(ctx, "rc05sup", "Supported arm64 candidate (native PASS) enters rc."), 14,
+            version="0.5.0", digest=digest_sup)
+        check("set-rc-arm64-supported", proc.returncode == 0
+              and field(proc.stdout, "seq") == "9",
+              (proc.stdout + proc.stderr).strip()[:250])
+        proc = channel_cmd(
+            ctx, "promote",
+            approval_file(ctx, "prom05sup", "promote", "0.5.0", digest_sup, 15),
+            notes_file(ctx, "prom05sup", "Promote supported arm64 0.5.0 to stable."), 15)
+        check("promote-arm64-supported-passes-guard",
+              proc.returncode == 0 and field(proc.stdout, "seq") == "10"
+              and field(proc.stdout, "stable_digest") == digest_sup,
+              (proc.stdout + proc.stderr).strip()[:300])
+        proc = verify_channel(ctx, "consumer-stable-0.5.0",
+                              version="0.5.0", digest=digest_sup)
+        check("consumer-stable-arm64-supported",
+              proc.returncode == 0
+              and field(proc.stdout, "platform_guard") == "platforms-supported",
+              (proc.stdout + proc.stderr).strip()[:350])
+
         # Consumer lane refuses the publisher credential outright.
         proc = verify_channel(ctx, "consumer-pubcred",
                               token=stack.token_files["publisher"])
@@ -446,10 +518,10 @@ def main():
         check("tampered-signature-rejected-by-consumer",
               proc.returncode == 1 and "channel-signature-invalid" in proc.stderr,
               (proc.stdout + proc.stderr).strip()[:300])
-        proc = verify_channel(ctx, "consumer-final", version="0.2.0", digest=final02)
+        proc = verify_channel(ctx, "consumer-final", version="0.5.0", digest=digest_sup)
         check("stable-untouched-by-tamper-tag", proc.returncode == 0,
               (proc.stdout + proc.stderr).strip()[:250])
-        print("HDB300-LANE-PASS init/set-rc/promote/prerelease-abort/final/revoke/tampered/negatives")
+        print("HDB300-LANE-PASS init/set-rc/promote/prerelease-abort/final/revoke/tampered/negatives/platform-guard")
         return 0
     except Failure:
         return 1

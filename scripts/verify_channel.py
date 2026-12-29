@@ -20,7 +20,11 @@ is HTTP to the local staging registry). It:
    document (the movement that last set this channel names an
    approval id that exists in the register with the same version
    and digest) and, for ``stable``, that the version is a final
-   version with no prerelease/build suffix;
+   version with no prerelease/build suffix and that the candidate
+   index's platform snapshot (HDB-303) declares only supported
+   platforms with a registered native test — an experimental or
+   not-announced platform behind ``stable`` is rejected here too,
+   even if it somehow got promoted;
 5. downloads the pointed candidate *by index manifest digest*
    through the real HDB-296 consumer lane
    (``scripts/verify_staging.py`` with the consumer credential):
@@ -46,6 +50,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from platform_guard import evaluate_stable_guard  # noqa: E402
 from promote_channel import CHANNEL_SCHEMA, FINAL_VERSION, channel_repo  # noqa: E402
 from staging_client import RegistryClient, RegistryError, load_token_file  # noqa: E402
 
@@ -186,6 +191,36 @@ def check_registered_approval(doc, channel, entry):
     )
 
 
+def check_stable_platforms(client, prefix, digest):
+    """Reject a stable pointer whose candidate declares unsupported platforms.
+
+    Reads the signed candidate index by digest (pull-only) and
+    evaluates its stamped platform snapshot (HDB-303). Legacy
+    indexes without a snapshot pass (linux/amd64 baseline).
+    """
+    index_repo = f"{prefix}/index"
+    try:
+        body, served, _mt = client.get_manifest(index_repo, digest)
+    except RegistryError as exc:
+        raise VerifyChannelError(
+            "candidate-missing", f"candidate index {digest} not found: {exc.detail}"
+        ) from exc
+    if served != digest:
+        raise VerifyChannelError(
+            "candidate-mismatch", f"served index {served} != pointed {digest}"
+        )
+    manifest = json.loads(body.decode("utf-8"))
+    layers = manifest.get("layers") or []
+    if not layers:
+        raise VerifyChannelError("candidate-invalid", "candidate index has no layers")
+    index_bytes = client.download_blob(index_repo, layers[0]["digest"])
+    index = json.loads(index_bytes.decode("utf-8"))
+    allowed, reason, detail = evaluate_stable_guard(index.get("platforms"))
+    if not allowed:
+        raise VerifyChannelError(reason, detail)
+    return reason
+
+
 def verify_candidate(args, digest):
     verify = repo_root() / "scripts" / "verify_staging.py"
     proc = subprocess.run(
@@ -232,6 +267,9 @@ def verify(args, client):
             "digest-mismatch", f"channel digest {digest} != expected {args.expected_digest}"
         )
     movement, approval = check_registered_approval(doc, args.channel, entry)
+    platform_guard_reason = None
+    if args.channel == "stable":
+        platform_guard_reason = check_stable_platforms(client, prefix, digest)
     candidate_line = verify_candidate(args, digest)
     rc_entry = channels.get("rc") or {}
     print(
@@ -240,7 +278,8 @@ def verify(args, client):
         f"channel_manifest={manifest_digest} "
         f"rc_version={rc_entry.get('version')} rc_digest={rc_entry.get('index_manifest_digest')} "
         f"approval={approval.get('id')} approver={approval.get('approver')} "
-        f"movement={movement.get('action')} candidate={candidate_line[:400]}"
+        f"movement={movement.get('action')} platform_guard={platform_guard_reason} "
+        f"candidate={candidate_line[:400]}"
     )
     return 0
 

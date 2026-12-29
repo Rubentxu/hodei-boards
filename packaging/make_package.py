@@ -27,6 +27,14 @@ touching the destination. An operator who needs an external anchor
 pins the SHA-256 of ``package-manifest.json`` out of band; this script
 prints it. No key material is created or stored anywhere.
 
+The package manifest also stamps the per-platform declaration of
+``packaging/platforms.json`` (HDB-303) matched by the receipt target
+triple: platform id, support status, native-test registration and
+the platform's signing requirement. An undeclared triple aborts
+before anything is written; the installer still enforces the exact
+triple/glibc match, so an experimental platform's package never
+installs on a foreign host by accident.
+
 Usage:
     python3 packaging/make_package.py \
         --binary <target/x86_64-unknown-linux-gnu/release/hodei-boards> \
@@ -46,6 +54,11 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "scripts")
+)
+from platform_guard import PlatformError, load_platforms, platform_by_triple  # noqa: E402
 
 VERSION_LINE = re.compile(
     r"^hodei-boards (?P<version>\S+) "
@@ -97,7 +110,7 @@ def copy_preserving(src, dst, mode=None):
         dst.chmod(mode)
 
 
-def build_package(repo, binary, receipt_path, out_dir):
+def build_package(repo, binary, receipt_path, out_dir, platforms_path=None):
     """Assemble the package tree; return the manifest dict."""
     repo = Path(repo)
     binary = Path(binary)
@@ -142,6 +155,21 @@ def build_package(repo, binary, receipt_path, out_dir):
             "identity-mismatch",
             f"binary identity {identity} does not match receipt "
             f"version={receipt.get('version')} source_sha={source_sha[:12]}",
+        )
+
+    # Per-platform declaration (HDB-303): fail closed on an undeclared
+    # triple before the output directory is created.
+    policy_path = Path(platforms_path) if platforms_path else repo / "packaging" / "platforms.json"
+    try:
+        platforms_doc = load_platforms(policy_path)
+    except PlatformError as exc:
+        raise PackageError(exc.reason, exc.detail) from exc
+    platform_entry = platform_by_triple(platforms_doc, receipt.get("target", ""))
+    if platform_entry is None:
+        raise PackageError(
+            "platform-unknown",
+            f"receipt target {receipt.get('target')!r} is not declared in "
+            f"{policy_path}; refusing to package an undeclared platform",
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -195,13 +223,18 @@ def build_package(repo, binary, receipt_path, out_dir):
         "profile": "release",
         "versionLabel": f"{version}-{revision}",
         "platform": {
-            "os": "linux",
-            "arch": "x86_64",
+            "id": platform_entry["id"],
+            "os": platform_entry["os"],
+            "arch": platform_entry["arch"],
             "targetTriple": receipt["target"],
+            "status": platform_entry["status"],
+            "nativeTest": platform_entry.get("nativeTest"),
+            "signingProduction": (platform_entry.get("signing") or {}).get("production"),
+            "platformsPolicy": "packaging/platforms.json (hdb303-platforms/1)",
         },
         "requirements": {
-            "os": "linux",
-            "arch": "x86_64",
+            "os": platform_entry["os"],
+            "arch": platform_entry["arch"],
             "targetTriple": receipt["target"],
             "glibcRequired": receipt["glibc_required"],
             "glibcBasis": receipt.get("glibc_required_basis"),
@@ -271,9 +304,17 @@ def main(argv=None):
         default=str(Path(__file__).resolve().parent.parent),
         help="repository root holding assets and packaging/",
     )
+    parser.add_argument(
+        "--platforms-file",
+        default=None,
+        help="platforms policy JSON (default: <repo>/packaging/platforms.json)",
+    )
     args = parser.parse_args(argv)
     try:
-        manifest = build_package(args.repo, args.binary, args.receipt, args.out)
+        manifest = build_package(
+            args.repo, args.binary, args.receipt, args.out,
+            platforms_path=args.platforms_file,
+        )
     except PackageError as exc:
         print(f"HDB283-FAIL reason={exc.reason} detail={exc.detail}", file=sys.stderr)
         return 1
@@ -282,6 +323,7 @@ def main(argv=None):
         "HDB283-PASS package "
         f"version={manifest['version']} revision={manifest['revision']} "
         f"target={manifest['platform']['targetTriple']} "
+        f"platform={manifest['platform']['id']} status={manifest['platform']['status']} "
         f"glibc_required={manifest['requirements']['glibcRequired']} "
         f"files={len(manifest['files'])} "
         f"manifest_sha256={sha256_file(manifest_path)}"
