@@ -403,3 +403,33 @@ async fn hdb227_mixed_batch_projects_unrevised_as_indeterminate_and_empty_batch_
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn comment_timestamp_uses_the_frozen_preview_clock() {
+    let root = unique_project("frozen-comment");
+    let path = write_task(&root, "TASK-1", "Original");
+    let project = project(&root);
+    let at = hodei_boards_backlog::locks::format_utc_seconds(1_700_000_000);
+    let input = || EditTaskInput {
+        comments_append: vec!["first".into(), "second".into()],
+        frozen_updated_date: Some(at.clone()),
+        ..EditTaskInput::default()
+    };
+    let preview = hodei_boards_backlog::mutate::preview_edit_task_with_visible_ids(
+        &project,
+        "TASK-1",
+        input(),
+        None,
+    )
+    .expect("preview comments");
+    assert_eq!(preview.task.comments.len(), 2);
+    for comment in &preview.task.comments {
+        assert_eq!(comment.created_date, at);
+    }
+    let mut edit = input();
+    edit.expected_revision = Some(preview.original_revision);
+    let _written = edit_task(&project, "TASK-1", edit).expect("apply comments");
+    let actual = fs::read_to_string(path).expect("persisted task");
+    assert_eq!(Some(actual), preview.proposed_content);
+    let _ = fs::remove_dir_all(&root);
+}
