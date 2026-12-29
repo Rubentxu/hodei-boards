@@ -1,0 +1,64 @@
+{
+  "binaryVersion": "hodei-boards 0.1.0 (revision e3a93337f081, profile release)",
+  "head": "e3a93337f081b5a3b6e86db9fe4ef7065eec0624",
+  "negativeTeamStable": {
+    "errors": [
+      "stable-blocked team: required capability absent or false: hostedHttpServer",
+      "stable-blocked team: required capability absent or false: hostedPostgresServer"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
+  "negativeUnknownRevision": {
+    "errors": [
+      "stable-blocked local: revision unknown or dirty",
+      "stable-blocked local: binary revision mismatches expected HEAD"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
+  "positive": {
+    "capabilitiesSource": "external",
+    "discover": {
+      "count": 52,
+      "profile": "local",
+      "revisionCarriedByDocument": false,
+      "schemaVersion": 1
+    },
+    "errors": [],
+    "exitCode": 0,
+    "profiles": [
+      {
+        "channel": "candidate",
+        "id": "local",
+        "stableBlocked": []
+      },
+      {
+        "channel": "candidate",
+        "id": "private",
+        "stableBlocked": []
+      },
+      {
+        "channel": "dev",
+        "id": "team",
+        "stableBlocked": []
+      }
+    ],
+    "revision": {
+      "api": "e3a93337f081",
+      "binary": "e3a93337f081",
+      "dirty": false,
+      "expectedHead": "e3a93337f081b5a3b6e86db9fe4ef7065eec0624",
+      "known": true
+    },
+    "verdict": "PASS"
+  },
+  "readyz": {
+    "initialized": true,
+    "ready": true,
+    "revision": "e3a93337f081",
+    "store": "ok",
+    "version": "0.1.0"
+  },
+  "task": "HDB-275"
+}

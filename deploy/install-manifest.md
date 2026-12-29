@@ -65,8 +65,8 @@ Comando reproducible (sin secretos; solo loopback si se pide la API):
 
 ```sh
 cargo build --offline --release -p hodei-boards
-python3 deploy/validate_install_manifest.py \
-  --binary target/release/hodei-boards
+BIN="$(cargo metadata --format-version 1 --no-deps | jq -r .target_directory)/release/hodei-boards"
+python3 deploy/validate_install_manifest.py --binary "$BIN"
 python3 -m unittest deploy.test_validate_install_manifest
 ```
 
