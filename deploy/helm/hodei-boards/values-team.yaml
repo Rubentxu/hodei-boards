@@ -1,0 +1,90 @@
+# Team profile values (HDB-293): authorized serve-team server.
+#
+# Select with -f next to the chart values, for example:
+#
+#   helm template boards deploy/helm/hodei-boards \
+#     -f deploy/helm/hodei-boards/values-team.yaml \
+#     --set image.repository=<registro>/<ruta> \
+#     --set-string image.digest=sha256:<64 hex> \
+#     --set team.existingSecret=<nombre-del-secret> \
+#     --set team.account=<cuenta> --set team.source=<fuente> \
+#     --set team.projectId=<segmento> \
+#     --set team.publicHost=<host-publico>
+#
+# No sensitive value lives in this file or in any release value: the
+# operator creates ONE Secret (for example with kubectl create
+# secret generic ... --from-file=identities=... --from-file=tls.crt=...
+# --from-file=tls.key=... --from-file=policy.cedar=...) holding the
+# identity digests file, the TLS certificate chain and key, and the
+# Cedar policy bundle. The chart only references its name
+# (team.existingSecret, required and non-empty: rendering without it
+# fails closed) and mounts it read-only at /run/secrets/hodei-boards.
+# Rotating credentials means replacing that Secret content and
+# restarting the pod (kubectl rollout restart); the release itself
+# never changes. The empty fields below are deliberate: without them
+# the render refuses to describe a team server.
+#
+# Declared topology, without pretending more: serve-team (HDB-281)
+# registers its source and project in an in-memory registry at
+# startup and serves the filesystem corpus and local store from the
+# data volume, which is why this profile keeps a single replica. The
+# external PostgreSQL layer (HDB-286, migrator and runtime roles
+# separated) is declared under postgres: but not wired into this
+# process yet, so egress stays closed; see deploy/postgres/README.md.
+
+profile: team
+
+capabilities:
+  # The gated browser and the hosted router share one TLS listener
+  # and one authorization core in serve-team. PostgreSQL stays off
+  # until the composition wires it; there is no stdio MCP here.
+  browserApi: true
+  embeddedClient: true
+  hostedHttpServer: true
+  hostedPostgresServer: false
+  operator: false
+  mcpStdio: false
+
+# No bootstrap in this profile: the image entrypoint refuses a
+# missing project, so the operator restores the project checkout
+# into the data volume first. Local init plus the single-user
+# browser command are the private profile, never this one.
+bootstrap: false
+
+team:
+  existingSecret: ''
+  account: ''
+  source: ''
+  projectId: ''
+  publicHost: ''
+  policyRevision: team-1
+  port: 6420
+  adminPort: 6421
+  # Code Mode (HDB-289) needs a Podman worker environment this pod
+  # does not have; the profile stays disabled and fails if asked.
+  codeMode: false
+
+# Optional Gateway API entry, disabled by default: no Gateway,
+# TLSRoute or Ingress is rendered unless the operator enables this
+# and supplies className and hostname. The entry is TLS
+# passthrough: serve-team terminates TLS itself with the Secret
+# certificate, end to end.
+gateway:
+  enabled: false
+  className: ''
+  hostname: ''
+
+postgres:
+  enabled: false
+  host: ''
+  port: 5432
+
+networkPolicy:
+  enabled: true
+  # Deny by default until the operator writes the exact gateway (or
+  # client) rule; see deploy/oci/README.md, HDB-293 section.
+  ingress: []
+  egress: []
+
+authz:
+  existingSecret: ''

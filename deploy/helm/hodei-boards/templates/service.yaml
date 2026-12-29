@@ -1,3 +1,4 @@
+{{- $team := eq (.Values.profile | default "private") "team" }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,8 +9,19 @@ spec:
   type: {{ .Values.service.type }}
   selector:
     {{- include "hodei-boards.selectorLabels" . | nindent 4 }}
+  {{- if $team }}
+  {{- /* Only the public TLS listener is exposed. The loopback admin
+         listener (diagnostics and its health endpoint) has no
+         Service port and stays inside the pod. */}}
+  ports:
+    - name: https
+      port: {{ .Values.team.port }}
+      targetPort: https
+      protocol: TCP
+  {{- else }}
   ports:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP
+  {{- end }}

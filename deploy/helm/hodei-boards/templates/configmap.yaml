@@ -9,4 +9,8 @@ data:
   # secretos). La autoridad en tiempo de ejecucion es el propio
   # binario: GET /api/capabilities.
   capabilities.json: {{ .Values.capabilities | toJson | quote }}
+  {{- if eq (.Values.profile | default "private") "team" }}
+  servingProfile: "team"
+  {{- else }}
   servingProfile: "local"
+  {{- end }}

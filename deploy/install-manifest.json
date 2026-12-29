@@ -69,7 +69,7 @@
         {
           "kind": "helm-chart",
           "descriptor": "deploy/helm/hodei-boards",
-          "sha256": "8cde1d2ac448127dc639e02197d539e294c151d15f64f9dd0c0b4f8e435f41d7"
+          "sha256": "6f01002a2228ad608abf3991d232dd24a065d9dd16ca0626c0598b9cd4207c6b"
         },
         {
           "kind": "oci-image",
@@ -100,7 +100,7 @@
         {
           "kind": "helm-chart",
           "descriptor": "deploy/helm/hodei-boards",
-          "sha256": "8cde1d2ac448127dc639e02197d539e294c151d15f64f9dd0c0b4f8e435f41d7"
+          "sha256": "6f01002a2228ad608abf3991d232dd24a065d9dd16ca0626c0598b9cd4207c6b"
         },
         {
           "kind": "oci-image",

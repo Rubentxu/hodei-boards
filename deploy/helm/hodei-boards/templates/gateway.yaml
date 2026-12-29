@@ -1,0 +1,36 @@
+{{- if and (eq (.Values.profile | default "private") "team") .Values.gateway.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "hodei-boards.fullname" . }}
+  labels:
+    {{- include "hodei-boards.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ .Values.gateway.className | quote }}
+  listeners:
+    - name: https
+      port: 443
+      protocol: TLS
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: {{ include "hodei-boards.fullname" . }}
+  labels:
+    {{- include "hodei-boards.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ include "hodei-boards.fullname" . }}
+      sectionName: https
+  hostnames:
+    - {{ .Values.gateway.hostname | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ include "hodei-boards.fullname" . }}
+          port: {{ .Values.team.port }}
+{{- end }}
