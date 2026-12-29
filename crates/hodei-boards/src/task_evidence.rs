@@ -244,15 +244,13 @@ pub fn add_evaluation(
 /// actor comes explicitly from the caller surface (`--accept-by`,
 /// tool argument, request body), never from task fields.
 pub fn local_acceptor(actor: &str) -> Result<VerifiedPrincipal, EvidenceStoreError> {
-    let subject = actor.trim();
-    if subject.is_empty() || subject.chars().any(char::is_control) {
-        return Err(EvidenceError::InvalidField("acceptor").into());
-    }
-    Ok(VerifiedPrincipal {
-        subject: subject.to_string(),
-        kind: hodei_boards_core::PRINCIPAL_LOCAL.to_string(),
-        account: None,
-    })
+    VerifiedPrincipal::new(
+        actor.trim(),
+        hodei_boards_core::PRINCIPAL_LOCAL,
+        None,
+        hodei_boards_core::PROVIDER_COMPATIBLE_FILE,
+    )
+    .map_err(|_| EvidenceError::InvalidField("acceptor").into())
 }
 
 /// Records an acceptance decision bound to the criterion identity

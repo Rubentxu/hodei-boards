@@ -1176,3 +1176,142 @@ async fn s13_criterion_revision_acceptance_and_stale_rejection() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// HDB-270: the declared local acceptor obeys the same 2048-byte
+/// subject limit as a reservation holder. Overlong actors are
+/// refused naming `acceptor` (never `producer`), are never echoed
+/// in the error, and persist nothing, identically on CLI, the
+/// local API and MCP. Errors are asserted by field name and byte
+/// length only; the overlong actor itself is never printed.
+#[tokio::test]
+async fn acceptance_actor_length_boundary_across_surfaces() {
+    let root = unique_project("actorlen");
+    write_task(&root, "To Do", &["Criterion one"]);
+    let actor_max: String = "a".repeat(2048);
+    let actor_over: String = "a".repeat(2049);
+    let actor_over2: String = "a".repeat(2050);
+    // 1025 x 'é' (2 bytes each) = 2050 bytes: the limit counts bytes.
+    let actor_wide: String = "\u{00e9}".repeat(1025);
+    assert_eq!(actor_wide.len(), 2050);
+
+    let acceptance_count = |root: &Path| -> usize {
+        let report = evidence_list(root);
+        // An empty acceptances list serializes as absent/null.
+        report["criteria"][0]["acceptances"]
+            .as_array()
+            .map(Vec::len)
+            .unwrap_or(0)
+    };
+    assert_eq!(acceptance_count(&root), 0);
+
+    // 2048 bytes: CLI acceptance persists with the local identity.
+    let accepted = run(
+        &root,
+        &[
+            "task",
+            "evidence",
+            "accept",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--accept-by",
+            &actor_max,
+            "--json",
+        ],
+    );
+    assert!(accepted.status.success(), "{}", stderr(&accepted));
+    let record = parse_json(&accepted);
+    assert_eq!(record["kind"], json!("acceptance"));
+    assert_eq!(record["acceptor"]["subject"], json!(actor_max));
+    assert_eq!(record["acceptor"]["kind"], json!("local"));
+    assert!(record["acceptor"].get("account").is_none(), "{record}");
+    assert_eq!(record["producer"], json!(actor_max));
+    assert_eq!(acceptance_count(&root), 1);
+
+    // 2049/2050 bytes (plus the 2050-byte multibyte actor): CLI
+    // refuses naming acceptor, never producer, persists nothing.
+    for actor in [&actor_over, &actor_over2, &actor_wide] {
+        let refused = run(
+            &root,
+            &[
+                "task",
+                "evidence",
+                "accept",
+                "TASK-1",
+                "--criterion",
+                "1",
+                "--accept-by",
+                actor,
+                "--json",
+            ],
+        );
+        assert!(!refused.status.success());
+        let err = stderr(&refused);
+        assert!(err.contains("acceptor"), "{err}");
+        assert!(!err.contains("producer"), "{err}");
+        assert!(!err.contains(actor.as_str()));
+        assert!(!stdout(&refused).contains(actor.as_str()));
+        assert_eq!(acceptance_count(&root), 1);
+    }
+
+    // Local API: same boundary, same serialized identity, same error.
+    let project = ProjectContext::open(&root).expect("open project");
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
+    let app = local_router(state);
+    let (status, api_accepted) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence/accept",
+        Some(json!({"criterionIndex": 1, "acceptBy": actor_max})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{api_accepted}");
+    assert_eq!(api_accepted["acceptor"], record["acceptor"]);
+    for actor in [&actor_over, &actor_over2] {
+        let (status, body) = api_call(
+            app.clone(),
+            "POST",
+            "/api/tasks/TASK-1/evidence/accept",
+            Some(json!({"criterionIndex": 1, "acceptBy": actor})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let text = body.to_string();
+        assert!(text.contains("acceptor"), "{text}");
+        assert!(!text.contains("producer"), "{text}");
+        assert!(!text.contains(actor.as_str()));
+    }
+    assert_eq!(acceptance_count(&root), 2);
+
+    // MCP: same boundary and field name on success and error.
+    let mut session = Session::start(&root);
+    session.initialize();
+    let refused = session.call_tool(
+        "task_evidence_accept",
+        json!({"id": "TASK-1", "criterionIndex": 1, "acceptBy": actor_over2}),
+    );
+    assert_eq!(refused["result"]["isError"], json!(true), "{refused}");
+    let text = refused["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error text")
+        .to_string();
+    assert!(text.contains("acceptor"), "{text}");
+    assert!(!text.contains("producer"), "{text}");
+    assert!(!text.contains(actor_over2.as_str()));
+    let mcp_accepted = session.call_tool(
+        "task_evidence_accept",
+        json!({"id": "TASK-1", "criterionIndex": 1, "acceptBy": actor_max}),
+    );
+    assert_ne!(
+        mcp_accepted["result"]["isError"],
+        json!(true),
+        "{mcp_accepted}"
+    );
+    assert_eq!(
+        mcp_accepted["result"]["structuredContent"]["acceptor"],
+        record["acceptor"]
+    );
+    drop(session);
+    assert_eq!(acceptance_count(&root), 3);
+    let _ = fs::remove_dir_all(&root);
+}
