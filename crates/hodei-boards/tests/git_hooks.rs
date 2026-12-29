@@ -633,13 +633,17 @@ fn hosted_invocation_never_delegates_or_records() {
     let install = run(&project, &["hooks", "install"]);
     assert!(install.status.success(), "install: {}", stderr(&install));
 
-    let hosted = invoke_hook(
-        &project,
-        "pre-push",
-        &["origin", "url"],
-        b"refs/heads/main abc refs/heads/main 000\n",
-        &[("HODEI_BOARDS_HOSTED_MODE", "1")],
-    );
+    // Hosted mode exits before reading stdin. A prefilled file keeps
+    // real input available without racing a write against that exit.
+    let input = project.join("hosted-input");
+    fs::write(&input, b"refs/heads/main abc refs/heads/main 000\n").expect("fixture");
+    let hosted = Command::new(project.join(".git/hooks/pre-push"))
+        .current_dir(&project)
+        .args(["origin", "url"])
+        .env("HODEI_BOARDS_HOSTED_MODE", "1")
+        .stdin(fs::File::open(input).expect("fixture input"))
+        .output()
+        .expect("invoke hosted hook");
     assert_eq!(
         hosted.status.code(),
         Some(0),
