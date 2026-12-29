@@ -1,0 +1,208 @@
+{
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "rc=0 stdout_empty=True stderr=wrote /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/client-a-claude.json",
+      "id": "gen_config_a_file_written",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "command=/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards args=['mcp', 'start', '--cwd', '/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a'] cwd=/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a env_keys=['BACKLOG_CWD']",
+      "id": "gen_config_a_absolute_pinned",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 type=stdio stderr=wrote /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/client-b-vscode.json",
+      "id": "gen_config_b_vscode_type_stdio",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "command=/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards args=['mcp', 'start', '--cwd', '/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b'] cwd=/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b env_keys=['BACKLOG_CWD']",
+      "id": "gen_config_b_absolute_pinned",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "protocolVersion=2025-06-18 serverInfo={'name': 'backlog.md', 'version': '1.57.4'}",
+      "id": "client_a_initialize",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "protocolVersion=2025-06-18 serverInfo={'name': 'backlog.md', 'version': '1.57.4'}",
+      "id": "client_b_initialize",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "A has task_list/task_view=True B=True counts=48/48",
+      "id": "tools_list_both_clients",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "list_has_alpha=True view_has_alpha=True",
+      "id": "client_a_lists_and_rereads_own_task",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "list_has_beta=True view_has_beta=True",
+      "id": "client_b_lists_and_rereads_own_task",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "both projects share project_name 'Same Name' and task id TASK-1; cross-leak A=False B=False",
+      "id": "homonym_isolation",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "A: 4 frames; B: 4 frames; stderr lines A=0 B=0",
+      "id": "stdout_protocol_only_both",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 stdout_empty=True stderr=error: Invalid directory from --cwd: /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/does-not-exist",
+      "id": "nonexistent_cwd_generator_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 stdout_empty=True stderr=Invalid directory from --cwd: /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/does-not-exist",
+      "id": "nonexistent_cwd_server_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "B still lists its task after both rejections: True",
+      "id": "other_project_untouched_after_negatives",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "A answers a fresh task_list after notifications/cancelled: True",
+      "id": "client_a_survives_own_cancellation",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "after A cancelled and closed, B list=True view=True",
+      "id": "cancel_and_close_a_leave_b_working",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "config_exists_after_delete=False hashes_equal=True",
+      "id": "delete_config_preserves_project_data",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "fresh spawn from the (deleted file's) entry reads Beta: True",
+      "id": "project_still_serves_after_config_deletion",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "cargo build -p hodei-boards -j2",
+    "cargo metadata --format-version 1 --no-deps",
+    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards --version",
+    "/home/rubentxu/.local/bin/rustc --version",
+    "git rev-parse HEAD",
+    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp config --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a --client claude --output /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/client-a-claude.json",
+    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp config --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b --client vscode --output /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/client-b-vscode.json",
+    "<spawn> /var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a",
+    "<spawn> /var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b",
+    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp config --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/does-not-exist",
+    "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/does-not-exist",
+    "<spawn> /var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b"
+  ],
+  "configA": {
+    "mcpServers": {
+      "hodei-boards": {
+        "args": [
+          "mcp",
+          "start",
+          "--cwd",
+          "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a"
+        ],
+        "command": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "cwd": "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a",
+        "env": {
+          "BACKLOG_CWD": "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-a"
+        }
+      }
+    }
+  },
+  "configB": {
+    "servers": {
+      "hodei-boards": {
+        "args": [
+          "mcp",
+          "start",
+          "--cwd",
+          "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b"
+        ],
+        "command": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+        "cwd": "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b",
+        "env": {
+          "BACKLOG_CWD": "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn/proj-b"
+        },
+        "type": "stdio"
+      }
+    }
+  },
+  "counts": {
+    "failed": 0,
+    "passed": 18,
+    "total": 18
+  },
+  "generatedAt": "2026-12-29T20:43:49Z",
+  "host": {
+    "memAvailable": "79762624 kB",
+    "treeHead": "b2a8b3d25cbc5dced13b655a389fa596daf977a1"
+  },
+  "negotiatedA": {
+    "protocolVersion": "2025-06-18",
+    "serverInfo": {
+      "name": "backlog.md",
+      "version": "1.57.4"
+    }
+  },
+  "negotiatedB": {
+    "protocolVersion": "2025-06-18",
+    "serverInfo": {
+      "name": "backlog.md",
+      "version": "1.57.4"
+    }
+  },
+  "notRun": [
+    "clientes MCP reales de terceros (Claude Code/Desktop, Cursor, VS Code): NOT_RUN; el ejercicio usa un cliente sintetico JSON-RPC stdio propio declarado. Detectados en PATH: {'claude': '/home/rubentxu/.local/bin/claude', 'cursor': None, 'code': '/home/linuxbrew/.linuxbrew/bin/code'}",
+    "windows y macos: sin host; la generacion es agnostica salvo el bit ejecutable unix",
+    "workspace scope tools: el generador fija --workspace-file/--workspace-project y esta cubierto por la suite Rust mcp_client_config, no por este ejercicio de dos proyectos"
+  ],
+  "task": "HDB-290",
+  "thirdPartyClientsDetected": {
+    "claude": "/home/rubentxu/.local/bin/claude",
+    "code": "/home/linuxbrew/.linuxbrew/bin/code",
+    "cursor": null
+  },
+  "verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS"
+  },
+  "versions": {
+    "binaryPath": "/var/mnt/DiscoChino2-fast/cargo-targets/debug/hodei-boards",
+    "binaryVersion": "hodei-boards 0.1.0 (revision b2a8b3d25cbc-dirty, profile debug)",
+    "builtByExercise": true,
+    "python": "3.15.3",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+  },
+  "workDir": "/tmp/muse-811dc235fc1b/hdb290-exercise-7a6qawhn"
+}
