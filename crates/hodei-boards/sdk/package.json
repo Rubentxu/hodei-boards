@@ -1,13 +1,61 @@
 {
   "name": "hodei-boards-sdk",
   "version": "0.1.0",
-  "private": true,
-  "type": "module",
   "description": "Generated TypeScript contracts and thin runtime for Hodei Boards (HDB-90 / DIST-API2).",
+  "license": "MIT",
+  "author": "Rubentxu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rubentxu/hodei-boards.git",
+    "directory": "crates/hodei-boards/sdk"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./recipe": {
+      "types": "./dist/recipe.d.ts",
+      "import": "./dist/recipe.js",
+      "default": "./dist/recipe.js"
+    },
+    "./generated/boards": {
+      "types": "./dist/generated/boards.d.ts",
+      "import": "./dist/generated/boards.js",
+      "default": "./dist/generated/boards.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/client.js",
+    "dist/client.d.ts",
+    "dist/recipe.js",
+    "dist/recipe.d.ts",
+    "dist/generated/boards.js",
+    "dist/generated/boards.d.ts"
+  ],
+  "engines": {
+    "node": ">=24.21.0 <25.0.0"
+  },
+  "sideEffects": false,
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
+    "prepack": "tsc -p tsconfig.json",
     "test": "npm run build && node --test client.test.mjs console.test.mjs continuity.test.mjs recipe.test.mjs",
-    "example": "npm run build && node dist/example.js"
+    "example": "npm run build && node dist/example.js",
+    "pack:check": "python3 ../../../scripts/npm_pack_check.py"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

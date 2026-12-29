@@ -65,6 +65,22 @@ export class CliTransport implements BoardsTransport {
 
   run(args: string[], cwd: string): RunResult {
     const result = spawnSync(this.binary, args, { cwd, encoding: "utf8" });
+    if (result.error !== undefined) {
+      const spawnCode = result.error.code ?? "";
+      const hint =
+        "install the hodei-boards CLI or set HODEI_BOARDS_BIN to its path";
+      const detail = redactSensitiveText(result.error.message);
+      if (spawnCode === "ENOENT") {
+        throw new BoardsError(
+          "CLI_NOT_FOUND",
+          `hodei-boards CLI not found: ${this.binary} (ENOENT: ${detail}); ${hint}`,
+        );
+      }
+      throw new BoardsError(
+        "CLI_ERROR",
+        `failed to run hodei-boards CLI ${this.binary} (${spawnCode || "spawn error"}: ${detail}); ${hint}`,
+      );
+    }
     return {
       status: result.status ?? 1,
       stdout: result.stdout ?? "",
