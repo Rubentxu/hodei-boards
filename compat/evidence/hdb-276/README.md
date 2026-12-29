@@ -38,10 +38,15 @@ Versiones de la corrida registrada: ver `versions` en `receipt.json`
   imagen final).
 - **AC2 — conector bloqueado sin decisión: PASS (bloqueo correcto).**
   `check-connector` con el registro actual (`pending`) sale con código 1:
-  decisión no concedida, titular vacío, ruta `none-approved`. Control
-  positivo sintético (registro temporal fuera del repo, con SHA correcto):
-  permitido. Control negativo sintético (SHA inventado): bloqueado.
-  Ambos controles viven en `scripts/test_fabric_gate.py` (15 tests OK).
+  decisión no concedida, titular vacío, `recorded_in_fabric: false`, ruta
+  `none-approved`. La puerta exige además la revisión Fabric exactamente
+  pineada (`7f9da6b…`), `fabric_repo`, rutas del proto en ambos árboles,
+  `fabric_spdx` e inventario contrastados, y rechaza claves duplicadas.
+  Control positivo sintético (registro temporal fuera del repo, completo):
+  permitido. Controles negativos sintéticos (SHA inventado,
+  `recorded_in_fabric: false` con todo lo demás correcto, revisión
+  distinta de la pineada): bloqueados. Todo ello en
+  `scripts/test_fabric_gate.py` (21 tests OK, corregido en `3d92577`).
 - **Bytes proto vs inventario Fabric: PASS.**
   SHA-256 vendorizado = SHA-256 en Fabric@7f9da6b =
   `812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56`;

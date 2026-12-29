@@ -32,7 +32,7 @@
       "cargo package --list: 410 entries",
       "cargo package: no proto, no generated stubs",
       "tracked files: no *.pb.rs generated stubs",
-      "git archive HEAD: 3121 entries",
+      "git archive HEAD: 3124 entries",
       "automatic tarball: no proto, no generated stubs",
       "OK base lot excludes proto and generated code"
     ]
@@ -47,6 +47,7 @@
       "BLOCKED connector publication:",
       "  - decision is 'pending', not 'granted' (no holder decision recorded)",
       "  - holder is empty (decision not attributable)",
+      "  - recorded_in_fabric is 'false', not 'true' (no equivalent record in the Fabric tree)",
       "  - route 'none-approved' is not an approved route ('permissive-additional', 'agpl-approved')"
     ],
     "expected_in_pending_state": "blocked"
