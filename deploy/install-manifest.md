@@ -97,15 +97,22 @@ Un perfil con canal `stable` es rechazado (salida 1) cuando:
 - la revisión es `unknown`, está marcada `-dirty`, no coincide con el
   HEAD esperado o no hay HEAD contra el que cruzarla (revisión
   desconocida), o
-- la invocación carece de `--binary` y de documento externo de
-  capacidades: ningún PASS desnudo (solo la base declarada del propio
-  manifiesto) acredita un canal `stable`.
+- la invocación carece de `--binary` o de documento externo de
+  capacidades (URL o fichero): se exigen **ambos**; ningún PASS
+  desnudo ni contra la base declarada del propio manifiesto acredita
+  un canal `stable`. El modo baseline sin binario sigue existiendo
+  para perfiles no `stable`, como modo declarado.
 
 El control negativo de la evidencia altera copias temporales (perfil
 `team` a `stable`, revisión `unknown` con un binario falso, documento
 `discover` sin revisión y con revisión distinta) y comprueba que el
 validador rechaza todos los casos. Los mismos casos viven como
-pruebas unitarias comprometidas.
+pruebas unitarias comprometidas, junto con: `discover` inobtenible
+habiéndose suministrado `--binary` (fallo explícito, nunca salto
+silencioso), documento de capacidades sin revisión y `stable` sin
+documento externo. Si se suministra `--binary`, obtener el documento
+`discover` es obligatorio y un documento de capacidades/API sin
+revisión falla el cruce.
 
 ## Límites declarados
 

@@ -32,21 +32,26 @@ BASELINE_CAPS = {
 }
 
 
-def stub_binary(directory: Path, revision: str) -> Path:
+def stub_binary(directory: Path, revision: str, discover_ok: bool = True) -> Path:
     path = directory / "hodei-boards"
+    discover_branch = ""
+    if discover_ok:
+        discover_branch = (
+            'if [ "$1" = "capabilities" ]; then\n'
+            '  echo \'{"schemaVersion":1,"profile":"local","versionStatus":"supported",'
+            f'"revision":"{EXPECTED[:12]}",'
+            '"count":1,"capabilities":[{"id":"task.view"}]}\'\n'
+            "  exit 0\n"
+            "fi\n"
+        )
     path.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = "--version" ]; then\n'
         f'  echo "hodei-boards {VERSION} (revision {revision}, profile release)"\n'
         "  exit 0\n"
         "fi\n"
-        'if [ "$1" = "capabilities" ]; then\n'
-        '  echo \'{"schemaVersion":1,"profile":"local","versionStatus":"supported",'
-        f'"revision":"{EXPECTED[:12]}",'
-        '"count":1,"capabilities":[{"id":"task.view"}]}\'\n'
-        "  exit 0\n"
-        "fi\n"
-        "exit 1\n",
+        + discover_branch
+        + "exit 1\n",
         encoding="utf-8",
     )
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
@@ -199,6 +204,30 @@ class ValidateInstallManifestTest(unittest.TestCase):
         self.assertEqual(report["verdict"], "FAIL")
         self.assertTrue(any("no bare PASS" in e for e in report["errors"]),
                         report["errors"])
+
+    def test_discover_unobtainable_with_binary_fails(self):
+        broken = stub_binary(self.root, EXPECTED[:12], discover_ok=False)
+        report = self.run_validate(binary=broken)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("discover document could not be obtained" in e
+                            for e in report["errors"]), report["errors"])
+
+    def test_api_without_revision_fails(self):
+        served = dict(self.served)
+        del served["revision"]
+        report = self.run_validate(served=served)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("capabilities document carries no revision" in e
+                            for e in report["errors"]), report["errors"])
+
+    def test_stable_with_binary_but_baseline_caps_is_blocked(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["profiles"][0]["channel"] = "stable"
+        report = self.run_validate(manifest, served=None)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("stable-blocked local" in e
+                            and "external capabilities document" in e
+                            for e in report["errors"]), report["errors"])
 
     def test_tampered_artifact_digest_fails(self):
         (self.root / "deploy" / "oci" / "Dockerfile.runtime").write_text(

@@ -401,6 +401,14 @@ fn mcp_discover_and_describe_agree_with_cli() {
         ["task.create", "task.edit", "task.search"]
     );
     assert_eq!(document["actor"], json!("alice"));
+    // HDB-275: the MCP discovery document carries the build revision too.
+    let version_text = stdout(&run_cli(&root, &["--version"]));
+    let version_revision = version_text
+        .split("revision ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .expect("revision in --version output");
+    assert_eq!(document["revision"], json!(version_revision));
 
     // Tool errors carry the description document under `details`.
     let absent = session.call_tool(

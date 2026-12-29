@@ -242,6 +242,9 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
             errors.append("served requires differ from manifest requires")
         api_revision = capabilities.get("revision")
         report["revision"]["api"] = api_revision
+        if not isinstance(api_revision, str) or not api_revision:
+            errors.append("capabilities document carries no revision; "
+                          "SHA crossing impossible")
         if capabilities.get("servingProfile") != "local":
             errors.append("served servingProfile must be local")
 
@@ -271,7 +274,6 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
             errors.append(f"API revision {api_revision!r} != binary revision "
                           f"{binary_info['revision']!r}")
     if (api_revision is not None and expected
-            and api_revision != "unknown"
             and short_revision(api_revision) != expected[:SHORT_SHA_LEN].lower()):
         errors.append(f"API revision {api_revision!r} does not match expected HEAD")
 
@@ -280,7 +282,12 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
     # a document without one cannot be crossed and fails here.
     if discover_doc is None and binary is not None:
         discover_doc = run_discover(Path(binary))
-    if discover_doc is not None:
+    if discover_doc is None and binary is not None:
+        # A supplied binary makes the discover crossing mandatory: an
+        # unobtainable or invalid document fails, never silently skips.
+        errors.append("discover document could not be obtained from the "
+                      "supplied binary; SHA crossing impossible")
+    elif discover_doc is not None:
         doc_revision = discover_doc.get("revision")
         report["revision"]["discover"] = doc_revision
         report["discover"] = {
@@ -364,9 +371,11 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
                 errors.append(f"{pid}/{kind}: sha256 mismatch for {descriptor}")
         if profile.get("channel") == "stable":
             blocked = entry["stableBlocked"]
-            if binary is None and capabilities is None:
-                blocked.append("stable requires --binary and an external "
-                               "capabilities document (no bare PASS)")
+            if binary is None:
+                blocked.append("stable requires --binary (no bare PASS)")
+            if capabilities is None:
+                blocked.append("stable requires an external capabilities "
+                               "document, not the manifest baseline (no bare PASS)")
             if not report["revision"]["known"] or report["revision"]["dirty"]:
                 blocked.append("revision unknown or dirty")
             if expected is None:
