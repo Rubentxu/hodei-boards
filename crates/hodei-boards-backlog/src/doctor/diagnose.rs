@@ -8,8 +8,8 @@ use std::path::Path;
 
 use super::{
     archived_task_moves, duplicate_groups, frontmatter_id, markdown_files, project_relative,
-    read_task_records, DoctorError, DoctorReport, DriftedDraft, DuplicateIdGroup, SelfDependency,
-    TaskRecord, UnreadableRecord,
+    read_task_records, DoctorError, DoctorReport, DriftedDraft, DuplicateIdGroup,
+    MissingDependency, SelfDependency, TaskRecord, UnreadableRecord,
 };
 use crate::project::ProjectContext;
 use crate::task::canonical_task_id;
@@ -128,6 +128,31 @@ fn self_dependencies(records: &[TaskRecord], prefix: &str) -> Vec<SelfDependency
     findings
 }
 
+/// Finds task dependencies that do not resolve to any known task record.
+fn missing_dependencies(records: &[TaskRecord], prefix: &str) -> Vec<MissingDependency> {
+    let known: std::collections::BTreeSet<&str> = records
+        .iter()
+        .map(|record| record.canonical_id.as_str())
+        .collect();
+    let mut findings = Vec::new();
+    for record in records {
+        for dependency in &record.dependencies {
+            let canonical = canonical_task_id(dependency, prefix);
+            if canonical == record.canonical_id {
+                // Self-dependencies are reported separately.
+                continue;
+            }
+            if !known.contains(canonical.as_str()) {
+                findings.push(MissingDependency {
+                    task_id: record.canonical_id.clone(),
+                    dependency: dependency.clone(),
+                });
+            }
+        }
+    }
+    findings
+}
+
 /// Finds the dependency cycles of the task graph.
 fn dependency_cycles(records: &[TaskRecord], prefix: &str) -> Vec<Vec<String>> {
     let known: Vec<String> = records
@@ -201,6 +226,7 @@ pub fn diagnose(project: &ProjectContext) -> Result<DoctorReport, DoctorError> {
     report.duplicate_tasks = duplicate_groups(&records, prefix);
     report.self_dependencies = self_dependencies(&records, prefix);
     report.dependency_cycles = dependency_cycles(&records, prefix);
+    report.missing_dependencies = missing_dependencies(&records, prefix);
 
     let documents = read_content_identities(
         project,

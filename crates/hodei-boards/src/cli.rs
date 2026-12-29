@@ -12943,6 +12943,16 @@ fn print_dependency_defects_report(report: &DoctorReport) {
         }
         println!("Break each cycle by rewriting one task's dependencies: 'backlog task edit <id> --dep <ids>' (or --clear-deps). Restore an archived task first: 'backlog task restore <id>'.");
     }
+    if !report.missing_dependencies.is_empty() {
+        println!("\nMissing dependencies (diagnostic only):");
+        for finding in &report.missing_dependencies {
+            println!(
+                "  - {} depends on missing {}",
+                finding.task_id, finding.dependency
+            );
+        }
+        println!("Update the task's dependencies to reference existing tasks: 'backlog task edit <id> --dep <ids>' (or --clear-deps).");
+    }
 }
 
 /// Prints the archived task files stored outside the archive folder.

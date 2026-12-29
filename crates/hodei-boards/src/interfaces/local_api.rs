@@ -1734,6 +1734,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/move", post(move_tasks))
         .route("/api/tasks/cleanup", get(get_cleanup_preview))
         .route("/api/tasks/cleanup/execute", post(execute_cleanup))
+        .route("/api/tasks/diagnostics", get(get_doctor_diagnostics))
         .route(
             "/api/tasks/duplicates",
             get(get_duplicate_tasks).post(repair_duplicate_tasks),
@@ -1894,7 +1895,10 @@ fn hosted_route_target(
         Some("tasks") | Some("task") => {
             let literal = matches!(
                 segments.get(2).copied(),
-                Some("reorder" | "move" | "cleanup" | "duplicates" | "changes" | "archived")
+                Some(
+                    "reorder" | "move" | "cleanup" | "diagnostics" | "duplicates" | "changes"
+                        | "archived"
+                )
             );
             match (literal, segments.get(2).copied()) {
                 (false, Some(id)) => scoped_hrn(scope, ENTITY_TASK, id).map(|hrn| {
@@ -11554,6 +11558,79 @@ fn duplicate_plan_json(
         "repairable": repairable,
         "fingerprint": plan.fingerprint,
     }))
+}
+
+/// Returns the full read-only structured diagnosis of the project corpus.
+///
+/// Consumes `DoctorHandlers::diagnose_full` so the surface stays strictly
+/// aligned with `doctor` without writing any file. A read failure never
+/// reports `healthy: true`.
+async fn get_doctor_diagnostics(
+    State(state): State<LocalApiState>,
+    RawQuery(raw_query): RawQuery,
+) -> Response {
+    if state.hosted_is_gated() {
+        return json_response(
+            StatusCode::FORBIDDEN,
+            json!({
+                "healthy": false,
+                "error": "Full corpus diagnostics are not available in hosted mode.",
+            }),
+        );
+    }
+    let pairs = query_pairs(raw_query.as_deref());
+    let age_days = query_first(&pairs, "age")
+        .and_then(|raw| parse_age_parameter(&raw))
+        .filter(|age| *age >= 0)
+        .map(|age| u32::try_from(age).unwrap_or(u32::MAX))
+        .unwrap_or(0);
+    let project = state.project.read().expect("project lock").clone();
+    let diagnosis = DoctorHandlers::new(project).diagnose_full(age_days);
+    let report = &diagnosis.report;
+    let body = json!({
+        "healthy": diagnosis.healthy,
+        "scope": diagnosis.scope,
+        "reasons": diagnosis.reasons,
+        "error": diagnosis.error,
+        "findings": {
+            "duplicateTasks": report.duplicate_tasks.iter().map(|g| json!({ "id": g.id, "paths": g.paths })).collect::<Vec<_>>(),
+            "unreadableTasks": report.unreadable_tasks.iter().map(|r| json!({ "path": r.path, "reason": r.reason })).collect::<Vec<_>>(),
+            "selfDependencies": report.self_dependencies.iter().map(|s| json!({ "taskId": s.task_id, "dependency": s.dependency })).collect::<Vec<_>>(),
+            "dependencyCycles": report.dependency_cycles,
+            "missingDependencies": report.missing_dependencies.iter().map(|m| json!({ "taskId": m.task_id, "dependency": m.dependency })).collect::<Vec<_>>(),
+            "duplicateDocuments": report.duplicate_documents.iter().map(|g| json!({ "id": g.id, "paths": g.paths })).collect::<Vec<_>>(),
+            "missingDocumentIds": report.missing_document_ids,
+            "unreadableDocuments": report.unreadable_documents.iter().map(|r| json!({ "path": r.path, "reason": r.reason })).collect::<Vec<_>>(),
+            "duplicateDecisions": report.duplicate_decisions.iter().map(|g| json!({ "id": g.id, "paths": g.paths })).collect::<Vec<_>>(),
+            "missingDecisionIds": report.missing_decision_ids,
+            "unreadableDecisions": report.unreadable_decisions.iter().map(|r| json!({ "path": r.path, "reason": r.reason })).collect::<Vec<_>>(),
+            "duplicateDrafts": report.duplicate_drafts.iter().map(|g| json!({ "id": g.id, "paths": g.paths })).collect::<Vec<_>>(),
+            "driftedDrafts": report.drifted_drafts.iter().map(|d| json!({ "path": d.path, "frontmatterId": d.frontmatter_id, "filenameId": d.filename_id })).collect::<Vec<_>>(),
+            "unreadableDrafts": report.unreadable_drafts.iter().map(|r| json!({ "path": r.path, "reason": r.reason })).collect::<Vec<_>>(),
+            "archivedOutside": report.archived_outside.iter().map(|m| json!({ "sourcePath": m.source_path, "targetPath": m.target_path })).collect::<Vec<_>>(),
+            "blockedArchived": report.blocked_archived,
+            "reservedTaskPrefix": report.reserved_task_prefix,
+        },
+        "repairPreview": diagnosis.repair_preview.as_ref().map(|plan| json!({
+            "repairable": plan.repairable(),
+            "fingerprint": plan.fingerprint,
+            "changeCount": plan.changes.len(),
+            "archivedMoveCount": plan.archived_moves.len(),
+            "referenceCount": plan.references.len(),
+            "blockedReasons": plan.blocked_reasons,
+        })),
+        "cleanupPreview": {
+            "ageDays": age_days,
+            "count": diagnosis.cleanup_candidates.len(),
+            "taskIds": diagnosis.cleanup_candidates,
+        },
+    });
+    let status = if diagnosis.error.is_some() {
+        StatusCode::INTERNAL_SERVER_ERROR
+    } else {
+        StatusCode::OK
+    };
+    json_response(status, body)
 }
 
 /// Previews the duplicate task ID repair of the project.
