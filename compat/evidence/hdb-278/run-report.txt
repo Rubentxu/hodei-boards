@@ -1,10 +1,10 @@
 license_control: target=x86_64-unknown-linux-gnu cargo=cargo 1.99.0 (5f94df478 2026-08-27) result=PASS
-lock packages: 367 (host graph: 308, omitted-other-target: 59)
-destination all-features     shipped(normal): 265
-destination default          shipped(normal): 196
-destination fabric-wire      shipped(normal): 210
-destination hosted-postgres  shipped(normal): 253
-categories: build-only=41, dev-only=2, shipped=265
+lock packages: 379 (host graph: 319, omitted-other-target: 60)
+destination all-features     shipped(normal): 276
+destination default          shipped(normal): 212
+destination fabric-wire      shipped(normal): 223
+destination hosted-postgres  shipped(normal): 266
+categories: build-only=38, dev-only=5, shipped=276
 vendor fallible-iterator            normalized-only license='MIT/Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-iterator-0.3.0
 vendor fallible-streaming-iterator  identical license='MIT/Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-streaming-iterator-0.1.9
 vendor hashlink                     identical license='MIT OR Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hashlink-0.10.0

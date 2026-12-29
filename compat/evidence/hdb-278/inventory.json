@@ -175,6 +175,49 @@
         "Apache-2.0"
       ],
       "category": "shipped",
+      "checksum": "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5",
+      "contexts": [
+        "normal"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "MIT"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arc-swap-1.9.5",
+      "name": "arc-swap",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "MIT OR Apache-2.0",
+      "spdx_raw": "MIT OR Apache-2.0",
+      "status": "ok",
+      "version": "1.9.5"
+    },
+    {
+      "all_leaves": [
+        "MIT",
+        "Apache-2.0"
+      ],
+      "category": "shipped",
       "checksum": "23b62fc65de8e4e7f52534fb52b0f3ed04746ae267519eef2a83941e8085068b",
       "contexts": [
         "normal"
@@ -539,6 +582,47 @@
       "spdx_raw": "MIT",
       "status": "ok",
       "version": "0.5.1"
+    },
+    {
+      "all_leaves": [
+        "MIT"
+      ],
+      "category": "shipped",
+      "checksum": "c1ab4a3ec9ea8a657c72d99a03a824af695bd0fb5ec639ccbd9cd3543b41a5f9",
+      "contexts": [
+        "normal"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "MIT"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/axum-server-0.7.3",
+      "name": "axum-server",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum c1ab4a3ec9ea8a657c72d99a03a824af695bd0fb5ec639ccbd9cd3543b41a5f9",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "MIT",
+      "spdx_raw": "MIT",
+      "status": "ok",
+      "version": "0.7.3"
     },
     {
       "all_leaves": [
@@ -1052,10 +1136,11 @@
         "MIT",
         "Apache-2.0"
       ],
-      "category": "build-only",
+      "category": "dev-only",
       "checksum": "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9",
       "contexts": [
-        "build"
+        "build",
+        "dev"
       ],
       "destinations": [],
       "election": [
@@ -2656,7 +2741,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/vendor/fallible-iterator",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/vendor/fallible-iterator",
       "name": "fallible-iterator",
       "provenance": "vendor patch vendor/fallible-iterator attributed=normalized-only registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-iterator-0.3.0",
       "reasons": [],
@@ -2699,7 +2784,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/vendor/fallible-streaming-iterator",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/vendor/fallible-streaming-iterator",
       "name": "fallible-streaming-iterator",
       "provenance": "vendor patch vendor/fallible-streaming-iterator attributed=identical registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-streaming-iterator-0.1.9",
       "reasons": [],
@@ -2756,10 +2841,11 @@
         "MIT",
         "Apache-2.0"
       ],
-      "category": "build-only",
+      "category": "dev-only",
       "checksum": "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1",
       "contexts": [
-        "build"
+        "build",
+        "dev"
       ],
       "destinations": [],
       "election": [
@@ -3005,6 +3091,49 @@
         "Apache-2.0"
       ],
       "category": "shipped",
+      "checksum": "b5c95b673b8f6f7235229ae11c5642d81b04c2e64c1e2fb417bc0cf73ca45f29",
+      "contexts": [
+        "normal"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "MIT"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fs-err-3.3.2",
+      "name": "fs-err",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum b5c95b673b8f6f7235229ae11c5642d81b04c2e64c1e2fb417bc0cf73ca45f29",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "MIT OR Apache-2.0",
+      "spdx_raw": "MIT OR Apache-2.0",
+      "status": "ok",
+      "version": "3.3.2"
+    },
+    {
+      "all_leaves": [
+        "MIT",
+        "Apache-2.0"
+      ],
+      "category": "shipped",
       "checksum": "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4",
       "contexts": [
         "normal",
@@ -3012,6 +3141,7 @@
       ],
       "destinations": [
         "all-features",
+        "default",
         "fabric-wire",
         "hosted-postgres"
       ],
@@ -3403,6 +3533,8 @@
       ],
       "destinations": [
         "all-features",
+        "default",
+        "fabric-wire",
         "hosted-postgres"
       ],
       "election": [
@@ -3488,7 +3620,9 @@
       ],
       "destinations": [
         "all-features",
-        "fabric-wire"
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
       ],
       "election": [
         {
@@ -3677,7 +3811,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/vendor/hashlink",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/vendor/hashlink",
       "name": "hashlink",
       "provenance": "vendor patch vendor/hashlink attributed=identical registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hashlink-0.10.0",
       "reasons": [],
@@ -3982,7 +4116,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/crates/hodei-boards",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/crates/hodei-boards",
       "name": "hodei-boards",
       "provenance": "workspace member; root LICENSE text",
       "reasons": [],
@@ -4021,7 +4155,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/crates/hodei-boards-backlog",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/crates/hodei-boards-backlog",
       "name": "hodei-boards-backlog",
       "provenance": "workspace member; root LICENSE text",
       "reasons": [],
@@ -4060,7 +4194,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/crates/hodei-boards-core",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/crates/hodei-boards-core",
       "name": "hodei-boards-core",
       "provenance": "workspace member; root LICENSE text",
       "reasons": [],
@@ -4099,7 +4233,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/crates/hodei-boards-fs",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/crates/hodei-boards-fs",
       "name": "hodei-boards-fs",
       "provenance": "workspace member; root LICENSE text",
       "reasons": [],
@@ -4138,7 +4272,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/crates/hodei-boards-store",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/crates/hodei-boards-store",
       "name": "hodei-boards-store",
       "provenance": "workspace member; root LICENSE text",
       "reasons": [],
@@ -6902,6 +7036,8 @@
       ],
       "destinations": [
         "all-features",
+        "default",
+        "fabric-wire",
         "hosted-postgres"
       ],
       "election": [
@@ -8519,6 +8655,61 @@
     },
     {
       "all_leaves": [
+        "Apache-2.0",
+        "ISC"
+      ],
+      "category": "shipped",
+      "checksum": "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "Apache-2.0"
+        },
+        {
+          "covering_file": "LICENSE-BoringSSL",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "ISC"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14",
+      "name": "ring",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE",
+        "LICENSE-BoringSSL",
+        "LICENSE-other-bits"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "Apache-2.0 AND ISC",
+      "spdx_raw": "Apache-2.0 AND ISC",
+      "status": "ok",
+      "version": "0.17.14"
+    },
+    {
+      "all_leaves": [
         "MIT"
       ],
       "category": "shipped",
@@ -8687,6 +8878,185 @@
       "spdx_raw": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "status": "ok",
       "version": "1.1.6"
+    },
+    {
+      "all_leaves": [
+        "Apache-2.0",
+        "ISC",
+        "MIT"
+      ],
+      "category": "shipped",
+      "checksum": "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "Apache-2.0"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-0.23.49",
+      "name": "rustls",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-ISC",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "Apache-2.0 OR ISC OR MIT",
+      "spdx_raw": "Apache-2.0 OR ISC OR MIT",
+      "status": "ok",
+      "version": "0.23.49"
+    },
+    {
+      "all_leaves": [
+        "Apache-2.0",
+        "ISC",
+        "MIT"
+      ],
+      "category": "shipped",
+      "checksum": "dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "Apache-2.0"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-pemfile-2.2.0",
+      "name": "rustls-pemfile",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum dce314e5fee3f39953d46bb63bb8a46d40c2f8fb7cc5a3b6cab2bde9721d6e50",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE",
+        "LICENSE-APACHE",
+        "LICENSE-ISC",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "Apache-2.0 OR ISC OR MIT",
+      "spdx_raw": "Apache-2.0 OR ISC OR MIT",
+      "status": "ok",
+      "version": "2.2.0"
+    },
+    {
+      "all_leaves": [
+        "MIT",
+        "Apache-2.0"
+      ],
+      "category": "shipped",
+      "checksum": "102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "MIT"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-pki-types-1.16.0",
+      "name": "rustls-pki-types",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "MIT OR Apache-2.0",
+      "spdx_raw": "MIT OR Apache-2.0",
+      "status": "ok",
+      "version": "1.16.0"
+    },
+    {
+      "all_leaves": [
+        "ISC"
+      ],
+      "category": "shipped",
+      "checksum": "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "ISC"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustls-webpki-0.103.17",
+      "name": "rustls-webpki",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "ISC",
+      "spdx_raw": "ISC",
+      "status": "ok",
+      "version": "0.103.17"
     },
     {
       "all_leaves": [
@@ -9465,10 +9835,11 @@
         "MIT",
         "Apache-2.0"
       ],
-      "category": "build-only",
+      "category": "dev-only",
       "checksum": "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba",
       "contexts": [
-        "build"
+        "build",
+        "dev"
       ],
       "destinations": [],
       "election": [
@@ -11099,6 +11470,50 @@
     },
     {
       "all_leaves": [
+        "MIT",
+        "Apache-2.0"
+      ],
+      "category": "shipped",
+      "checksum": "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-MIT",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "MIT"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/tokio-rustls-0.26.6",
+      "name": "tokio-rustls",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "MIT OR Apache-2.0",
+      "spdx_raw": "MIT OR Apache-2.0",
+      "status": "ok",
+      "version": "0.26.6"
+    },
+    {
+      "all_leaves": [
         "MIT"
       ],
       "category": "shipped",
@@ -11192,7 +11607,9 @@
       ],
       "destinations": [
         "all-features",
-        "fabric-wire"
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
       ],
       "election": [
         {
@@ -11745,7 +12162,7 @@
         }
       ],
       "license_file": null,
-      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-278/vendor/unicode-bidi",
+      "manifest_dir": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-281/vendor/unicode-bidi",
       "name": "unicode-bidi",
       "provenance": "vendor patch vendor/unicode-bidi attributed=identical registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/unicode-bidi-0.3.18",
       "reasons": [],
@@ -12230,6 +12647,48 @@
       "spdx_raw": "MIT OR Apache-2.0",
       "status": "ok",
       "version": "0.2.6"
+    },
+    {
+      "all_leaves": [
+        "ISC"
+      ],
+      "category": "shipped",
+      "checksum": "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE.txt",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "ISC"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/untrusted-0.9.0",
+      "name": "untrusted",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE.txt"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "ISC",
+      "spdx_raw": "ISC",
+      "status": "ok",
+      "version": "0.9.0"
     },
     {
       "all_leaves": [
@@ -12805,6 +13264,50 @@
     },
     {
       "all_leaves": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "category": "shipped",
+      "checksum": "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa",
+      "contexts": [
+        "normal",
+        "dev"
+      ],
+      "destinations": [
+        "all-features",
+        "default",
+        "fabric-wire",
+        "hosted-postgres"
+      ],
+      "election": [
+        {
+          "covering_file": "LICENSE-APACHE",
+          "covering_kind": "root",
+          "exception": null,
+          "exception_covered": true,
+          "external_file": null,
+          "external_sha256": null,
+          "external_source": null,
+          "license": "Apache-2.0"
+        }
+      ],
+      "license_file": null,
+      "manifest_dir": "/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.2",
+      "name": "zeroize",
+      "provenance": "registry registry+https://github.com/rust-lang/crates.io-index checksum 85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa",
+      "reasons": [],
+      "root_license_files": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "spdx_normalized": "Apache-2.0 OR MIT",
+      "spdx_raw": "Apache-2.0 OR MIT",
+      "status": "ok",
+      "version": "1.9.2"
+    },
+    {
+      "all_leaves": [
         "Unicode-3.0"
       ],
       "category": "shipped",
@@ -12971,6 +13474,7 @@
       "aho-corasick 1.1.5",
       "allocator-api2 0.2.22",
       "anyhow 1.0.105",
+      "arc-swap 1.9.5",
       "arrayvec 0.5.2",
       "async-trait 0.1.92",
       "atoi 2.0.0",
@@ -12978,6 +13482,7 @@
       "axum 0.8.9",
       "axum-core 0.5.6",
       "axum-macros 0.5.1",
+      "axum-server 0.7.3",
       "base64 0.22.1",
       "base64 0.23.1",
       "bitflags 2.13.2",
@@ -13026,6 +13531,7 @@
       "foldhash 0.1.5",
       "foldhash 0.2.0",
       "form_urlencoded 1.2.3",
+      "fs-err 3.3.2",
       "futures-channel 0.3.34",
       "futures-core 0.3.34",
       "futures-intrusive 0.5.0",
@@ -13142,9 +13648,14 @@
       "regex 1.13.2",
       "regex-automata 0.4.19",
       "regex-syntax 0.8.12",
+      "ring 0.17.14",
       "rusqlite 0.41.1",
       "rustc-literal-escaper 0.0.8",
       "rustix 0.38.44",
+      "rustls 0.23.49",
+      "rustls-pemfile 2.2.0",
+      "rustls-pki-types 1.16.0",
+      "rustls-webpki 0.103.17",
       "rustversion 1.0.23",
       "ryu 1.0.23",
       "schemars 0.9.0",
@@ -13194,6 +13705,7 @@
       "tinyvec 1.13.3",
       "tokio 1.54.2",
       "tokio-macros 2.7.2",
+      "tokio-rustls 0.26.6",
       "tokio-stream 0.1.19",
       "tokio-tungstenite 0.29.0",
       "tokio-util 0.7.20",
@@ -13218,6 +13730,7 @@
       "unicode-truncate 1.1.0",
       "unicode-width 0.1.14",
       "unicode-width 0.2.0",
+      "untrusted 0.9.0",
       "url 2.5.9",
       "utf8_iter 1.1.0",
       "utf_types 1.0.0",
@@ -13229,6 +13742,7 @@
       "zerocopy 0.8.66",
       "zerofrom 0.1.8",
       "zerofrom-derive 0.1.8",
+      "zeroize 1.9.2",
       "zerotrie 0.2.5",
       "zerovec 0.11.9",
       "zerovec-derive 0.11.7",
@@ -13237,12 +13751,14 @@
     "default": [
       "aho-corasick 1.1.5",
       "allocator-api2 0.2.22",
+      "arc-swap 1.9.5",
       "arrayvec 0.5.2",
       "async-trait 0.1.92",
       "atomic-waker 1.1.2",
       "axum 0.8.9",
       "axum-core 0.5.6",
       "axum-macros 0.5.1",
+      "axum-server 0.7.3",
       "base64 0.22.1",
       "base64 0.23.1",
       "bitflags 2.13.2",
@@ -13283,6 +13799,8 @@
       "foldhash 0.1.5",
       "foldhash 0.2.0",
       "form_urlencoded 1.2.3",
+      "fs-err 3.3.2",
+      "futures-channel 0.3.34",
       "futures-core 0.3.34",
       "futures-io 0.3.34",
       "futures-macro 0.3.34",
@@ -13290,7 +13808,9 @@
       "futures-task 0.3.34",
       "futures-util 0.3.34",
       "generic-array 0.14.7",
+      "getrandom 0.2.17",
       "getrandom 0.3.4",
+      "h2 0.4.20",
       "hashbrown 0.12.3",
       "hashbrown 0.15.5",
       "hashbrown 0.17.2",
@@ -13348,6 +13868,7 @@
       "nonempty 0.12.0",
       "num-conv 0.2.2",
       "num-traits 0.2.19",
+      "once_cell 1.21.4",
       "parking_lot 0.12.5",
       "parking_lot_core 0.9.12",
       "paste 1.0.15",
@@ -13368,9 +13889,14 @@
       "regex 1.13.2",
       "regex-automata 0.4.19",
       "regex-syntax 0.8.12",
+      "ring 0.17.14",
       "rusqlite 0.41.1",
       "rustc-literal-escaper 0.0.8",
       "rustix 0.38.44",
+      "rustls 0.23.49",
+      "rustls-pemfile 2.2.0",
+      "rustls-pki-types 1.16.0",
+      "rustls-webpki 0.103.17",
       "rustversion 1.0.23",
       "ryu 1.0.23",
       "schemars 0.9.0",
@@ -13411,7 +13937,9 @@
       "tinyvec 1.13.3",
       "tokio 1.54.2",
       "tokio-macros 2.7.2",
+      "tokio-rustls 0.26.6",
       "tokio-tungstenite 0.29.0",
+      "tokio-util 0.7.20",
       "tower 0.5.3",
       "tower-layer 0.3.3",
       "tower-service 0.3.3",
@@ -13429,19 +13957,23 @@
       "unicode-truncate 1.1.0",
       "unicode-width 0.1.14",
       "unicode-width 0.2.0",
+      "untrusted 0.9.0",
       "zerocopy 0.8.66",
+      "zeroize 1.9.2",
       "zmij 1.0.23"
     ],
     "fabric-wire": [
       "aho-corasick 1.1.5",
       "allocator-api2 0.2.22",
       "anyhow 1.0.105",
+      "arc-swap 1.9.5",
       "arrayvec 0.5.2",
       "async-trait 0.1.92",
       "atomic-waker 1.1.2",
       "axum 0.8.9",
       "axum-core 0.5.6",
       "axum-macros 0.5.1",
+      "axum-server 0.7.3",
       "base64 0.22.1",
       "base64 0.23.1",
       "bitflags 2.13.2",
@@ -13482,6 +14014,7 @@
       "foldhash 0.1.5",
       "foldhash 0.2.0",
       "form_urlencoded 1.2.3",
+      "fs-err 3.3.2",
       "futures-channel 0.3.34",
       "futures-core 0.3.34",
       "futures-io 0.3.34",
@@ -13490,6 +14023,7 @@
       "futures-task 0.3.34",
       "futures-util 0.3.34",
       "generic-array 0.14.7",
+      "getrandom 0.2.17",
       "getrandom 0.3.4",
       "h2 0.4.20",
       "hashbrown 0.12.3",
@@ -13550,6 +14084,7 @@
       "nonempty 0.12.0",
       "num-conv 0.2.2",
       "num-traits 0.2.19",
+      "once_cell 1.21.4",
       "parking_lot 0.12.5",
       "parking_lot_core 0.9.12",
       "paste 1.0.15",
@@ -13575,9 +14110,14 @@
       "regex 1.13.2",
       "regex-automata 0.4.19",
       "regex-syntax 0.8.12",
+      "ring 0.17.14",
       "rusqlite 0.41.1",
       "rustc-literal-escaper 0.0.8",
       "rustix 0.38.44",
+      "rustls 0.23.49",
+      "rustls-pemfile 2.2.0",
+      "rustls-pki-types 1.16.0",
+      "rustls-webpki 0.103.17",
       "rustversion 1.0.23",
       "ryu 1.0.23",
       "schemars 0.9.0",
@@ -13618,6 +14158,7 @@
       "tinyvec 1.13.3",
       "tokio 1.54.2",
       "tokio-macros 2.7.2",
+      "tokio-rustls 0.26.6",
       "tokio-stream 0.1.19",
       "tokio-tungstenite 0.29.0",
       "tokio-util 0.7.20",
@@ -13640,13 +14181,16 @@
       "unicode-truncate 1.1.0",
       "unicode-width 0.1.14",
       "unicode-width 0.2.0",
+      "untrusted 0.9.0",
       "want 0.3.2",
       "zerocopy 0.8.66",
+      "zeroize 1.9.2",
       "zmij 1.0.23"
     ],
     "hosted-postgres": [
       "aho-corasick 1.1.5",
       "allocator-api2 0.2.22",
+      "arc-swap 1.9.5",
       "arrayvec 0.5.2",
       "async-trait 0.1.92",
       "atoi 2.0.0",
@@ -13654,6 +14198,7 @@
       "axum 0.8.9",
       "axum-core 0.5.6",
       "axum-macros 0.5.1",
+      "axum-server 0.7.3",
       "base64 0.22.1",
       "base64 0.23.1",
       "bitflags 2.13.2",
@@ -13702,6 +14247,7 @@
       "foldhash 0.1.5",
       "foldhash 0.2.0",
       "form_urlencoded 1.2.3",
+      "fs-err 3.3.2",
       "futures-channel 0.3.34",
       "futures-core 0.3.34",
       "futures-intrusive 0.5.0",
@@ -13713,6 +14259,7 @@
       "generic-array 0.14.7",
       "getrandom 0.2.17",
       "getrandom 0.3.4",
+      "h2 0.4.20",
       "hashbrown 0.12.3",
       "hashbrown 0.15.5",
       "hashbrown 0.17.2",
@@ -13811,9 +14358,14 @@
       "regex 1.13.2",
       "regex-automata 0.4.19",
       "regex-syntax 0.8.12",
+      "ring 0.17.14",
       "rusqlite 0.41.1",
       "rustc-literal-escaper 0.0.8",
       "rustix 0.38.44",
+      "rustls 0.23.49",
+      "rustls-pemfile 2.2.0",
+      "rustls-pki-types 1.16.0",
+      "rustls-webpki 0.103.17",
       "rustversion 1.0.23",
       "ryu 1.0.23",
       "schemars 0.9.0",
@@ -13863,8 +14415,10 @@
       "tinyvec 1.13.3",
       "tokio 1.54.2",
       "tokio-macros 2.7.2",
+      "tokio-rustls 0.26.6",
       "tokio-stream 0.1.19",
       "tokio-tungstenite 0.29.0",
+      "tokio-util 0.7.20",
       "tower 0.5.3",
       "tower-layer 0.3.3",
       "tower-service 0.3.3",
@@ -13884,6 +14438,7 @@
       "unicode-truncate 1.1.0",
       "unicode-width 0.1.14",
       "unicode-width 0.2.0",
+      "untrusted 0.9.0",
       "url 2.5.9",
       "utf8_iter 1.1.0",
       "utf_types 1.0.0",
@@ -13894,6 +14449,7 @@
       "zerocopy 0.8.66",
       "zerofrom 0.1.8",
       "zerofrom-derive 0.1.8",
+      "zeroize 1.9.2",
       "zerotrie 0.2.5",
       "zerovec 0.11.9",
       "zerovec-derive 0.11.7",
@@ -13991,7 +14547,7 @@
     }
   ],
   "findings": [],
-  "lock_total": 367,
+  "lock_total": 379,
   "omitted_other_target": [
     {
       "name": "android_system_properties",
@@ -14144,6 +14700,10 @@
     {
       "name": "windows-sys",
       "version": "0.48.0"
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.52.0"
     },
     {
       "name": "windows-sys",
