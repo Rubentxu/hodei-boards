@@ -487,6 +487,49 @@ El JS crece 116 473 bytes sobre la referencia fijada (7 492 728 frente a
 crece 7 566 bytes sobre la serie de HDB-309 (439 301 frente a 431 735)
 por `studio-board.css` y la fila de resumen compartida.
 
+## Marco de ficha Studio (HDB-314 / R9-07)
+
+Los parches `0031` a `0037` entregan el marco de ficha sobre la superficie
+de colección de HDB-311 sin duplicar el motor: con la navegación Studio
+activa, abrir una tarea o crear una («Nueva tarea», «Nuevo borrador»)
+muestra una hoja ancha (`min(980px, 100%)`, cabecera fija con
+«CLAVE · Proyecto» y «Cerrar», pie fijo con Descartar, Archivar, Pasar a
+borrador y Guardar) sobre el tablero atenuado. El título es editable con
+su píldora de revisión (huella real del fichero), el aviso «Esc conserva
+la edición en esta pestaña» y el botón «Proponer cambio» reservado a
+R9-20. Hay cinco pestañas: Detalle es el formulario entregado (estado,
+responsable, prioridad, hito, fecha límite y etiquetas en rejilla,
+descripción y criterios de aceptación con su contador), Relaciones
+entrega la creación de subtareas al guardar y reserva dependencias,
+documentos y adjuntos para R9-09, y Ejecución (R9-08), Conversación
+(R9-10) y Expediente (R9-11) son espacios reservados nombrados. La
+edición es un borrador hasta Guardar: Escape, el fondo y «Cerrar»
+conservan la edición en la pestaña para reabrirla, «Descartar» pide
+confirmación explícita, y guardar con la revisión cambiada muestra el
+conflicto sin sobrescribir (con descarga de la edición y refresco),
+recuperando el foco al elemento que abrió la ficha. Sin la preferencia
+Studio, la ficha y la creación clásicas quedan intactas. La hoja
+reutiliza la Inter embebida por el parche `0019` (sin declarar ninguna
+otra) y no añade paquetes al grafo JS. Los estilos viven en
+`src/web/styles/studio-task.css` y el componente en
+`src/web/components/StudioTaskPanel.tsx`; las métricas y colores siguen
+el prototipo del kit externo R9 y Rust conserva la autoridad de datos,
+estados y revisiones.
+
+Con la serie `0001..0037`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | --- | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 510 410 | `c19dbe00d146772e3ae8e2f222772acbd9f4e55b120a7e711649e7650642a027` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 444 389 | `2e12ac4de251fcb98f7a08aaebbc07123b8492cc8105403a1e3dd4ef9788c5fe` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 134 155 bytes sobre la referencia fijada (7 510 410 frente a
+7 376 255)  correspondientes a la serie completa `0001..0037`; el CSS
+crece 5 088 bytes sobre la serie de HDB-311 (444 389 frente a 439 301)
+por `studio-task.css`.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

@@ -1,0 +1,599 @@
+From 4ef7bbfd1f79496e230dd31f825dea8b845a997e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:36:42 +0100
+Subject: [PATCH] feat(web): cablea el marco Studio en la ficha y la creacion
+
+TaskDetails gana la rama studio: hoja ancha sobre la coleccion con la
+pestana Detalle como borrador hasta Guardar, Escape que conserva la
+edicion en la pestana, descarte explicito con confirmacion, conflicto
+de revision sin sobrescribir y slots reservados nombrados. App pasa
+la preferencia de navegacion Studio; sin ella, la presentacion
+clasica queda intacta. (HDB-314)
+---
+ src/web/App.tsx                    |  12 +
+ src/web/components/TaskDetails.tsx | 383 ++++++++++++++++++++++++++++-
+ 2 files changed, 383 insertions(+), 12 deletions(-)
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index ac2f993..5413e39 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -15,6 +15,7 @@ import Settings from './components/Settings';
+ import Statistics from './components/Statistics';
+ import MilestonesPage from './components/MilestonesPage';
+ import TaskDetails from './components/TaskDetails';
++import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from './lib/studio-navigation';
+ import TaskPageLayout from './components/TaskPageLayout';
+ import { useCloseTaskRoute, useOpenTask } from './components/TaskLink';
+ import InitializationScreen from './components/InitializationScreen';
+@@ -394,6 +395,15 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   // Opens a task where its link goes, for the Tasks page's shortcuts that are not links: a click elsewhere on a List row
+   // or a Board card, and the legacy highlight link.
+   const handleOpenTask = useOpenTask();
++  // Studio sheet (HDB-314): with Studio navigation on, the task page and the
++  // create dialog draw the wide sheet; the classic presentation is the
++  // fallback when it is off.
++  const [studioNavigation, setStudioNavigation] = useState(() => readStudioNavigationEnabled());
++  useEffect(() => {
++    const syncStudio = () => setStudioNavigation(readStudioNavigationEnabled());
++    window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, syncStudio);
++    return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, syncStudio);
++  }, []);
+   const returnToOrigin = useCloseTaskRoute(overviewProject);
+ 
+   // Back to the page beneath the task: one step back in history to the page it was opened from, or for a task opened
+@@ -812,6 +822,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+         <TaskDetails
+           // One TaskDetails per task: another task gets a fresh one, so no form state carries over between tasks.
+           key={pageTask.id}
++          studio={studioNavigation}
+           task={pageTask}
+           presentation={taskRoute?.presentation}
+           onExpand={expandTask}
+@@ -883,6 +894,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+ 
+       {canWrite && taskView.kind === 'create' && (
+         <TaskDetails
++          studio={studioNavigation}
+           onClose={clearTaskView}
+           onSubmit={handleCreateTask}
+           isDraftMode={taskView.isDraft}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 10757e4..0be4849 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -7,6 +7,7 @@ import ConfirmDialog from "./ConfirmDialog";
+ import { ApiError, type TaskUpdateRequest, NetworkError, readDemotionFailureCause, readMovedFailureState } from "../lib/api";
+ import { useTheme } from "../contexts/ThemeContext";
+ import { useBrowserAccess, useTaskProjectLabel } from "../contexts/BrowserAccessContext";
++import { usePageOwner } from "../contexts/ProjectContext";
+ import AcceptanceCriteriaEditor from "./AcceptanceCriteriaEditor";
+ import { ProgressRing } from "./AcceptanceCriteriaProgress";
+ import ActionsMenu, { type MenuAction } from "./ActionsMenu";
+@@ -21,13 +22,14 @@ import StatusMark from "./StatusMark";
+ import StoredDate from "./StoredDate";
+ import TaskBranch from "./TaskBranch";
+ import TaskCoordination from "./TaskCoordination";
++import StudioTaskPanel from "./StudioTaskPanel";
+ import TaskQuestions from "./TaskQuestions";
+ import TaskFileList from "./TaskFileList";
+ import TaskFileViewer from "./TaskFileViewer";
+ import TaskLink, { useOpenTask } from "./TaskLink";
+ import TaskPageLayout, { PRIMARY_BUTTON, SECONDARY_BUTTON, TaskColumns, TaskPanel, TaskSection } from "./TaskPageLayout";
+ import { DEFAULT_STATUSES } from "../../constants/index.ts";
+-import { formatPriorityLabel, getPriorityOptions } from "../../utils/priority-config";
++import { formatPriorityLabel, getPriorityOptions, normalizePriorityValue } from "../../utils/priority-config";
+ import { getProjectValues, resolveProjectValue } from "../../utils/project-config";
+ import { getTaskTypeValues, resolveTaskTypeValue } from "../../utils/task-type-config";
+ import { formatReadinessBlockers } from "../../utils/readiness";
+@@ -42,6 +44,8 @@ import SubtaskTree from "./SubtaskTree";
+ 
+ interface Props {
+   presentation?: TaskPresentation;
++  /** Studio sheet (HDB-314 / R9-07): wide panel with Detalle tab and reserved slots. */
++  studio?: boolean;
+   onExpand?: () => void;
+   task?: Task | TaskDetail; // Absent while creating a task or a draft
+   onClose: () => void;
+@@ -109,6 +113,11 @@ const EMPTY_TASKS: Task[] = [];
+ // What every way out of a task with unsaved edits asks first.
+ const LEAVE_WITH_UNSAVED_EDITS = "Discard unsaved changes and leave this task?";
+ 
++/** Studio draft buffers (HDB-314): Escape closes the sheet but keeps the
++ * edition in this tab, keyed by record identity, until save or discard. */
++type StudioDraftBuffer = { form: TaskDetailsFormState; tab: number; childTitle: string };
++const studioDraftBuffers = new Map<string, StudioDraftBuffer>();
++
+ // An intent to leave this task while it has unsaved edits (HDB-64): kept until the confirmation
+ // dialog decides, then run exactly once. `link` carries the destination URL the guard intercepted.
+ type PendingLeave =
+@@ -179,6 +188,7 @@ const buildTaskDetailsFormState = ({
+  */
+ export default function TaskDetails({
+   presentation = "page",
++  studio = false,
+   onExpand,
+   task,
+   onClose,
+@@ -202,6 +212,7 @@ export default function TaskDetails({
+ }: Props) {
+   const { theme } = useTheme();
+   const taskProjectLabel = useTaskProjectLabel();
++  const pageOwner = usePageOwner();
+   const { apiClient, canWrite } = useBrowserAccess();
+   const isCreateMode = !task;
+   const isReadOnlyRecord = Boolean(task && isReadOnlyTask(task));
+@@ -212,7 +223,7 @@ export default function TaskDetails({
+   const recordIdentity = [task?.id, task?.source, task?.branch, isOpenDraft ? "draft" : "task"].join("\0");
+   const recordIdentityRef = useRef(recordIdentity);
+   recordIdentityRef.current = recordIdentity;
+-  const [interactiveMode, setMode] = useState<Mode>(isCreateMode ? "create" : "preview");
++  const [interactiveMode, setMode] = useState<Mode>(isCreateMode ? "create" : studio ? "edit" : "preview");
+   const mode = canWrite ? interactiveMode : "preview";
+   const canEditPreview = mode === "preview" && !isReadOnly;
+   // The files of a task open in the viewer while the task is being read on a live server (canWrite is false only in a
+@@ -259,6 +270,13 @@ export default function TaskDetails({
+   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+   const saveBlocked = isReadOnly || demoting || newVersionAvailable || refreshing || hasPendingUpdates;
+   const [error, setError] = useState<string | null>(null);
++  // Studio sheet state (HDB-314): active tab, pending subtask title, labels
++  // text (the comma input is the source while typing) and buffer restore guard.
++  const [studioTab, setStudioTab] = useState(0);
++  const [studioChildTitle, setStudioChildTitle] = useState("");
++  const [proposalNotice, setProposalNotice] = useState<string | null>(null);
++  const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
++  const studioBufferAppliedRef = useRef<string | null>(null);
+ 
+   // Title field for create mode
+   const [title, setTitle] = useState(task?.title || "");
+@@ -508,6 +526,7 @@ export default function TaskDetails({
+     setStatus(next.status);
+     setAssignee(next.assignee);
+     setLabels(next.labels);
++    setStudioLabelsText(next.labels.join(", "));
+     setPriority(next.priority);
+     setTaskType(next.taskType);
+     setProject(next.project);
+@@ -598,6 +617,31 @@ export default function TaskDetails({
+   // page see the key, so Escape in an open list closes the list first.
+   const handlePageKeyDownCapture = (e: React.KeyboardEvent) => {
+     if (isReadOnly) return;
++    // Studio sheet (HDB-314): Escape keeps the draft in this tab and closes
++    // the sheet (focus returns to the opener via TaskPageLayer); Ctrl+Intro
++    // and Ctrl+S save. The classic edit-mode Escape (cancel with confirm)
++    // stays for the classic presentation.
++    if (studio && (mode === "edit" || mode === "create")) {
++      if (e.key === "Escape" && !isExpandedCombobox(e.target)) {
++        e.preventDefault();
++        e.stopPropagation();
++        studioStashAndClose();
++        return;
++      }
++      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
++        e.preventDefault();
++        e.stopPropagation();
++        void handleStudioSave();
++        return;
++      }
++      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
++        e.preventDefault();
++        e.stopPropagation();
++        void handleStudioSave();
++        return;
++      }
++      return;
++    }
+     if (mode === "edit" && e.key === "Escape" && !isExpandedCombobox(e.target)) {
+       e.preventDefault();
+       e.stopPropagation();
+@@ -716,9 +760,55 @@ export default function TaskDetails({
+     lastIncomingVersionRef.current = task?.revision ?? JSON.stringify(nextFormState);
+     setCommentBody("");
+     setCommentAuthor("");
+-    setMode(isCreateMode ? "create" : "preview");
++    setMode(isCreateMode ? "create" : studio ? "edit" : "preview");
+   }, [task, isCreateMode, isDraftMode, availableStatuses, defaultDefinitionOfDone, createModeAssignee]);
+ 
++  // Studio draft buffer restore (HDB-314): applied once over the baseline
++  // the sync effect just loaded, so the restored edition is dirty against
++  // the saved record and its save still meets the revision check. Without
++  // a buffer, a new task starts at the middle priority, as the prototype.
++  useEffect(() => {
++    if (!studio) return;
++    const key = recordIdentity;
++    if (studioBufferAppliedRef.current === key) return;
++    const buffer = studioDraftBuffers.get(key);
++    if (buffer) {
++      studioBufferAppliedRef.current = key;
++      setTitle(buffer.form.title);
++      setDescription(buffer.form.description);
++      setPlan(buffer.form.plan);
++      setNotes(buffer.form.notes);
++      setDisplayComments(buffer.form.displayComments);
++      setFinalSummary(buffer.form.finalSummary);
++      setCriteria(buffer.form.criteria);
++      setDefinitionOfDone(buffer.form.definitionOfDone);
++      setStatus(buffer.form.status);
++      setAssignee(buffer.form.assignee);
++      setLabels(buffer.form.labels);
++      setStudioLabelsText(buffer.form.labels.join(", "));
++      setPriority(buffer.form.priority);
++      setTaskType(buffer.form.taskType);
++      setProject(buffer.form.project);
++      setDependencies(buffer.form.dependencies);
++      setReferences(buffer.form.references);
++      setModifiedFiles(buffer.form.modifiedFiles);
++      setMilestone(buffer.form.milestone);
++      setDueDate(buffer.form.dueDate);
++      setStudioTab(buffer.tab);
++      setStudioChildTitle(buffer.childTitle);
++      modeRef.current = "edit";
++      setMode("edit");
++      return;
++    }
++    if (isCreateMode && priority === "") {
++      const media = priorityOptions.find((option) => option.value === "media" || option.value === "medium");
++      const fallback = media ?? (priorityOptions.length > 0 ? priorityOptions[Math.floor(priorityOptions.length / 2)] : undefined);
++      if (fallback) setPriority(fallback.value);
++    }
++    // Runs once per record identity; later refreshes keep the live form.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [studio, recordIdentity]);
++
+   const refreshAfterCommentChange = useCallback(() => {
+     if (!commentsChanged) return;
+     setCommentsChanged(false);
+@@ -744,6 +834,34 @@ export default function TaskDetails({
+   const hasUnsavedEdits =
+     (mode === "edit" || mode === "create") && (isDirty || hasCommentDraft || hasCreateModeEntries);
+ 
++  // The sheet edits every Detalle field as a draft until Guardar, so its
++  // dirty check covers the property fields the classic isDirty omits.
++  const studioIsDirty = useMemo(() => {
++    if (!baseline) return false;
++    return (
++      title !== baseline.title ||
++      description !== baseline.description ||
++      plan !== baseline.plan ||
++      notes !== baseline.notes ||
++      finalSummary !== baseline.finalSummary ||
++      dueDate !== baseline.dueDate ||
++      status !== baseline.status ||
++      priority !== baseline.priority ||
++      milestone !== baseline.milestone ||
++      taskType !== baseline.taskType ||
++      project !== baseline.project ||
++      JSON.stringify(criteria) !== JSON.stringify(baseline.criteria) ||
++      JSON.stringify(definitionOfDone) !== JSON.stringify(baseline.definitionOfDone) ||
++      JSON.stringify(assignee) !== JSON.stringify(baseline.assignee) ||
++      JSON.stringify(labels) !== JSON.stringify(baseline.labels) ||
++      JSON.stringify(dependencies) !== JSON.stringify(baseline.dependencies) ||
++      JSON.stringify(references) !== JSON.stringify(baseline.references) ||
++      JSON.stringify(modifiedFiles) !== JSON.stringify(baseline.modifiedFiles) ||
++      studioChildTitle.trim() !== ""
++    );
++  }, [title, description, plan, notes, finalSummary, dueDate, status, priority, milestone, taskType, project, criteria, definitionOfDone, assignee, labels, dependencies, references, modifiedFiles, studioChildTitle, baseline]);
++  const studioDirtyDisplay = studioIsDirty || (isCreateMode && hasCreateModeEntries);
++
+   // Every way out of this task asks this before it leaves unsaved edits behind: closing it, a subtask row, and any
+   // link in the window (the guard below). The question is the app's own dialog (HDB-64): `requestLeave`
+   // stores the intent and returns true when a confirmation is now pending, so the caller runs its action
+@@ -980,15 +1098,121 @@ export default function TaskDetails({
+     }
+   };
+ 
+-  const handleSave = async () => {
+-    if (saveBlocked || saveInFlightRef.current) return;
++  // Studio sheet helpers (HDB-314): draft stash on Escape/backdrop/header
++  // close, explicit discard with confirm, save through the same handleSave
++  // (revision-checked, conflict without overwrite) plus subtask creation.
++  const studioSnapshotForm = (): TaskDetailsFormState => ({
++    title, description, plan, notes, displayComments, finalSummary,
++    criteria, definitionOfDone, status, assignee, labels, priority,
++    taskType, project, dependencies, references, modifiedFiles, milestone, dueDate,
++  });
++
++  const studioStashAndClose = () => {
++    if (demoting) return;
++    studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle });
++    editSessionRef.current += 1;
++    refreshAfterCommentChange();
++    onClose();
++  };
++
++  const studioCloseNow = () => {
++    studioDraftBuffers.delete(recordIdentity);
++    editSessionRef.current += 1;
++    refreshAfterCommentChange();
++    onClose();
++  };
++
++  const handleStudioSave = async (statusOverride?: string) => {
++    if (saving || demoting) return;
++    if (!title.trim()) {
++      setError("Escribe un título antes de guardar.");
++      document.querySelector<HTMLElement>('[data-testid="studio-task-title"]')?.focus();
++      return;
++    }
++    const emptyIndex = criteria.findIndex((c) => !c.text.trim());
++    if (emptyIndex >= 0) {
++      setStudioTab(0);
++      setError("Completa o elimina el criterio vacío.");
++      window.requestAnimationFrame(() => {
++        document.querySelector<HTMLElement>(`[data-testid="studio-criteria-input-${emptyIndex}"]`)?.focus();
++      });
++      return;
++    }
++    const ok = await handleSave(statusOverride);
++    if (!ok) return;
++    if (!isCreateMode && task && studioChildTitle.trim()) {
++      try {
++        await apiClient.createTask({
++          title: studioChildTitle.trim(),
++          status: status || availableStatuses[0] || "To Do",
++          assignee: [],
++          labels: [],
++          dependencies: [],
++          parentTaskId: task.id,
++        } as Omit<Task, "id" | "createdDate">);
++      } catch (err) {
++        setError(err instanceof Error ? err.message : String(err));
++        return;
++      }
++    }
++    studioDraftBuffers.delete(recordIdentity);
++    setStudioChildTitle("");
++    if (!isCreateMode) onClose();
++  };
++
++  const handleStudioDiscard = () => {
++    if (demoting) return;
++    if (!isReadOnly && (studioIsDirty || isDirty)) {
++      setDiscardConfirmOpen(true);
++      return;
++    }
++    studioCloseNow();
++  };
++
++  const handleStudioConfirmDiscard = () => {
++    setDiscardConfirmOpen(false);
++    studioCloseNow();
++  };
++
++  const handleStudioProposal = () => {
++    if (studioIsDirty || isDirty) {
++      setProposalNotice(null);
++      setError("Guarda o descarta la edición antes de proponer un cambio.");
++      return;
++    }
++    setError(null);
++    setProposalNotice("Las propuestas se revisan con R9-20: este botón queda reservado en el marco de la ficha.");
++  };
++
++  const handleStudioRefreshDiscard = () => {
++    studioDraftBuffers.delete(recordIdentity);
++    setStudioChildTitle("");
++    void handleRefreshTask();
++  };
++
++  const handleStudioDownloadDraft = () => {
++    const payload = JSON.stringify(
++      { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle },
++      null,
++      2,
++    );
++    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
++    const link = document.createElement("a");
++    link.href = url;
++    link.download = "edicion-local.json";
++    link.click();
++    URL.revokeObjectURL(url);
++  };
++
++  const handleSave = async (statusOverride?: string): Promise<boolean> => {
++    if (saveBlocked || saveInFlightRef.current) return false;
+     // Nothing was edited: leave edit mode without a request, because the file already holds every field. Properties
+     // and comments changed in edit mode were written when they changed.
+-    if (!isCreateMode && !isDirty) {
++    if (!isCreateMode && !isDirty && !(studio && studioIsDirty)) {
+       modeRef.current = "preview";
+       setMode("preview");
+       refreshAfterCommentChange();
+-      return;
++      return true;
+     }
+     const identity = recordIdentityRef.current;
+     const session = editSessionRef.current;
+@@ -1002,7 +1226,7 @@ export default function TaskDetails({
+       setError("Title is required");
+       setSaving(false);
+       saveInFlightRef.current = false;
+-      return;
++      return false;
+     }
+ 
+     try {
+@@ -1013,7 +1237,7 @@ export default function TaskDetails({
+         implementationNotes: notes,
+         finalSummary,
+         acceptanceCriteriaItems: criteria,
+-        status,
++        status: statusOverride ?? status,
+         // Create starts with the configured defaultAssignee in the field, so what the field
+         // holds is what the user meant: empty is an explicit "unassigned". Only a project
+         // without a default has nothing to remove, so there a blank field still omits the
+@@ -1045,7 +1269,7 @@ export default function TaskDetails({
+         Object.assign(taskData, buildDefinitionOfDoneEditPayload());
+         // Update existing task
+         const updated = await persistTaskUpdates(taskData);
+-        if (!isCurrent()) return;
++        if (!isCurrent()) return false;
+         resetForm(buildTaskDetailsFormState({
+           task: updated, isCreateMode: false, isDraftMode, availableStatuses,
+           defaultDefinitionOfDone, createModeAssignee,
+@@ -1055,11 +1279,12 @@ export default function TaskDetails({
+         if (onSaved) await onSaved();
+         setCommentsChanged(false);
+       }
++      return true;
+     } catch (err) {
+-      if (!isCurrent()) return;
++      if (!isCurrent()) return false;
+       if (isTaskChangedError(err)) {
+         setNewVersionAvailable(true);
+-        return;
++        return false;
+       }
+       // Extract and display the error message from API response
+       let errorMessage = 'Failed to save task';
+@@ -1073,6 +1298,7 @@ export default function TaskDetails({
+       }
+ 
+       setError(errorMessage);
++      return false;
+     } finally {
+       if (isCurrent()) {
+         saveInFlightRef.current = false;
+@@ -1846,6 +2072,139 @@ export default function TaskDetails({
+     </>
+   );
+ 
++  // Studio sheet (HDB-314 / R9-07): wide panel over the collection surface
++  // with the Detalle form as a draft until Guardar. Escape, the backdrop
++  // and Cerrar keep the draft in this tab; Descartar asks first. The
++  // classic presentation below stays untouched without the studio flag.
++  if (studio) {
++    const projectName = pageOwner && pageOwner !== "loading" && pageOwner !== "workspace" ? pageOwner.name : "";
++    const heading = isCreateMode
++      ? `${isDraftMode ? "Nuevo borrador" : "Nueva tarea"}${projectName ? ` \u00b7 ${projectName}` : ""}`
++      : `${task?.id ?? ""}${projectName ? ` \u00b7 ${projectName}` : ""}`;
++    const revisionShort = (task?.revision ?? "").slice(0, 8);
++    const metaPill = isCreateMode
++      ? "Sin guardar"
++      : task?.source === "archived"
++        ? "Archivada"
++        : isOpenDraft
++          ? "Borrador"
++          : revisionShort
++            ? `Revisión ${revisionShort}`
++            : "Revisión";
++    const blockerNote = shownReadiness && !shownReadiness.isReady ? formatReadinessBlockers(shownReadiness) : null;
++    const canonicalPriority = normalizePriorityValue(priority);
++    const studioPriorityOptions: Array<{ value: string; label: string }> = [
++      ...(priority === "" ? [{ value: "", label: "Sin prioridad" }] : []),
++      ...priorityOptions.map((option) => ({ value: option.value, label: option.label })),
++      ...(canonicalPriority && !priorityOptions.some((option) => option.value === canonicalPriority)
++        ? [{ value: priority, label: formatPriorityLabel(priority, availablePriorities) }]
++        : []),
++    ];
++    const studioPriorityValue = priorityOptions.some((option) => option.value === canonicalPriority)
++      ? (canonicalPriority as string)
++      : priority;
++    const subtasksHere = task ? nesting.all.subtasksOf(task) : [];
++    return (
++      <>
++        <StudioTaskPanel
++          heading={heading}
++          title={title}
++          autoFocusTitle={isCreateMode}
++          metaPill={metaPill}
++          metaHint={studioDirtyDisplay ? "Sin guardar \u00b7 Ctrl + Intro para guardar" : "Esc conserva la edición en esta pestaña"}
++          showProposal={!isCreateMode && !isReadOnlyRecord && !isOpenDraft}
++          proposalNotice={proposalNotice}
++          onProposal={handleStudioProposal}
++          tab={studioTab}
++          onTabChange={setStudioTab}
++          questionsOpen={Boolean(task?.questions?.some((q) => !(q as { answer?: string }).answer))}
++          status={status}
++          statusOptions={[...statusValues]}
++          assignee={assignee[0] ?? ""}
++          assigneeOptions={assigneeSuggestions}
++          priority={studioPriorityValue}
++          priorityOptions={studioPriorityOptions}
++          milestone={milestoneSelectionValue}
++          milestoneOptions={(milestoneEntities ?? []).map((m) => ({ value: m.id, label: m.title }))}
++          dueDate={dueDate}
++          labelsText={studioLabelsText}
++          blockerNote={blockerNote}
++          description={description}
++          criteria={criteria}
++          onTitleChange={setTitle}
++          onStatusChange={setStatus}
++          onAssigneeChange={(name) => setAssignee(name ? [name] : [])}
++          onPriorityChange={setPriority}
++          onMilestoneChange={setMilestone}
++          onDueDateChange={setDueDate}
++          onLabelsChange={(text) => {
++            setStudioLabelsText(text);
++            setLabels(text.split(",").map((x) => x.trim()).filter(Boolean));
++          }}
++          onDescriptionChange={setDescription}
++          onCriteriaChange={(items) => setCriteria(items.map((c, i) => ({ ...c, index: i + 1 })))}
++          subtasksEnabled={!isCreateMode && Boolean(task)}
++          subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
++          childTitle={studioChildTitle}
++          onChildTitleChange={setStudioChildTitle}
++          onOpenSubtask={(id) => {
++            const target = availableTasks.find((candidate) => candidate.id === id);
++            if (!target) return;
++            studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle });
++            editSessionRef.current += 1;
++            openTask(target);
++          }}
++          readOnly={isReadOnly}
++          error={error}
++          conflict={newVersionAvailable && (mode === "edit" || mode === "create")}
++          refreshing={refreshing}
++          onDownloadDraft={handleStudioDownloadDraft}
++          onRefreshDiscard={handleStudioRefreshDiscard}
++          onDiscard={handleStudioDiscard}
++          onArchive={!isCreateMode && onArchive && !isReadOnly ? handleArchive : null}
++          archiveLabel={task?.source === "archived" ? "Restaurar" : "Archivar"}
++          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : canDemote ? handleDemote : null}
++          draftLabel="Pasar a borrador"
++          onSave={() => void handleStudioSave()}
++          saveLabel={isCreateMode ? (isDraftMode ? "Guardar borrador" : "Crear tarea") : "Guardar cambios"}
++          saveDisabled={saving || saveBlocked}
++          saving={saving}
++          onClose={studioStashAndClose}
++          onKeyDownCapture={handlePageKeyDownCapture}
++        />
++        <ConfirmDialog
++          isOpen={archiveConfirmOpen}
++          title="Archive task"
++          description={task ? `Archive "${task.title}"? It moves off the board. Its ID, record, dependencies and references are kept. You can restore it later from the Archived page.` : ""}
++          confirmLabel="Archive"
++          testId="task-archive"
++          onConfirm={() => void confirmArchive()}
++          onCancel={() => setArchiveConfirmOpen(false)}
++        />
++        <ConfirmDialog
++          isOpen={demoteConfirmOpen}
++          title="Demote to draft"
++          description={task ? `Demote "${task.title}" to draft? It will be moved to the drafts folder.` : ""}
++          confirmLabel="Demote to draft"
++          busy={demoting}
++          testId="task-demote"
++          onConfirm={() => void confirmDemote()}
++          onCancel={() => setDemoteConfirmOpen(false)}
++        />
++        <ConfirmDialog
++          isOpen={discardConfirmOpen}
++          title="Discard unsaved changes?"
++          description="Your local edits to this task will be lost."
++          confirmLabel="Discard changes"
++          busy={demoting}
++          testId="task-discard-edits"
++          onConfirm={handleStudioConfirmDiscard}
++          onCancel={() => setDiscardConfirmOpen(false)}
++        />
++      </>
++    );
++  }
++
+   if (!task) {
+     return (
+       <Modal
+-- 
+2.56.1
+

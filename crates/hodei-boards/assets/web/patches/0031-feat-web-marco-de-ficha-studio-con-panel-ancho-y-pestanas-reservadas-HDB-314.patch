@@ -1,0 +1,896 @@
+From 02ee43bc54836a90783ecbf4951759cce2f5d5dd Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:35:21 +0100
+Subject: [PATCH] =?UTF-8?q?feat(web):=20marco=20de=20ficha=20Studio=20con?=
+ =?UTF-8?q?=20panel=20ancho=20y=20pesta=C3=B1as=20reservadas?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Componente StudioTaskPanel y estilos studio-task sobre el prototipo
+R9-07: cabecera con titulo, metadatos, cinco pestanas, rejilla de
+campos, criterios y pie fijo. Detalle es el formulario entregado;
+Ejecucion, Conversacion y Expediente son espacios reservados
+nombrados y Relaciones reserva dependencias, documentos y adjuntos.
+(HDB-314)
+---
+ src/web/components/StudioTaskPanel.tsx | 485 +++++++++++++++++++++++++
+ src/web/styles/source.css              |   1 +
+ src/web/styles/studio-task.css         | 361 ++++++++++++++++++
+ 3 files changed, 847 insertions(+)
+ create mode 100644 src/web/components/StudioTaskPanel.tsx
+ create mode 100644 src/web/styles/studio-task.css
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+new file mode 100644
+index 0000000..455c65d
+--- /dev/null
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -0,0 +1,485 @@
++import React, { useEffect, useRef } from "react";
++import type { AcceptanceCriterion } from "../../types";
++
++/**
++ * Studio task sheet (HDB-314 / R9-07): the wide right panel over the
++ * collection surface. It only draws: TaskDetails owns the form state, the
++ * writes and the conflict handling. The Detalle tab is the delivered form;
++ * Ejecución, Conversación and Expediente are reserved slots naming the
++ * task that builds them, and Relaciones reserves dependencies, documents
++ * and attachments while delivering subtask creation.
++ */
++
++export interface StudioTaskOption {
++	value: string;
++	label: string;
++}
++
++export interface StudioTaskPanelProps {
++	heading: string;
++	title: string;
++	autoFocusTitle: boolean;
++	metaPill: string;
++	metaHint: string;
++	showProposal: boolean;
++	proposalNotice: string | null;
++	onProposal: () => void;
++	tab: number;
++	onTabChange: (tab: number) => void;
++	questionsOpen: boolean;
++	status: string;
++	statusOptions: string[];
++	assignee: string;
++	assigneeOptions: string[];
++	priority: string;
++	priorityOptions: StudioTaskOption[];
++	milestone: string;
++	milestoneOptions: StudioTaskOption[];
++	dueDate: string;
++	labelsText: string;
++	blockerNote: string | null;
++	description: string;
++	criteria: AcceptanceCriterion[];
++	onTitleChange: (value: string) => void;
++	onStatusChange: (value: string) => void;
++	onAssigneeChange: (value: string) => void;
++	onPriorityChange: (value: string) => void;
++	onMilestoneChange: (value: string) => void;
++	onDueDateChange: (value: string) => void;
++	onLabelsChange: (value: string) => void;
++	onDescriptionChange: (value: string) => void;
++	onCriteriaChange: (criteria: AcceptanceCriterion[]) => void;
++	subtasksEnabled: boolean;
++	subtasks: Array<{ id: string; title: string }>;
++	childTitle: string;
++	onChildTitleChange: (value: string) => void;
++	onOpenSubtask: (id: string) => void;
++	readOnly: boolean;
++	error: string | null;
++	conflict: boolean;
++	refreshing: boolean;
++	onDownloadDraft: () => void;
++	onRefreshDiscard: () => void;
++	onDiscard: () => void;
++	onArchive: (() => void) | null;
++	archiveLabel: string;
++	onDraftToggle: (() => void) | null;
++	draftLabel: string;
++	onSave: () => void;
++	saveLabel: string;
++	saveDisabled: boolean;
++	saving: boolean;
++	onClose: () => void;
++	onKeyDownCapture?: React.KeyboardEventHandler;
++}
++
++const TAB_LABELS = ["Detalle", "Ejecución", "Relaciones", "Conversación", "Expediente"];
++
++function Icon({ children }: { children: React.ReactNode }) {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
++			{children}
++		</svg>
++	);
++}
++
++function XIcon() {
++	return <Icon><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Icon>;
++}
++
++function CheckIcon() {
++	return <Icon><path d="M20 6 9 17l-5-5" /></Icon>;
++}
++
++function PlusIcon() {
++	return <Icon><path d="M5 12h14" /><path d="M12 5v14" /></Icon>;
++}
++
++function ArchiveIcon() {
++	return (
++		<Icon>
++			<rect width="20" height="5" x="2" y="3" rx="1" />
++			<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
++			<path d="M10 12h4" />
++		</Icon>
++	);
++}
++
++function FileTextIcon() {
++	return (
++		<Icon>
++			<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
++			<path d="M14 2v4a2 2 0 0 0 2 2h4" />
++			<path d="M10 9H8" />
++			<path d="M16 13H8" />
++			<path d="M16 17H8" />
++		</Icon>
++	);
++}
++
++function PullRequestIcon() {
++	return (
++		<Icon>
++			<circle cx="18" cy="18" r="3" />
++			<circle cx="6" cy="6" r="3" />
++			<path d="M13 6h3a2 2 0 0 1 2 2v7" />
++			<path d="M6 9v12" />
++		</Icon>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<Icon>
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<polyline points="7 10 12 15 17 10" />
++			<path d="M12 15V3" />
++		</Icon>
++	);
++}
++
++function CornerIcon() {
++	return (
++		<Icon>
++			<polyline points="15 10 20 15 15 20" />
++			<path d="M4 4v7a4 4 0 0 0 4 4h12" />
++		</Icon>
++	);
++}
++
++export default function StudioTaskPanel(props: StudioTaskPanelProps) {
++	const panelRef = useRef<HTMLDivElement>(null);
++
++	useEffect(() => {
++		if (!props.autoFocusTitle) panelRef.current?.focus({ preventScroll: true });
++	}, [props.autoFocusTitle]);
++
++	const criteriaDone = props.criteria.filter((c) => c.checked).length;
++
++	const updateCriterion = (index: number, patch: Partial<AcceptanceCriterion>) => {
++		props.onCriteriaChange(props.criteria.map((c, i) => (i === index ? { ...c, ...patch } : c)));
++	};
++
++	const detalle = (
++		<div className="studio-task-stack">
++			<div className="studio-task-cols">
++				<label className="studio-task-field">
++					Estado
++					<select
++						data-testid="studio-task-status"
++						aria-label="Estado"
++						value={props.status}
++						disabled={props.readOnly}
++						onChange={(e) => props.onStatusChange(e.target.value)}
++					>
++						{!props.statusOptions.includes(props.status) && props.status && (
++							<option value={props.status}>{props.status}</option>
++						)}
++						{props.statusOptions.map((s) => (
++							<option key={s} value={s}>{s}</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-task-field">
++					Responsable
++					<select
++						data-testid="studio-task-assignee"
++						aria-label="Responsable"
++						value={props.assignee}
++						disabled={props.readOnly}
++						onChange={(e) => props.onAssigneeChange(e.target.value)}
++					>
++						<option value="">Sin asignar</option>
++						{!props.assigneeOptions.includes(props.assignee) && props.assignee && (
++							<option value={props.assignee}>{props.assignee}</option>
++						)}
++						{props.assigneeOptions.map((name) => (
++							<option key={name} value={name}>{name}</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-task-field">
++					Prioridad
++					<select
++						data-testid="studio-task-priority"
++						aria-label="Prioridad"
++						value={props.priority}
++						disabled={props.readOnly}
++						onChange={(e) => props.onPriorityChange(e.target.value)}
++					>
++						{props.priorityOptions.map((o) => (
++							<option key={o.value} value={o.value}>{o.label}</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-task-field">
++					Hito
++					<select
++						data-testid="studio-task-milestone"
++						aria-label="Hito"
++						value={props.milestone}
++						disabled={props.readOnly}
++						onChange={(e) => props.onMilestoneChange(e.target.value)}
++					>
++						<option value="">Sin hito</option>
++						{props.milestoneOptions.map((o) => (
++							<option key={o.value} value={o.value}>{o.label}</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-task-field">
++					Fecha límite
++					<input
++						type="date"
++						data-testid="studio-task-due"
++						aria-label="Fecha límite"
++						value={props.dueDate}
++						disabled={props.readOnly}
++						onChange={(e) => props.onDueDateChange(e.target.value)}
++					/>
++				</label>
++				<label className="studio-task-field">
++					Etiquetas · separadas por coma
++					<input
++						data-testid="studio-task-labels"
++						aria-label="Etiquetas"
++						value={props.labelsText}
++						disabled={props.readOnly}
++						onChange={(e) => props.onLabelsChange(e.target.value)}
++					/>
++				</label>
++			</div>
++			{props.blockerNote && <div className="studio-task-note">{props.blockerNote}</div>}
++			<label className="studio-task-field">
++				Descripción
++				<textarea
++					rows={4}
++					data-testid="studio-task-description"
++					aria-label="Descripción"
++					value={props.description}
++					disabled={props.readOnly}
++					onChange={(e) => props.onDescriptionChange(e.target.value)}
++				/>
++			</label>
++			<div className="studio-task-list">
++				<div className="studio-task-criteria-head">
++					<strong>Criterios de aceptación</strong>
++					<span className="studio-task-pill" data-testid="studio-task-criteria-count">
++						{criteriaDone}/{props.criteria.length}
++					</span>
++				</div>
++				{props.criteria.map((criterion, i) => (
++					<div className="studio-task-criteria-row" key={criterion.index}>
++						<input
++							type="checkbox"
++							data-testid={`studio-criteria-check-${i}`}
++							aria-label={`Completar criterio ${i + 1}`}
++							checked={criterion.checked}
++							disabled={props.readOnly}
++							onChange={(e) => updateCriterion(i, { checked: e.target.checked })}
++						/>
++						<input
++							data-testid={`studio-criteria-input-${i}`}
++							aria-label={`Criterio ${i + 1}`}
++							value={criterion.text}
++							disabled={props.readOnly}
++							onChange={(e) => updateCriterion(i, { text: e.target.value })}
++						/>
++						<button
++							type="button"
++							className="studio-task-flat"
++							data-testid={`studio-criteria-remove-${i}`}
++							aria-label={`Quitar elemento ${i + 1}`}
++							disabled={props.readOnly}
++							onClick={() => props.onCriteriaChange(props.criteria.filter((_, j) => j !== i))}
++						>
++							<XIcon />
++						</button>
++					</div>
++				))}
++				{!props.readOnly && (
++					<button
++						type="button"
++						className="studio-task-flat"
++						data-testid="studio-criteria-add"
++						onClick={() =>
++							props.onCriteriaChange([
++								...props.criteria,
++								{ index: props.criteria.length + 1, text: "", checked: false },
++							])
++						}
++					>
++						<PlusIcon />
++						Añadir criterio
++					</button>
++				)}
++			</div>
++		</div>
++	);
++
++	const relaciones = (
++		<div className="studio-task-stack">
++			{props.subtasksEnabled && (
++				<div className="studio-task-list">
++					<strong>Subtareas</strong>
++					{props.subtasks.map((sub) => (
++						<button
++							type="button"
++							className="studio-task-flat"
++							key={sub.id}
++							data-testid={`studio-subtask-${sub.id}`}
++							onClick={() => props.onOpenSubtask(sub.id)}
++						>
++							<CornerIcon />
++							{sub.id} · {sub.title}
++						</button>
++					))}
++					<label className="studio-task-field">
++						Nueva subtarea · se crea al guardar
++						<input
++							data-testid="studio-child-title"
++							aria-label="Nueva subtarea"
++							value={props.childTitle}
++							disabled={props.readOnly}
++							onChange={(e) => props.onChildTitleChange(e.target.value)}
++						/>
++					</label>
++				</div>
++			)}
++			<p className="studio-task-slot" data-testid="studio-slot-relaciones" style={{ margin: 0 }}>
++				Dependencias, documentos y adjuntos llegan con R9-09. Este espacio queda reservado en el marco de la ficha.
++			</p>
++		</div>
++	);
++
++	const slot = (testid: string, text: string) => (
++		<p className="studio-task-slot" data-testid={testid} style={{ margin: 0 }}>
++			{text}
++		</p>
++	);
++
++	const bodies = [
++		detalle,
++		slot("studio-slot-ejecucion", "La definición de terminado, el plan y las notas de ejecución llegan con R9-08. Este espacio queda reservado en el marco de la ficha."),
++		relaciones,
++		slot("studio-slot-conversacion", "Las preguntas, las decisiones y los comentarios llegan con R9-10. Este espacio queda reservado en el marco de la ficha."),
++		slot("studio-slot-expediente", "Las pruebas, los archivos y las referencias reunidas llegan con R9-11. Este espacio queda reservado en el marco de la ficha."),
++	];
++
++	return (
++		<div className="studio-task-backdrop">
++			<div className="studio-task-backdrop-fill" onClick={props.onClose} aria-hidden="true" />
++			<div
++				ref={panelRef}
++				tabIndex={-1}
++				role="dialog"
++				aria-modal="true"
++				aria-label={props.heading}
++				data-testid="studio-task-panel"
++				className="studio-task-panel"
++				onKeyDownCapture={props.onKeyDownCapture}
++			>
++				<div className="studio-task-head">
++					<h2>{props.heading}</h2>
++					<div className="studio-task-push">
++						<button type="button" className="studio-task-flat" data-testid="studio-task-close" onClick={props.onClose}>
++							<XIcon />
++							Cerrar
++						</button>
++					</div>
++				</div>
++				<div className="studio-task-body">
++					<div className="studio-task-ti">
++						<label className="studio-task-field">
++							Título
++							<input
++								className="studio-task-title-input"
++								data-testid="studio-task-title"
++								aria-label="Título"
++								maxLength={180}
++								required
++								placeholder="¿Qué resultado necesitas?"
++								value={props.title}
++								autoFocus={props.autoFocusTitle}
++								disabled={props.readOnly}
++								onChange={(e) => props.onTitleChange(e.target.value)}
++							/>
++						</label>
++						<div className="studio-task-meta">
++							<span className="studio-task-pill">{props.metaPill}</span>
++							<small role="status">{props.metaHint}</small>
++							{props.showProposal && (
++								<button type="button" className="studio-task-flat studio-task-push" data-testid="studio-task-proposal" onClick={props.onProposal}>
++									<PullRequestIcon />
++									Proponer cambio
++								</button>
++							)}
++						</div>
++						{props.proposalNotice && (
++							<p role="status" className="studio-task-slot" style={{ margin: 0 }}>
++								{props.proposalNotice}
++							</p>
++						)}
++						<div className="studio-task-tabs" role="group" aria-label="Secciones de tarea">
++							{TAB_LABELS.map((label, i) => (
++								<button
++									key={label}
++									type="button"
++									aria-pressed={i === props.tab}
++									className={i === props.tab ? "studio-task-on" : undefined}
++									data-testid={`studio-tab-${label.toLowerCase()}`}
++									onClick={() => props.onTabChange(i)}
++								>
++									{label}
++									{i === 3 && props.questionsOpen ? " •" : ""}
++								</button>
++							))}
++						</div>
++						<div>{bodies[props.tab]}</div>
++					</div>
++				</div>
++				<div className="studio-task-foot">
++					{props.conflict ? (
++						<div className="studio-task-conflict" role="alert">
++							<span>La versión guardada cambió. Se conserva tu edición.</span>
++							<button type="button" className="studio-task-flat" data-testid="studio-task-download-draft" onClick={props.onDownloadDraft}>
++								<DownloadIcon />
++								Descargar edición
++							</button>
++							<button type="button" className="studio-task-flat" data-testid="studio-task-refresh-discard" disabled={props.refreshing} onClick={props.onRefreshDiscard}>
++								{props.refreshing ? "Refrescando…" : "Refrescar y descartar"}
++							</button>
++						</div>
++					) : props.error ? (
++						<div className="studio-task-error" role="alert">{props.error}</div>
++					) : null}
++					<div className="studio-task-foot-row">
++						<button type="button" className="studio-task-flat" data-testid="studio-task-discard" onClick={props.onDiscard}>
++							{props.readOnly ? "Cerrar" : "Descartar"}
++						</button>
++						{props.onArchive && (
++							<button type="button" className="studio-task-flat" data-testid="studio-task-archive" onClick={props.onArchive}>
++								<ArchiveIcon />
++								{props.archiveLabel}
++							</button>
++						)}
++						{props.onDraftToggle && (
++							<button type="button" className="studio-task-flat" data-testid="studio-task-draft-toggle" onClick={props.onDraftToggle}>
++								<FileTextIcon />
++								{props.draftLabel}
++							</button>
++						)}
++						{!props.readOnly && (
++							<div className="studio-task-push">
++								<button type="button" className="studio-task-main" data-testid="studio-task-save" disabled={props.saveDisabled} onClick={props.onSave}>
++									<CheckIcon />
++									{props.saving ? "Guardando…" : props.saveLabel}
++								</button>
++							</div>
++						)}
++					</div>
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 65c0a57..3b269d4 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -101,6 +101,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./workspace-overview.css";
+ @import "./studio-navigation.css";
+ @import "./studio-board.css";
++@import "./studio-task.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+new file mode 100644
+index 0000000..2bb4804
+--- /dev/null
++++ b/src/web/styles/studio-task.css
+@@ -0,0 +1,361 @@
++/* Studio task sheet (HDB-314 / R9-07): the wide right panel over the
++   collection surface, editable title, revision pill, five tabs with the
++   Detalle grid form, reserved slots for the remaining tabs and the fixed
++   footer actions. Metrics, colors and type follow the Studio prototype
++   (taskEditor in Hodei-Boards-Studio-Montanas.html, #panel.wide and the
++   .ti rules); the embedded Inter face from patch 0019 is reused. Every
++   rule is scoped under .studio-task-* so the classic presentation is
++   untouched. */
++
++.studio-task-backdrop {
++	position: fixed;
++	inset: 0;
++	z-index: 40;
++}
++
++.studio-task-backdrop-fill {
++	position: absolute;
++	inset: 0;
++	background: rgba(17, 27, 55, 0.34);
++}
++
++.studio-task-panel {
++	position: absolute;
++	top: 0;
++	right: 0;
++	width: min(980px, 100%);
++	max-width: 100%;
++	height: 100dvh;
++	max-height: 100dvh;
++	background: #ffffff;
++	color: #172239;
++	border: 0;
++	padding: 0;
++	box-shadow: -8px 0 50px rgba(20, 22, 46, 0.13);
++	overflow-y: auto;
++	font: 14px/1.48 Inter, Arial, sans-serif;
++	overflow-wrap: anywhere;
++	outline: none;
++}
++
++.studio-task-panel *,
++.studio-task-panel *::before,
++.studio-task-panel *::after {
++	box-sizing: border-box;
++	min-width: 0;
++}
++
++.studio-task-head {
++	position: sticky;
++	top: 0;
++	z-index: 3;
++	background: #ffffff;
++	padding: 15px 20px;
++	border-bottom: 1px solid #dfe3ed;
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-task-head h2 {
++	margin: 0;
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.025em;
++}
++
++.studio-task-push {
++	margin-inline-start: auto;
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-task-body {
++	padding: 20px;
++}
++
++.studio-task-panel button,
++.studio-task-panel input,
++.studio-task-panel textarea,
++.studio-task-panel select {
++	font: inherit;
++	font-size: 13px;
++	border: 1px solid #dfe3ed;
++	border-radius: 8px;
++	color: inherit;
++	background: #ffffff;
++	padding: 8px 11px;
++	max-width: 100%;
++}
++
++.studio-task-panel button,
++.studio-task-panel select,
++.studio-task-panel input[type="checkbox"] {
++	cursor: pointer;
++}
++
++.studio-task-panel button {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	font-weight: 550;
++	line-height: 1.45;
++}
++
++.studio-task-panel button:hover,
++.studio-task-panel button.studio-task-on {
++	background: #ececff;
++	color: #5044c9;
++	border-color: transparent;
++}
++
++.studio-task-panel button.studio-task-flat {
++	border-color: transparent;
++	background: none;
++}
++
++.studio-task-panel button.studio-task-main,
++.studio-task-panel button.studio-task-main:hover {
++	background: #5646d7;
++	color: #ffffff;
++	border-color: transparent;
++}
++
++.studio-task-panel button.studio-task-main:hover {
++	background: #4233b5;
++}
++
++.studio-task-panel button:disabled {
++	opacity: 0.42;
++	cursor: default;
++}
++
++.studio-task-panel :focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-task-panel svg {
++	width: 17px;
++	height: 17px;
++	flex-shrink: 0;
++}
++
++.studio-task-panel textarea {
++	width: 100%;
++	min-height: 90px;
++	resize: vertical;
++}
++
++.studio-task-ti {
++	display: grid;
++	grid-template-columns: minmax(0, 1fr);
++	gap: 14px;
++}
++
++.studio-task-field {
++	display: flex;
++	flex-direction: column;
++	gap: 7px;
++	margin: 0;
++	font-weight: 550;
++	font-size: 13px;
++	line-height: 1.45;
++}
++
++.studio-task-field > * {
++	font-weight: 400;
++}
++
++.studio-task-ti textarea {
++	min-height: 60px;
++	line-height: 1.5;
++}
++
++.studio-task-ti input,
++.studio-task-ti textarea,
++.studio-task-ti select {
++	font-weight: 420;
++	font-size: 14px;
++}
++
++.studio-task-title-input {
++	font-size: 19px;
++	font-weight: 630;
++	letter-spacing: -0.4px;
++}
++
++.studio-task-meta {
++	margin-top: -5px;
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-task-meta small {
++	font-size: 12px;
++	color: #58667b;
++}
++
++.studio-task-pill {
++	display: inline-flex;
++	align-items: center;
++	gap: 5px;
++	font-size: 11.5px;
++	font-weight: 580;
++	border-radius: 6px;
++	background: #ececff;
++	color: #5044c9;
++	padding: 3px 7px;
++}
++
++.studio-task-tabs {
++	display: flex;
++	align-items: center;
++	flex-wrap: wrap;
++	gap: 4px;
++	padding-block: 5px;
++	border-bottom: 1px solid #dfe3ed;
++}
++
++.studio-task-tabs button {
++	border: 0;
++	padding: 9px 10px;
++}
++
++.studio-task-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-task-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-task-note {
++	padding: 12px;
++	border-radius: 9px;
++	line-height: 1.5;
++	background: #fff1df;
++	color: #994511;
++}
++
++.studio-task-list {
++	display: grid;
++	gap: 9px;
++	grid-template-columns: minmax(0, 1fr);
++	justify-items: stretch;
++}
++
++.studio-task-list > .studio-task-flat {
++	justify-self: start;
++	color: #5044c9;
++	text-align: left;
++}
++
++.studio-task-criteria-head {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-task-criteria-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: nowrap;
++}
++
++.studio-task-criteria-row > input:not([type="checkbox"]) {
++	flex: 1;
++}
++
++.studio-task-criteria-row > button {
++	flex: none;
++}
++
++.studio-task-panel input[type="checkbox"] {
++	accent-color: #5044c9;
++	height: 18px;
++	width: 18px;
++	flex-shrink: 0;
++	margin-inline: 3px;
++}
++
++.studio-task-criteria-row input:checked + input {
++	color: #58667b;
++	text-decoration: line-through;
++}
++
++.studio-task-slot {
++	padding: 12px;
++	border-radius: 9px;
++	line-height: 1.5;
++	background: #f6f7fb;
++	color: #58667b;
++}
++
++.studio-task-foot {
++	position: sticky;
++	bottom: 0;
++	padding-block: 12px;
++	border-top: 1px solid #dfe3ed;
++	background: #ffffff;
++	z-index: 2;
++}
++
++.studio-task-error {
++	color: #994511;
++	padding-bottom: 10px;
++	font-weight: 550;
++}
++
++.studio-task-conflict {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	padding-bottom: 10px;
++	font-weight: 550;
++	color: #994511;
++}
++
++.studio-task-foot-row {
++	display: flex;
++	align-items: center;
++	flex-wrap: wrap;
++	gap: 8px;
++}
++
++.studio-task-foot .studio-task-push {
++	margin-inline-start: auto;
++}
++
++.studio-task-panel :focus {
++	scroll-margin-block: 110px;
++}
++
++@media (max-width: 760px) {
++	.studio-task-body {
++		padding: 14px;
++	}
++	.studio-task-head {
++		padding: 12px;
++	}
++}
++
++@media (max-width: 620px), (max-height: 500px) {
++	.studio-task-foot {
++		position: static;
++	}
++	.studio-task-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
+-- 
+2.56.1
+

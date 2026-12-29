@@ -1,0 +1,53 @@
+From 0dfea61781bbc8839029cbcace70bb8ae0ef5cea Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:47:38 +0100
+Subject: [PATCH] fix(web): iguala interbloques, alto de fecha y placeholder de
+ la ficha
+
+La rejilla del prototipo separa bloques a 14px y su input de fecha
+mide 40,3px; el marcador del titulo vuelve al gris y peso del kit.
+(HDB-314)
+---
+ src/web/styles/studio-task.css | 12 ++++++++----
+ 1 file changed, 8 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 46b40e4..3a3e3ac 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -188,9 +188,9 @@
+ }
+ 
+ .studio-task-ti .studio-task-title-input::placeholder {
+-	color: #172239;
+-	opacity: 0.54;
+-	font-weight: 400;
++	color: #787878;
++	opacity: 1;
++	font-weight: 630;
+ }
+ 
+ .studio-task-meta {
+@@ -241,7 +241,7 @@
+ 
+ .studio-task-stack {
+ 	display: grid;
+-	gap: 12px;
++	gap: 14px;
+ 	align-content: start;
+ }
+ 
+@@ -345,6 +345,10 @@
+ 	margin-inline-start: auto;
+ }
+ 
++.studio-task-panel input[type="date"] {
++	height: 40.3px;
++}
++
+ .studio-task-panel :focus {
+ 	scroll-margin-block: 110px;
+ }
+-- 
+2.56.1
+

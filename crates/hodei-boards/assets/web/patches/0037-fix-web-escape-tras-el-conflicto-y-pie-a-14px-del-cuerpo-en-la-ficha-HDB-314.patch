@@ -1,0 +1,60 @@
+From 59544856ed1f89ca42fc18c1b1295a5867016f73 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:58:51 +0100
+Subject: [PATCH] fix(web): Escape tras el conflicto y pie a 14px del cuerpo en
+ la ficha
+
+Al bloquear Guardar por conflicto el foco cae a body y Escape dejaba de
+cerrar la hoja; la ventana conserva cerrar/guardar mientras el foco esta
+caido. El pie desktop queda a 14px del cuerpo, como el gap del prototipo.
+(HDB-314)
+---
+ src/web/components/StudioTaskPanel.tsx | 18 ++++++++++++++++++
+ src/web/styles/studio-task.css         |  2 +-
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 455c65d..3d06fe3 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -154,6 +154,24 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		if (!props.autoFocusTitle) panelRef.current?.focus({ preventScroll: true });
+ 	}, [props.autoFocusTitle]);
+ 
++	// Saving can disable the focused button (the conflict blocks Guardar), which
++	// drops focus to <body> and takes Escape away from the sheet. While focus
++	// is dropped, the window keydown still closes (keeping the draft) or saves.
++	useEffect(() => {
++		const onWindowKeyDown = (event: KeyboardEvent) => {
++			if (document.activeElement && document.activeElement !== document.body) return;
++			if (event.key === "Escape") {
++				event.preventDefault();
++				props.onClose();
++			} else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
++				event.preventDefault();
++				props.onSave();
++			}
++		};
++		window.addEventListener("keydown", onWindowKeyDown, true);
++		return () => window.removeEventListener("keydown", onWindowKeyDown, true);
++	}, [props.onClose, props.onSave]);
++
+ 	const criteriaDone = props.criteria.filter((c) => c.checked).length;
+ 
+ 	const updateCriterion = (index: number, patch: Partial<AcceptanceCriterion>) => {
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 3a3e3ac..3ff7e8d 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -72,7 +72,7 @@
+ }
+ 
+ .studio-task-body {
+-	padding: 20px;
++	padding: 20px 20px 14px;
+ }
+ 
+ .studio-task-panel button,
+-- 
+2.56.1
+
