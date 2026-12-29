@@ -429,3 +429,281 @@ fn capsule_failure_recovers_same_reservation_without_reserving_another() {
     assert!(bob.status.success(), "{}", stderr(&bob));
     assert_eq!(parse_json(&bob)["record"]["scope"], json!("TASK-2"));
 }
+
+/// HDB-255 AC1: two clients compete for the same single task and
+/// exactly one obtains the reservation; `why` explanation,
+/// priority, and tie-break keys match `next`, and the task
+/// assignee never substitutes for the acting actor. No token is
+/// exposed in any view.
+#[test]
+fn two_clients_compete_for_single_task_and_why_matches_next_revision() {
+    let root = unique_project("hdb255-ac1");
+    write_task(&root, "TASK-1", &[], "To Do", "high");
+
+    // Preview and why agree on selection, priority, rank, and tie-break.
+    let preview = run(&root, &["task", "next", "--actor", "bob", "--json"]);
+    assert!(preview.status.success(), "{}", stderr(&preview));
+    let preview = parse_json(&preview);
+    assert_eq!(preview["outcome"], json!("suggested"), "{preview}");
+    assert_eq!(preview["reserved"], json!(false), "{preview}");
+    assert_eq!(preview["selected"]["taskId"], json!("TASK-1"), "{preview}");
+    assert_eq!(preview["selected"]["priority"], json!("high"), "{preview}");
+
+    let why = run(
+        &root,
+        &["task", "why", "TASK-1", "--actor", "bob", "--json"],
+    );
+    assert!(why.status.success(), "{}", stderr(&why));
+    let why = parse_json(&why);
+    assert_eq!(
+        why["selectedNextTaskId"], preview["selected"]["taskId"],
+        "{why} vs {preview}"
+    );
+    assert_eq!(why["priority"], preview["selected"]["priority"], "{why}");
+    assert_eq!(
+        why["priorityRank"], preview["selected"]["priorityRank"],
+        "{why}"
+    );
+    assert_eq!(
+        why["tieBreakKeys"], preview["selected"]["tieBreakKeys"],
+        "{why}"
+    );
+    assert_eq!(why["eligible"], json!(true), "{why}");
+    assert_eq!(why["eligibility"]["expiryProvesStop"], json!(false), "{why}");
+    assert!(
+        !stdout(&run(
+            &root,
+            &["task", "why", "TASK-1", "--actor", "bob", "--plain"],
+        ))
+        .contains("token"),
+        "plain why must never expose a token"
+    );
+    assert!(why.get("token").is_none() && why["eligibility"].get("token").is_none());
+
+    // Even though TASK-1 has `assignee: alice`, claiming without
+    // an explicit actor fails.
+    let missing_actor = run(&root, &["task", "next", "--claim", "--json"]);
+    assert!(!missing_actor.status.success());
+    assert!(
+        stderr(&missing_actor).contains("--actor is required"),
+        "{}",
+        stderr(&missing_actor)
+    );
+
+    // Two clients race for the same single task; exactly one wins.
+    let mut handles = Vec::new();
+    for actor in ["bob", "carol"] {
+        let project = root.clone();
+        handles.push(std::thread::spawn(move || {
+            let output = run(
+                &project,
+                &[
+                    "task", "next", "--claim", "--actor", actor, "--ttl", "3600", "--json",
+                ],
+            );
+            (actor, output)
+        }));
+    }
+
+    let mut winners = Vec::new();
+    let mut losers = Vec::new();
+    for handle in handles {
+        let (actor, output) = handle.join().expect("agent thread");
+        assert!(
+            output.status.success(),
+            "{actor}: {} {}",
+            stdout(&output),
+            stderr(&output)
+        );
+        let value = parse_json(&output);
+        assert!(
+            value.get("token").is_none()
+                && value
+                    .get("record")
+                    .and_then(|record| record.get("token"))
+                    .is_none(),
+            "next --claim must never expose a token: {value}"
+        );
+        match value["outcome"].as_str() {
+            Some("claimed") => winners.push((actor, value)),
+            Some("no-work") => losers.push((actor, value)),
+            other => panic!("unexpected outcome {other:?} for {actor}: {value}"),
+        }
+    }
+
+    assert_eq!(winners.len(), 1, "exactly one client must win: {winners:?}");
+    assert_eq!(losers.len(), 1, "the other client must get no-work: {losers:?}");
+
+    let (winner_actor, winner_json) = &winners[0];
+    assert_eq!(winner_json["reserved"], json!(true), "{winner_json}");
+    assert_eq!(winner_json["record"]["scope"], json!("TASK-1"));
+    assert_eq!(winner_json["record"]["holderSubject"], json!(winner_actor));
+    assert_eq!(winner_json["record"]["generation"], json!(1));
+    assert_eq!(winner_json["record"]["expiryProvesStop"], json!(false));
+    assert!(winner_json["record"]["leaseExpiresAtUnix"].as_i64().is_some());
+
+    let (_, loser_json) = &losers[0];
+    assert_eq!(loser_json["reserved"], json!(false), "{loser_json}");
+    let task_explanation = loser_json["explanations"]
+        .as_array()
+        .expect("explanations")
+        .iter()
+        .find(|entry| entry["taskId"] == "TASK-1")
+        .expect("TASK-1 explanation");
+    assert_eq!(task_explanation["eligible"], json!(false), "{task_explanation}");
+    assert_eq!(
+        task_explanation["eligibility"]["claimState"],
+        json!("held-by-other"),
+        "{task_explanation}"
+    );
+    assert_eq!(
+        task_explanation["eligibility"]["claimHolderSubject"],
+        json!(winner_actor),
+        "{task_explanation}"
+    );
+    assert_eq!(
+        task_explanation["eligibility"]["claimGeneration"],
+        json!(1),
+        "{task_explanation}"
+    );
+}
+
+/// HDB-255 AC2: renewing or releasing with a stale generation
+/// fails without affecting the live holder; expiry never proves
+/// the agent stopped; claim views show holder, expiry and
+/// generation without revealing any token.
+#[test]
+fn stale_generation_renew_and_release_fail_and_expiry_does_not_prove_stop() {
+    use hodei_boards::task_claims::{
+        claim_task_scoped, explain_task, release_task, render_why_plain, renew_task, why_task,
+    };
+    use hodei_boards_backlog::claims::{
+        claim_record_json, eligibility_json, render_eligibility_plain, FileClaimStore,
+    };
+    use hodei_boards_core::ClaimError;
+
+    let root = unique_project("hdb255-ac2");
+    write_task(&root, "TASK-1", &[], "To Do", "high");
+    let project = ProjectContext::open(&root).expect("open project");
+    let tasks = load_all_tasks(&project).expect("load tasks");
+    let task = tasks.iter().find(|entry| entry.id == "TASK-1").expect("TASK-1");
+    let store = FileClaimStore::for_project(&project);
+
+    // Alice acquires generation 1 at t=1000 with TTL=60 (expires at t=1060).
+    let alice_gen1 = claim_task_scoped(&project, task, "alice", 60, 1_000).expect("alice gen 1");
+    assert_eq!(alice_gen1.generation().get(), 1);
+
+    // At t=1060 the lease is expired, which never proves the holder stopped.
+    let expired_report =
+        explain_task(&project, task, &tasks, Some("bob"), 1_060).expect("expired explain");
+    assert_eq!(expired_report.claim_state, "expired");
+    assert_eq!(expired_report.claim_holder_subject.as_deref(), Some("alice"));
+    assert_eq!(expired_report.claim_generation, Some(1));
+    assert_eq!(expired_report.lease_expires_at_unix, Some(1_060));
+    let expired_json = eligibility_json(&expired_report);
+    assert_eq!(expired_json["expiryProvesStop"], json!(false));
+    assert!(expired_json.get("token").is_none());
+    let expired_plain = render_eligibility_plain(&expired_report);
+    assert!(
+        expired_plain.contains("Lease expires at: 1060 (expiry does not prove holder stopped)"),
+        "{expired_plain}"
+    );
+    assert!(!expired_plain.contains("token"));
+
+    let expired_why =
+        why_task(&project, task, &tasks, Some("bob"), 1_060).expect("expired why");
+    let expired_why_plain = render_why_plain(&expired_why);
+    assert!(
+        expired_why_plain
+            .contains("Claim: expired holder alice generation 1 lease expires at 1060 (expiry does not prove holder stopped)"),
+        "{expired_why_plain}"
+    );
+    assert!(!expired_why_plain.contains("token"));
+
+    // Bob takes over after expiry and receives generation 2.
+    let bob_gen2 = claim_task_scoped(&project, task, "bob", 120, 1_060).expect("bob gen 2");
+    assert_eq!(bob_gen2.generation().get(), 2);
+    let bob_before = store
+        .current("TASK-1")
+        .expect("read current")
+        .expect("bob record exists");
+    assert_eq!(bob_before.holder_subject.as_deref(), Some("bob"));
+    assert_eq!(bob_before.generation, 2);
+    assert_eq!(bob_before.status, "active");
+
+    // Stale generation 1 renew and release must fail with StaleGeneration.
+    let renew_err = renew_task(&project, &alice_gen1, 60, 1_070).expect_err("stale renew fails");
+    assert!(
+        matches!(
+            renew_err,
+            hodei_boards_backlog::claims::ClaimStoreError::Claim(
+                ClaimError::StaleGeneration {
+                    current: 2,
+                    presented: 1
+                }
+            )
+        ),
+        "unexpected renew error: {renew_err:?}"
+    );
+    let release_err = release_task(&project, &alice_gen1).expect_err("stale release fails");
+    assert!(
+        matches!(
+            release_err,
+            hodei_boards_backlog::claims::ClaimStoreError::Claim(
+                ClaimError::StaleGeneration {
+                    current: 2,
+                    presented: 1
+                }
+            )
+        ),
+        "unexpected release error: {release_err:?}"
+    );
+
+    // Bob's live generation 2 reservation is completely unaffected.
+    let bob_after = store
+        .current("TASK-1")
+        .expect("read current")
+        .expect("bob record still exists");
+    assert_eq!(bob_after, bob_before);
+    let bob_json = claim_record_json(&bob_after, store.scope_visibility());
+    assert_eq!(bob_json["holderSubject"], json!("bob"));
+    assert_eq!(bob_json["generation"], json!(2));
+    assert_eq!(bob_json["leaseExpiresAtUnix"], json!(1_180));
+    assert_eq!(bob_json["expiryProvesStop"], json!(false));
+    assert!(bob_json.get("token").is_none());
+
+    // CLI renew/release with stale generation 1 also fail and leave bob intact.
+    let cli_renew = run(
+        &root,
+        &[
+            "task",
+            "renew",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    );
+    assert!(!cli_renew.status.success(), "{}", stdout(&cli_renew));
+    let cli_release = run(
+        &root,
+        &[
+            "task",
+            "release",
+            "TASK-1",
+            "--actor",
+            "alice",
+            "--generation",
+            "1",
+            "--json",
+        ],
+    );
+    assert!(!cli_release.status.success(), "{}", stdout(&cli_release));
+    let bob_final = store
+        .current("TASK-1")
+        .expect("read current")
+        .expect("bob record still exists after cli attempts");
+    assert_eq!(bob_final, bob_before);
+}

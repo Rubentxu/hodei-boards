@@ -650,6 +650,27 @@ pub fn render_why_plain(report: &WhyReport) -> String {
         "Tie-break: {}\n",
         report.tie_break_keys.join(", ")
     ));
+    let generation = report
+        .eligibility
+        .claim_generation
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "-".to_string());
+    let holder = report
+        .eligibility
+        .claim_holder_subject
+        .as_deref()
+        .unwrap_or("-");
+    let lease = match report.eligibility.lease_expires_at_unix {
+        Some(expires) if report.eligibility.claim_state == "expired" => {
+            format!("{expires} (expiry does not prove holder stopped)")
+        }
+        Some(expires) => expires.to_string(),
+        None => "-".to_string(),
+    };
+    out.push_str(&format!(
+        "Claim: {} holder {} generation {} lease expires at {}\n",
+        report.eligibility.claim_state, holder, generation, lease
+    ));
     out.push_str(&format!(
         "Visible blocking dependencies: {}\n",
         if report.eligibility.visible_blocking_dependencies.is_empty() {
