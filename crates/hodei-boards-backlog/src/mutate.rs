@@ -406,7 +406,7 @@ pub struct EditTaskInput {
     pub extension: Option<ExtensionDocument>,
     /// Expected SHA-256 of the full file, checked after rereading under lock.
     pub expected_revision: Option<String>,
-    /// Fixed `updated_date` value used by preview so apply reproduces the
+    /// Fixed update and comment creation time so apply reproduces the
     /// proposed document byte for byte.
     pub frozen_updated_date: Option<String>,
 }
@@ -3156,7 +3156,10 @@ pub(crate) fn edit_record_mode(
         body_changed = true;
     }
     if !input.comments_append.is_empty() {
-        let created_date = utc_now_timestamp();
+        let created_date = input
+            .frozen_updated_date
+            .clone()
+            .unwrap_or_else(utc_now_timestamp);
         let mut next_index = task
             .comments
             .iter()

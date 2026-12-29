@@ -403,3 +403,117 @@ async fn hdb227_mixed_batch_projects_unrevised_as_indeterminate_and_empty_batch_
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn comment_timestamp_uses_the_frozen_preview_clock() {
+    let root = unique_project("frozen-comment");
+    let path = write_task(&root, "TASK-1", "Original");
+    let project = project(&root);
+    let at = hodei_boards_backlog::locks::format_utc_seconds(1_700_000_000);
+    let input = || EditTaskInput {
+        comments_append: vec!["first".into(), "second".into()],
+        frozen_updated_date: Some(at.clone()),
+        ..EditTaskInput::default()
+    };
+    let preview = hodei_boards_backlog::mutate::preview_edit_task_with_visible_ids(
+        &project,
+        "TASK-1",
+        input(),
+        None,
+    )
+    .expect("preview comments");
+    assert_eq!(preview.task.comments.len(), 2);
+    for comment in &preview.task.comments {
+        assert_eq!(comment.created_date, at);
+    }
+    let mut edit = input();
+    edit.expected_revision = Some(preview.original_revision);
+    let _written = edit_task(&project, "TASK-1", edit).expect("apply comments");
+    let actual = fs::read_to_string(path).expect("persisted task");
+    assert_eq!(Some(actual), preview.proposed_content);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn proposal_confirms_after_the_second_crosses_with_and_without_comments() {
+    use hodei_boards::task_changes::{
+        apply_change, local_binding, preview_changes, FileClaimSource, PreviewItemRequest,
+    };
+
+    let root = unique_project("frozen-batch-clock");
+    let _ = write_task(&root, "TASK-1", "Original One");
+    let _ = write_task(&root, "TASK-2", "Original Two");
+    let proj = project(&root);
+    let binding = local_binding(&proj, "alice");
+    let claims = FileClaimSource::for_project(&proj);
+    let items: Vec<PreviewItemRequest> = serde_json::from_value(json!([
+        { "taskId": "TASK-1", "edit": { "title": "New One", "commentsAppend": ["clock-note"] } },
+        { "taskId": "TASK-2", "edit": { "title": "New Two" } }
+    ]))
+    .expect("preview items");
+    let preview = preview_changes(&proj, &binding, &items, &claims, 1_700_000_000, None)
+        .expect("preview batch");
+    let token = preview["token"].as_str().expect("token").to_string();
+    let frozen = preview["frozenUpdatedDate"]
+        .as_str()
+        .expect("frozen date")
+        .to_string();
+    assert_eq!(
+        frozen,
+        hodei_boards_backlog::locks::format_utc_seconds(1_700_000_000)
+    );
+
+    // A different actor cannot apply the preview (negative control).
+    let other_actor = local_binding(&proj, "bob");
+    assert!(apply_change(
+        &proj,
+        &token,
+        &other_actor,
+        Some("batch-clock"),
+        &claims,
+        1_700_000_002,
+        None,
+    )
+    .is_err());
+
+    // Let the live wall clock cross a second boundary, as in the
+    // reloj.py probe: without the frozen reuse the applied comment
+    // date would diverge from the previewed bytes.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+
+    // Apply after the wall clock crossed several seconds: the frozen
+    // preview date still governs updated_date and the comment date.
+    let applied = apply_change(
+        &proj,
+        &token,
+        &binding,
+        Some("batch-clock"),
+        &claims,
+        1_700_000_005,
+        None,
+    )
+    .expect("apply batch after second boundary");
+    assert_eq!(applied["receipt"]["confirmed"], json!(2), "{applied}");
+    let first = read_task_text(&root, "TASK-1");
+    assert!(first.contains(&frozen), "{first}");
+    assert_eq!(first.matches("clock-note").count(), 1, "{first}");
+    assert!(read_task_text(&root, "TASK-2").contains("title: New Two"));
+
+    // Retrying the same batch reuses the confirmation and does not
+    // duplicate the comment.
+    let retried = apply_change(
+        &proj,
+        &token,
+        &binding,
+        Some("batch-clock"),
+        &claims,
+        1_700_000_009,
+        None,
+    )
+    .expect("retry batch");
+    assert_eq!(retried["receipt"]["confirmed"], json!(2), "{retried}");
+    let first_after_retry = read_task_text(&root, "TASK-1");
+    assert_eq!(first_after_retry.matches("clock-note").count(), 1);
+    assert_eq!(first_after_retry, first);
+    let _ = fs::remove_dir_all(&root);
+}
