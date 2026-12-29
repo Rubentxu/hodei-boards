@@ -1,27 +1,27 @@
 {
   "task": "HDB-302",
   "title": "Facilitar la primera instalación y el soporte",
-  "generatedAt": "2026-12-29T21:53:52.116958+00:00",
-  "memAvailableAtStart": "70572480 kB",
-  "workDir": "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap",
+  "generatedAt": "2026-12-29T22:05:42.143468+00:00",
+  "memAvailableAtStart": "71812660 kB",
+  "workDir": "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l",
   "checks": [
     {
       "id": "setup_package_provided",
       "ac": "AC1",
       "status": "PASS",
-      "detail": "prebuilt package /tmp/hdb302-pkg/pkg.tar.gz sha256=91219a1e46c8f379"
+      "detail": "prebuilt package /tmp/hdb302-fixpkg-dauVTL/pkg.tar.gz sha256=9769caab885e2faa"
     },
     {
       "id": "install_clean_prefix",
       "ac": "AC1",
       "status": "PASS",
-      "detail": "instalado en: /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/versions/0.1.0-763b932d34d3 (current -> versions/0.1.0-763b932d34d3)"
+      "detail": "instalado en: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/versions/0.1.0-3867bc259206 (current -> versions/0.1.0-3867bc259206)"
     },
     {
       "id": "installed_version_line",
       "ac": "AC1",
       "status": "PASS",
-      "detail": "hodei-boards 0.1.0 (revision 763b932d34d3, profile release)"
+      "detail": "hodei-boards 0.1.0 (revision 3867bc259206, profile release)"
     },
     {
       "id": "init_first_project",
@@ -54,6 +54,12 @@
       "detail": "titulo de la tarea ausente del paquete de soporte"
     },
     {
+      "id": "published_example_script_ejemplo_pass",
+      "ac": "AC1",
+      "status": "PASS",
+      "detail": "EJEMPLO-PASS work=/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published rc=0"
+    },
+    {
       "id": "support_redacts_planted_secrets",
       "ac": "AC2",
       "status": "PASS",
@@ -66,6 +72,12 @@
       "detail": "token plantado ausente, marcador presente, texto ordinario vivo"
     },
     {
+      "id": "doctor_preview_redacts_new_forms",
+      "ac": "AC2",
+      "status": "PASS",
+      "detail": "formas nuevas filtradas=[]"
+    },
+    {
       "id": "no_pending_channel_links",
       "ac": "AC2",
       "status": "PASS",
@@ -75,7 +87,7 @@
       "id": "rollback_mechanical_repoint",
       "ac": "AC1",
       "status": "PASS",
-      "detail": "label1=0.1.0-763b932d34d3 label2=0.1.1-763b932d34d3 final_current=versions/0.1.0-763b932d34d3 (misma bytes; prueba real de dos builds en HDB-283)"
+      "detail": "label1=0.1.0-3867bc259206 label2=0.1.1-3867bc259206 final_current=versions/0.1.0-3867bc259206 (misma bytes; prueba real de dos builds en HDB-283)"
     },
     {
       "id": "uninstall_preserves_project",
@@ -85,26 +97,27 @@
     }
   ],
   "commands": [
-    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/install.sh /tmp/hdb302-pkg/pkg.tar.gz /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards --version",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/install.sh /tmp/hdb302-fixpkg-dauVTL/pkg.tar.gz /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards --version",
     "ldd --version",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards init Demo cinco minutos --defaults --no-git",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards task create Primera tarea de ejemplo --ac La tarea aparece en task list",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards task list",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards mcp config --client generic --cwd /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/demo --output /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/mcp.json",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards task list",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards doctor --support",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards init Secret Fixture --defaults --no-git",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards doctor --support",
-    "/tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix/bin/hodei-boards doctor",
-    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/rollback.sh /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix 0.1.1-763b932d34d3",
-    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/rollback.sh /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix 0.1.0-763b932d34d3",
-    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/uninstall.sh /tmp/muse-811dc235fc1b/hdb302-jouvc1ap/prefix"
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards init Demo cinco minutos --defaults --no-git",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards task create Primera tarea de ejemplo --ac La tarea aparece en task list",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards task list",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards mcp config --client generic --cwd /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/demo --output /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/mcp.json",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards task list",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards doctor --support",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/docs/ejemplo-cinco-minutos.sh /tmp/hdb302-fixpkg-dauVTL/pkg.tar.gz /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards init Secret Fixture --defaults --no-git",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards doctor --support",
+    "/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix/bin/hodei-boards doctor",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/rollback.sh /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix 0.1.1-3867bc259206",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/rollback.sh /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix 0.1.0-3867bc259206",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/packaging/uninstall.sh /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/prefix"
   ],
   "timingsThirdParty": [
     {
       "step": "1-install-package",
-      "seconds": 0.759
+      "seconds": 0.66
     },
     {
       "step": "2-version",
@@ -116,20 +129,20 @@
     },
     {
       "step": "4-create-first-task",
-      "seconds": 0.013
+      "seconds": 0.009
     },
     {
       "step": "5-mcp-config-and-handshake",
-      "seconds": 0.063
+      "seconds": 0.014
     },
     {
       "step": "6-verify-and-support",
-      "seconds": 0.017
+      "seconds": 0.01
     }
   ],
-  "setupSeconds": 0.059,
+  "setupSeconds": 0.054,
   "setupMode": "prebuilt",
-  "binaryVersionLine": "hodei-boards 0.1.0 (revision 763b932d34d3, profile release)",
+  "binaryVersionLine": "hodei-boards 0.1.0 (revision 3867bc259206, profile release)",
   "hostGlibc": "2.44",
   "mcpProbe": {
     "protocolVersion": "2025-06-18",
@@ -140,7 +153,15 @@
     "tools": 48,
     "stdoutProtocolOnly": true
   },
-  "thirdPartyTotalSeconds": 0.858,
+  "thirdPartyTotalSeconds": 0.699,
+  "publishedExampleScript": {
+    "command": "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-302/docs/ejemplo-cinco-minutos.sh /tmp/hdb302-fixpkg-dauVTL/pkg.tar.gz /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published",
+    "returncode": 0,
+    "stdout": "verificado: 43 ficheros, plataforma y recibo build-once correctos (manifest_sha256=fc0c3568c6db66aa581aea1b51c2cfe6d7745c21064a8933c70d10b8d736733c)\nHDB283-PASS installed label=0.1.0-3867bc259206 files=43 manifest_sha256=fc0c3568c6db66aa581aea1b51c2cfe6d7745c21064a8933c70d10b8d736733c\nhodei-boards 0.1.0 (revision 3867bc259206, profile release)\ninstalado en: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/prefix/versions/0.1.0-3867bc259206 (current -> versions/0.1.0-3867bc259206)\npaso 1 (instalar paquete en prefijo limpio): 1s\nhodei-boards 0.1.0 (revision 3867bc259206, profile release)\npaso 2 (comprobar versión instalada): 0s\nInitialized backlog project: Demo cinco minutos\nBacklog directory: backlog\nConfig location: backlog/config.yml\nGit integration: disabled (filesystem-only)\npaso 3 (crear el primer proyecto): 0s\nCreated task TASK-1\nFile: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/demo/backlog/tasks/task-1 - Primera-tarea-de-ejemplo.md\npaso 4 (crear la primera tarea): 0s\nMCP OK: protocolVersion=2025-06-18 serverInfo={'name': 'backlog.md', 'version': '1.57.4'} tools=48\npaso 5 (conectar agente MCP stdio (config + handshake)): 0s\nTo Do:\n  TASK-1 - Primera tarea de ejemplo (ac: 0/1)\n\nhodei-boards support bundle (redacted; safe to attach to an issue)\nversion: hodei-boards 0.1.0 (revision 3867bc259206, profile release)\nplatform: os=linux arch=x86_64 target=x86_64-unknown-linux glibc=2.44\nproject.root: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/demo\nproject.backlog: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/demo/backlog\nproject.config: /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/demo/backlog/config.yml\nproject.task_prefix: task\nproject.filesystem_only: true\nproject.auto_commit: false\nproject.default_port: 6420\ncounts.tasks: 1\ncounts.archived_tasks: 0\ncounts.drafts: 0\ncounts.docs: 0\ncounts.decisions: 0\ncounts.milestones: 0\ncorpus.healthy: true\ncorpus.findings.duplicate_tasks: 0\ncorpus.findings.unreadable_tasks: 0\ncorpus.findings.self_dependencies: 0\ncorpus.findings.dependency_cycles: 0\ncorpus.findings.missing_dependencies: 0\ncorpus.findings.duplicate_documents: 0\ncorpus.findings.unreadable_documents: 0\ncorpus.findings.duplicate_decisions: 0\ncorpus.findings.unreadable_decisions: 0\ncorpus.findings.duplicate_drafts: 0\ncorpus.findings.archived_outside: 0\nchannels.installed: current -> versions/0.1.0-3867bc259206 (versioned prefix install)\nchannels.installed_versions: 0.1.0-3867bc259206\nchannels.external_releases: pending (not published; no download link is offered)\nchannels.npm: pending (not published; no download link is offered)\nchannels.staging_rc_stable: not queried by this bundle (operator registry; see docs/perfiles.md)\nenv.BACKLOG_CWD: unset\nenv.HODEI_BOARDS_HOSTED_MODE: unset\nnote: task titles, task bodies, corpus file names and secrets are never included; $HOME collapses to ~.\npaso 6 (verificar (task list + doctor --support)): 0s\ntotal tercero: 1s\nEJEMPLO-PASS work=/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published\n",
+    "stderr": "wrote /tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published/mcp.json\n",
+    "ejemploPass": true,
+    "passLine": "EJEMPLO-PASS work=/tmp/muse-811dc235fc1b/hdb302-89kpcr0l/ejemplo-published"
+  },
   "abandonmentPoints": [
     {
       "point": "PATH sin prefix/bin tras instalar",
@@ -184,7 +205,7 @@
     "Rollback real de dos builds distintos: cubierto por HDB-283; aquí solo repuntado mecánico.",
     "Publicación externa Release/npm: pendiente, sin enlaces en la documentación."
   ],
-  "summary": "13/13 checks PASS",
+  "summary": "15/15 checks PASS",
   "ac1": "PASS",
   "ac2": "PASS"
 }
