@@ -197,6 +197,25 @@ pub enum OpStoreError {
         /// Migration version whose checksum diverged.
         version: i32,
     },
+    /// The journal's confirmed revision for a source/ref does not
+    /// match the project revision the caller bound as the common
+    /// cut (HDB-292): the journal was restored to a different point
+    /// than the Git/files tree (or never confirmed one), so runtime
+    /// writes refuse even though PostgreSQL itself responds.
+    RevisionDiscordant {
+        /// Canonical source HRN under coordination.
+        source_key: String,
+        /// Ref under coordination.
+        ref_name: String,
+        /// Project commit the common cut bound.
+        expected_commit: Option<String>,
+        /// Confirmed commit recorded in the journal, when one exists.
+        found_commit: Option<String>,
+        /// Project ref value the common cut bound.
+        expected_ref_value: Option<String>,
+        /// Confirmed ref value recorded in the journal.
+        found_ref_value: Option<String>,
+    },
     /// The SQL backend failed.
     Backend(String),
 }
@@ -269,6 +288,17 @@ impl fmt::Display for OpStoreError {
             Self::MigrationChecksumMismatch { version } => write!(
                 f,
                 "recorded checksum for PostgreSQL schema migration {version} does not match this build; refusing to migrate or write"
+            ),
+            Self::RevisionDiscordant {
+                source_key,
+                ref_name,
+                expected_commit,
+                found_commit,
+                expected_ref_value,
+                found_ref_value,
+            } => write!(
+                f,
+                "journal revision for {source_key} ref {ref_name} is discordant with the bound common cut: expected commit {expected_commit:?} ref {expected_ref_value:?}, found commit {found_commit:?} ref {found_ref_value:?}; refusing to write"
             ),
             Self::Backend(message) => write!(f, "operation store backend failed: {message}"),
         }

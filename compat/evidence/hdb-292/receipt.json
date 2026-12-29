@@ -1,0 +1,136 @@
+{
+  "task": "HDB-292",
+  "generated_at": "2026-12-29T20:16:42.947678+00:00",
+  "head": "ae5d8eee788929c5452d3d395da06bd36b29a896",
+  "versions": {
+    "postgresql_origin": "18.3",
+    "postgresql_target": "18.3",
+    "postgresql_origin_version": "PostgreSQL 18.3 on x86_64-redhat-linux-gnu, compiled by gcc (GCC) 16.2.1 20260819 (Red Hat 16.2.1-2), 64-bit",
+    "pg_basebackup": "pg_basebackup (PostgreSQL) 18.3",
+    "git": "git version 2.56.1",
+    "crates": {
+      "sqlx": "0.8.6",
+      "sqlx-postgres": "0.8.6",
+      "rustls": "0.23.49"
+    }
+  },
+  "cut_manifest": {
+    "source_key": "hrn:hodei:boards:global:acme:BacklogSource/hdb292-cut",
+    "ref_name": "refs/heads/main",
+    "cut_commit": "9686cc77c816c3e107864d117ccdc21fb482f941",
+    "cut_ref_value": "9686cc77c816c3e107864d117ccdc21fb482f941",
+    "cut_lsn": "0/4000000",
+    "cut_file_sha256": "07165b8d02e71cea05eddfc573f327ee3bdb40785da007eb7796a8e92c8539b6",
+    "schema_migrations": [
+      "1|baseline-journal-tables|a2cfab7118763af8f80d3cc1cb4bf5c92a5d902e2ea364390b519f76bdecf21e",
+      "2|journal-lookup-indexes|225bbcc5f4a69c539899547883bcdf85c69c8365ec1169a8a754743cb63dd82a"
+    ],
+    "confirmed_head_row": "9686cc77c816c3e107864d117ccdc21fb482f941|9686cc77c816c3e107864d117ccdc21fb482f941"
+  },
+  "post_commit": "b37b61fe4adb5f02201a5ba43ce70ca40895a005",
+  "phases": [
+    {
+      "label": "before",
+      "command": "cargo test --offline -j2 -p hodei-boards-store --features hosted-postgres --test postgres_cut postgres_common_cut_phases -- --nocapture --test-threads=1",
+      "exit_code": 0,
+      "seconds": 0.355,
+      "lines": [
+        "hdb292 ac2-pre revision-discordant write refused, no partial row",
+        "hdb292 ac2-pre schema-discordant write refused, no partial row",
+        "hdb292 before done"
+      ],
+      "verdict": "PASS",
+      "output_tail": "78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\n\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running tests/postgres_cut.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/target/debug/deps/postgres_cut-565ab4cfd56d7670)"
+    },
+    {
+      "label": "after",
+      "command": "cargo test --offline -j2 -p hodei-boards-store --features hosted-postgres --test postgres_cut postgres_common_cut_phases -- --nocapture --test-threads=1",
+      "exit_code": 0,
+      "seconds": 0.25,
+      "lines": [],
+      "verdict": "PASS",
+      "output_tail": "78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\n\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running tests/postgres_cut.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/target/debug/deps/postgres_cut-565ab4cfd56d7670)"
+    },
+    {
+      "label": "verify-restored",
+      "command": "cargo test --offline -j2 -p hodei-boards-store --features hosted-postgres --test postgres_cut postgres_common_cut_phases -- --nocapture --test-threads=1",
+      "exit_code": 0,
+      "seconds": 0.27,
+      "lines": [
+        "hdb292 verify-restored done"
+      ],
+      "verdict": "PASS",
+      "output_tail": "78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\n\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running tests/postgres_cut.rs (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/target/debug/deps/postgres_cut-565ab4cfd56d7670)"
+    }
+  ],
+  "cross_check": {
+    "target_head": "9686cc77c816c3e107864d117ccdc21fb482f941|9686cc77c816c3e107864d117ccdc21fb482f941",
+    "target_schema_rows": "1|baseline-journal-tables|a2cfab7118763af8f80d3cc1cb4bf5c92a5d902e2ea364390b519f76bdecf21e\n2|journal-lookup-indexes|225bbcc5f4a69c539899547883bcdf85c69c8365ec1169a8a754743cb63dd82a",
+    "target_lease": "writer-a|1",
+    "target_claim_receipt": "writer-claim|writer-a generation 1 at cut",
+    "target_audit_ids": [
+      "audit-before-cut",
+      "audit-bound-ok",
+      "audit-cut"
+    ],
+    "target_disc_ordant_pre_count": 0
+  },
+  "present_at_cut": [
+    "op-before-cut",
+    "op-bound-ok",
+    "op-cut"
+  ],
+  "loss": {
+    "operations_absent_in_restored": [
+      "op-after-cut"
+    ],
+    "audit_absent_in_restored": [
+      "audit-after-cut"
+    ],
+    "origin_counts_after_post_cut": {
+      "operations": 4,
+      "audit_outbox": 4
+    },
+    "restored_counts_at_cut": {
+      "operations": 3,
+      "audit_outbox": 3
+    },
+    "measured_loss": "post-cut operation op-after-cut and its audit row audit-after-cut are absent at the cut LSN; every pre-cut/bound row is present"
+  },
+  "files_at_cut_digest_match": true,
+  "origin_untouched_after_restore": true,
+  "ac2_evidence_lines": [
+    "hdb292 ac2-pre revision-discordant write refused, no partial row",
+    "hdb292 ac2-pre schema-discordant write refused, no partial row"
+  ],
+  "timings_seconds": {
+    "seed_before_cargo_s": 0.355,
+    "checkpoint_and_wal_archive_s": 0.055,
+    "basebackup_s": 0.098,
+    "seed_after_cargo_s": 0.25,
+    "post_cut_wal_archive_s": 0.049,
+    "restore_to_promote_s": 0.142,
+    "verify_restored_cargo_s": 0.27,
+    "origin_restart_check_s": 0.15
+  },
+  "limits": [
+    "NOT_RUN: continuous WAL archiving over wall-clock time beyond forced pg_switch_wal+CHECKPOINT segment flushes (archive_mode=on is configured and used by restore_command)",
+    "OUTSIDE_CUT_DECLARED: serve-team in-memory registry (HDB-281) is not in the PostgreSQL journal yet, so the common cut does not cover it (see deploy/postgres/README.md)",
+    "NOT_RUN: verified-TLS live phase (covered by HDB-286); this rehearsal uses loopback trust on disposable instances"
+  ],
+  "acceptance": {
+    "AC1_pitr_isolated_cross_check_times_and_measured_loss": {
+      "verdict": "PASS",
+      "evidence": "basebackup + recovery_target_lsn restore to isolated port/dir, cross-check audit/claims/revision/schema, measured loss in loss field, timings in timings_seconds"
+    },
+    "AC2_discordant_revision_blocks_writers": {
+      "verdict": "PASS",
+      "evidence": "RevisionDiscordant/SchemaNotReady write refusals with no partial row on origin before phase and on restored journal in verify-restored phase"
+    },
+    "origin_untouched": {
+      "verdict": "PASS"
+    }
+  },
+  "success": true,
+  "total_seconds": 3.987
+}
