@@ -1,0 +1,332 @@
+{
+  "artifacts": {
+    "binary": {
+      "sha256": "40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861",
+      "size_bytes": 36812248
+    },
+    "ociImageId": "95563e83e08ecdba3f165cfc694aa1f39b64445a47278208ffe47c7b4ed9fb66",
+    "packageTarball": {
+      "sha256": "dd894c5c41dd3d0b6b240f555dd3dae5797490e00aea2e84ea2cbc10cc3cf395",
+      "size_bytes": 16898767
+    }
+  },
+  "buildReceipt": {
+    "artifactSha256": "40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861",
+    "builtAt": "2026-12-29T20:52:38Z",
+    "cargoLockSha256": "771e51fbe62c06153f65b26ec23f3e09083cfc7c0da20da4aed972e2b3d272f8",
+    "fileSha256": "7176a6f1bd3cd83c55913846e56815c749ab43a0b3c41b1e2ffe299f73394e27",
+    "profile": "release",
+    "target": "x86_64-unknown-linux-gnu",
+    "version": "0.1.0"
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "cosign=v3.1.7 cargo-audit=cargo-audit 0.22.2 advisory_db_head=bc59f0e1a3b4 memAvailable=76091792 kB",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "fingerprint=4c6a69f69570fc0f... pubkey installed at security/signing/trust-root.pub",
+      "id": "generate_root",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=hodei-boards sha256=40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861 provenance_sha256=8a67652163cc76e31156d2ace9fe3b2eb25abc2c8ae19ec20f0f8ccb504b254b sbom_sha256=68bc6d70ce075aa060b94ddb9782453bd9459dd17e1 err=",
+      "id": "issue_binary",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=hodei-boards-0.1.0-946a2b6a847f.tar.gz sha256=dd894c5c41dd3d0b6b240f555dd3dae5797490e00aea2e84ea2cbc10cc3cf395 provenance_sha256=df82db373e82841068d61319cd109389d8a0eaf9f718fa6a41135855a4c74a84 sbom_sha256=f4643b64edebada95 err=",
+      "id": "issue_package",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861 source_sha=946a2b6a847f3f5a3dbbacb4486f50642d1a4e21 root_fingerprint=4c6a69f69570fc0fcb2c4c2691b8c3f8c755d22070091a4278ebdf2dfc0647bb artifact_digest= err=",
+      "id": "verify_binary_offline",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=dd894c5c41dd3d0b6b240f555dd3dae5797490e00aea2e84ea2cbc10cc3cf395 source_sha=946a2b6a847f3f5a3dbbacb4486f50642d1a4e21 root_fingerprint=4c6a69f69570fc0fcb2c4c2691b8c3f8c755d22070091a4278ebdf2dfc0647bb artifact_digest= err=",
+      "id": "verify_package_offline",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tag=localhost/hodei-boards:hdb291-946a2b6a847f image_id=95563e83e08ecdba3f165cfc694aa1f39b64445a47278208ffe47c7b4ed9fb66 built --pull=never, not pushed",
+      "id": "oci_build",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-PASS issue artifact=oci-image-descriptor.json sha256=85becca96839d06552bdf809cec27aefaa9d09cc0d986d2a588d3b1ff2e85426 provenance_sha256=7a13666e13d44b003f3217e8126e29a8f433df5e786be002731209344fedd3e8 sbom_sha256=04fd311368d12c4345e460660446ce err=",
+      "id": "issue_oci_descriptor",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=85becca96839d06552bdf809cec27aefaa9d09cc0d986d2a588d3b1ff2e85426 source_sha=946a2b6a847f3f5a3dbbacb4486f50642d1a4e21 root_fingerprint=4c6a69f69570fc0fcb2c4c2691b8c3f8c755d22070091a4278ebdf2dfc0647bb artifact_digest= err=",
+      "id": "verify_oci_offline",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=artifact-digest-mismatch err=HDB291-VERIFY-FAIL reason=artifact-digest-mismatch detail=artifact hashes to cb5b3fa600f7... but the signed manifest declares dd894c5c41dd...",
+      "id": "neg_substituted_artifact",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=signature-invalid err=HDB291-VERIFY-FAIL reason=signature-invalid detail=cosign verify-blob rejected the bundle (rc=1): ditability verification for the blob. Error: failed to verify signature: could not verify message: invalid signature when validating ASN.1 encoded signature error during command execution: failed to ver",
+      "id": "neg_tampered_provenance",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 expected=root-fingerprint-mismatch err=HDB291-VERIFY-FAIL reason=root-fingerprint-mismatch detail=public key fingerprint a4f701433051... does not match pinned root 4c6a69f69570...",
+      "id": "neg_wrong_root",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 expected=issuer-root-mismatch err=HDB291-VERIFY-FAIL reason=issuer-root-mismatch detail=provenance was not issued under the pinned trust root",
+      "id": "neg_attacker_signed",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=vuln-blocking bundle_absent=True err=HDB291-FAIL reason=vuln-blocking detail=blocking vulnerabilities without a current exception: RUSTSEC-2099-0001",
+      "id": "neg_vuln_blocking_synthetic",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=vuln-blocking(expired) err=HDB291-FAIL reason=vuln-blocking detail=blocking vulnerabilities without a current exception: RUSTSEC-2099-0001 (exception expired 2026-12-28)",
+      "id": "neg_vuln_expired_exception",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 covered=['RUSTSEC-2099-0001'] err=",
+      "id": "pos_vuln_current_exception",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=advisory-db-incomplete bundle_absent=True err=HDB291-FAIL reason=advisory-db-incomplete detail=advisory database incomplete (advisory-count 3 below 1000); refusing to issue provenance in strict mode",
+      "id": "neg_advisory_count_thin",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 expected=advisory-db-incomplete bundle_absent=True err=HDB291-FAIL reason=advisory-db-incomplete detail=advisory database incomplete (advisory db crates/ missing or empty; advisory db is not a git checkout with resolvable HEAD); refusing to issue provenance in strict mode",
+      "id": "neg_advisory_db_missing_real",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "keys directory removed after signing",
+      "id": "private_keys_destroyed",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861 source_sha=946a2b6a847f3f5a3dbbacb4486f50642d1a4e21 root_fingerprint=4c6a69f69570fc0fcb2c4c2691b8c3f err=",
+      "id": "verify_binary_after_key_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB291-VERIFY-PASS issuer='hodei-boards pipelinek build-once signer' artifact_sha256=dd894c5c41dd3d0b6b240f555dd3dae5797490e00aea2e84ea2cbc10cc3cf395 source_sha=946a2b6a847f3f5a3dbbacb4486f50642d1a4e21 root_fingerprint=4c6a69f69570fc0fcb2c4c2691b8c3f err=",
+      "id": "verify_package_after_key_destruction",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tag=localhost/hodei-boards:hdb291-946a2b6a847f removed; nothing was pushed",
+      "id": "oci_image_removed_locally",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "no PRIVATE KEY block or .key file under evidence/security",
+      "id": "secret_scan",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "cosign version",
+    "$HOME/.cargo/bin/cargo-audit --version",
+    "git -C $HOME/.cargo/advisory-db log -1 --format=%H|%cI",
+    "cosign generate-key-pair --output-key-prefix $WORK/keys/signer",
+    "cosign generate-key-pair --output-key-prefix $WORK/keys/attacker",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact target/x86_64-unknown-linux-gnu/release/hodei-boards --artifact-kind release-binary --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $REPO/compat/evidence/hdb-291/provenance-binary.json --bundle-out $REPO/compat/evidence/hdb-291/provenance-binary.json.bundle.json --sbom-out $REPO/compat/evidence/hdb-291/sbom-binary.json --artifact-bundle-out $REPO/compat/evidence/hdb-291/provenance-binary.json.artifact.bundle.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $REPO/compat/evidence/hdb-291/provenance-package.json --bundle-out $REPO/compat/evidence/hdb-291/provenance-package.json.bundle.json --sbom-out $REPO/compat/evidence/hdb-291/sbom-package.json --artifact-bundle-out $REPO/compat/evidence/hdb-291/provenance-package.json.artifact.bundle.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact target/x86_64-unknown-linux-gnu/release/hodei-boards --provenance $REPO/compat/evidence/hdb-291/provenance-binary.json --signature $REPO/compat/evidence/hdb-291/provenance-binary.json.bundle.json --sbom $REPO/compat/evidence/hdb-291/sbom-binary.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --provenance $REPO/compat/evidence/hdb-291/provenance-package.json --signature $REPO/compat/evidence/hdb-291/provenance-package.json.bundle.json --sbom $REPO/compat/evidence/hdb-291/sbom-package.json",
+    "podman build -f $REPO/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=946a2b6a847f --pull=never -t localhost/hodei-boards:hdb291-946a2b6a847f /tmp/muse-811dc235fc1b/hdb291-oci-stage-2bvtgwqc",
+    "podman image inspect localhost/hodei-boards:hdb291-946a2b6a847f",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact $WORK/oci-image-descriptor.json --artifact-kind oci-image-descriptor --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $REPO/compat/evidence/hdb-291/provenance-oci.json --bundle-out $REPO/compat/evidence/hdb-291/provenance-oci.json.bundle.json --sbom-out $REPO/compat/evidence/hdb-291/sbom-oci.json --artifact-bundle-out $REPO/compat/evidence/hdb-291/provenance-oci.json.artifact.bundle.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact $WORK/oci-image-descriptor.json --provenance $REPO/compat/evidence/hdb-291/provenance-oci.json --signature $REPO/compat/evidence/hdb-291/provenance-oci.json.bundle.json --sbom $REPO/compat/evidence/hdb-291/sbom-oci.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact $WORK/hodei-boards-0.1.0-946a2b6a847f.tar.gz --provenance $REPO/compat/evidence/hdb-291/provenance-package.json --signature $REPO/compat/evidence/hdb-291/provenance-package.json.bundle.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance $WORK/provenance-binary-forged.json --signature $REPO/compat/evidence/hdb-291/provenance-binary.json.bundle.json --provenance-only",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact target/x86_64-unknown-linux-gnu/release/hodei-boards --provenance $REPO/compat/evidence/hdb-291/provenance-binary.json --signature $REPO/compat/evidence/hdb-291/provenance-binary.json.bundle.json --pubkey $WORK/keys/attacker.pub",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/attacker.key --pubkey $WORK/keys/attacker.pub --pin $WORK/attacker-pin.json --provenance-out $WORK/provenance-attacker.json --bundle-out $WORK/provenance-attacker.bundle.json --sbom-out $WORK/sbom-attacker.json",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --provenance $WORK/provenance-attacker.json --signature $WORK/provenance-attacker.bundle.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $WORK/neg-provenance.json --bundle-out $WORK/neg.bundle.json --sbom-out $WORK/neg-sbom.json --audit-json $WORK/audit-blocking.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $WORK/neg-provenance.json --bundle-out $WORK/neg.bundle.json --sbom-out $WORK/neg-sbom.json --audit-json $WORK/audit-blocking.json --exceptions $WORK/exceptions-expired.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $WORK/pos-provenance.json --bundle-out $WORK/pos.bundle.json --sbom-out $WORK/pos-sbom.json --audit-json $WORK/audit-blocking.json --exceptions $WORK/exceptions-current.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $WORK/neg-provenance.json --bundle-out $WORK/neg.bundle.json --sbom-out $WORK/neg-sbom.json --audit-json $WORK/audit-thin.json",
+    "/usr/bin/python3 $REPO/scripts/sign_artifacts.py --artifact /tmp/hdb291-out/hodei-boards-0.1.0-946a2b6a847f.tar.gz --artifact-kind release-package-tarball --build-receipt /tmp/hdb291-out/hdb279-receipt.json --key $WORK/keys/signer.key --pubkey $REPO/security/signing/trust-root.pub --pin $REPO/security/signing/trust-root.json --provenance-out $WORK/neg-provenance.json --bundle-out $WORK/neg.bundle.json --sbom-out $WORK/neg-sbom.json --advisory-db $WORK/not-an-advisory-db",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance $REPO/compat/evidence/hdb-291/provenance-binary.json --signature $REPO/compat/evidence/hdb-291/provenance-binary.json.bundle.json --provenance-only",
+    "/usr/bin/python3 $REPO/scripts/verify_provenance.py --provenance $REPO/compat/evidence/hdb-291/provenance-package.json --signature $REPO/compat/evidence/hdb-291/provenance-package.json.bundle.json --provenance-only",
+    "podman rmi -f localhost/hodei-boards:hdb291-946a2b6a847f"
+  ],
+  "counts": {
+    "failed": 0,
+    "passed": 23,
+    "total": 23
+  },
+  "generatedAt": "2026-12-29T20:54:32Z",
+  "host": {
+    "advisoryDb": {
+      "gitSha": "bc59f0e1a3b483937cc168f612e1fee83e0216ec",
+      "headDate": "2026-12-24T13:07:25+01:00"
+    },
+    "cargo_audit": "cargo-audit 0.22.2",
+    "cosign": "v3.1.7",
+    "kernel": "x86_64",
+    "kmsOrOidcProbe": "no KMS provider env (AWS/GCP/Azure/Vault) and no ambient OIDC token found in this environment; cosign keyless not attempted",
+    "memAvailable": "76091792 kB",
+    "python": "3.15.3"
+  },
+  "notRun": [
+    "kms/keyless OIDC issuance: NOT_RUN (no usable KMS or ambient OIDC on this host)",
+    "production trust root: NOT_RUN (ephemeral exercise root; operator decision)",
+    "signature transport to a public registry: NOT_RUN (nothing pushed anywhere)",
+    "windows/macos consumers: NOT_RUN (no such host)"
+  ],
+  "provenances": {
+    "binary": {
+      "artifact": {
+        "kind": "release-binary",
+        "name": "hodei-boards",
+        "sha256": "40141f2a281fba98b1b22b60bf7cbac8cad51deb5513cbf677465caa33096861",
+        "size_bytes": 36812248,
+        "version": "0.1.0"
+      },
+      "audit": {
+        "advisory_count": 1691,
+        "advisory_db_complete": true,
+        "advisory_db_incomplete_reasons": [],
+        "blocking_vulnerabilities": 0,
+        "cargo_lock_sha256": "771e51fbe62c06153f65b26ec23f3e09083cfc7c0da20da4aed972e2b3d272f8",
+        "covered_by_exception": [],
+        "exceptions_file": "vuln-exceptions.json",
+        "strict_mode": true,
+        "tool": "cargo-audit",
+        "unused_exceptions": [],
+        "vulnerabilities_found": 0,
+        "warnings": {
+          "unmaintained": 3,
+          "unsound": 2
+        }
+      },
+      "file": "provenance-binary.json",
+      "present": true,
+      "sbom": {
+        "dependency_packages": 244,
+        "omitted_lock_packages": 137,
+        "sha256": "68bc6d70ce075aa060b94ddb9782453bd9459dd17e179c99e11f2629a676e423"
+      },
+      "sha256": "8a67652163cc76e31156d2ace9fe3b2eb25abc2c8ae19ec20f0f8ccb504b254b"
+    },
+    "oci": {
+      "artifact": {
+        "kind": "oci-image-descriptor",
+        "name": "oci-image-descriptor.json",
+        "sha256": "85becca96839d06552bdf809cec27aefaa9d09cc0d986d2a588d3b1ff2e85426",
+        "size_bytes": 11116,
+        "version": "0.1.0"
+      },
+      "audit": {
+        "advisory_count": 1691,
+        "advisory_db_complete": true,
+        "advisory_db_incomplete_reasons": [],
+        "blocking_vulnerabilities": 0,
+        "cargo_lock_sha256": "771e51fbe62c06153f65b26ec23f3e09083cfc7c0da20da4aed972e2b3d272f8",
+        "covered_by_exception": [],
+        "exceptions_file": "vuln-exceptions.json",
+        "strict_mode": true,
+        "tool": "cargo-audit",
+        "unused_exceptions": [],
+        "vulnerabilities_found": 0,
+        "warnings": {
+          "unmaintained": 3,
+          "unsound": 2
+        }
+      },
+      "file": "provenance-oci.json",
+      "present": true,
+      "sbom": {
+        "dependency_packages": 244,
+        "omitted_lock_packages": 137,
+        "sha256": "04fd311368d12c4345e460660446ce7392ec0e92a6177b144babf61c631c56c1"
+      },
+      "sha256": "7a13666e13d44b003f3217e8126e29a8f433df5e786be002731209344fedd3e8"
+    },
+    "package": {
+      "artifact": {
+        "kind": "release-package-tarball",
+        "name": "hodei-boards-0.1.0-946a2b6a847f.tar.gz",
+        "sha256": "dd894c5c41dd3d0b6b240f555dd3dae5797490e00aea2e84ea2cbc10cc3cf395",
+        "size_bytes": 16898767,
+        "version": "0.1.0"
+      },
+      "audit": {
+        "advisory_count": 1691,
+        "advisory_db_complete": true,
+        "advisory_db_incomplete_reasons": [],
+        "blocking_vulnerabilities": 0,
+        "cargo_lock_sha256": "771e51fbe62c06153f65b26ec23f3e09083cfc7c0da20da4aed972e2b3d272f8",
+        "covered_by_exception": [],
+        "exceptions_file": "vuln-exceptions.json",
+        "strict_mode": true,
+        "tool": "cargo-audit",
+        "unused_exceptions": [],
+        "vulnerabilities_found": 0,
+        "warnings": {
+          "unmaintained": 3,
+          "unsound": 2
+        }
+      },
+      "file": "provenance-package.json",
+      "present": true,
+      "sbom": {
+        "dependency_packages": 244,
+        "omitted_lock_packages": 137,
+        "sha256": "f4643b64edebada95980d3d7a05d41ee83fcd802b0a7f8fcceb76963d28fb8b5"
+      },
+      "sha256": "df82db373e82841068d61319cd109389d8a0eaf9f718fa6a41135855a4c74a84"
+    }
+  },
+  "sourceSha": "946a2b6a847f3f5a3dbbacb4486f50642d1a4e21",
+  "task": "HDB-291",
+  "trustRoot": {
+    "issuer": "hodei-boards pipelinek build-once signer",
+    "pin_file": "security/signing/trust-root.json",
+    "private_key": "ephemeral exercise key, destroyed after signing; never in repo",
+    "public_key_file": "security/signing/trust-root.pub",
+    "public_key_sha256": "4c6a69f69570fc0fcb2c4c2691b8c3f8c755d22070091a4278ebdf2dfc0647bb"
+  },
+  "verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS"
+  },
+  "workDir": "$WORK"
+}

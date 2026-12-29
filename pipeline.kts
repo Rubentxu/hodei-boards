@@ -97,6 +97,7 @@ pipeline {
             sh("python3 scripts/test_sign_artifacts.py")
             sh("python3 scripts/verify_provenance.py --provenance-only --provenance compat/evidence/hdb-291/provenance-binary.json --signature compat/evidence/hdb-291/provenance-binary.json.bundle.json")
             sh("python3 scripts/verify_provenance.py --provenance-only --provenance compat/evidence/hdb-291/provenance-package.json --signature compat/evidence/hdb-291/provenance-package.json.bundle.json")
+            sh("python3 scripts/verify_provenance.py --provenance-only --provenance compat/evidence/hdb-291/provenance-oci.json --signature compat/evidence/hdb-291/provenance-oci.json.bundle.json")
         }
         stage("compat") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite compat)\" || decision=\"HDB141-GATE suite=compat decision=run-full reason=gate-command-failed\"; echo \"HDB141 compat: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=compat decision=omit-justified reason=\"*) echo \"OMITTED compat: accredited pilot evidence already covers this suite\";; *) python3 compat/runner/run_compat.py self-test;; esac")
