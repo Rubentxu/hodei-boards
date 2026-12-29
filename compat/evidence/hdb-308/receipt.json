@@ -1,0 +1,2712 @@
+{
+  "task": "HDB-308",
+  "case": "R9-01",
+  "generated_at": "2026-12-29T19:47:28.664277+00:00",
+  "head": "f9c73b85b407831cf109c7bc59fe6fff001c5f68",
+  "binary": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "2845db98ab25136444621723a4d53813a4f3a271465d3ce6a2cee07975d71920",
+    "size_bytes": 35400792,
+    "version_line": "hodei-boards 0.1.0 (revision f9c73b85b407, profile release)",
+    "build_once_receipt_sha256": "0e5b7f58f9c8b0b01424bc0231657d4d8fc4bcca42462e2f9cae51d7fbde49a9",
+    "build_once_source_sha": "f9c73b85b407831cf109c7bc59fe6fff001c5f68",
+    "build_once_artifact_matches": true
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "03fdc29c261623f5c7ba447fcfe48a4e8a478524213a15461a5ebbf134025711",
+      "chunk-sv6qq5ky.js": "32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68",
+      "chunk-t03whq8k.css": "123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "1555180971459a7da4c5dac3e8600b08a92c9050bdd0801fe868f7bdfba5ec51"
+    }
+  },
+  "kit": {
+    "kit_dir_name": "muse-r9-PeScm1",
+    "location": "external kit via --kit; references are read by hash and never packaged into the binary/bundle",
+    "sha256sums_sha256": "72b11fe8e0fc160ec960e17b9c51bac712e43f53312c158f85c2e3eb56dc16ed",
+    "sha256sums_entries": 179,
+    "visual_rows": 363,
+    "unique_references": 138,
+    "r9_01_rows": 6,
+    "r9_28_rows": 138,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "e2c1dfbf4b2f60dd91d0908f3aac749225b38a445a341d819183211f21535a21"
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_expected": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "tasks": [
+      {
+        "seed_id": 1,
+        "seed_key": "HOD-101",
+        "seed_num": 101,
+        "project_prefix": "HOD",
+        "title": "Validar el destino de cada propuesta",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [
+          12
+        ],
+        "deps_rust": [],
+        "cross_project_deps": [
+          "ND-101"
+        ],
+        "allocated_id": "HOD-101",
+        "docs_rust": [
+          "doc-1",
+          "decision-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 2,
+        "seed_key": "HOD-102",
+        "seed_num": 102,
+        "project_prefix": "HOD",
+        "title": "Vincular la salida de pruebas al expediente",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [
+          10
+        ],
+        "deps_rust": [],
+        "cross_project_deps": [
+          "PK-101"
+        ],
+        "allocated_id": "HOD-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 3,
+        "seed_key": "HOD-103",
+        "seed_num": 103,
+        "project_prefix": "HOD",
+        "title": "Ajustar la navegación con teclado",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-103",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 4,
+        "seed_key": "HOD-104",
+        "seed_num": 104,
+        "project_prefix": "HOD",
+        "title": "Comparar cambios antes de confirmar",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [
+          "dossier evidence not imported (R9-11 scope)"
+        ],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-104",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 5,
+        "seed_key": "HOD-105",
+        "seed_num": 105,
+        "project_prefix": "HOD",
+        "title": "Recuperar el borrador al volver",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-105",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 6,
+        "seed_key": "HOD-106",
+        "seed_num": 106,
+        "project_prefix": "HOD",
+        "title": "Reintentar solo los elementos pendientes",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-106",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 7,
+        "seed_key": "HOD-107",
+        "seed_num": 107,
+        "project_prefix": "HOD",
+        "title": "Verificar tareas con el mismo nombre",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-107",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 8,
+        "seed_key": "HOD-108",
+        "seed_num": 108,
+        "project_prefix": "HOD",
+        "title": "Documentar el traspaso entre agentes",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-108",
+        "docs_rust": [
+          "doc-2"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 9,
+        "seed_key": "HOD-109",
+        "seed_num": 109,
+        "project_prefix": "HOD",
+        "title": "Mostrar el historial por revisión",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-109",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 14,
+        "seed_key": "HOD-114",
+        "seed_num": 114,
+        "project_prefix": "HOD",
+        "title": "Explorar una cola por equipo",
+        "archived_seed": false,
+        "draft_seed": true,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Draft",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "DRAFT-1",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 15,
+        "seed_key": "HOD-115",
+        "seed_num": 115,
+        "project_prefix": "HOD",
+        "title": "Importar la versión antigua",
+        "archived_seed": true,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-115",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 16,
+        "seed_key": "HOD-116",
+        "seed_num": 116,
+        "project_prefix": "HOD",
+        "title": "Comprobar el orden del diff",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": 4,
+        "parent_allocated": "HOD-104",
+        "deps_seed_ids": [
+          1
+        ],
+        "deps_rust": [
+          "HOD-101"
+        ],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-104.1",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 10,
+        "seed_key": "PK-101",
+        "seed_num": 101,
+        "project_prefix": "PK",
+        "title": "Emitir la salida de Maven en directo",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "PK-101",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-pk"
+      },
+      {
+        "seed_id": 11,
+        "seed_key": "PK-102",
+        "seed_num": 102,
+        "project_prefix": "PK",
+        "title": "Publicar resultados del pipeline",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "PK-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-pk"
+      },
+      {
+        "seed_id": 12,
+        "seed_key": "ND-101",
+        "seed_num": 101,
+        "project_prefix": "ND",
+        "title": "Conservar el orden de los fotogramas",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "ND-101",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-nd"
+      },
+      {
+        "seed_id": 13,
+        "seed_key": "ND-102",
+        "seed_num": 102,
+        "project_prefix": "ND",
+        "title": "Exportar una escena a SVG",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "ND-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-nd"
+      }
+    ],
+    "global_notes": [
+      "decision seed doc 4 body sections not imported (R9-14 scope)",
+      "proposal seed 1 for task seed 4 not imported (R9-20 scope)",
+      "seed task link [1, 2] recorded as relation only, not imported (R9-09 scope)",
+      "seed task link [1, 3] recorded as relation only, not imported (R9-09 scope)"
+    ]
+  },
+  "context": {
+    "viewports": [
+      "1440x900",
+      "1280x720",
+      "390x844"
+    ],
+    "locale": "es-ES",
+    "timezone": "Europe/Madrid",
+    "color_scheme": "light",
+    "fixed_time_utc": "2026-12-29T12:00:00Z",
+    "chromium_version": "160.0.8195.19",
+    "chromium_version_run2": "160.0.8195.19",
+    "dirty_excluding_evidence": []
+  },
+  "visual": {
+    "scope": "R9-01 rows (board+detalle at three sizes); remaining 132 of 138 references NOT_RUN in this task",
+    "run1": [
+      {
+        "state": "board",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/board-1440.png",
+        "reference_sha256": "e2596e8f15d83e78de47bed8841f4221acdf449a414ad48bdae70397b4d0676a",
+        "candidate": "captures/run1/board-1440.png",
+        "candidate_sha256": "7f2af540aa4a63236a107d627cf6f2e95ea9e35d2473badb07f853e206ff7a0e",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 9.7177,
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "state": "board",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/board-1280.png",
+        "reference_sha256": "29fa90ce58fe5ece6ebd7b6b2d060ce85747b5ff5e855870b4c4301cd46752b3",
+        "candidate": "captures/run1/board-1280.png",
+        "candidate_sha256": "d8fdaf2ba26db7edc56f5a8a586cef05ee47fb50ac412418a67e48cf1060aa41",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 12.464,
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "state": "board",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/board-390.png",
+        "reference_sha256": "5213bc367cf04c1d10896cf87860308c8bec9309f7dbceb3a853f027f4e833b9",
+        "candidate": "captures/run1/board-390.png",
+        "candidate_sha256": "8cdb6d44044d6f688191e4cb84c729328e30d94f200c130640783a710cb62eb6",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 14.5686,
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/detalle-1440.png",
+        "reference_sha256": "cfc6ba3cce9248c412dc6e0975f6a69ce4d99730135d30e1a39b01b544e4cbdf",
+        "candidate": "captures/run1/detalle-1440.png",
+        "candidate_sha256": "0724e0d560864e8adefd9a4c879c2c482395f82a830928c01194572c6d3a41cc",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 29.4292,
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/detalle-1280.png",
+        "reference_sha256": "d0f11cee32892dd21ffb608ca29259b7fa5d2b7d984484c7ca1b1665eb7cd2b5",
+        "candidate": "captures/run1/detalle-1280.png",
+        "candidate_sha256": "c42bbcd58742870958a8b48cc18f0519ae9906bd5febc5c4c826d0858f5fbcd1",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 38.681,
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/detalle-390.png",
+        "reference_sha256": "8a4eda75d497a874abe0f462243b5cc2512a2051d87bd1ad877d9ba767707387",
+        "candidate": "captures/run1/detalle-390.png",
+        "candidate_sha256": "ba28af982d8cc5d468aa28fc2c125b5a8f93ea5c830f49f1ad5cb711f47e4314",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 10.9494,
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ]
+      }
+    ],
+    "run2": [
+      {
+        "state": "board",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/board-1440.png",
+        "reference_sha256": "e2596e8f15d83e78de47bed8841f4221acdf449a414ad48bdae70397b4d0676a",
+        "candidate": "captures/run2/board-1440.png",
+        "candidate_sha256": "7f2af540aa4a63236a107d627cf6f2e95ea9e35d2473badb07f853e206ff7a0e",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 9.7177,
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "state": "board",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/board-1280.png",
+        "reference_sha256": "29fa90ce58fe5ece6ebd7b6b2d060ce85747b5ff5e855870b4c4301cd46752b3",
+        "candidate": "captures/run2/board-1280.png",
+        "candidate_sha256": "d8fdaf2ba26db7edc56f5a8a586cef05ee47fb50ac412418a67e48cf1060aa41",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 12.464,
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "state": "board",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/board-390.png",
+        "reference_sha256": "5213bc367cf04c1d10896cf87860308c8bec9309f7dbceb3a853f027f4e833b9",
+        "candidate": "captures/run2/board-390.png",
+        "candidate_sha256": "8cdb6d44044d6f688191e4cb84c729328e30d94f200c130640783a710cb62eb6",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 14.5686,
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/detalle-1440.png",
+        "reference_sha256": "cfc6ba3cce9248c412dc6e0975f6a69ce4d99730135d30e1a39b01b544e4cbdf",
+        "candidate": "captures/run2/detalle-1440.png",
+        "candidate_sha256": "0724e0d560864e8adefd9a4c879c2c482395f82a830928c01194572c6d3a41cc",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 29.4292,
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/detalle-1280.png",
+        "reference_sha256": "d0f11cee32892dd21ffb608ca29259b7fa5d2b7d984484c7ca1b1665eb7cd2b5",
+        "candidate": "captures/run2/detalle-1280.png",
+        "candidate_sha256": "c42bbcd58742870958a8b48cc18f0519ae9906bd5febc5c4c826d0858f5fbcd1",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 38.681,
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ]
+      },
+      {
+        "state": "detalle",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/detalle-390.png",
+        "reference_sha256": "8a4eda75d497a874abe0f462243b5cc2512a2051d87bd1ad877d9ba767707387",
+        "candidate": "captures/run2/detalle-390.png",
+        "candidate_sha256": "ba28af982d8cc5d468aa28fc2c125b5a8f93ea5c830f49f1ad5cb711f47e4314",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 10.9494,
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ]
+      }
+    ],
+    "dom_run1": {
+      "board-1440": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 1440
+      },
+      "board-1280": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 1280
+      },
+      "board-390": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 390
+      }
+    },
+    "dom_run2": {
+      "board-1440": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 1440
+      },
+      "board-1280": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 1280
+      },
+      "board-390": {
+        "status_counts": {
+          "Pendiente": 4,
+          "En curso": 3,
+          "Terminada": 3
+        },
+        "has_hod_101": true,
+        "has_ilargia": true,
+        "scroll_width": 390
+      }
+    },
+    "deterministic": true,
+    "determinism_detail": [
+      "board-1440: run1=DIFERENCIA/9.7177 run2=DIFERENCIA/9.7177 same=True",
+      "board-1280: run1=DIFERENCIA/12.464 run2=DIFERENCIA/12.464 same=True",
+      "board-390: run1=DIFERENCIA/14.5686 run2=DIFERENCIA/14.5686 same=True",
+      "detalle-1440: run1=DIFERENCIA/29.4292 run2=DIFERENCIA/29.4292 same=True",
+      "detalle-1280: run1=DIFERENCIA/38.681 run2=DIFERENCIA/38.681 same=True",
+      "detalle-390: run1=DIFERENCIA/10.9494 run2=DIFERENCIA/10.9494 same=True"
+    ],
+    "full_138": {
+      "compared": 6,
+      "not_run": 132
+    }
+  },
+  "funcional": {
+    "cli_after_restart": {
+      "checked": 16,
+      "mismatches": [],
+      "tasks": [
+        {
+          "seed_key": "HOD-101",
+          "allocated_id": "HOD-101",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Validar el destino de cada propuesta",
+              "actual": "Validar el destino de cada propuesta",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Contratos"
+              ],
+              "actual": [
+                "Contratos"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "decision-1",
+                "doc-1"
+              ],
+              "actual": [
+                "decision-1",
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-102",
+          "allocated_id": "HOD-102",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Vincular la salida de pruebas al expediente",
+              "actual": "Vincular la salida de pruebas al expediente",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Integración"
+              ],
+              "actual": [
+                "Integración"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-103",
+          "allocated_id": "HOD-103",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Ajustar la navegación con teclado",
+              "actual": "Ajustar la navegación con teclado",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-104",
+          "allocated_id": "HOD-104",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Comparar cambios antes de confirmar",
+              "actual": "Comparar cambios antes de confirmar",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ada"
+              ],
+              "actual": [
+                "Ada"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Agentes"
+              ],
+              "actual": [
+                "Agentes"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-105",
+          "allocated_id": "HOD-105",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Recuperar el borrador al volver",
+              "actual": "Recuperar el borrador al volver",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-106",
+          "allocated_id": "HOD-106",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Reintentar solo los elementos pendientes",
+              "actual": "Reintentar solo los elementos pendientes",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Motor"
+              ],
+              "actual": [
+                "Motor"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-107",
+          "allocated_id": "HOD-107",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Verificar tareas con el mismo nombre",
+              "actual": "Verificar tareas con el mismo nombre",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Calidad"
+              ],
+              "actual": [
+                "Calidad"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-108",
+          "allocated_id": "HOD-108",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Documentar el traspaso entre agentes",
+              "actual": "Documentar el traspaso entre agentes",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Guía"
+              ],
+              "actual": [
+                "Guía"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-2"
+              ],
+              "actual": [
+                "doc-2"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-109",
+          "allocated_id": "HOD-109",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Mostrar el historial por revisión",
+              "actual": "Mostrar el historial por revisión",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-114",
+          "allocated_id": "DRAFT-1",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "draft_listing",
+              "expected": "DRAFT-1 Explorar una cola por equipo",
+              "actual": "found",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-115",
+          "allocated_id": "HOD-115",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Importar la versión antigua",
+              "actual": "Importar la versión antigua",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Migración"
+              ],
+              "actual": [
+                "Migración"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": true,
+              "actual": true,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-116",
+          "allocated_id": "HOD-104.1",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Comprobar el orden del diff",
+              "actual": "Comprobar el orden del diff",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Unai"
+              ],
+              "actual": [
+                "Unai"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Calidad"
+              ],
+              "actual": [
+                "Calidad"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": "HOD-104",
+              "actual": "HOD-104",
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [
+                "HOD-101"
+              ],
+              "actual": [
+                "HOD-101"
+              ],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "PK-101",
+          "allocated_id": "PK-101",
+          "project_dir": "project-pk",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Emitir la salida de Maven en directo",
+              "actual": "Emitir la salida de Maven en directo",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Consola"
+              ],
+              "actual": [
+                "Consola"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "PK-102",
+          "allocated_id": "PK-102",
+          "project_dir": "project-pk",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Publicar resultados del pipeline",
+              "actual": "Publicar resultados del pipeline",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ada"
+              ],
+              "actual": [
+                "Ada"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Artefactos"
+              ],
+              "actual": [
+                "Artefactos"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "ND-101",
+          "allocated_id": "ND-101",
+          "project_dir": "project-nd",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Conservar el orden de los fotogramas",
+              "actual": "Conservar el orden de los fotogramas",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Motion"
+              ],
+              "actual": [
+                "Motion"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "ND-102",
+          "allocated_id": "ND-102",
+          "project_dir": "project-nd",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Exportar una escena a SVG",
+              "actual": "Exportar una escena a SVG",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Dibujo"
+              ],
+              "actual": [
+                "Dibujo"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        }
+      ]
+    },
+    "gui_opened_from_binary": true
+  },
+  "seguridad_regresion": {
+    "negative_a_gui_only_label": {
+      "attempted": true,
+      "marker_seen_in_gui": true,
+      "cli_labels_after": [
+        "Contratos",
+        "GuiOnly308"
+      ],
+      "divergence": {
+        "detected": true,
+        "extra_in_cli": [
+          "GuiOnly308"
+        ],
+        "missing_in_cli": [],
+        "expected": [
+          "Contratos"
+        ],
+        "actual": [
+          "Contratos",
+          "GuiOnly308"
+        ]
+      },
+      "detected": true
+    },
+    "negative_b_forged_receipt": {
+      "detected": true,
+      "detail": "receipt_sha256 mismatch: stored=9e25228f0520d4c6 recomputed=61a5fddb94e7abe7"
+    },
+    "negative_b_substituted_reference": {
+      "detected": true,
+      "altered": [
+        "referencia/pantallas/board-1440.png: file sha 5ff6422a531f9952 != Visual.csv"
+      ]
+    },
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "ok": true
+    }
+  },
+  "ux": {
+    "status": "NOT_RUN",
+    "detail": "R9-01 harness captures frames and DOM counts only; keyboard/focus/screen-reader journeys belong to R9-27."
+  },
+  "verdict": "FAIL",
+  "verdict_detail": "baseline diverges from Studio (expected red in R9-01); harness integrity is reported separately",
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "55bac28c30e8a8f9b3afcc03d1b2679958cae58276e5326bef285173f18ac039"
+}
