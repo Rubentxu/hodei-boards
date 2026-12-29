@@ -1,0 +1,50 @@
+From 08c5d06d24b664e8f55c8dbde95115d0db3bea63 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:45:29 +0100
+Subject: [PATCH] fix(web): placeholder del titulo en gris normal y responsable
+ inicial del actor
+
+El marcador del titulo hereda peso y tinta del campo en el tema
+clasico; la hoja lo devuelve al gris normal del prototipo. El
+responsable inicial de una tarea nueva sigue al actor del marco
+Studio. (HDB-314)
+---
+ src/web/components/TaskDetails.tsx | 4 +++-
+ src/web/styles/studio-task.css     | 6 ++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index acccf9e..d4328a2 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -805,7 +805,9 @@ export default function TaskDetails({
+       return;
+     }
+     if (isCreateMode && assignee.length === 0) {
+-      const actor = readStoredLocalActor() ?? assigneeSuggestions[0];
++      // Same default as the Studio frame actor: the stored local actor, or
++      // the first assignee in corpus order when none was stored.
++      const actor = readStoredLocalActor() ?? availableTasks.flatMap((candidate) => candidate.assignee ?? []).find(Boolean);
+       if (actor) setAssignee([actor]);
+     }
+     if (isCreateMode && priority === "") {
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 99685e5..46b40e4 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -187,6 +187,12 @@
+ 	letter-spacing: -0.4px;
+ }
+ 
++.studio-task-ti .studio-task-title-input::placeholder {
++	color: #172239;
++	opacity: 0.54;
++	font-weight: 400;
++}
++
+ .studio-task-meta {
+ 	margin-top: -5px;
+ 	display: flex;
+-- 
+2.56.1
+

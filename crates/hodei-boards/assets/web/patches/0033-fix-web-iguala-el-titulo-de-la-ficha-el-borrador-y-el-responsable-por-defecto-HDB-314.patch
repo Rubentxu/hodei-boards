@@ -1,0 +1,135 @@
+From 856923f133171be45fc068ddaad53e97a8466eec Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:40:37 +0100
+Subject: [PATCH] fix(web): iguala el titulo de la ficha, el borrador y el
+ responsable por defecto
+
+El titulo recupera 19px/630 con la especificidad del prototipo, la
+pestana Nueva tarea marca sucio solo al editar y propone al actor
+como responsable, y Pasar a borrador opera tambien desde la hoja
+Studio. (HDB-314)
+---
+ src/web/components/TaskDetails.tsx | 33 +++++++++++++++++++-----------
+ src/web/styles/studio-task.css     |  2 +-
+ 2 files changed, 22 insertions(+), 13 deletions(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 0be4849..acccf9e 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -8,6 +8,7 @@ import { ApiError, type TaskUpdateRequest, NetworkError, readDemotionFailureCaus
+ import { useTheme } from "../contexts/ThemeContext";
+ import { useBrowserAccess, useTaskProjectLabel } from "../contexts/BrowserAccessContext";
+ import { usePageOwner } from "../contexts/ProjectContext";
++import { readStoredLocalActor } from "../lib/local-actor";
+ import AcceptanceCriteriaEditor from "./AcceptanceCriteriaEditor";
+ import { ProgressRing } from "./AcceptanceCriteriaProgress";
+ import ActionsMenu, { type MenuAction } from "./ActionsMenu";
+@@ -277,6 +278,7 @@ export default function TaskDetails({
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+   const studioBufferAppliedRef = useRef<string | null>(null);
++  const studioTouchedRef = useRef(false);
+ 
+   // Title field for create mode
+   const [title, setTitle] = useState(task?.title || "");
+@@ -527,6 +529,7 @@ export default function TaskDetails({
+     setAssignee(next.assignee);
+     setLabels(next.labels);
+     setStudioLabelsText(next.labels.join(", "));
++    studioTouchedRef.current = false;
+     setPriority(next.priority);
+     setTaskType(next.taskType);
+     setProject(next.project);
+@@ -796,10 +799,15 @@ export default function TaskDetails({
+       setDueDate(buffer.form.dueDate);
+       setStudioTab(buffer.tab);
+       setStudioChildTitle(buffer.childTitle);
++      studioTouchedRef.current = true;
+       modeRef.current = "edit";
+       setMode("edit");
+       return;
+     }
++    if (isCreateMode && assignee.length === 0) {
++      const actor = readStoredLocalActor() ?? assigneeSuggestions[0];
++      if (actor) setAssignee([actor]);
++    }
+     if (isCreateMode && priority === "") {
+       const media = priorityOptions.find((option) => option.value === "media" || option.value === "medium");
+       const fallback = media ?? (priorityOptions.length > 0 ? priorityOptions[Math.floor(priorityOptions.length / 2)] : undefined);
+@@ -1536,7 +1544,7 @@ export default function TaskDetails({
+ 
+   const checkedCount = criteria.filter((c) => c.checked).length;
+   const definitionCheckedCount = definitionOfDone.filter((c) => c.checked).length;
+-  const canDemote = Boolean(task && !isOpenDraft && canEditPreview);
++  const canDemote = Boolean(task && !isOpenDraft && (canEditPreview || (studio && !isReadOnly)));
+   const isEditing = mode === "edit" || mode === "create";
+   const comments = displayComments;
+   const documentation = task?.documentation ?? [];
+@@ -2111,7 +2119,7 @@ export default function TaskDetails({
+           title={title}
+           autoFocusTitle={isCreateMode}
+           metaPill={metaPill}
+-          metaHint={studioDirtyDisplay ? "Sin guardar \u00b7 Ctrl + Intro para guardar" : "Esc conserva la edición en esta pestaña"}
++          metaHint={studioTouchedRef.current && studioDirtyDisplay ? "Sin guardar \u00b7 Ctrl + Intro para guardar" : "Esc conserva la edición en esta pestaña"}
+           showProposal={!isCreateMode && !isReadOnlyRecord && !isOpenDraft}
+           proposalNotice={proposalNotice}
+           onProposal={handleStudioProposal}
+@@ -2131,22 +2139,23 @@ export default function TaskDetails({
+           blockerNote={blockerNote}
+           description={description}
+           criteria={criteria}
+-          onTitleChange={setTitle}
+-          onStatusChange={setStatus}
+-          onAssigneeChange={(name) => setAssignee(name ? [name] : [])}
+-          onPriorityChange={setPriority}
+-          onMilestoneChange={setMilestone}
+-          onDueDateChange={setDueDate}
++          onTitleChange={(value) => { studioTouchedRef.current = true; setTitle(value); }}
++          onStatusChange={(value) => { studioTouchedRef.current = true; setStatus(value); }}
++          onAssigneeChange={(name) => { studioTouchedRef.current = true; setAssignee(name ? [name] : []); }}
++          onPriorityChange={(value) => { studioTouchedRef.current = true; setPriority(value); }}
++          onMilestoneChange={(value) => { studioTouchedRef.current = true; setMilestone(value); }}
++          onDueDateChange={(value) => { studioTouchedRef.current = true; setDueDate(value); }}
+           onLabelsChange={(text) => {
++            studioTouchedRef.current = true;
+             setStudioLabelsText(text);
+             setLabels(text.split(",").map((x) => x.trim()).filter(Boolean));
+           }}
+-          onDescriptionChange={setDescription}
+-          onCriteriaChange={(items) => setCriteria(items.map((c, i) => ({ ...c, index: i + 1 })))}
++          onDescriptionChange={(value) => { studioTouchedRef.current = true; setDescription(value); }}
++          onCriteriaChange={(items) => { studioTouchedRef.current = true; setCriteria(items.map((c, i) => ({ ...c, index: i + 1 }))); }}
+           subtasksEnabled={!isCreateMode && Boolean(task)}
+           subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
+           childTitle={studioChildTitle}
+-          onChildTitleChange={setStudioChildTitle}
++          onChildTitleChange={(value) => { studioTouchedRef.current = true; setStudioChildTitle(value); }}
+           onOpenSubtask={(id) => {
+             const target = availableTasks.find((candidate) => candidate.id === id);
+             if (!target) return;
+@@ -2163,7 +2172,7 @@ export default function TaskDetails({
+           onDiscard={handleStudioDiscard}
+           onArchive={!isCreateMode && onArchive && !isReadOnly ? handleArchive : null}
+           archiveLabel={task?.source === "archived" ? "Restaurar" : "Archivar"}
+-          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : canDemote ? handleDemote : null}
++          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : !isOpenDraft && !isReadOnly ? handleDemote : null}
+           draftLabel="Pasar a borrador"
+           onSave={() => void handleStudioSave()}
+           saveLabel={isCreateMode ? (isDraftMode ? "Guardar borrador" : "Crear tarea") : "Guardar cambios"}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 2bb4804..351e5cf 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -181,7 +181,7 @@
+ 	font-size: 14px;
+ }
+ 
+-.studio-task-title-input {
++.studio-task-ti .studio-task-title-input {
+ 	font-size: 19px;
+ 	font-weight: 630;
+ 	letter-spacing: -0.4px;
+-- 
+2.56.1
+

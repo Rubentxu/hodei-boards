@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7492728,
-      "built_name": "chunk-46p88xqs.js",
-      "built_sha256": "eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff",
+      "built_bytes": 7510059,
+      "built_name": "chunk-gq6hsktz.js",
+      "built_sha256": "b2c1c6b2ddd7c149e81058eb8e1e02ec24dfae23bb4b1442332036c284256ead",
       "byte_identical": true,
-      "embedded_bytes": 7492728,
-      "embedded_sha256": "eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff",
+      "embedded_bytes": 7510059,
+      "embedded_sha256": "b2c1c6b2ddd7c149e81058eb8e1e02ec24dfae23bb4b1442332036c284256ead",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 116473,
+      "oracle_ref_delta_bytes": 133804,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 439301,
-      "built_name": "chunk-bws8b14b.css",
-      "built_sha256": "8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e",
+      "built_bytes": 444379,
+      "built_name": "chunk-t3fp3bqv.css",
+      "built_sha256": "7bb109ededdba401e54d5700d7005ca20873cff25564a872ff6eac74ac1d025f",
       "byte_identical": true,
-      "embedded_bytes": 439301,
-      "embedded_sha256": "8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e",
+      "embedded_bytes": 444379,
+      "embedded_sha256": "7bb109ededdba401e54d5700d7005ca20873cff25564a872ff6eac74ac1d025f",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1168,9 +1168,39 @@
       "bytes": 2282,
       "file": "0030-fix-web-sigue-el-scroll-Studio-en-continuo-al-cambiar-de-vista.patch",
       "sha256": "ff93ee8897ce43b541b25b93ee3b612529c3c98607601ba5ac09c010a80cae29"
+    },
+    {
+      "bytes": 24028,
+      "file": "0031-feat-web-marco-de-ficha-studio-con-panel-ancho-y-pestanas-reservadas-HDB-314.patch",
+      "sha256": "779ff590549a15b003888077524d668c71fb9df3f2201c4ceb1e252e5ea9ffc3"
+    },
+    {
+      "bytes": 27745,
+      "file": "0032-feat-web-cablea-el-marco-studio-en-la-ficha-y-la-creacion-HDB-314.patch",
+      "sha256": "acc5ebae67e8ebb9ffae385e7efd0898e43b7bbcd0cbac89921a8831f176ff78"
+    },
+    {
+      "bytes": 7249,
+      "file": "0033-fix-web-iguala-el-titulo-de-la-ficha-el-borrador-y-el-responsable-por-defecto-HDB-314.patch",
+      "sha256": "8de28e390fc548dc606840a8e1dd4e33b4cdc205f11626b8de16d7ff484a2811"
+    },
+    {
+      "bytes": 894,
+      "file": "0034-fix-web-inseta-el-pie-de-la-ficha-al-ancho-del-cuerpo-del-prototipo-HDB-314.patch",
+      "sha256": "7eb4256355ae14da73cb6d77f728345bf5096b0ce85a66368546b915466c23af"
+    },
+    {
+      "bytes": 1767,
+      "file": "0035-fix-web-placeholder-del-titulo-en-gris-normal-y-responsable-inicial-del-actor-HDB-314.patch",
+      "sha256": "9c5ce73e9fa6452e924c64667ba75f323c69a624b0d2487ca00cbc17370b0310"
+    },
+    {
+      "bytes": 1178,
+      "file": "0036-fix-web-iguala-interbloques-alto-de-fecha-y-placeholder-de-la-ficha-HDB-314.patch",
+      "sha256": "9c1fb85b84f8195d2bfd34c4836f5d9eed070e3a6fd927b7477a38c938249c82"
     }
   ],
-  "patches_count": 30,
+  "patches_count": 36,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
