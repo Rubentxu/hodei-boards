@@ -216,7 +216,7 @@ def main():
         git(["config", "user.name", "HDB-292 rehearsal"], project)
         (project / "task-cut.md").write_text("# cut revision\n")
         git(["add", "."], project)
-        git(["commit", "-m", "cut"], project)
+        git(["commit", "-m", "feat(fixture): cut revision"], project)
         cut_commit = git(["rev-parse", "HEAD"], project)
         cut_ref = cut_commit
         cut_file = git(["show", f"{cut_commit}:task-cut.md"], project)
@@ -292,7 +292,7 @@ def main():
         # Project advances and the origin takes post-cut writes.
         (project / "task-cut.md").write_text("# post-cut revision\n")
         git(["add", "."], project)
-        git(["commit", "-m", "post-cut"], project)
+        git(["commit", "-m", "feat(fixture): post-cut revision"], project)
         post_commit = git(["rev-parse", "HEAD"], project)
 
         phase_after = cargo_phase(
