@@ -112,13 +112,33 @@ impl FabricIdentityKind {
 }
 
 /// One typed Fabric identity: kind plus value, never value alone.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+/// Decoding delegates to the same `build` validation as the
+/// constructors, so a malformed digest or an empty publication
+/// id is rejected on both paths.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FabricIdentity {
     /// Which identity vocabulary the value belongs to.
     pub kind: FabricIdentityKind,
     /// The provider's own text for that identity.
     pub value: String,
+}
+
+impl<'de> Deserialize<'de> for FabricIdentity {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Wire {
+            kind: FabricIdentityKind,
+            value: String,
+        }
+        let wire = Wire::deserialize(deserializer)?;
+        Self::build(wire.kind, wire.value)
+            .map_err(|error| <D::Error as serde::de::Error>::custom(error.to_string()))
+    }
 }
 
 impl FabricIdentity {
@@ -180,11 +200,6 @@ impl FabricIdentity {
     #[must_use]
     pub fn stable_key(&self) -> String {
         format!("{}:{}", self.kind.as_str(), self.value)
-    }
-
-    fn validate(&self) -> Result<(), FabricError> {
-        Self::build(self.kind, self.value.clone())?;
-        Ok(())
     }
 }
 

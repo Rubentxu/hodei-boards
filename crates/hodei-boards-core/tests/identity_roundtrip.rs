@@ -29,9 +29,6 @@ fn sample_published_fact() -> FabricProjectionFact {
             },
         },
         fact_kind: "report_published".to_string(),
-        state_transition: None,
-        phase_changed: None,
-        execution_linked: None,
         report_published: Some(FabricReportPublished {
             name: "summary".to_string(),
             outcome: FabricReportOutcome::Published,
@@ -57,7 +54,7 @@ fn sample_published_fact() -> FabricProjectionFact {
                 ],
             }),
         }),
-        observed_artifact: None,
+        external_refs: Vec::new(),
     }
 }
 
@@ -108,7 +105,10 @@ fn preserves_valid_identities_and_wire_names() {
 fn valid_publication_roundtrips_without_claiming_remote_authenticity() {
     let fact = sample_published_fact();
     let publication = assess_publication(&fact, None).expect("valid publication projection");
-    assert_eq!(publication.availability, FabricAvailability::DeclaredUnverified);
+    assert_eq!(
+        publication.availability,
+        FabricAvailability::DeclaredUnverified
+    );
     assert!(!publication.accredits_criterion);
     assert!(publication
         .limitations
