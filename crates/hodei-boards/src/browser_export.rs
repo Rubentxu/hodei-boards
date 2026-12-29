@@ -31,6 +31,15 @@ use crate::interfaces::local_api::{
 use crate::interfaces::web_assets::{export_files, render_export_page};
 use crate::tui::duplicate_task_warning;
 
+pub mod preferences;
+
+pub use preferences::{
+    downgrade_record_v2_to_v1, export_authorized_view, is_sensitive_key, migrate_record_v1_to_v2,
+    parse_any_record, sanitize_location, scrub_sensitive_values, ChangeKind, Density,
+    PreferenceHistoryEntry, PreferenceRecord, PreferenceScope, PreferenceSession, PreferenceStore,
+    Theme, ViewPreferences, CURRENT_SCHEMA_VERSION, EXPORT_MANIFEST_VERSION, LEGACY_SCHEMA_VERSION,
+};
+
 const EXPORT_HELP: &str = "Usage: hodei-boards browser export [options] <directory>\n\nexport the browser as a read-only static site\n\nOptions:\n  --tasks       include tasks and task statistics\n  --docs        include documents\n  --decisions   include decisions\n  --milestones  include milestones\n  -h, --help    display help for command\n\nInput schema:\nRequired fields:\n  - directory: path - Output directory, relative to the project root or absolute\nOptional fields:\n  - --tasks: Boolean - Include tasks and task statistics\n  - --docs: Boolean - Include documents\n  - --decisions: Boolean - Include decisions\n  - --milestones: Boolean - Include milestones\nReads:\n  - The current checkout. Pass flags to include only the named collections. With no flags, all four collections are included. Drafts and archived records are excluded.\nWrites:\n  - A read-only static site in the output directory\nOutput:\n  - The exported directory. Anyone who can access the site can read its included records.\nExamples:\n  hodei-boards browser export public/backlog\n  hodei-boards browser export public/backlog --tasks --milestones\n";
 
 const PROJECT_SELECTION_REQUIRED: &str = "Choose a project with --workspace-project <key>. Run backlog workspace list to see the project keys.";
@@ -48,11 +57,28 @@ fn option_error(message: &str) -> ExitCode {
 
 /// Which snapshot collections the export publishes.
 #[derive(Clone, Copy, Default)]
-struct Sections {
-    tasks: bool,
-    docs: bool,
-    decisions: bool,
-    milestones: bool,
+pub struct Sections {
+    /// Include tasks and archived dependency statuses.
+    pub tasks: bool,
+    /// Include documents.
+    pub docs: bool,
+    /// Include decisions.
+    pub decisions: bool,
+    /// Include active milestones.
+    pub milestones: bool,
+}
+
+impl Sections {
+    /// Selects all four export collections.
+    #[must_use]
+    pub const fn all() -> Self {
+        Self {
+            tasks: true,
+            docs: true,
+            decisions: true,
+            milestones: true,
+        }
+    }
 }
 
 /// Routes `browser ... export ...` invocations to the export command.
@@ -282,6 +308,10 @@ fn build_snapshot(
     let mut snapshot = Map::new();
     snapshot.insert("version".to_string(), json!(env!("CARGO_PKG_VERSION")));
     snapshot.insert(
+        "manifestVersion".to_string(),
+        json!(preferences::EXPORT_MANIFEST_VERSION),
+    );
+    snapshot.insert(
         "config".to_string(),
         snapshot_config_json(project, sections.decisions),
     );
@@ -330,7 +360,9 @@ fn build_snapshot(
             ),
         );
     }
-    Ok((Value::Object(snapshot), markdowns))
+    let mut snapshot_value = Value::Object(snapshot);
+    preferences::scrub_sensitive_values(&mut snapshot_value);
+    Ok((snapshot_value, markdowns))
 }
 
 /// Exports the site into `directory` (relative to the project root) and
