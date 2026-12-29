@@ -341,11 +341,15 @@ class Runner:
             "binarySha256": self.binary_sha,
             "buildReceiptSha256": sha256_file(self.args.build_receipt),
         }
-        ok = mem_kb is not None and mem_kb >= MIN_MEM_AVAILABLE_KB
+        chart_ok, chart_result = self.chart_validation()
+        ok = (mem_kb is not None and mem_kb >= MIN_MEM_AVAILABLE_KB
+              and chart_ok)
         detail = (
             f"MemAvailable={mem_kb} kB (threshold {MIN_MEM_AVAILABLE_KB}); "
             f"kind={self.host['kind']}; helm={self.host['helm']}; "
-            f"podman={self.host['podman']}"
+            f"podman={self.host['podman']}; "
+            f"validate_chart rc={chart_result['rc']} "
+            f"passed={chart_result['passed']} failed={chart_result['failed']}"
         )
         return self.check("host_probe", "AC1", ok, detail)
 
@@ -356,6 +360,31 @@ class Runner:
         except Exception as exc:
             return f"unavailable: {exc}"
 
+    def chart_validation(self):
+        """Run deploy/helm/validate_chart.py; record result, no check.
+
+        The outcome is folded into host_probe (still 30 checks) and
+        stored in the receipt (host.chartValidation and the top-level
+        chartValidation field) with command and passed/failed counts,
+        so a README citation of its result is backed by the receipt.
+        """
+        rc, out, err = self.run(
+            ["python3", "deploy/helm/validate_chart.py"], timeout=900)
+        combined = (out or "") + "\n" + (err or "")
+        match = re.search(r"RESULT(?: BLOCKED)? passed=(\d+) failed=(\d+)",
+                          combined)
+        result = {
+            "command": "python3 deploy/helm/validate_chart.py",
+            "rc": rc,
+            "passed": int(match.group(1)) if match else None,
+            "failed": int(match.group(2)) if match else None,
+            "blocked": "RESULT BLOCKED" in combined,
+            "outputTail": tail(combined, 600),
+        }
+        self.host["chartValidation"] = result
+        ok = rc == 0 and result["failed"] == 0 and result["passed"] is not None
+        return ok, result
+
     def schema_code_probe(self):
         """Locate the real schema versioning in the product code."""
         evidence_rs = REPO / "crates/hodei-boards-core/src/evidence.rs"
@@ -364,10 +393,45 @@ class Runner:
         ev_text = evidence_rs.read_text(encoding="utf-8")
         sq_text = sqlite_conn.read_text(encoding="utf-8")
         pg_text = pg_migrate.read_text(encoding="utf-8")
+        chart_values = REPO / "deploy/helm/hodei-boards/values.yaml"
+        values_text = chart_values.read_text(encoding="utf-8")
 
         def const_value(text, name):
             match = re.search(rf"pub const {name}[^=]*=\s*([^;]+);", text)
             return match.group(1).strip() if match else None
+
+        # Derive postgres use by the deployed private profile from
+        # the chart values actually deployed: chart_argv() sets no
+        # postgres.* overrides, so the deployed values are the
+        # values.yaml defaults (profile, capabilities and postgres
+        # blocks). Fail closed (None) if any key cannot be located.
+        def yaml_bool(pattern):
+            found = re.search(pattern, values_text, re.M)
+            return (found.group(1).lower() == "true") if found else None
+
+        profile_match = re.search(r"^profile:\s*(\S+)", values_text, re.M)
+        deployed_profile = profile_match.group(1) if profile_match else None
+        hosted_pg = yaml_bool(r"hostedPostgresServer:\s*(\w+)")
+        pg_enabled = yaml_bool(r"^postgres:\s*\n\s+enabled:\s*(\w+)")
+        if deployed_profile == "private" and hosted_pg is not None \
+                and pg_enabled is not None:
+            postgres_used = bool(pg_enabled or hosted_pg)
+            postgres_source = (
+                f"derived from deploy/helm/hodei-boards/values.yaml "
+                f"(sha256={sha256_file(chart_values)}): "
+                f"profile={deployed_profile} "
+                f"capabilities.hostedPostgresServer={hosted_pg} "
+                f"postgres.enabled={pg_enabled}; chart_argv passes no "
+                f"postgres.* override, so these defaults are the "
+                f"deployed private-profile values")
+        else:
+            postgres_used = None
+            postgres_source = (
+                f"INCONCLUSIVE from deploy/helm/hodei-boards/values.yaml "
+                f"(sha256={sha256_file(chart_values)}): "
+                f"profile={deployed_profile!r} "
+                f"hostedPostgresServer={hosted_pg!r} "
+                f"postgres.enabled={pg_enabled!r}")
 
         probe = {
             "evidenceSchemaVersion": const_value(ev_text, "EVIDENCE_SCHEMA_VERSION"),
@@ -381,7 +445,13 @@ class Runner:
             "sqliteFileSha256": sha256_file(sqlite_conn),
             "postgresCurrentSchemaVersion": const_value(
                 pg_text, "CURRENT_SCHEMA_VERSION"),
-            "postgresUsedByPrivateProfile": False,
+            "postgresUsedByPrivateProfile": postgres_used,
+            "postgresUsedByPrivateProfileSource": postgres_source,
+            "chartValuesFile": "deploy/helm/hodei-boards/values.yaml",
+            "chartValuesSha256": sha256_file(chart_values),
+            "deployedProfileFromChartValues": deployed_profile,
+            "postgresEnabledInChartValues": pg_enabled,
+            "capabilitiesHostedPostgresServer": hosted_pg,
             "mechanism": (
                 "Local (private profile) store: SQLite with NO explicit "
                 "schema-version marker (no PRAGMA user_version); schema is "
@@ -403,6 +473,7 @@ class Runner:
             and probe["sqliteUserVersionMarkerPresent"] is False
             and probe["sqliteCreateTableIfNotExists"] >= 10
             and probe["postgresCurrentSchemaVersion"] == "2"
+            and probe["postgresUsedByPrivateProfile"] is False
         )
         return self.check(
             "schema_mechanism_identified", "AC1", ok,
@@ -412,8 +483,12 @@ class Runner:
             f"CREATE-IF-NOT-EXISTS tables={probe['sqliteCreateTableIfNotExists']} "
             f"column-migrations={probe['sqliteColumnMigrations']}; "
             f"postgres CURRENT_SCHEMA_VERSION="
-            f"{probe['postgresCurrentSchemaVersion']} (not used by "
-            f"private profile); mechanism recorded in receipt host probe")
+            f"{probe['postgresCurrentSchemaVersion']} "
+            f"usedByPrivateProfile={probe['postgresUsedByPrivateProfile']} "
+            f"(derived: profile={deployed_profile} "
+            f"hostedPostgresServer={hosted_pg} "
+            f"postgres.enabled={pg_enabled}; source recorded in "
+            f"receipt codeProbe); mechanism recorded in receipt host probe")
 
     # -- build, registry, cluster ----------------------------------------
 
@@ -1082,7 +1157,8 @@ class Runner:
             "deploymentImage": self.deployment_image(),
             "fieldMismatches": mismatches,
         }
-        return ok and not mismatches, "; ".join(details)
+        details.append(f"fullSnapshotEqual={full_match}")
+        return ok and not mismatches and full_match, "; ".join(details)
 
     def _same_pvc(self):
         info = self.pvc_info(ORIG_CLAIM) or {}
@@ -1560,7 +1636,20 @@ class Runner:
             "get", "deployment", FULLNAME, "-n", APP_NS,
             "-o", "jsonpath=available={.status.availableReplicas} "
                   "ready={.status.readyReplicas}", timeout=120, record=False)
-        not_ready = "available=0" in gout or "ready=0" in gout or gout.strip() == ""
+        gout_clean = (gout or "").strip()
+        m_avail = re.search(r"available=(\d*)", gout_clean)
+        m_ready = re.search(r"ready=(\d*)", gout_clean)
+        avail_raw = m_avail.group(1) if m_avail else None
+        ready_raw = m_ready.group(1) if m_ready else None
+        # jsonpath renders a nil count as empty (available= ready=):
+        # empty and explicit 0 both mean zero available/ready
+        # replicas. Fail closed unless kubectl succeeded and both
+        # counts are present and zero.
+        zero_replicas = (_r == 0 and m_avail is not None
+                         and m_ready is not None
+                         and avail_raw in ("", "0")
+                         and ready_raw in ("", "0"))
+        not_ready = zero_replicas
         tunnel_reached = self.tunnel_up(timeout_s=20)
         self.tunnel_down()
         self.phases["incompatible_upgrade_attempt"] = {
@@ -1569,11 +1658,15 @@ class Runner:
             "deploymentImage": image,
             "guardInLogs": guard, "podLogTail": tail(logs, 600),
             "deploymentStatus": gout.strip(),
+            "availableReplicasRaw": avail_raw,
+            "readyReplicasRaw": ready_raw,
+            "zeroReplicas": zero_replicas,
+            "deploymentStatusRc": _r,
             "tunnelReachedReadyz": tunnel_reached,
             "helmHistory": self.helm_history_text(),
         }
-        ok = helm_failed and guard and not tunnel_reached \
-            and image == self.image_ref("bad")
+        ok = (helm_failed and guard and not_ready and not tunnel_reached
+              and image == self.image_ref("bad"))
         return self.check(
             "controlled_failure_incompatible_upgrade", "AC2", ok,
             f"helm upgrade --wait --timeout=150s to laboratory bad build rc={rc} "
@@ -1581,7 +1674,9 @@ class Runner:
             f"deployment image={image} expected-bad={self.image_ref('bad')} "
             f"match={image == self.image_ref('bad')}; "
             f"guard-in-pod-logs={guard} log-tail={tail(logs, 300)!r}; "
-            f"deployment {gout.strip()} not-ready={not_ready}; "
+            f"deployment {gout.strip()} not-ready={not_ready} "
+            f"zero-replicas={zero_replicas} "
+            f"availableRaw={avail_raw!r} readyRaw={ready_raw!r}; "
             f"tunnel reached /readyz={tunnel_reached} (must be False); "
             f"diag={tail(self.tunnel_diag(), 200)}")
 
@@ -1930,6 +2025,7 @@ class Runner:
                 "podSecurity": "enforce=restricted on app namespace",
             },
             "host": self.host,
+            "chartValidation": self.host.get("chartValidation"),
             "phases": self.phases,
             "taskIds": {"task1": self.task_id, "task2": self.task2_id},
             "checks": checks,
