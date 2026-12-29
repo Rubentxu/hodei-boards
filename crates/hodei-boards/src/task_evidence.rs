@@ -326,6 +326,28 @@ pub fn view_with_freshness(
     report_for_with_freshness(project, task, current_code_revision, freshness.as_ref())
 }
 
+/// Rejects an evidence write when the caller supplied an expected
+/// task revision that no longer matches the task file observed now.
+/// A missing expectation leaves existing callers untouched; a stale
+/// or empty expectation fails closed before any record is appended.
+pub fn check_expected_task_revision(
+    task: &Task,
+    expected: Option<&str>,
+) -> Result<(), EvidenceStoreError> {
+    let Some(raw) = expected else {
+        return Ok(());
+    };
+    let expected_rev = raw.trim();
+    if expected_rev.is_empty() {
+        return Err(EvidenceError::InvalidField("expectedTaskRevision").into());
+    }
+    let current = hodei_boards_backlog::claims::task_revision(task);
+    if current.as_deref() != Some(expected_rev) {
+        return Err(EvidenceError::InvalidField("expectedTaskRevision").into());
+    }
+    Ok(())
+}
+
 /// Builds the report of an already visibility-checked task against
 /// explicit records (hosted reads). Artifact resolution uses the
 /// given root; remote locators stay unchecked.
@@ -336,6 +358,36 @@ pub fn view_with_records(
     artifact_root: &std::path::Path,
 ) -> EvidenceReport {
     report_with(task, records, artifact_root)
+}
+
+/// Builds the report of an already visibility-checked task against
+/// explicit records, observing `current_code_revision` and, when
+/// `require_freshness` is set, demanding freshness against the
+/// current task-file revision and supplied code revision (HDB-53 /
+/// HDB-256). Shares the exact derivation used by CLI/MCP.
+#[must_use]
+pub fn view_with_records_and_freshness(
+    task: &Task,
+    records: &[EvidenceRecord],
+    artifact_root: &std::path::Path,
+    current_code_revision: Option<String>,
+    require_freshness: bool,
+) -> EvidenceReport {
+    let freshness = if require_freshness {
+        Some(FreshnessRequirement {
+            task_revision: hodei_boards_backlog::claims::task_revision(task),
+            code_revision: current_code_revision.clone(),
+        })
+    } else {
+        None
+    };
+    report_with_freshness(
+        task,
+        records,
+        artifact_root,
+        current_code_revision,
+        freshness.as_ref(),
+    )
 }
 
 /// Exports one task's records as a portable document. Local

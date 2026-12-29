@@ -961,6 +961,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 50
+     },
+     "currentCodeRevision": {
+      "type": "string"
+     },
+     "requireFreshness": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -1019,6 +1025,9 @@
       ]
      },
      "codeRevision": {
+      "type": "string"
+     },
+     "expectedTaskRevision": {
       "type": "string"
      },
      "artifacts": {
@@ -1082,6 +1091,9 @@
       "type": "string"
      },
      "receipt": {
+      "type": "string"
+     },
+     "expectedTaskRevision": {
       "type": "string"
      },
      "supports": {
