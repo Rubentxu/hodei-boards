@@ -462,4 +462,316 @@ mod tests {
         assert!(task.question_decision_links.is_empty());
         let _ = fs::remove_dir_all(&root);
     }
+
+    fn empty_task_fixture(tag: &str) -> PathBuf {
+        let root = project_fixture(tag);
+        fs::write(
+            root.join("backlog/tasks/task-1 - Export-dates.md"),
+            "---\nid: TASK-1\ntitle: Export dates\nstatus: In Progress\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\nExport dates in ISO format.\n",
+        )
+        .expect("write task without questions");
+        root
+    }
+
+    #[test]
+    fn ac1_open_queue_clears_on_last_answer_and_promotion_is_idempotent() {
+        use crate::mutate::{AnswerQuestionInput, QuestionInput};
+        use crate::questions::needs_feedback;
+
+        let root = empty_task_fixture("ac1-queue");
+        let project = ProjectContext::open(&root).expect("open project");
+
+        let initial = load_task(&project, "TASK-1").expect("load initial");
+        assert!(!needs_feedback(&initial));
+        assert!(TaskQuestion::unanswered(&initial.questions).is_empty());
+
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                ask_question: Some(QuestionInput {
+                    body: "Which timezone?".to_string(),
+                    author: Some("@agent".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("ask Q1");
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                ask_question: Some(QuestionInput {
+                    body: "Keep milliseconds?".to_string(),
+                    author: Some("@agent".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("ask Q2");
+
+        let two_open = load_task(&project, "TASK-1").expect("reload after asks");
+        assert!(needs_feedback(&two_open));
+        let open_indices: Vec<u32> = TaskQuestion::unanswered(&two_open.questions)
+            .into_iter()
+            .map(|q| q.index)
+            .collect();
+        assert_eq!(open_indices, vec![2, 1]);
+
+        // Answering Q1 leaves Q2 open, so the task stays in the feedback queue.
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 1,
+                    body: "Use UTC.".to_string(),
+                    author: Some("@alex".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("answer Q1");
+        let one_open = load_task(&project, "TASK-1").expect("reload after Q1 answer");
+        assert!(needs_feedback(&one_open));
+        assert_eq!(
+            TaskQuestion::unanswered(&one_open.questions)
+                .into_iter()
+                .map(|q| q.index)
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
+
+        // Answering Q2 (the last open question) clears needsFeedback and empties the queue.
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 2,
+                    body: "Yes, preserve milliseconds.".to_string(),
+                    author: Some("@alex".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("answer Q2");
+        let all_answered = load_task(&project, "TASK-1").expect("reload after Q2 answer");
+        assert!(!needs_feedback(&all_answered));
+        assert!(TaskQuestion::unanswered(&all_answered.questions).is_empty());
+
+        // First promotion (GUI) creates decision-1; repeated promotion (agent) returns the same decision.
+        let first = promote_answer(
+            &project,
+            "TASK-1",
+            1,
+            PromoteAnswerEdits {
+                title: Some("Use UTC for exports".to_string()),
+                decision: Some("Store and export dates in UTC.".to_string()),
+            },
+        )
+        .expect("first promotion");
+        let repeated = promote_answer(
+            &project,
+            "TASK-1",
+            1,
+            PromoteAnswerEdits {
+                title: Some("Agent retry must not duplicate".to_string()),
+                decision: Some("Should be ignored.".to_string()),
+            },
+        )
+        .expect("repeated promotion");
+        assert_eq!(repeated.id, first.id);
+        assert_eq!(repeated.title, "Use UTC for exports");
+        assert_eq!(repeated.decision, "Store and export dates in UTC.");
+        assert_eq!(repeated.promotion_id, first.promotion_id);
+
+        // Reopen both documents fresh and verify bidirectional links.
+        let store = DecisionStore::from_project(&project);
+        let decisions = store.list_decisions().expect("list decisions");
+        assert_eq!(decisions.len(), 1);
+        let reopened_decision = store
+            .get_decision(&first.id)
+            .expect("get decision")
+            .expect("decision exists");
+        let reopened_task = load_task(&project, "TASK-1").expect("reopen task");
+        let q1 = reopened_task
+            .questions
+            .iter()
+            .find(|q| q.index == 1)
+            .expect("Q1 exists");
+        assert_eq!(q1.decision_id.as_deref(), Some(first.id.as_str()));
+        assert!(q1.pending_decision_id.is_none());
+        assert_eq!(q1.promotion_id, reopened_decision.promotion_id);
+        assert_eq!(
+            crate::decisions::validated_question_decision_links(
+                &reopened_task.id,
+                &reopened_task.questions,
+                &decisions,
+            )
+            .get(&1)
+            .map(String::as_str),
+            Some(first.id.as_str())
+        );
+        let source = reopened_decision
+            .source_question
+            .as_ref()
+            .expect("decision keeps source_question");
+        assert_eq!(source.task_id, "TASK-1");
+        assert_eq!(source.index, 1);
+        assert!(decision_for_view(&reopened_decision, &[reopened_task])
+            .source_question
+            .is_some());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn ac2_empty_or_stale_answer_and_promotion_create_no_records() {
+        use crate::locks::sha256_hex;
+        use crate::mutate::{AnswerQuestionInput, QuestionInput};
+        use crate::questions::needs_feedback;
+
+        let root = empty_task_fixture("ac2-guards");
+        let project = ProjectContext::open(&root).expect("open project");
+        let store = DecisionStore::from_project(&project);
+
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                ask_question: Some(QuestionInput {
+                    body: "Which timezone?".to_string(),
+                    author: Some("@agent".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("ask Q1");
+
+        let task_path = root.join("backlog/tasks/task-1 - Export-dates.md");
+        let rev_before_edit = sha256_hex(&fs::read(&task_path).expect("read task bytes"));
+
+        // Empty / whitespace-only answer is rejected and creates no records.
+        let empty_err = edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 1,
+                    body: "   \n\t ".to_string(),
+                    author: Some("@alex".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect_err("empty answer must fail");
+        assert!(empty_err.to_string().contains("cannot be empty"));
+        assert!(needs_feedback(&load_task(&project, "TASK-1").expect("reload")));
+        assert!(store.list_decisions().expect("list").is_empty());
+
+        // Promoting an unanswered question creates no decision.
+        let unanswered_err = promote_answer(&project, "TASK-1", 1, PromoteAnswerEdits::default())
+            .expect_err("unanswered promotion must fail");
+        assert!(unanswered_err
+            .to_string()
+            .contains("has no answered question Q1"));
+        assert!(store.list_decisions().expect("list").is_empty());
+
+        // Simulate a concurrent edit so rev_before_edit becomes stale.
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                ask_question: Some(QuestionInput {
+                    body: "Include offset?".to_string(),
+                    author: Some("@agent".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("concurrent ask Q2");
+        let stale_err = edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 1,
+                    body: "Use UTC.".to_string(),
+                    author: Some("@alex".to_string()),
+                }),
+                expected_revision: Some(rev_before_edit),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect_err("stale revision must fail");
+        assert!(matches!(stale_err, MutationError::TaskChanged { .. }));
+        let after_stale = load_task(&project, "TASK-1").expect("reload after stale");
+        assert!(after_stale.questions[0].answer.is_none());
+        assert!(store.list_decisions().expect("list").is_empty());
+
+        // Answer Q1 properly, then verify duplicate answer is refused.
+        edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 1,
+                    body: "Use UTC.".to_string(),
+                    author: Some("@alex".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("answer Q1");
+        let dup_err = edit_task(
+            &project,
+            "TASK-1",
+            EditTaskInput {
+                answer_question: Some(AnswerQuestionInput {
+                    index: 1,
+                    body: "Use local time.".to_string(),
+                    author: Some("@other".to_string()),
+                }),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect_err("duplicate answer must fail");
+        assert!(dup_err.to_string().contains("already has an answer"));
+        let after_dup = load_task(&project, "TASK-1").expect("reload after dup");
+        assert_eq!(
+            after_dup.questions[0].answer.as_ref().expect("answer").body,
+            "Use UTC."
+        );
+
+        // Empty title or empty decision text on promote creates no decision and no pending link.
+        let empty_title_err = promote_answer(
+            &project,
+            "TASK-1",
+            1,
+            PromoteAnswerEdits {
+                title: Some("   ".to_string()),
+                decision: Some("Valid body.".to_string()),
+            },
+        )
+        .expect_err("empty title must fail");
+        assert!(empty_title_err.to_string().contains("title cannot be empty"));
+        let empty_body_err = promote_answer(
+            &project,
+            "TASK-1",
+            1,
+            PromoteAnswerEdits {
+                title: Some("Valid title".to_string()),
+                decision: Some("  \n ".to_string()),
+            },
+        )
+        .expect_err("empty decision text must fail");
+        assert!(empty_body_err.to_string().contains("text cannot be empty"));
+        assert!(store.list_decisions().expect("list").is_empty());
+        let before_valid = load_task(&project, "TASK-1").expect("reload before valid");
+        assert!(before_valid.questions[0].decision_id.is_none());
+        assert!(before_valid.questions[0].pending_decision_id.is_none());
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }
