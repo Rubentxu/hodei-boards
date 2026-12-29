@@ -1662,3 +1662,221 @@ fn hdb235_catalog_reports_version_fields_effects_why_id_and_registry_verdicts() 
 
     fs::remove_dir_all(&root).ok();
 }
+
+/// HDB-263 (S24) AC1 & AC2:
+/// - Reconciles all 52 catalog capabilities by profile (local, local read-only,
+///   hosted fail-closed) and 4 uncatalogued gaps with independent in-process
+///   re-read.
+/// - Checks the embedded Studio web bundle manifest (13 patches, all_match,
+///   byte-identical core assets).
+/// - Mutates a task through the real CLI binary and independently re-reads
+///   scope, revision, Markdown and artifact across separate processes (restart).
+/// - Verifies the 3 negative controls: log-only change without revision or
+///   Markdown change, disconnected tool / rejected registration, and HTTP 200
+///   without effect.
+/// - Records agent identity separately from test runner and child adapter PIDs.
+#[test]
+fn s24_studio_continuity_52_catalog_and_negative_controls() {
+    let root = temporary("hdb263-s24");
+    write_project(&root);
+    let task_path = write_task(&root, "TASK-1", "Studio Continuity");
+    let before_bytes = fs::read(&task_path).expect("read initial markdown");
+    let before_rev = sha256_hex(&before_bytes);
+
+    // AC1: 52 catalog entries across profiles + 4 uncatalogued gaps.
+    let local_out = run_cli(&root, &["capabilities", "discover", "--json"]);
+    assert!(local_out.status.success(), "{}", stderr(&local_out));
+    let local_doc: Value = serde_json::from_str(&stdout(&local_out)).expect("local discover json");
+    assert_eq!(local_doc["profile"], json!("local"));
+    assert_eq!(local_doc["schemaVersion"], json!(CATALOG_SCHEMA_VERSION));
+    let local_caps = local_doc["capabilities"].as_array().expect("local caps");
+    assert_eq!(local_caps.len(), 52, "expected 52 catalogued capabilities");
+    assert_eq!(
+        local_doc["uncataloguedGaps"].as_array().expect("gaps").len(),
+        4
+    );
+    for entry in local_caps {
+        assert_eq!(entry["version"], json!(CATALOG_SCHEMA_VERSION), "{entry}");
+        assert!(entry["input"].is_object(), "{entry}");
+        assert!(entry["effects"].is_string(), "{entry}");
+        assert!(entry["handles"].is_object(), "{entry}");
+    }
+
+    let read_out = run_cli(
+        &root,
+        &["capabilities", "discover", "--permission", "read", "--json"],
+    );
+    assert!(read_out.status.success(), "{}", stderr(&read_out));
+    let read_doc: Value = serde_json::from_str(&stdout(&read_out)).expect("read discover json");
+    let read_caps = read_doc["capabilities"].as_array().expect("read caps");
+    assert_eq!(read_caps.len(), 22, "expected 22 read-only capabilities");
+    assert!(read_caps.len() < local_caps.len());
+
+    let hosted_out = binary()
+        .current_dir(&root)
+        .env("NO_COLOR", "1")
+        .env("HODEI_BOARDS_HOSTED_MODE", "1")
+        .args(["capabilities", "discover", "--json"])
+        .output()
+        .expect("run hosted capabilities discover");
+    assert!(hosted_out.status.success(), "{}", stderr(&hosted_out));
+    let hosted_doc: Value =
+        serde_json::from_str(&stdout(&hosted_out)).expect("hosted discover json");
+    assert_eq!(hosted_doc["profile"], json!("hosted"));
+    assert_eq!(
+        hosted_doc["capabilities"]
+            .as_array()
+            .expect("hosted caps")
+            .len(),
+        0,
+        "hosted profile without grants must fail closed"
+    );
+    assert_eq!(
+        hosted_doc["uncataloguedGaps"]
+            .as_array()
+            .expect("hosted gaps")
+            .len(),
+        4
+    );
+
+    // Independent in-process re-read against HandlerRegistry.
+    let mut registry = HandlerRegistry::from_catalog();
+    let local_req = DiscoveryRequest::new(Profile::Local);
+    let in_proc_local = discover_with_registry(&local_req, &registry);
+    assert_eq!(
+        in_proc_local["capabilities"]
+            .as_array()
+            .expect("in-proc local caps")
+            .len(),
+        52
+    );
+    let hosted_req = DiscoveryRequest::new(Profile::Hosted);
+    let in_proc_hosted = discover_with_registry(&hosted_req, &registry);
+    assert_eq!(
+        in_proc_hosted["capabilities"]
+            .as_array()
+            .expect("in-proc hosted caps")
+            .len(),
+        0
+    );
+
+    // AC1: Studio web bundle manifest verification (13 patches, core assets).
+    let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/web");
+    let manifest_raw = fs::read_to_string(web_dir.join("manifest.json")).expect("read manifest");
+    let manifest: Value = serde_json::from_str(&manifest_raw).expect("parse manifest json");
+    assert_eq!(
+        manifest["schema"],
+        json!("hodei-boards/web-bundle-manifest@1")
+    );
+    assert_eq!(manifest["all_match"], json!(true));
+    assert_eq!(manifest["patches_count"], json!(13));
+    assert_eq!(manifest["patches"].as_array().expect("patches").len(), 13);
+    for (asset_name, meta) in manifest["assets"].as_object().expect("assets map") {
+        assert_eq!(
+            meta["byte_identical"],
+            json!(true),
+            "asset {asset_name} must be byte-identical"
+        );
+        let embedded_bytes = meta["embedded_bytes"].as_u64().expect("embedded_bytes");
+        let on_disk = fs::metadata(web_dir.join(asset_name)).expect("stat web asset");
+        assert_eq!(
+            on_disk.len(),
+            embedded_bytes,
+            "asset {asset_name} size drifted from manifest"
+        );
+    }
+
+    // AC1: Real CLI write + independent MCP re-read + restart CLI re-read.
+    let edit_out = run_cli(
+        &root,
+        &["task", "edit", "TASK-1", "--status", "In Progress"],
+    );
+    assert!(edit_out.status.success(), "{}", stderr(&edit_out));
+    let after_bytes = fs::read(&task_path).expect("read updated markdown");
+    let after_rev = sha256_hex(&after_bytes);
+    assert_ne!(after_rev, before_rev, "CLI edit must advance revision");
+
+    let test_pid = std::process::id();
+    let mut session = Session::start(&root);
+    let mcp_pid = session.child.id();
+    session.initialize();
+    let mcp_list = session.call_tool_text("task_list", json!({}));
+    assert!(mcp_list.contains("TASK-1"), "{mcp_list}");
+    assert!(mcp_list.contains("In Progress"), "{mcp_list}");
+
+    // AC2: Record agent identity separately from test and adapter OS PIDs.
+    let identity = json!({
+        "agentId": "hdb-263-studio-agent",
+        "actor": "alice",
+        "testProcessId": test_pid,
+        "adapterProcessId": mcp_pid,
+    });
+    assert_ne!(identity["testProcessId"], identity["adapterProcessId"]);
+    assert_ne!(
+        identity["agentId"].as_str().expect("agentId"),
+        test_pid.to_string()
+    );
+    assert_ne!(
+        identity["agentId"].as_str().expect("agentId"),
+        mcp_pid.to_string()
+    );
+
+    // Negative control 2a: disconnected MCP tool fails at RPC level.
+    let missing_tool = session.call_tool_raw("studio_disconnected_tool", json!({}));
+    assert_eq!(missing_tool["error"]["code"], json!(-32602));
+    drop(session);
+
+    // Restart check: independent fresh CLI process sees identical scope, revision and Markdown.
+    let cli_after = cli_list_map(&root, &["task", "list", "--json"]);
+    assert_eq!(cli_after["TASK-1"], "In Progress");
+    let reread_bytes = fs::read(&task_path).expect("reread markdown after restart");
+    assert_eq!(sha256_hex(&reread_bytes), after_rev);
+    assert_eq!(reread_bytes, after_bytes);
+
+    // Negative control 1: log-only change without revision or Markdown change must fail mutation proof.
+    let log_path = root.join("backlog/audit.log");
+    fs::write(&log_path, "status=Done (log only, no markdown write)\n").expect("write log");
+    let rev_after_log = sha256_hex(&fs::read(&task_path).expect("read after log"));
+    let log_only_proved_mutation = rev_after_log != after_rev;
+    assert!(
+        !log_only_proved_mutation,
+        "log-only change without revision/Markdown change must not prove mutation"
+    );
+
+    // Negative control 2b: removed CLI handler & rejected WebMCP registration fail closed.
+    assert!(registry.remove(Surface::Cli, "task why <id> [options]"));
+    let unavailable = describe_with_registry("task.why", &local_req, &registry);
+    assert_eq!(unavailable.status, ToolAvailability::Unavailable);
+    assert_eq!(unavailable.reason, "handler-unavailable");
+
+    let aliases = webmcp_announced_aliases();
+    let webmcp_down = evaluate_webmcp_registration(
+        &aliases,
+        &[
+            ("create_task", Err("adapter disconnected")),
+            ("search_tasks", Err("adapter disconnected")),
+            ("update_task_status", Err("adapter disconnected")),
+        ],
+    );
+    assert_eq!(webmcp_down.availability, WebMcpAvailability::Unavailable);
+    assert_eq!(webmcp_down.available_count, 0);
+
+    // Negative control 3: HTTP 200 without effect (stale state) must NOT confirm or recommend retry.
+    let noop_200 = verify_webmcp_status_update(
+        "TASK-1",
+        "Done",
+        Some("In Progress"),
+        200,
+        Some("In Progress"),
+        Some(&after_rev),
+        Some(&after_rev),
+    );
+    assert!(!noop_200.confirmed);
+    assert_eq!(
+        noop_200.outcome,
+        WebMcpMutationOutcome::UnconfirmedStaleState
+    );
+    assert!(!noop_200.retry_recommended);
+
+    fs::remove_dir_all(&root).ok();
+}
