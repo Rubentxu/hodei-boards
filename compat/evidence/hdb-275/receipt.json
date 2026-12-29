@@ -1,7 +1,14 @@
 {
-  "binaryVersion": "hodei-boards 0.1.0 (revision 9487cebe1617, profile release)",
-  "head": "9487cebe16173010d5317dfc8a91edcf04ef1690",
-  "liveDiscoverRevision": "9487cebe1617",
+  "binaryVersion": "hodei-boards 0.1.0 (revision 4ade63863d87, profile release)",
+  "head": "4ade63863d872399f2237e8a120ccb47b1db3cea",
+  "liveDiscoverRevision": "4ade63863d87",
+  "negativeApiNoRevision": {
+    "errors": [
+      "capabilities document carries no revision; SHA crossing impossible"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
   "negativeDiscoverNoRevision": {
     "errors": [
       "discover document carries no revision; SHA crossing impossible"
@@ -9,16 +16,31 @@
     "exitCode": 1,
     "verdict": "FAIL"
   },
+  "negativeDiscoverUnobtainable": {
+    "errors": [
+      "discover document could not be obtained from the supplied binary; SHA crossing impossible"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
   "negativeDiscoverWrongRevision": {
     "errors": [
-      "discover revision '000000000000' does not match expected HEAD '9487cebe1617'",
-      "discover revision '000000000000' != binary revision '9487cebe1617'"
+      "discover revision '000000000000' does not match expected HEAD '4ade63863d87'",
+      "discover revision '000000000000' != binary revision '4ade63863d87'"
+    ],
+    "exitCode": 1,
+    "verdict": "FAIL"
+  },
+  "negativeStableBaselineOnly": {
+    "errors": [
+      "stable-blocked local: stable requires an external capabilities document, not the manifest baseline (no bare PASS)"
     ],
     "exitCode": 1,
     "verdict": "FAIL"
   },
   "negativeTeamStable": {
     "errors": [
+      "stable-blocked team: stable requires an external capabilities document, not the manifest baseline (no bare PASS)",
       "stable-blocked team: required capability absent or false: hostedHttpServer",
       "stable-blocked team: required capability absent or false: hostedPostgresServer"
     ],
@@ -27,6 +49,8 @@
   },
   "negativeUnknownRevision": {
     "errors": [
+      "discover document could not be obtained from the supplied binary; SHA crossing impossible",
+      "stable-blocked local: stable requires an external capabilities document, not the manifest baseline (no bare PASS)",
       "stable-blocked local: revision unknown or dirty",
       "stable-blocked local: binary revision mismatches expected HEAD"
     ],
@@ -38,7 +62,7 @@
     "discover": {
       "count": 52,
       "profile": "local",
-      "revision": "9487cebe1617",
+      "revision": "4ade63863d87",
       "revisionCarriedByDocument": true,
       "schemaVersion": 1
     },
@@ -62,11 +86,11 @@
       }
     ],
     "revision": {
-      "api": "9487cebe1617",
-      "binary": "9487cebe1617",
+      "api": "4ade63863d87",
+      "binary": "4ade63863d87",
       "dirty": false,
-      "discover": "9487cebe1617",
-      "expectedHead": "9487cebe16173010d5317dfc8a91edcf04ef1690",
+      "discover": "4ade63863d87",
+      "expectedHead": "4ade63863d872399f2237e8a120ccb47b1db3cea",
       "known": true
     },
     "verdict": "PASS"
@@ -74,7 +98,7 @@
   "readyz": {
     "initialized": true,
     "ready": true,
-    "revision": "9487cebe1617",
+    "revision": "4ade63863d87",
     "store": "ok",
     "version": "0.1.0"
   },
