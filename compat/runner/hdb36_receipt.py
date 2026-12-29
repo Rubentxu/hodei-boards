@@ -419,21 +419,26 @@ def helm_leg():
         for case_id, ac, title in [
             ("helm_lint", "AC5", "helm lint del chart propio"),
             ("helm_template_limits", "AC2", "helm template: probes, recursos, red y sin Secret"),
-            ("helm_secretref_and_single_writer", "AC2", "helm: SecretRef por referencia y escritor unico exigido"),
+            ("helm_private_profile_and_single_writer", "AC2", "helm: perfil privado sin secretos montados y escritor unico exigido"),
             ("chart_docs_secret_scan", "AC2", "escaneo de secretos en chart, docs y manifiestos"),
         ]:
             cases.append({"id": case_id, "ac": ac, "title": title, "status": "NOT_RUN",
                           "detail": "helm no esta en PATH"})
         return cases
     chart = REPO / "deploy/helm/hodei-boards"
+    # The private chart is digest-pinned: every local render must pass
+    # an explicit rehearsal repository and digest.
+    image_sets = ["--set", "image.repository=registry.example.invalid/acme/boards",
+                  "--set-string", "image.digest=sha256:" + "1" * 64]
 
     def check_lint():
-        code, out, err = run_cmd(["helm", "lint", str(chart)], timeout=120)
+        code, out, err = run_cmd(["helm", "lint", str(chart), *image_sets], timeout=120)
         assert code == 0, f"helm lint rc={code}: {tail(out + err)}"
 
     def check_template():
         code, out, err = run_cmd(
-            ["helm", "template", "hodei-boards", str(chart), "--namespace", "hodei-boards"], timeout=120)
+            ["helm", "template", "hodei-boards", str(chart), "--namespace", "hodei-boards",
+             *image_sets], timeout=120)
         assert code == 0, f"helm template rc={code}: {tail(out + err)}"
         for kind in ("Deployment", "Service", "PersistentVolumeClaim", "NetworkPolicy", "ConfigMap", "ServiceAccount"):
             assert re.search(rf"^kind: {kind}$", out, re.M), f"falta kind {kind}"
@@ -444,18 +449,16 @@ def helm_leg():
         hits = secret_hits(out)
         assert not hits, f"patrones de secreto en el render: {hits[:3]}"
 
-    def check_ref_writer():
+    def check_private_profile():
+        # The private profile mounts no secret: naming one must fail.
         code, out, err = run_cmd(
             ["helm", "template", "hodei-boards", str(chart), "--namespace", "hodei-boards",
-             "--set", "authz.existingSecret=ops-authz-secret"], timeout=120)
-        assert code == 0, f"template con SecretRef rc={code}: {tail(out + err)}"
-        assert "secretRef:" in out and "ops-authz-secret" in out, "SecretRef por referencia"
-        assert "kind: Secret" not in out
+             *image_sets, "--set", "authz.existingSecret=ops-authz-secret"], timeout=120)
+        assert code != 0, "authz.existingSecret debio fallar: el perfil privado no monta secretos"
         code, out, err = run_cmd(
             ["helm", "template", "hodei-boards", str(chart), "--namespace", "hodei-boards",
-             "--set", "replicaCount=2"], timeout=120)
+             *image_sets, "--set", "replicaCount=2"], timeout=120)
         assert code != 0, "replicaCount=2 debio fallar (escritor unico)"
-        assert "un solo escritor" in (out + err), tail(out + err)
 
     def check_scan():
         targets = [
@@ -471,7 +474,7 @@ def helm_leg():
 
     case("helm_lint", "AC5", "helm lint del chart propio", check_lint)
     case("helm_template_limits", "AC2", "helm template: probes, recursos, red y sin Secret", check_template)
-    case("helm_secretref_and_single_writer", "AC2", "helm: SecretRef por referencia y escritor unico exigido", check_ref_writer)
+    case("helm_private_profile_and_single_writer", "AC2", "helm: perfil privado sin secretos montados y escritor unico exigido", check_private_profile)
     case("chart_docs_secret_scan", "AC2", "escaneo de secretos en chart, docs y manifiestos", check_scan)
     return cases
 

@@ -58,36 +58,64 @@ binario no lee credenciales de su imagen ni de estos documentos.
 
 ## Chart de Helm
 
-El chart vive en [`deploy/helm/hodei-boards/`](../helm/hodei-boards/).
-Limita credenciales (solo referencia por nombre a un Secret
-preexistente del operador en `authz.existingSecret`; jamás valores
-con contenido), red (`NetworkPolicy` con ingreso vacío por defecto y
-egreso solo a DNS del clúster) y recursos (`requests`/`limits` por
-valores). Hodei Authz (`hodei-authz =0.1.2`, `hodei-authz-axum =0.2.1`)
-queda como **contrato externo documentado**: el chart no incrusta el
-proveedor de identidad ni bundles de políticas.
+El chart vive en [`deploy/helm/hodei-boards/`](../helm/hodei-boards/)
+y define **solo el perfil privado**: un escritor, imagen fijada por
+digest, volumen retenido y acceso por túnel. Su
+[`values.schema.json`](../helm/hodei-boards/values.schema.json)
+rechaza cualquier otra combinación (segunda réplica, capacidades
+alojadas, `LoadBalancer`, políticas desactivadas, etiquetas de imagen
+o secretos montados), así que por valores no puede describir un
+despliegue que el binario no sirve. No contiene credenciales:
+`authz.existingSecret` queda vacío en este perfil y ningún secreto
+se monta; Hodei Authz (`hodei-authz =0.1.2`, `hodei-authz-axum =0.2.1`)
+sigue siendo **contrato externo documentado**. La red queda denegada
+en ambos sentidos (`NetworkPolicy` sin reglas) y el operador entra
+por `kubectl port-forward`. Los recursos van por valores
+(`requests`/`limits`).
 
 El modelo es de **un solo escritor**: el chart rechaza
 `replicaCount != 1`, porque la alta disponibilidad sin exclusión de
-escritores demostrada no está soportada. Sin operador/CRD y sin base
-de datos global: la persistencia es propia de esta instancia (PVC
-`ReadWriteOnce` en `/var/lib/hodei-boards`).
+escritores demostrada no está soportada, y fija la estrategia
+`Recreate`. Sin operador/CRD y sin base de datos global: la
+persistencia es propia de esta instancia (PVC `ReadWriteOncePod` en
+`/var/lib/hodei-boards`, anotado `helm.sh/resource-policy: keep` para
+conservarse tras `helm uninstall`).
 
-Instalación en un clúster (paso del operador; la evidencia HDB-36
-ejercita `helm lint`/`helm template` y declara el install como
-`NOT_RUN` hasta disponer de un clúster autorizado):
+Arranque compartido: el script de arranque del contenedor vive en el
+helper `hodei-boards.startupScript` del chart. En un volumen vacío
+solo inicializa un proyecto cuando `bootstrap=true`; con datos
+parciales falla sin escribir; sin proyecto y sin bootstrap se niega a
+arrancar. La entrada de la imagen OCI debe converger a ese mismo
+script para que chart e imagen no deriven.
+
+Instalación en un clúster (paso del operador; sin clúster real la
+evidencia es local: `python3 deploy/helm/validate_chart.py` ejerce
+`helm lint --strict`, el render de las tres configuraciones y la
+validación estricta de esquemas, y el install queda `NOT_RUN`):
 
 ```sh
-helm lint deploy/helm/hodei-boards
-helm template hodei-boards deploy/helm/hodei-boards --namespace hodei-boards
+REPOSITORY='<registro>/<ruta>'          # sin etiqueta ni esquema
+DIGEST='sha256:<64 hex del manifiesto>' # digest verificado de la imagen
+python3 deploy/helm/validate_chart.py
+helm lint deploy/helm/hodei-boards --strict \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" \
+  --set bootstrap=true
 # kind, por ejemplo:
 kind create cluster --name hodei-boards
 podman load -i hodei-boards_0.1.0.tar   # imagen construida arriba
-helm install hodei-boards deploy/helm/hodei-boards --namespace hodei-boards --create-namespace
+helm install hodei-boards deploy/helm/hodei-boards --namespace hodei-boards --create-namespace \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" --set bootstrap=true
 kubectl -n hodei-boards get pods,svc,networkpolicy
 kubectl -n hodei-boards port-forward svc/hodei-boards 6420:6420
 curl -fsS http://127.0.0.1:6420/readyz
 ```
+
+`bootstrap=true` se reserva a la instalación nueva sobre un volumen
+vacío: tras el primer arranque se instala con `bootstrap=false`. Para
+un volumen restaurado se adjunta el claim existente con
+`--set persistence.existingClaim=<claim>` en todas las operaciones y
+se omite `bootstrap=true`, comprobando antes clase, modo y tamaño del
+claim.
 
 ## Salud, readiness, métricas y apagado
 
@@ -198,9 +226,12 @@ helm push /tmp/charts/hodei-boards-0.1.0.tgz oci://<registry-autorizado>/charts
 ## PipelineK
 
 El pipeline local ([`pipeline.kts`](../../pipeline.kts)) incluye las
-etapas `ops-chart` (`helm lint` + `helm template` verificando
-Deployment y NetworkPolicy) y `ops-image` (build OCI runtime desde el
-binario release), además de las suites del workspace. La evidencia
+etapas `ops-chart` —que ejecuta
+`python3 deploy/helm/validate_chart.py`: lint estricto, los tres
+renders del perfil privado con validación estricta de esquemas y el
+rechazo de las nueve variantes inválidas— y `ops-image` (build OCI
+runtime desde el binario release), además de las suites del workspace.
+La evidencia
 reproducible es `compat/runner/hdb36_receipt.py` →
 `compat/evidence/hdb-36/receipt.json`, con veredicto por criterio
 (`PASS`/`FAIL`/`NOT_RUN` honesto por caso) atribuido al HEAD de

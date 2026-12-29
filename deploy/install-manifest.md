@@ -116,6 +116,14 @@ revisión falla el cruce.
 
 ## Límites declarados
 
+- El chart de `deploy/helm/hodei-boards` implementa el perfil
+  `private` (KUBE-10): un escritor, imagen por digest, volumen
+  retenido y acceso por túnel, con esquema estricto de valores. La
+  entrada `team` del manifiesto declara el perfil objetivo —su chart
+  alojado, con Secret referenciado y exposición TLS, es un entregable
+  posterior—; hoy el chart compartido rechaza las capacidades
+  alojadas que `team` requiere, y el validador lo lee como la señal
+  de su canal `dev`.
 - El documento de `discover` transporta la revisión de fuente desde
   el producto (corrección HDB-275): el cruce por SHA es directo en
   las cuatro superficies. El campo es aditivo en el JSON; ningún
