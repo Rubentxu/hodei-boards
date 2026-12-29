@@ -240,3 +240,53 @@ fn non_english_configuration_preserves_priority_order_limit_and_ready() {
         stderr(&invalid)
     );
 }
+
+#[test]
+fn board_move_and_reorder_match_cli_edit_and_preserve_dependencies() {
+    let project = unique_project("parity-hdb237", config_english());
+    let created = "created_date: '2026-01-01T00:00:00Z'";
+    write_file(
+        &project,
+        "backlog/tasks/task-1 - Anchor.md",
+        &format!("---\nid: TASK-1\ntitle: Anchor\nstatus: In Progress\nassignee: []\n{created}\nlabels: []\ndependencies: []\nordinal: 1000\n---\n\n## Description\n\nAnchor.\n"),
+    );
+    write_file(
+        &project,
+        "backlog/tasks/task-2 - Dependent.md",
+        &format!("---\nid: TASK-2\ntitle: Dependent\nstatus: To Do\nassignee: []\n{created}\nlabels: []\ndependencies:\n  - TASK-1\nordinal: 1000\n---\n\n## Description\n\nDependent.\n"),
+    );
+    write_file(
+        &project,
+        "backlog/tasks/task-3 - Existing Second.md",
+        &format!("---\nid: TASK-3\ntitle: Existing Second\nstatus: In Progress\nassignee: []\n{created}\nlabels: []\ndependencies: []\nordinal: 2000\n---\n\n## Description\n\nSecond.\n"),
+    );
+
+    let ctx = hodei_boards_backlog::project::ProjectContext::open(&project).expect("open project");
+    let reorder = hodei_boards_backlog::board_order::reorder_task(
+        &ctx,
+        "TASK-2",
+        "In Progress",
+        &[
+            "TASK-1".to_string(),
+            "TASK-2".to_string(),
+            "TASK-3".to_string(),
+        ],
+        None,
+    )
+    .expect("reorder should succeed");
+    assert_eq!(reorder.updated_task.status, "In Progress");
+    assert_eq!(reorder.updated_task.ordinal, Some(1500));
+    assert_eq!(reorder.updated_task.dependencies, vec!["TASK-1"]);
+
+    // Verify CLI/agent edit view sees the exact same status, ordinal, and declared dependency.
+    let view = parse_json(&run(&project, &["task", "view", "TASK-2", "--json"]));
+    assert_eq!(view["task"]["status"], "In Progress");
+    assert_eq!(view["task"]["ordinal"], 1500);
+    assert_eq!(view["task"]["dependencies"][0], "TASK-1");
+
+    // Existing lane neighbors keep their explicit ordinals untouched.
+    let first = parse_json(&run(&project, &["task", "view", "TASK-1", "--json"]));
+    let second = parse_json(&run(&project, &["task", "view", "TASK-3", "--json"]));
+    assert_eq!(first["task"]["ordinal"], 1000);
+    assert_eq!(second["task"]["ordinal"], 2000);
+}
