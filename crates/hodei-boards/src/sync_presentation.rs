@@ -88,12 +88,12 @@
 //!
 //! `prepared`, `applied_local` and `confirmed_by_receipt` keep
 //! distinct representations in the types and in every serialization:
-//! a state token is read back through [`SyncItemState`]'s
+//! a state token is read back through [`crate::sync_presentation::SyncItemState`]'s
 //! `Deserialize` impl (exactly the four machine names above;
 //! anything else -- `confirmed`, `published`, `synchronized`, ... --
 //! is rejected, never coerced), and a whole presentation is read
-//! back through [`SyncReportPresentation::from_json`], the inverse
-//! of [`SyncReportPresentation::to_json`]. `from_json` validates the
+//! back through [`crate::sync_presentation::SyncReportPresentation::from_json`], the inverse
+//! of [`crate::sync_presentation::SyncReportPresentation::to_json`]. `from_json` validates the
 //! derived invariants (receipt flags, `remotePending` and the
 //! summary counts must agree with the state of every item) and
 //! returns `None` for a malformed or inconsistent value, so a

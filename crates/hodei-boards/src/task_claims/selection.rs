@@ -83,7 +83,7 @@ impl NextCandidate {
     /// typed task identity the claim frontier acts on. The plain
     /// `task_id` field stays the source-relative label (selection
     /// and explanations carry no write authority); only a
-    /// [`ConfirmedReservation`] minted from a confirmed record for
+    /// [`crate::task_claims::ConfirmedReservation`] minted from a confirmed record for
     /// that scoped task can confirm, renew or release.
     pub fn scoped_task_id(&self, source: &SourceScope) -> Result<ScopedTaskId, ClaimStoreError> {
         source.task_id(&self.task_id)

@@ -95,9 +95,9 @@ pub struct ScenarioIdentity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Normalization {
-    /// Replace the absolute work-directory prefix with '<WORKDIR>'.
+    /// Replace the absolute work-directory prefix with `<WORKDIR>`.
     Workdir,
-    /// Replace date/time values with '<TIMESTAMP>', keeping field names.
+    /// Replace date/time values with `<TIMESTAMP>`, keeping field names.
     Timestamps,
 }
 
@@ -143,7 +143,7 @@ pub struct ScenarioEvidence {
 /// Location and values of one observed mismatch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Difference {
-    /// Stable path such as step[2:edit].files[backlog/tasks/x.md]:L12.
+    /// Stable path such as `step[2:edit].files[backlog/tasks/x.md]:L12`.
     pub location: String,
     /// Normalized expected value or line.
     pub expected: String,

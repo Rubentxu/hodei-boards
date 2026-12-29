@@ -17,11 +17,11 @@
 //! state on every projection. Observing never starts anything:
 //! the observe/status/custody methods take no authorization and
 //! hold no start capability. Starting exists only behind
-//! [`FabricService::start_run`], which re-checks route, endpoint
+//! [`crate::fabric_adapter::FabricService::start_run`], which re-checks route, endpoint
 //! and authorization at call time (AC6); a Factory-route request
 //! is refused there even though it may be linked and observed.
 //!
-//! Transport is the [`FabricDriver`] seam over the pinned proto's
+//! Transport is the [`crate::fabric_adapter::FabricDriver`] seam over the pinned proto's
 //! messages. The JSON fixture driver (proto-shaped
 //! pages/custody/status) exercises the adapter hermetically; the
 //! `fabric-wire` feature adds the real gRPC driver
@@ -46,7 +46,7 @@
 //!
 //! Shared-validation pilot (HDB-148): two issued requests whose
 //! source, policy, revision and authorized identity match
-//! ([`validation_equivalence_key`]) may observe one execution:
+//! ([`crate::fabric_adapter::validation_equivalence_key`]) may observe one execution:
 //! the owner starts or locally runs it once and journals a
 //! `fabric-share` binding, and each equivalent observer reads
 //! the owner's stored projection through its own binding

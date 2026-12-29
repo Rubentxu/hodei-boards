@@ -6,7 +6,7 @@
 //! and projections over them. It never coordinates a run. The typed
 //! separation is deliberate and total:
 //!
-//! - `WorkItem` identity is [`TaskIdentity`] (account, source, visible
+//! - `WorkItem` identity is [`crate::TaskIdentity`] (account, source, visible
 //!   task, persisted incarnation); the visible ID alone is never a
 //!   complete identity.
 //! - `ExecutionRequest` is Boards' own idempotent contract, bound to
@@ -37,12 +37,12 @@
 //!
 //! # Layering (HDB-183)
 //!
-//! - [`request`] — the typed request contract Boards emits: route,
+//! - `request` — the typed request contract Boards emits: route,
 //!   work-order and criterion bindings, limits and validation.
-//! - [`receipt`] — delivery receipts, their validation, the
+//! - `receipt` — delivery receipts, their validation, the
 //!   binding judgement against the stored request and the
 //!   derived delivery state.
-//! - [`reference_executor`] — the deterministic in-process
+//! - `reference_executor` — the deterministic in-process
 //!   consumer of the request contract.
 //!
 //! This facade keeps the shared contract error and hygiene

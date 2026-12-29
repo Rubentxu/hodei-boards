@@ -23,7 +23,7 @@
 //! one step further: each declares its identifier, every surface
 //! alias, title, description, permission, effects, idempotency,
 //! catalog version and input-schema generator exactly once in
-//! [`PILOT_CAPABILITIES`]. The catalog entry and the MCP
+//! [`crate::capabilities::PILOT_CAPABILITIES`]. The catalog entry and the MCP
 //! announcement (name, description, annotations and schema) are
 //! both derived from that single declaration, so they cannot
 //! diverge. Differences that are real transport differences stay
@@ -40,19 +40,19 @@
 //! declaration: each operation states its identifier, surface
 //! aliases, title, description, permission, effects, idempotency,
 //! catalog version and input-schema generator once in
-//! [`COORDINATION_CAPABILITIES`], and the catalog plus the MCP
+//! [`crate::capabilities::COORDINATION_CAPABILITIES`], and the catalog plus the MCP
 //! announcement derive from it exactly as the pilots do. Real
 //! transport differences stay declared: `task.next` is CLI-only
 //! (empty MCP alias, so it announces no MCP tool), and the claim
-//! operations announce no WebMCP tool. [`declaration_conflicts`]
+//! operations announce no WebMCP tool. [`crate::capabilities::declaration_conflicts`]
 //! fails on any duplicate identifier or surface alias, so two
 //! operations can never announce the same alias silently.
 //!
 //! Announcement is not traversal (HDB-124 / R2-DT-10): a declared
 //! handle only counts as covered once a real call on that surface
-//! has reached its handler. [`pilot_announced_handlers`] lists
+//! has reached its handler. [`crate::capabilities::pilot_announced_handlers`] lists
 //! every handler the pilot declarations announce, and
-//! [`missing_pilot_handlers`] names each announced handler that a
+//! [`crate::capabilities::missing_pilot_handlers`] names each announced handler that a
 //! traversal fixture did not observe, so a handler removed in a
 //! fixture fails by the capability it leaves uncovered instead of
 //! passing silently. Surfaces the declarations do not announce

@@ -10,14 +10,14 @@
 //! (`filter_owned`) on the host first, and only the visible records
 //! cross into the sandbox as data.
 //!
-//! Execution is delegated to a [`SandboxExecutor`] port compatible
+//! Execution is delegated to a [`crate::code_mode::SandboxExecutor`] port compatible
 //! with OpenSandbox-style isolated runtimes. The composed adapter
 //! here runs the recipe in an ephemeral Podman container with no
 //! network, a read-only root filesystem, dropped capabilities, a
 //! nobody user, no host environment and no project checkout mounted,
 //! bounded by hard CPU, wall-time, memory and output limits. When
 //! no executor is composed or available, the service reports
-//! [`CodeModeError::ExecutorUnavailable`]; it never falls back to
+//! [`crate::code_mode::CodeModeError::ExecutorUnavailable`]; it never falls back to
 //! executing recipe code in the host process.
 //!
 //! Writes never happen inside the sandbox: the container holds no

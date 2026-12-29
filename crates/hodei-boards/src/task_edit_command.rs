@@ -5,15 +5,15 @@
 //! validation and mutation execution in one function. This module owns
 //! the first two steps behind a small surface:
 //!
-//! * [`parse_task_edit_args`] turns raw CLI arguments into a
-//!   [`ParsedTaskEdit`] without touching the filesystem or a Git
+//! * `parse_task_edit_args` turns raw CLI arguments into a
+//!   `ParsedTaskEdit` without touching the filesystem or a Git
 //!   repository. Help and usage failures are reported exactly as the
 //!   CLI always reported them.
-//! * [`validate_task_edit`] resolves a parsed argument set into a
-//!   [`TaskEditIntent`] exactly once per edit intention: multi-task
+//! * `validate_task_edit` resolves a parsed argument set into a
+//!   `TaskEditIntent` exactly once per edit intention: multi-task
 //!   restrictions, flag conflicts and the ordinal are all decided
 //!   here, identically for `task edit` and `draft edit`.
-//! * [`TaskEditIntent::build_input`] maps the validated intent onto
+//! * `TaskEditIntent::build_input` maps the validated intent onto
 //!   the existing `EditTaskInput` patch consumed by the backlog
 //!   mutation, delegating every domain decision (status validity,
 //!   draft-only-`Draft`, checklist bounds, expected revision) to that

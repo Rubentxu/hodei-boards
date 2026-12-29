@@ -5114,7 +5114,7 @@ mod plan_validation_tests {
 /// remaining fields are previewed with dependencies set aside and
 /// the dependency diff is computed logically, which the item
 /// output exposes through `exactPreview`. The shared pure
-/// validation of [`validate_plan_selection`] fixes the
+/// validation of `validate_plan_selection` fixes the
 /// dependency order (`orderedKeys`, with `unorderedKeys` as
 /// its leftover), the closure gaps (`missingDependencies`)
 /// and the cycle findings over the simulated revision, so
@@ -5621,7 +5621,7 @@ fn plan_preserve_item_draft(
 /// completed operation resumes without replaying it: the prior
 /// receipts, not the possibly stale ledger, decide what is
 /// already applied. The shared pure validation of
-/// [`validate_plan_selection`] then runs over the current
+/// `validate_plan_selection` then runs over the current
 /// board snapshot; before any effect, the subset must close
 /// its dependencies (against already-applied creations or the
 /// current board), must not cycle through its own keys, must

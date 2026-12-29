@@ -1554,6 +1554,12 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
     Ok(rest)
 }
 
+/// Runs the local CLI over `args` (arguments without the program
+/// name, as passed by `main`) and returns the process exit code.
+/// No arguments print the root entry help. In a hosted-mode
+/// process the local filesystem surfaces refuse instead of
+/// serving records outside the hosted filter, except for the
+/// capability-discovery commands that serve no records.
 pub fn run<I: IntoIterator<Item = String>>(args: I) -> ExitCode {
     let args: Vec<String> = args.into_iter().collect();
     let args = match apply_workspace_selection(&args) {
