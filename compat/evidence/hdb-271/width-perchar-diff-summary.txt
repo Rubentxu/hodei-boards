@@ -1,0 +1,9 @@
+chars compared: 1112064
+codepoints with different width 0.2.0 vs 0.2.3: 1487
+transitions (0.2.0 -> 0.2.3): {('Some(1)', 'Some(0)'): 136, ('Some(1)', 'Some(2)'): 1345, ('Some(0)', 'Some(1)'): 4, ('Some(2)', 'Some(0)'): 2}
+latin-accents U+00C0-024F: 0 diffs
+combining U+0300-036F: 0 diffs
+CJK U+4E00-9FFF: 0 diffs
+hangul U+AC00-D7AF: 0 diffs
+emoji U+1F300-1FAFF: 24 diffs
+fullwidth U+FF00-FF60: 0 diffs

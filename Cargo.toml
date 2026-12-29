@@ -20,13 +20,15 @@ missing_docs = "warn"
 lto = "thin"
 
 [patch.crates-io]
-# ratatui 0.29 pins unicode-width =0.2.0; the offline cache only carries
-# 0.2.2/0.2.3, so the vendored 0.2.3 sources are patched in as 0.2.0.
-unicode-width = { path = "vendor/unicode-width" }
+# unicode-width is NOT patched: ratatui 0.29 pins unicode-width =0.2.0 and
+# the real 0.2.0 from the registry resolves offline (HDB-271). The former
+# vendored copy declared 0.2.0 while distributing 0.2.3 sources; the
+# declared/resolved provenance is inventoried in
+# compat/evidence/hdb-271/README.md.
 # rusqlite (local SQLite profile) needs fallible-iterator 0.3 and
 # fallible-streaming-iterator 0.1; the offline cache carries their
 # extracted sources without the .crate files cargo would download, so
-# the vendored copies are patched in (same pattern as unicode-width).
+# the vendored copies are patched in here.
 fallible-iterator = { path = "vendor/fallible-iterator" }
 fallible-streaming-iterator = { path = "vendor/fallible-streaming-iterator" }
 # sqlx-core (hosted PostgreSQL profile) needs hashlink 0.10; only its
