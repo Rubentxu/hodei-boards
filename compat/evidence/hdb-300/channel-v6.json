@@ -1,0 +1,251 @@
+{
+  "approvals": [
+    {
+      "action": "init",
+      "approved_at": "2026-12-29T10:01:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0001",
+      "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+      "release_notes_sha256": "cee4220ca44d8e0c30a9d7da7f0677e445abf1d1c9671564bffb7885b97b8a23",
+      "version": "0.1.0"
+    },
+    {
+      "action": "set-rc",
+      "approved_at": "2026-12-29T10:03:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0002",
+      "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+      "release_notes_sha256": "790aaabc749caa9c13a8aed8626e8187b8300e023af98bef833ec5c07f391c0e",
+      "version": "0.2.0"
+    },
+    {
+      "action": "promote",
+      "approved_at": "2026-12-29T10:06:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0003",
+      "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+      "release_notes_sha256": "edbfb5ee1742df1a662b28b8c3e3a6107f94d2a4f17868af3478d121c42da1f4",
+      "version": "0.2.0"
+    },
+    {
+      "action": "set-rc",
+      "approved_at": "2026-12-29T10:07:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0004",
+      "index_manifest_digest": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+      "release_notes_sha256": "ac04ef5f20bfe0c6251b7f44a0581d31cbc6d0d85fa9482238a8d38b54d9589d",
+      "version": "0.3.0-rc.1"
+    },
+    {
+      "action": "set-rc",
+      "approved_at": "2026-12-29T10:09:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0005",
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "release_notes_sha256": "4af573bad63e0c3e4ef001dd33e99604eef9359522a37ae20b88106fc9f53c68",
+      "version": "0.3.0"
+    },
+    {
+      "action": "promote",
+      "approved_at": "2026-12-29T10:10:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "id": "apr-0006",
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "release_notes_sha256": "3dcbdd64d24d5ddbc1c27273fa82f513a0908799a48c37fb64b0eae1595789a7",
+      "version": "0.3.0"
+    }
+  ],
+  "channels": {
+    "rc": {
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "version": "0.3.0"
+    },
+    "stable": {
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "version": "0.3.0"
+    }
+  },
+  "created_at": "2026-12-29T10:10:30Z",
+  "external_publication": {
+    "github_releases": "NOT_RUN",
+    "npm": "NOT_RUN",
+    "reason": "no external credentials exist (declared since HDB-284); controlled channels are the rc/stable pointers over staging"
+  },
+  "history": [
+    {
+      "action": "init",
+      "approval_id": "apr-0001",
+      "approved_at": "2026-12-29T10:01:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:01:30Z",
+      "from_rc": null,
+      "from_stable": null,
+      "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+      "reason": null,
+      "release_notes": "Baseline previous stable 0.1.0 for HDB-300.",
+      "release_notes_sha256": "cee4220ca44d8e0c30a9d7da7f0677e445abf1d1c9671564bffb7885b97b8a23",
+      "seq": 1,
+      "to_rc": null,
+      "to_stable": {
+        "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+        "version": "0.1.0"
+      },
+      "version": "0.1.0"
+    },
+    {
+      "action": "set-rc",
+      "approval_id": "apr-0002",
+      "approved_at": "2026-12-29T10:03:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:03:30Z",
+      "from_rc": null,
+      "from_stable": {
+        "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+        "version": "0.1.0"
+      },
+      "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+      "reason": null,
+      "release_notes": "Candidate 0.2.0 enters rc after staging tests.",
+      "release_notes_sha256": "790aaabc749caa9c13a8aed8626e8187b8300e023af98bef833ec5c07f391c0e",
+      "seq": 2,
+      "to_rc": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "to_stable": {
+        "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+        "version": "0.1.0"
+      },
+      "version": "0.2.0"
+    },
+    {
+      "action": "promote",
+      "approval_id": "apr-0003",
+      "approved_at": "2026-12-29T10:06:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:06:30Z",
+      "from_rc": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "from_stable": {
+        "index_manifest_digest": "sha256:e371d2f11ff6f216a389b3a3675494f8da16e86dd165f4aa0c65848ae1a7171c",
+        "version": "0.1.0"
+      },
+      "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+      "reason": null,
+      "release_notes": "Hodei Boards 0.2.0 promoted from rc: tested bytes unchanged.",
+      "release_notes_sha256": "edbfb5ee1742df1a662b28b8c3e3a6107f94d2a4f17868af3478d121c42da1f4",
+      "seq": 3,
+      "to_rc": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "to_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "version": "0.2.0"
+    },
+    {
+      "action": "set-rc",
+      "approval_id": "apr-0004",
+      "approved_at": "2026-12-29T10:07:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:07:30Z",
+      "from_rc": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "from_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "index_manifest_digest": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+      "reason": null,
+      "release_notes": "Prerelease candidate 0.3.0-rc.1 enters rc.",
+      "release_notes_sha256": "ac04ef5f20bfe0c6251b7f44a0581d31cbc6d0d85fa9482238a8d38b54d9589d",
+      "seq": 4,
+      "to_rc": {
+        "index_manifest_digest": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+        "version": "0.3.0-rc.1"
+      },
+      "to_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "version": "0.3.0-rc.1"
+    },
+    {
+      "action": "set-rc",
+      "approval_id": "apr-0005",
+      "approved_at": "2026-12-29T10:09:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:09:30Z",
+      "from_rc": {
+        "index_manifest_digest": "sha256:1e2235f4d8daa9f57c3b7cada3bef49cfe63ba030e4954b69ef93282c39786de",
+        "version": "0.3.0-rc.1"
+      },
+      "from_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "reason": null,
+      "release_notes": "Final candidate 0.3.0 (new bytes) enters rc.",
+      "release_notes_sha256": "4af573bad63e0c3e4ef001dd33e99604eef9359522a37ae20b88106fc9f53c68",
+      "seq": 5,
+      "to_rc": {
+        "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+        "version": "0.3.0"
+      },
+      "to_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "version": "0.3.0"
+    },
+    {
+      "action": "promote",
+      "approval_id": "apr-0006",
+      "approved_at": "2026-12-29T10:10:00Z",
+      "approver": "exercise-approver@example.invalid",
+      "at": "2026-12-29T10:10:30Z",
+      "from_rc": {
+        "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+        "version": "0.3.0"
+      },
+      "from_stable": {
+        "index_manifest_digest": "sha256:67c1ff883a6daea386e6b585fcb8d96906568b33515773158333d32cdd4dbebe",
+        "version": "0.2.0"
+      },
+      "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+      "reason": null,
+      "release_notes": "Hodei Boards 0.3.0 promoted from rc.",
+      "release_notes_sha256": "3dcbdd64d24d5ddbc1c27273fa82f513a0908799a48c37fb64b0eae1595789a7",
+      "seq": 6,
+      "to_rc": {
+        "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+        "version": "0.3.0"
+      },
+      "to_stable": {
+        "index_manifest_digest": "sha256:213aa3d062e82ccbaef4d298e366917c4fe062f0737878ff911edc3119e56483",
+        "version": "0.3.0"
+      },
+      "version": "0.3.0"
+    }
+  ],
+  "prefix": "hdb296",
+  "previous_channel": {
+    "document_sha256": "845abb07f2a1b42be2246a2e87a316f0e1a0cd219087fc6680c4429763859581",
+    "manifest_digest": "sha256:de6c66cb5280cbfaf229a5e12d83dacb31f2d968fab7c0f4252353e18391ee80"
+  },
+  "schema": "hdb300-channel/1",
+  "seq": 6,
+  "signer": "ephemeral exercise cosign pair generated for the HDB-300 channel lane (continuation of the HDB-291 exercise pattern): private key lived outside the repository and was destroyed after signing; public key pinned only in the exercise evidence directory; the pinned HDB-291 root in security/signing/ is untouched; a production channel root (KMS/keyless/operator key) is NOT_RUN",
+  "task": "HDB-300",
+  "trust": {
+    "issuer": "hodei-boards channel promotion signer (HDB-300 exercise)",
+    "public_key_sha256": "7d54f94280e8d61bcff91ab5875e167fcc2234ae1863e989b9190f2eda01f5b9"
+  }
+}

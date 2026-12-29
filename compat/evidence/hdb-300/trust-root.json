@@ -1,0 +1,7 @@
+{
+  "basis": "ephemeral exercise pair for HDB-300 (continuation of the HDB-291 exercise pattern): private key destroyed after signing; pinned HDB-291 root in security/signing/ untouched; production root NOT_RUN",
+  "issuer": "hodei-boards pipelinek build-once signer",
+  "public_key_file": "compat/evidence/hdb-300/trust-root.pub",
+  "public_key_sha256": "12dc94de21bb9b8b5d9697e1ea36d9fcff156dac6e5e9c88766180a9b589935b",
+  "task": "HDB-300"
+}
