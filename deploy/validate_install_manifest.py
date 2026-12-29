@@ -7,9 +7,10 @@ optional capabilities, the network requirement and the batch
 artifacts. This validator is the consumer of every declared field:
 
 - It crosses the source revision (SHA) between `--version`, the local
-  API (`GET /api/capabilities`) and the repository HEAD, and checks
-  that the `discover` document (which carries no revision field of its
-  own) agrees on profile and discovery schema version.
+  API (`GET /api/capabilities`), the `discover` document (which carries
+  the same build revision since HDB-275) and the repository HEAD. A
+  discovery document without a revision, or with a mismatched one,
+  fails the crossing.
 - It recomputes the SHA-256 digest of every declared artifact
   descriptor (file content, or for a directory the SHA-256 over the
   sorted `<content-sha256>  <relative-path>` lines).
@@ -65,6 +66,11 @@ EXPECTED_NETWORK = {
     "team": "public-tls",
 }
 ARTIFACT_KINDS = {"binary", "completions", "helm-chart", "oci-image"}
+EXPECTED_ARTIFACT_KINDS = {
+    "local": {"binary", "completions"},
+    "private": {"helm-chart", "oci-image"},
+    "team": {"helm-chart", "oci-image"},
+}
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 VERSION_LINE_RE = re.compile(
     r"^hodei-boards (\S+) \(revision (\S+), profile (\S+)\)\s*$"
@@ -170,7 +176,7 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
         "verdict": "PASS",
         "errors": errors,
         "revision": {"expectedHead": None, "binary": None, "api": None,
-                     "known": False, "dirty": False},
+                     "discover": None, "known": False, "dirty": False},
         "capabilitiesSource": "declared-baseline",
         "discover": None,
         "profiles": [],
@@ -269,17 +275,34 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
             and short_revision(api_revision) != expected[:SHORT_SHA_LEN].lower()):
         errors.append(f"API revision {api_revision!r} does not match expected HEAD")
 
-    # Discovery document: crossed by profile and schema version. The
-    # document carries no source revision of its own (declared limit).
+    # Discovery document: crossed by revision SHA, profile and schema
+    # version. Since HDB-275 the document carries the build revision;
+    # a document without one cannot be crossed and fails here.
     if discover_doc is None and binary is not None:
         discover_doc = run_discover(Path(binary))
     if discover_doc is not None:
+        doc_revision = discover_doc.get("revision")
+        report["revision"]["discover"] = doc_revision
         report["discover"] = {
             "schemaVersion": discover_doc.get("schemaVersion"),
             "profile": discover_doc.get("profile"),
             "count": discover_doc.get("count"),
-            "revisionCarriedByDocument": False,
+            "revision": doc_revision,
+            "revisionCarriedByDocument": bool(doc_revision),
         }
+        if not isinstance(doc_revision, str) or not doc_revision:
+            errors.append("discover document carries no revision; "
+                          "SHA crossing impossible")
+        else:
+            if expected and short_revision(doc_revision) != expected[:SHORT_SHA_LEN].lower():
+                errors.append(f"discover revision {doc_revision!r} does not match "
+                              f"expected HEAD {expected[:SHORT_SHA_LEN]!r}")
+            if binary_info is not None and doc_revision != binary_info["revision"]:
+                errors.append(f"discover revision {doc_revision!r} != binary revision "
+                              f"{binary_info['revision']!r}")
+            if api_revision is not None and doc_revision != api_revision:
+                errors.append(f"discover revision {doc_revision!r} != API revision "
+                              f"{api_revision!r}")
         if discover_doc.get("schemaVersion") != manifest.get("discoverySchemaVersion"):
             errors.append("discover schemaVersion differs from manifest "
                           "discoverySchemaVersion")
@@ -316,6 +339,8 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
                           f"{EXPECTED_NETWORK.get(pid)!r}")
         required = profile.get("requiredCapabilities") or []
         optional = profile.get("optionalCapabilities") or []
+        if not required:
+            errors.append(f"{pid}: requiredCapabilities must be non-empty")
         if set(required) & set(optional):
             errors.append(f"{pid}: required and optional capabilities overlap")
         unknown_caps = (set(required) | set(optional)) - CAPABILITY_VOCAB
@@ -330,12 +355,18 @@ def validate(manifest_path, repo_root, binary=None, capabilities=None,
             target = repo_root / descriptor
             if kind not in ARTIFACT_KINDS:
                 errors.append(f"{pid}/{kind}: unknown artifact kind")
+            elif kind not in EXPECTED_ARTIFACT_KINDS.get(pid, set()):
+                errors.append(f"{pid}/{kind}: artifact kind not allowed for "
+                              f"this profile destination")
             if not descriptor or not target.exists():
                 errors.append(f"{pid}/{kind}: descriptor missing on disk: {descriptor!r}")
             elif artifact.get("sha256") != compute_digest(target):
                 errors.append(f"{pid}/{kind}: sha256 mismatch for {descriptor}")
         if profile.get("channel") == "stable":
             blocked = entry["stableBlocked"]
+            if binary is None and capabilities is None:
+                blocked.append("stable requires --binary and an external "
+                               "capabilities document (no bare PASS)")
             if not report["revision"]["known"] or report["revision"]["dirty"]:
                 blocked.append("revision unknown or dirty")
             if expected is None:
@@ -392,7 +423,8 @@ def main(argv=None):
     else:
         print(f"install-manifest: {report['verdict']}")
         print(f"  revision: expected={report['revision']['expectedHead']} "
-              f"binary={report['revision']['binary']} api={report['revision']['api']}")
+              f"binary={report['revision']['binary']} api={report['revision']['api']} "
+              f"discover={report['revision'].get('discover')}")
         print(f"  capabilities source: {report['capabilitiesSource']}")
         for profile in report["profiles"]:
             print(f"  profile {profile['id']}: channel={profile['channel']}")

@@ -256,6 +256,14 @@ fn cli_discover_and_describe_filter_by_actor_surface_and_version() {
     let document = cli_json(&discovered);
     assert_eq!(document["schemaVersion"], json!(1));
     assert_eq!(document["kind"], json!("capability-discovery"));
+    // HDB-275: discover must carry the same build revision --version reports.
+    let version_text = stdout(&run_cli(&root, &["--version"]));
+    let version_revision = version_text
+        .split("revision ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .expect("revision in --version output");
+    assert_eq!(document["revision"], json!(version_revision));
     let ids = listed_ids(&document);
     for expected in [
         "context.capsule",
@@ -442,6 +450,14 @@ async fn http_discover_and_describe_agree_with_cli() {
         listed_ids(&document),
         ["task.create", "task.edit", "task.search"]
     );
+    // HDB-275: the HTTP discovery document carries the build revision too.
+    let version_text = stdout(&run_cli(&root, &["--version"]));
+    let version_revision = version_text
+        .split("revision ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .expect("revision in --version output");
+    assert_eq!(document["revision"], json!(version_revision));
 
     let (status, body) = http_get(address, "/api/capabilities/describe?id=task.view");
     assert_eq!(status, 200, "{body}");

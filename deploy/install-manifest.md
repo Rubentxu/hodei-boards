@@ -57,7 +57,14 @@ del lote, sin red externa:
    `requires` idénticos a la base declarada del manifiesto.
 3. `discover` (`capabilities discover --json` o
    `GET /api/capabilities/discover`): `schemaVersion` igual a
-   `discoverySchemaVersion` del manifiesto (1) y `profile: local`.
+   `discoverySchemaVersion` del manifiesto (1), `profile: local` y
+   `revision` idéntica a la de `--version`, la API y el HEAD. La
+   revisión vive en ambos constructores del documento en el producto
+   (`discover` y `discover_with_registry` en `capabilities.rs`) desde
+   la misma constante de build que `--version`
+   (`build_info::GIT_REVISION`); el render plano la muestra en la
+   cabecera. Un documento sin revisión o con otra revisión no cruza:
+   la validación falla, sin aceptación por vía indirecta.
 4. HEAD de Git del árbol validado: la revisión del binario y de la
    API deben ser su prefijo de 12 caracteres.
 
@@ -78,25 +85,34 @@ para cruzar también la API viva. La evidencia de HDB-275 queda en
 
 ## Puerta de estable (AC2)
 
+El esquema exige además `requiredCapabilities` no vacío por perfil y
+tipos de artefacto según el destino (`local`: `binary`/`completions`;
+`private`/`team`: `helm-chart`/`oci-image`); cualquier desviación es
+error de validación.
+
 Un perfil con canal `stable` es rechazado (salida 1) cuando:
 
 - alguna capacidad requerida está ausente del mapa servido o llega en
-  `false` (capacidad ausente), o
+  `false` (capacidad ausente),
 - la revisión es `unknown`, está marcada `-dirty`, no coincide con el
   HEAD esperado o no hay HEAD contra el que cruzarla (revisión
-  desconocida).
+  desconocida), o
+- la invocación carece de `--binary` y de documento externo de
+  capacidades: ningún PASS desnudo (solo la base declarada del propio
+  manifiesto) acredita un canal `stable`.
 
-El control negativo de la evidencia altera una copia temporal del
-manifiesto (perfil `team` a `stable`, y revisión `unknown` con un
-binario falso) y comprueba que el validador rechaza ambos casos. Los
-mismos casos viven como pruebas unitarias comprometidas.
+El control negativo de la evidencia altera copias temporales (perfil
+`team` a `stable`, revisión `unknown` con un binario falso, documento
+`discover` sin revisión y con revisión distinta) y comprueba que el
+validador rechaza todos los casos. Los mismos casos viven como
+pruebas unitarias comprometidas.
 
 ## Límites declarados
 
-- El documento de `discover` **no transporta la revisión de fuente**:
-  el cruce de esa superficie es por perfil, versión de esquema y
-  mismo binario ejecutor, no por SHA propio. Añadirle la revisión es
-  trabajo del catálogo de capacidades, no de este manifiesto.
+- El documento de `discover` transporta la revisión de fuente desde
+  el producto (corrección HDB-275): el cruce por SHA es directo en
+  las cuatro superficies. El campo es aditivo en el JSON; ningún
+  consumidor previo se rompe por ignorarlo.
 - Los digests cubren los **descriptores del lote presentes en el
   repo** (script de instalación, completados, chart, receta OCI). Los
   artefactos construidos —tarball, digest de imagen OCI, firmas—
@@ -107,3 +123,49 @@ mismos casos viven como pruebas unitarias comprometidas.
 - No hay etapa de PipelineK para este validador todavía: la puerta
   ejecutable es el comando anterior y sus pruebas. Cablearla al
   carril local corresponde a la cadena de construcción (KUBE-05).
+
+## Reversión y retirada
+
+El manifiesto es declarativo: no despliega nada por sí mismo y
+ningún perfil está en canal `stable`, así que no hay punteros de
+canal publicados que retirar. La revisión añadida a `discover` es un
+campo aditivo del JSON: revertirla solo devuelve el documento a su
+forma anterior, sin migración de datos.
+
+Para volver a la base v1, revierte los commits de HDB-275 en orden
+inverso (del más reciente al más antiguo):
+
+```sh
+git log --oneline 869b8f0..HEAD        # commits de la tarea, en orden
+git revert --no-edit <sha-reciente> <sha-siguiente> ... <sha-antiguo>
+```
+
+El revert deja exactamente la base previa:
+
+- `deploy/install-manifest.json` vuelve a `manifestVersion: 1` con
+  el perfil parcial único (sin `profiles[]` ni
+  `discoverySchemaVersion`).
+- Se retiran `deploy/validate_install_manifest.py`,
+  `deploy/test_validate_install_manifest.py`, esta guía y
+  `compat/evidence/hdb-275/receipt.json`.
+- El documento `discover` deja de portar `revision` (los asserts de
+  contrato revierten con el mismo cambio).
+
+Verificación tras revertir:
+
+```sh
+cargo test --offline -p hodei-boards --test capability_discovery
+cargo build --offline --release -p hodei-boards
+# y el manifiesto vuelve a superar los asserts de la pierna
+# install_manifest_partial_profile del runner HDB-36
+# (compat/runner/hdb36_receipt.py) sobre la base v1.
+python3 -c "import json; m=json.load(open('deploy/install-manifest.json')); \
+  assert m['manifestVersion']==1 and m['profile']=='partial' and m['fullParityClaimed'] is False; \
+  print('base v1 restaurada')"
+```
+
+Si en el futuro un perfil llegara a `stable`, retirarlo sería bajar
+su canal en el manifiesto (o revertir el commit del canal) y
+redistribuir el manifiesto anterior: el canal no forma parte de la
+versión ni de los artefactos, así que la retirada no exige
+recompilar ni tocar datos.

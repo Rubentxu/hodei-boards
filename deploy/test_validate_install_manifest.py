@@ -42,6 +42,7 @@ def stub_binary(directory: Path, revision: str) -> Path:
         "fi\n"
         'if [ "$1" = "capabilities" ]; then\n'
         '  echo \'{"schemaVersion":1,"profile":"local","versionStatus":"supported",'
+        f'"revision":"{EXPECTED[:12]}",'
         '"count":1,"capabilities":[{"id":"task.view"}]}\'\n'
         "  exit 0\n"
         "fi\n"
@@ -119,12 +120,15 @@ class ValidateInstallManifestTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_validate(self, manifest=None, binary=None, served=None):
+    def run_validate(self, manifest=None, binary="stub", served="served",
+                     discover_doc=None):
         path = self.root / "manifest.json"
         path.write_text(json.dumps(manifest or self.manifest), encoding="utf-8")
         return VALIDATOR.validate(
-            path, self.root, binary=binary or self.binary,
-            capabilities=self.served if served is None else served,
+            path, self.root,
+            binary=self.binary if binary == "stub" else binary,
+            capabilities=self.served if served == "served" else served,
+            discover_doc=discover_doc,
             expect_revision=EXPECTED)
 
     def test_positive_crossing_passes(self):
@@ -151,6 +155,50 @@ class ValidateInstallManifestTest(unittest.TestCase):
         self.assertEqual(report["verdict"], "FAIL")
         self.assertTrue(any("stable-blocked local" in e and "revision" in e
                             for e in report["errors"]), report["errors"])
+
+    def discover_doc(self, revision=EXPECTED[:12]):
+        doc = {"schemaVersion": 1, "profile": "local",
+               "versionStatus": "supported", "count": 1,
+               "capabilities": [{"id": "task.view"}]}
+        if revision is not None:
+            doc["revision"] = revision
+        return doc
+
+    def test_discover_without_revision_fails(self):
+        report = self.run_validate(discover_doc=self.discover_doc(None))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("carries no revision" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_discover_with_wrong_revision_fails(self):
+        report = self.run_validate(discover_doc=self.discover_doc("000000000000"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("discover revision" in e for e in report["errors"]),
+                        report["errors"])
+
+    def test_empty_required_capabilities_fails(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["profiles"][0]["requiredCapabilities"] = []
+        report = self.run_validate(manifest)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("requiredCapabilities must be non-empty" in e
+                            for e in report["errors"]), report["errors"])
+
+    def test_artifact_kind_not_allowed_for_destination_fails(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["profiles"][0]["artifacts"][0]["kind"] = "helm-chart"
+        report = self.run_validate(manifest)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("not allowed for this profile destination" in e
+                            for e in report["errors"]), report["errors"])
+
+    def test_stable_without_binary_or_external_caps_is_blocked(self):
+        manifest = copy.deepcopy(self.manifest)
+        manifest["profiles"][0]["channel"] = "stable"
+        report = self.run_validate(manifest, binary=None, served=None)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any("no bare PASS" in e for e in report["errors"]),
+                        report["errors"])
 
     def test_tampered_artifact_digest_fails(self):
         (self.root / "deploy" / "oci" / "Dockerfile.runtime").write_text(
