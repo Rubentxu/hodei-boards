@@ -40,6 +40,12 @@ axum = { version = "0.8", features = ["ws"] }
 # ring backend pinned below instead of aws-lc-rs.
 axum-server = { version = "=0.7.3", features = ["tls-rustls-no-provider"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+# Remote CLI transport (HDB-287): the authenticated client speaks
+# the existing hosted/browser contract over the same pinned rustls
+# stack the team server terminates with. PEM parsing feeds the
+# per-profile CA bundle for loopback/self-signed servers.
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+rustls-pemfile = "=2.2.0"
 cedar-policy = "4"
 hodei-authz = "=0.1.2"
 hodei-authz-axum = "=0.2.1"
@@ -69,12 +75,11 @@ tonic-build = { version = "=0.13.1", default-features = false, features = ["pros
 
 [dev-dependencies]
 async-trait = "0.1"
-# Loopback TLS tests for the team server (HDB-281): speak HTTPS
-# to the composed process in tests. Test certificates are minted
-# with the openssl CLI (already required by the evidence tooling)
-# instead of a certificate-generation dependency subtree.
-rustls-pemfile = "=2.2.0"
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+# Loopback TLS tests speak HTTPS to the composed process with the
+# same tokio-rustls/rustls-pemfile stack the binary now carries
+# for the remote client (HDB-287); test certificates are minted
+# with the openssl CLI instead of a certificate-generation
+# dependency subtree.
 # Paused Tokio time for the HDB-121 controlled-clock recovery
 # tests (dev-only; never in the shipped binary features).
 tokio = { version = "1", features = ["test-util"] }
