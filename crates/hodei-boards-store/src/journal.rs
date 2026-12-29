@@ -81,6 +81,10 @@ pub(crate) use identity::{check_actor, check_key, check_ref_value};
 pub(crate) use lease::{check_expected_lease, lease_contended};
 pub(crate) use operation::{attach_payload, check_prepare_identity};
 
+/// Page size for pending-audit reads and drains (HDB-307): a
+/// backlog drain never materializes more than one page at once.
+pub const PENDING_AUDIT_PAGE_SIZE: usize = 100;
+
 /// Persistence port for the operation journal and coordination state.
 ///
 /// Implementations must make each method's writes atomic in their own
@@ -261,7 +265,34 @@ pub trait OperationStore: Send + Sync {
 
     /// Lists pending (queued, not yet sink-confirmed) audit events in
     /// enqueue order.
+    ///
+    /// Drain loops must prefer [`OperationStore::pending_audit_page`]
+    /// (HDB-307) so a large backlog is never materialized at once;
+    /// this remains the whole-set read for diagnostics and tests.
     async fn pending_audit(&self) -> Result<Vec<AuditOutboxRecord>, OpStoreError>;
+
+    /// Lists one page of pending audit events in enqueue order
+    /// (HDB-307): at most `limit` rows starting at `offset`.
+    ///
+    /// Real backends push the bound into SQL (`LIMIT`/`OFFSET`);
+    /// the default implementation serves test doubles by paging
+    /// the whole-set read. Drain loops fetch successive pages at
+    /// offset 0, marking each delivered row before the next fetch,
+    /// so only one page lives in memory at a time.
+    async fn pending_audit_page(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+        let page: Vec<AuditOutboxRecord> = self
+            .pending_audit()
+            .await?
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .collect();
+        Ok(page)
+    }
 
     /// Looks up one outbox event by identity.
     async fn audit_event(&self, event_id: &str) -> Result<Option<AuditOutboxRecord>, OpStoreError>;

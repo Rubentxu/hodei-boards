@@ -899,7 +899,10 @@ pub fn run(args: &[String]) -> ExitCode {
         .await
         .map_err(|error| format!("cannot load TLS material: {error}"))?;
         let composition = compose(&config, audit).await?;
-        spawn_watcher(composition.local_state.clone());
+        // HDB-307 AC4: keep the watcher handle; it is stopped and
+        // joined once serving ends, on every exit path below.
+        let watcher_state = composition.local_state.clone();
+        let watcher = spawn_watcher(composition.local_state.clone());
 
         let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
         tokio::spawn(async move {
@@ -954,7 +957,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 let _ = admin_watch.wait_for(|signalled| *signalled).await;
             });
 
-        tokio::select! {
+        let outcome = tokio::select! {
             result = public_task => {
                 match result {
                     Ok(Ok(())) => Ok(()),
@@ -965,7 +968,14 @@ pub fn run(args: &[String]) -> ExitCode {
             result = admin_server => {
                 result.map_err(|error| format!("admin listener stopped: {error}"))
             }
-        }
+        };
+        // HDB-307 AC4: stop and join the watcher before returning.
+        watcher_state.request_watcher_stop();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = watcher.join();
+        })
+        .await;
+        outcome
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

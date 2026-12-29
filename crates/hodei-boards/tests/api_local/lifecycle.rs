@@ -7,7 +7,8 @@ use super::*;
 async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     let root = fixture_root();
     let state = state_for(&root);
-    spawn_watcher(state.clone());
+    // HDB-307 AC4: keep the shutdown handle and join it at the end.
+    let watcher = spawn_watcher(state.clone());
     let address = start_server(state.clone()).await;
 
     let mut socket = connect(address).await;
@@ -63,6 +64,8 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
     let event = next_text(&mut socket).await;
     assert!(event.contains("config-updated"), "{event}");
 
+    state.request_watcher_stop();
+    watcher.join().expect("watcher joined");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -70,7 +73,7 @@ async fn the_websocket_reports_external_edits_and_survives_a_reconnection() {
 async fn a_local_mutation_emits_one_tasks_updated_event() {
     let root = fixture_root();
     let state = state_for(&root);
-    spawn_watcher(state.clone());
+    let watcher = spawn_watcher(state.clone());
     let address = start_server(state.clone()).await;
     let mut socket = connect(address).await;
     let first_loading = next_text(&mut socket).await;
@@ -98,6 +101,8 @@ async fn a_local_mutation_emits_one_tasks_updated_event() {
             .is_none(),
         "a local write produced a duplicate event"
     );
+    state.request_watcher_stop();
+    watcher.join().expect("watcher joined");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -220,7 +225,7 @@ async fn init_validates_the_name_and_reports_an_initialized_project() {
 async fn watcher_ignores_touches_and_idempotent_config_writes() {
     let root = fixture_root();
     let state = state_for(&root);
-    spawn_watcher(state.clone());
+    let watcher = spawn_watcher(state.clone());
     let address = start_server(state.clone()).await;
     let mut socket = connect(address).await;
     let _ = next_text(&mut socket).await;
@@ -274,6 +279,8 @@ async fn watcher_ignores_touches_and_idempotent_config_writes() {
             .is_none(),
         "a repeated idempotent config write emitted a second event"
     );
+    state.request_watcher_stop();
+    watcher.join().expect("watcher joined");
     std::fs::remove_dir_all(&root).ok();
 }
 

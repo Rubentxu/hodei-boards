@@ -3,6 +3,7 @@
 //! `scope.source_hrn` read through its public accessor, because
 //! the field is private to the authorization module.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -103,47 +104,113 @@ pub struct HostedEvent {
     pub task_id: Option<String>,
 }
 
+/// Default retained-event bound of the hosted event log
+/// (HDB-307). Older events are pruned on append; `base_seq`
+/// never moves backwards and sequence numbers are never reused.
+pub const EVENT_LOG_MAX_RETAINED: usize = 10_000;
+
+#[derive(Debug)]
+struct EventLogInner {
+    events: VecDeque<HostedEvent>,
+    /// Sequence of the most recently pruned event (0 when nothing
+    /// was pruned). Retained events start at `base_seq + 1`.
+    base_seq: u64,
+    max_retained: usize,
+}
+
+impl Default for EventLogInner {
+    fn default() -> Self {
+        Self {
+            events: VecDeque::new(),
+            base_seq: 0,
+            max_retained: EVENT_LOG_MAX_RETAINED,
+        }
+    }
+}
+
 /// Append-only in-process event log for the hosted profile.
+///
+/// Bounded (HDB-307): at most `max_retained` events are kept.
+/// Pruning advances `base_seq`; total [`EventLog::len`] and
+/// issued sequences never move. A replay cursor behind
+/// `base_seq` has missed pruned events and fails with
+/// [`HostedError::CursorExpired`] — the documented semantics is
+/// fail-closed resync without a cursor, never a silent partial
+/// replay. A replay without a cursor returns the retained
+/// window (full-resync semantics).
 #[derive(Debug, Default)]
 pub struct EventLog {
-    events: Mutex<Vec<HostedEvent>>,
+    inner: Mutex<EventLogInner>,
 }
 
 impl EventLog {
-    /// Builds an empty log.
+    /// Builds an empty log with the default retained bound.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Appends an event and returns its sequence.
+    /// Builds an empty log retaining at most `max_retained`
+    /// events (HDB-307; clamped to at least one).
+    #[must_use]
+    pub fn with_max_retained(max_retained: usize) -> Self {
+        Self {
+            inner: Mutex::new(EventLogInner {
+                max_retained: max_retained.max(1),
+                ..EventLogInner::default()
+            }),
+        }
+    }
+
+    /// Appends an event and returns its sequence. Prunes the
+    /// oldest events beyond the retained bound (HDB-307).
     pub fn append(&self, kind: impl Into<String>, task_id: Option<String>) -> u64 {
-        let mut events = self.events.lock().expect("event log lock");
-        let seq = events.len() as u64 + 1;
-        events.push(HostedEvent {
+        let mut inner = self.inner.lock().expect("event log lock");
+        let seq = inner.base_seq + inner.events.len() as u64 + 1;
+        inner.events.push_back(HostedEvent {
             seq,
             kind: kind.into(),
             task_id,
         });
+        while inner.events.len() > inner.max_retained {
+            inner.events.pop_front();
+            inner.base_seq += 1;
+        }
         seq
     }
 
-    /// Number of events appended so far.
+    /// Total number of events appended so far, pruned included.
+    /// This is the cursor head: issued cursors name this value.
     #[must_use]
     pub fn len(&self) -> u64 {
-        self.events.lock().expect("event log lock").len() as u64
+        let inner = self.inner.lock().expect("event log lock");
+        inner.base_seq + inner.events.len() as u64
     }
 
-    /// Whether the log is empty.
+    /// Whether the log is empty (nothing ever appended).
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// Events currently retained (HDB-307).
+    #[must_use]
+    pub fn retained_len(&self) -> usize {
+        self.inner.lock().expect("event log lock").events.len()
+    }
+
+    /// Sequence of the most recently pruned event, 0 when
+    /// nothing was pruned (HDB-307).
+    #[must_use]
+    pub fn base_seq(&self) -> u64 {
+        self.inner.lock().expect("event log lock").base_seq
+    }
+
     fn after(&self, seq: u64) -> Vec<HostedEvent> {
-        self.events
+        self.inner
             .lock()
             .expect("event log lock")
+            .events
             .iter()
             .filter(|event| event.seq > seq)
             .cloned()
@@ -167,6 +234,12 @@ pub fn replay_events(
         Some(token) => validate_cursor(secret, context, &revision, token)?,
         None => 0,
     };
+    // HDB-307: a cursor behind the retained window missed pruned
+    // events. Fail closed with CursorExpired (resync without a
+    // cursor); a cursor-less replay returns the retained window.
+    if cursor.is_some() && after < log.base_seq() {
+        return Err(HostedError::CursorExpired);
+    }
     let visible: Vec<HostedEvent> = log
         .after(after)
         .into_iter()
@@ -226,5 +299,43 @@ impl HostedSubscription {
             && self.source_hrn == *scope.source_hrn()
             && self.bundle_revision == authorizer.revision()
             && authorizer.can_read_source(context, scope)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pruning_preserves_total_len_and_sequences() {
+        // HDB-307 AC2: base_seq advances, len() stays the cursor
+        // head, sequences are never reused, retained stays bounded.
+        let log = EventLog::with_max_retained(3);
+        let mut seqs = Vec::new();
+        for _ in 0..10 {
+            seqs.push(log.append("task-updated", None));
+        }
+        assert_eq!(seqs, (1..=10).collect::<Vec<_>>());
+        assert_eq!(log.len(), 10);
+        assert_eq!(log.retained_len(), 3);
+        assert_eq!(log.base_seq(), 7);
+        let retained = log.after(0);
+        assert_eq!(
+            retained.iter().map(|event| event.seq).collect::<Vec<_>>(),
+            vec![8, 9, 10]
+        );
+        assert_eq!(log.append("task-updated", None), 11);
+        assert_eq!(log.base_seq(), 8);
+    }
+
+    #[test]
+    fn default_bound_holds_under_massive_appends() {
+        let log = EventLog::new();
+        for _ in 0..(EVENT_LOG_MAX_RETAINED * 2) {
+            log.append("task-updated", None);
+        }
+        assert_eq!(log.retained_len(), EVENT_LOG_MAX_RETAINED);
+        assert_eq!(log.len(), (EVENT_LOG_MAX_RETAINED * 2) as u64);
+        assert_eq!(log.base_seq(), EVENT_LOG_MAX_RETAINED as u64);
     }
 }

@@ -167,14 +167,22 @@ pub fn run(args: &[String]) -> ExitCode {
     let result = runtime.block_on(async move {
         let listener = tokio::net::TcpListener::bind((address, port)).await?;
         let local = listener.local_addr()?;
-        spawn_watcher(state.clone());
+        // HDB-307 AC4: the watcher handle is kept and joined.
+        let watcher = spawn_watcher(state.clone());
+        let watcher_state = state.clone();
         println!(
             "hodei-boards local API listening on http://{hostname}:{}",
             local.port()
         );
-        axum::serve(listener, router(state))
+        let served = axum::serve(listener, router(state))
             .with_graceful_shutdown(shutdown_signal())
-            .await
+            .await;
+        watcher_state.request_watcher_stop();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = watcher.join();
+        })
+        .await;
+        served
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -275,16 +283,27 @@ fn run_workspace_mode(file: PathBuf, port: Option<u16>, host: String) -> ExitCod
     let result = runtime.block_on(async move {
         let listener = tokio::net::TcpListener::bind((address, port)).await?;
         let local = listener.local_addr()?;
+        // HDB-307 AC4: every watcher handle is kept and joined.
+        let mut watchers = Vec::new();
         for (_, project_state) in workspace_state.project_states() {
-            spawn_watcher(project_state);
+            let stop_state = project_state.clone();
+            watchers.push((stop_state, spawn_watcher(project_state)));
         }
         println!(
             "hodei-boards local API listening on http://{hostname}:{}",
             local.port()
         );
-        axum::serve(listener, workspace_router(workspace_state))
+        let served = axum::serve(listener, workspace_router(workspace_state))
             .with_graceful_shutdown(shutdown_signal())
-            .await
+            .await;
+        for (stop_state, watcher) in watchers {
+            stop_state.request_watcher_stop();
+            let _ = tokio::task::spawn_blocking(move || {
+                let _ = watcher.join();
+            })
+            .await;
+        }
+        served
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

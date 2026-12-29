@@ -44,7 +44,7 @@ pub use journal::{
     AuditOutboxRecord, ConfirmOperation, ObservedOutcome, OpStoreError, OperationRecord,
     OperationState, OperationStore, OperationalReceipt, OperationalReceiptInput, PrepareOperation,
     ProjectionEntry, ProjectionHead, PushAuthority, PushPort, QueuedOperation, RebuildProjection,
-    Receipt, SourceProfile, SubmitOutcome, WriterLease,
+    Receipt, SourceProfile, SubmitOutcome, WriterLease, PENDING_AUDIT_PAGE_SIZE,
 };
 pub use local_project::{
     ChecklistEntry, ExportReport, ImportReport, LocalProject, LocalProjectError,

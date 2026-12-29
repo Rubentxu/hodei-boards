@@ -273,6 +273,9 @@ fn hosted_error_response(error: HostedError) -> Response {
             (StatusCode::BAD_REQUEST, "bad request").into_response()
         }
         HostedError::StaleRevision => (StatusCode::CONFLICT, "stale revision").into_response(),
+        HostedError::CursorExpired => {
+            (StatusCode::GONE, "cursor expired").into_response()
+        }
         HostedError::InvalidBundle | HostedError::Storage => {
             (StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response()
         }

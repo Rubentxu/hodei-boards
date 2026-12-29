@@ -22,7 +22,9 @@ use std::sync::Mutex;
 
 use hodei_authz::VerifiedContext;
 use hodei_boards_core::SourceId;
-use hodei_boards_store::{ActorProvenance, AuditOutboxEvent, OpStoreError, OperationStore};
+use hodei_boards_store::{
+    ActorProvenance, AuditOutboxEvent, OpStoreError, OperationStore, PENDING_AUDIT_PAGE_SIZE,
+};
 
 /// One audited registry or scope-selection event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,37 +222,101 @@ impl From<OpStoreError> for DrainError {
 /// the process stops between `record` and the mark, the event stays
 /// pending and is redelivered; sinks deduplicate by `event_id`.
 /// Returns the number of events delivered by this drain.
+///
+/// Batched (HDB-307): pending rows are fetched one page at a
+/// time ([`PENDING_AUDIT_PAGE_SIZE`]) and each page is marked
+/// delivered before the next fetch, so a large backlog is never
+/// materialized in memory all at once.
 pub async fn drain_audit_outbox(
     store: &dyn OperationStore,
     sink: &dyn AuditSink,
 ) -> Result<usize, DrainError> {
-    let pending = store.pending_audit().await?;
+    drain_audit_outbox_batched(store, sink, PENDING_AUDIT_PAGE_SIZE).await
+}
+
+/// [`drain_audit_outbox`] with an explicit page bound (HDB-307).
+/// A zero batch is clamped to one row per fetch.
+pub async fn drain_audit_outbox_batched(
+    store: &dyn OperationStore,
+    sink: &dyn AuditSink,
+    batch: usize,
+) -> Result<usize, DrainError> {
+    let batch = batch.max(1);
     let mut delivered = 0;
-    for record in &pending {
-        sink.record(AuditRecord::from_outbox_event(&record.event));
-        store
-            .mark_audit_delivered(&record.event.event_id, &record.event.event_id)
-            .await?;
-        delivered += 1;
+    loop {
+        let page = store.pending_audit_page(batch, 0).await?;
+        let page_len = page.len();
+        for record in &page {
+            sink.record(AuditRecord::from_outbox_event(&record.event));
+            store
+                .mark_audit_delivered(&record.event.event_id, &record.event.event_id)
+                .await?;
+            delivered += 1;
+        }
+        if page_len < batch {
+            break;
+        }
     }
     Ok(delivered)
 }
+
+/// Default retained-record bound of [`InMemoryAuditSink`]
+/// (HDB-307). No production composition retains audit records in
+/// memory (the team composition writes JSON lines), so this sink
+/// is bounded for tests and single-process use: overflow evicts
+/// the oldest records and counts them in
+/// [`InMemoryAuditSink::dropped`].
+pub const IN_MEMORY_AUDIT_MAX_RECORDS: usize = 10_000;
 
 /// In-memory audit sink used by tests and single-process composition.
 ///
 /// Deduplicates by `event_id` when present, which is the contract a
 /// redelivered outbox event relies on after a crash between sink
 /// acceptance and outbox marking.
-#[derive(Debug, Default)]
+///
+/// Bounded (HDB-307): at most `capacity` records are retained;
+/// overflow drops the oldest (counted, never silent).
+#[derive(Debug)]
 pub struct InMemoryAuditSink {
     records: Mutex<Vec<AuditRecord>>,
+    capacity: usize,
+    dropped: std::sync::atomic::AtomicUsize,
+}
+
+impl Default for InMemoryAuditSink {
+    fn default() -> Self {
+        Self::with_capacity(IN_MEMORY_AUDIT_MAX_RECORDS)
+    }
 }
 
 impl InMemoryAuditSink {
-    /// Creates an empty audit sink.
+    /// Creates an empty audit sink with the default bound.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates an empty audit sink retaining at most `capacity`
+    /// records (HDB-307; clamped to at least one).
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            records: Mutex::new(Vec::new()),
+            capacity: capacity.max(1),
+            dropped: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    /// Retained-record bound currently enforced.
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Records evicted by the bound so far (HDB-307).
+    #[must_use]
+    pub fn dropped(&self) -> usize {
+        self.dropped.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Returns a snapshot of the recorded events.
@@ -274,6 +340,12 @@ impl AuditSink for InMemoryAuditSink {
                 }
             }
             records.push(record);
+            if records.len() > self.capacity {
+                let excess = records.len() - self.capacity;
+                records.drain(..excess);
+                self.dropped
+                    .fetch_add(excess, std::sync::atomic::Ordering::SeqCst);
+            }
         }
     }
 }
@@ -311,17 +383,25 @@ mod tests {
         static CONTEXT: OnceLock<VerifiedContext> = OnceLock::new();
         CONTEXT
             .get_or_init(|| {
-                let runtime = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("runtime");
-                let principal = runtime
-                    .block_on(verify_principal(
-                        &LongActorAuthenticator,
-                        &Credentials::bearer("token"),
-                    ))
-                    .expect("verified principal");
-                VerifiedContext::from_principal(principal)
+                // Build on a fresh thread (HDB-307): initializing
+                // here with block_on panics when the first caller
+                // is itself a tokio test thread, making the drain
+                // tests scheduling-dependent.
+                std::thread::spawn(|| {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    let principal = runtime
+                        .block_on(verify_principal(
+                            &LongActorAuthenticator,
+                            &Credentials::bearer("token"),
+                        ))
+                        .expect("verified principal");
+                    VerifiedContext::from_principal(principal)
+                })
+                .join()
+                .expect("context thread")
             })
             .clone()
     }
@@ -446,5 +526,59 @@ mod tests {
         assert_eq!(records[0].actor_kind, "external-declared");
         assert_eq!(records[0].actor, "External Dev <dev@example.invalid>");
         assert_eq!(records[0].tenant, "acme");
+    }
+
+    #[tokio::test]
+    async fn batched_drain_delivers_every_page_in_order() {
+        // HDB-307 AC3: drain fetches LIMIT pages and marks each
+        // delivered before the next fetch, in enqueue order.
+        let store = SqliteOperationStore::in_memory().expect("store");
+        let sink = InMemoryAuditSink::new();
+        for index in 0..5 {
+            store
+                .enqueue_audit(store_event(&format!("ev-batch-{index}")))
+                .await
+                .expect("enqueue");
+        }
+        let page = store.pending_audit_page(2, 0).await.expect("page");
+        assert_eq!(page.len(), 2, "LIMIT bounds the fetched page");
+        assert_eq!(page[0].event.event_id, "ev-batch-0");
+        let delivered = drain_audit_outbox_batched(&store, &sink, 2)
+            .await
+            .expect("batched drain");
+        assert_eq!(delivered, 5);
+        let ids: Vec<_> = sink
+            .records()
+            .iter()
+            .map(|record| record.event_id.clone())
+            .collect();
+        assert_eq!(
+            ids,
+            (0..5)
+                .map(|index| Some(format!("ev-batch-{index}")))
+                .collect::<Vec<_>>()
+        );
+        assert!(store.pending_audit().await.expect("pending").is_empty());
+    }
+
+    #[test]
+    fn in_memory_sink_evicts_oldest_and_counts_dropped() {
+        // HDB-307 AC2: the bound holds and eviction is counted.
+        let sink = InMemoryAuditSink::with_capacity(3);
+        for index in 0..7 {
+            let mut record = AuditRecord::new("task.create", &long_context(), None, "allowed");
+            record.event_id = Some(format!("ev-{index}"));
+            sink.record(record);
+        }
+        let records = sink.records();
+        assert_eq!(records.len(), 3);
+        assert_eq!(sink.dropped(), 4);
+        assert_eq!(records[0].event_id.as_deref(), Some("ev-4"));
+        // Redelivery of a retained event still deduplicates.
+        let mut duplicate = AuditRecord::new("task.create", &long_context(), None, "allowed");
+        duplicate.event_id = Some("ev-6".to_string());
+        sink.record(duplicate);
+        assert_eq!(sink.records().len(), 3);
+        assert_eq!(sink.dropped(), 4);
     }
 }

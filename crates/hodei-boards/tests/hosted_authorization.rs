@@ -32,7 +32,7 @@ use hodei_boards::hosted::{
     authz_action_to_hrn, boards_action, hosted_export, hosted_readiness, hrn_action_to_authz,
     query_fingerprint, validate_cursor, BundleState, EffectiveBundle, HostedAuthorizer,
     HostedCorpus, HostedError, HostedQueryCache, HostedQueryService, InMemoryCorpusLoader,
-    PolicyBundleDraft, BOARDS_SCHEMA,
+    PolicyBundleDraft, BOARDS_SCHEMA, EVENT_LOG_MAX_RETAINED,
 };
 use hodei_boards::interfaces::http::{router as http_router, HttpState};
 use hodei_boards::interfaces::mcp::{call_hosted_tool, HostedToolCall, HostedToolError};

@@ -196,6 +196,39 @@ fn shell_scope_switch_purges_caches_and_focus() {
 }
 
 #[test]
+fn shell_cache_stays_bounded_under_massive_inserts() {
+    // HDB-307 AC1: entry and byte bounds hold after massive inserts.
+    let mut shell = ShellState::new(scope("local", Some("proj-a"), "src-a"), "alice");
+    for index in 0..(SHELL_STATE_MAX_ENTRIES * 4) {
+        shell.put(format!("view-{index}"), "payload");
+    }
+    assert_eq!(shell.cache_len(), SHELL_STATE_MAX_ENTRIES);
+    assert!(shell.cache_bytes() <= SHELL_STATE_MAX_BYTES);
+    // The most recent entry survives; the oldest was evicted.
+    let newest = format!("view-{}", SHELL_STATE_MAX_ENTRIES * 4 - 1);
+    assert_eq!(shell.get(&newest), Some("payload"));
+    assert_eq!(shell.get("view-0"), None);
+}
+
+#[test]
+fn shell_cache_rejects_oversized_entry_and_evicts_lru() {
+    // HDB-307 AC1: a payload above the byte bound is never stored,
+    // and a read refreshes recency against eviction.
+    let mut shell = ShellState::new(scope("local", Some("proj-a"), "src-a"), "alice");
+    shell.put("big", "x".repeat(SHELL_STATE_MAX_BYTES + 1));
+    assert_eq!(shell.cache_len(), 0);
+    assert_eq!(shell.cache_bytes(), 0);
+    for index in 0..SHELL_STATE_MAX_ENTRIES {
+        shell.put(format!("view-{index}"), "payload");
+    }
+    assert_eq!(shell.get("view-0"), Some("payload"));
+    shell.put("view-newest", "payload");
+    assert_eq!(shell.get("view-1"), None, "LRU victim after refresh");
+    assert_eq!(shell.get("view-0"), Some("payload"));
+    assert_eq!(shell.cache_len(), SHELL_STATE_MAX_ENTRIES);
+}
+
+#[test]
 fn focus_list_keyboard_journey_and_bulk_marks() {
     let mut list = FocusList::new_loading();
     assert_eq!(list.state(), NavState::Loading);

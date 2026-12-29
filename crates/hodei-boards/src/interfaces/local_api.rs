@@ -181,6 +181,9 @@ pub struct LocalApiState {
     policy: HostPolicy,
     connections: Arc<AtomicUsize>,
     watcher_signal: Arc<(Mutex<bool>, Condvar)>,
+    /// Set by `request_watcher_stop` (HDB-307): the watcher thread
+    /// exits at its next wake instead of polling forever.
+    watcher_stop: Arc<AtomicBool>,
     /// Whether the served project has configuration on disk.
     initialized: Arc<AtomicBool>,
     /// Cached task metadata and service readiness of the oracle's content store.
@@ -257,6 +260,7 @@ impl LocalApiState {
             policy: HostPolicy::new(hostname, address),
             connections: Arc::new(AtomicUsize::new(0)),
             watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
+            watcher_stop: Arc::new(AtomicBool::new(false)),
             initialized: Arc::new(AtomicBool::new(true)),
             task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
             ws_state: Arc::new(Mutex::new(WsState::default())),
@@ -300,6 +304,7 @@ impl LocalApiState {
             policy: HostPolicy::new(hostname, address),
             connections: Arc::new(AtomicUsize::new(0)),
             watcher_signal: Arc::new((Mutex::new(false), Condvar::new())),
+            watcher_stop: Arc::new(AtomicBool::new(false)),
             initialized: Arc::new(AtomicBool::new(false)),
             task_metadata: Arc::new(Mutex::new(TaskMetadataState::default())),
             ws_state: Arc::new(Mutex::new(WsState::default())),
@@ -1022,6 +1027,15 @@ impl LocalApiState {
             condvar.notify_all();
         }
     }
+
+    /// Asks the watcher thread to exit at its next wake (HDB-307).
+    /// Owners keep the [`spawn_watcher`] handle and join it after
+    /// calling this, so shutdown is awaited, never abandoned.
+    pub fn request_watcher_stop(&self) {
+        self.watcher_stop.store(true, Ordering::SeqCst);
+        let (_, condvar) = &*self.watcher_signal;
+        condvar.notify_all();
+    }
 }
 
 /// State of the multiproyecto workspace server.
@@ -1604,10 +1618,22 @@ struct RecordEventStream {
     polls: u64,
 }
 
-fn records_signature_at(backlog_path: &Path) -> Vec<FileSignature> {
+fn records_signature_at(
+    backlog_path: &Path,
+    previous: &[FileSignature],
+) -> Vec<FileSignature> {
+    // HDB-307 AC4: reuse digests for files whose (mtime, len)
+    // signature is unchanged since the previous poll.
+    let previous_by_path: std::collections::HashMap<&str, &FileSignature> = previous
+        .iter()
+        .map(|entry| (entry.path.as_str(), entry))
+        .collect();
     let mut signature = Vec::new();
     for directory in ["docs", "decisions", "archive/docs", "archive/decisions"] {
-        signature.extend(collect_signatures(&backlog_path.join(directory)));
+        signature.extend(collect_signatures(
+            &backlog_path.join(directory),
+            &previous_by_path,
+        ));
     }
     signature
 }
@@ -1615,7 +1641,7 @@ fn records_signature_at(backlog_path: &Path) -> Vec<FileSignature> {
 impl RecordEventStream {
     fn new(state: WorkspaceApiState) -> Self {
         let backlog_path = state.root.join(&state.records_directory);
-        let signature = records_signature_at(&backlog_path);
+        let signature = records_signature_at(&backlog_path, &[]);
         let manifest = std::fs::read(&state.file).unwrap_or_default();
         Self {
             state,
@@ -1644,13 +1670,14 @@ impl RecordEventStream {
                     ) {
                         Ok(location) => {
                             self.backlog_path = location.root.join(&location.records_directory);
-                            self.signature = records_signature_at(&self.backlog_path);
+                            self.signature =
+                                records_signature_at(&self.backlog_path, &self.signature);
                         }
                         Err(_) => return None,
                     }
                 }
             }
-            let signature = records_signature_at(&self.backlog_path);
+            let signature = records_signature_at(&self.backlog_path, &self.signature);
             if signature != self.signature {
                 self.signature = signature;
                 tokio::time::sleep(Duration::from_millis(75)).await;
@@ -13050,11 +13077,21 @@ async fn handle_socket(
 }
 
 /// Watches the project records and emits the events of the oracle.
+///
+/// The returned handle is a shutdown handle (HDB-307): owners
+/// call [`LocalApiState::request_watcher_stop`] and join it, so
+/// the thread never outlives its server silently. Files are
+/// signed by `(mtime, len)` first and only re-read and re-hashed
+/// when that signature changed.
 pub fn spawn_watcher(state: LocalApiState) -> std::thread::JoinHandle<()> {
     let signal = Arc::clone(&state.watcher_signal);
+    let stop = Arc::clone(&state.watcher_stop);
     std::thread::spawn(move || {
-        let mut previous = records_signature(&state);
+        let mut previous = records_signature(&state, None);
         loop {
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
             let (lock, condvar) = &*signal;
             if let Ok(mut pending) = lock.lock() {
                 if !*pending {
@@ -13065,7 +13102,10 @@ pub fn spawn_watcher(state: LocalApiState) -> std::thread::JoinHandle<()> {
                 }
                 *pending = false;
             }
-            let current = records_signature(&state);
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            let current = records_signature(&state, Some(&previous));
             if current == previous {
                 continue;
             }
@@ -13090,13 +13130,30 @@ struct RecordsSignature {
     records: Vec<FileSignature>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One file's watcher signature (HDB-307). Identity for change
+/// detection is `(path, digest)`; `(mtime, len)` is the cheap
+/// pre-hash signature: content is only re-read and re-hashed
+/// when it differs from the previous poll. A same-size rewrite
+/// inside the same mtime tick shares the signature and is seen
+/// at the next real change — the declared watcher trade-off.
+#[derive(Debug, Clone, Eq)]
 struct FileSignature {
     path: String,
     digest: String,
+    mtime: Option<std::time::SystemTime>,
+    len: u64,
 }
 
-fn records_signature(state: &LocalApiState) -> RecordsSignature {
+impl PartialEq for FileSignature {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.digest == other.digest
+    }
+}
+
+fn records_signature(
+    state: &LocalApiState,
+    previous: Option<&RecordsSignature>,
+) -> RecordsSignature {
     let project = match state.project.read() {
         Ok(project) => project,
         Err(_) => {
@@ -13107,11 +13164,33 @@ fn records_signature(state: &LocalApiState) -> RecordsSignature {
             }
         }
     };
-    let config = vec![file_signature(&project.config_path)];
-    let milestones = collect_signatures(&project.backlog_path.join("milestones"));
+    let previous_by_path: std::collections::HashMap<&str, &FileSignature> = previous
+        .map(|previous| {
+            previous
+                .config
+                .iter()
+                .chain(&previous.milestones)
+                .chain(&previous.records)
+                .map(|entry| (entry.path.as_str(), entry))
+                .collect()
+        })
+        .unwrap_or_default();
+    let config = vec![file_signature(
+        &project.config_path,
+        previous_by_path
+            .get(project.config_path.display().to_string().as_str())
+            .copied(),
+    )];
+    let milestones = collect_signatures(
+        &project.backlog_path.join("milestones"),
+        &previous_by_path,
+    );
     let mut records = Vec::new();
     for directory in ["tasks", "drafts", "docs", "decisions", "archive"] {
-        records.extend(collect_signatures(&project.backlog_path.join(directory)));
+        records.extend(collect_signatures(
+            &project.backlog_path.join(directory),
+            &previous_by_path,
+        ));
     }
     RecordsSignature {
         config,
@@ -13120,7 +13199,10 @@ fn records_signature(state: &LocalApiState) -> RecordsSignature {
     }
 }
 
-fn collect_signatures(directory: &Path) -> Vec<FileSignature> {
+fn collect_signatures(
+    directory: &Path,
+    previous_by_path: &std::collections::HashMap<&str, &FileSignature>,
+) -> Vec<FileSignature> {
     let mut signatures = Vec::new();
     let Ok(entries) = std::fs::read_dir(directory) else {
         return signatures;
@@ -13128,22 +13210,42 @@ fn collect_signatures(directory: &Path) -> Vec<FileSignature> {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            signatures.extend(collect_signatures(&path));
+            signatures.extend(collect_signatures(&path, previous_by_path));
             continue;
         }
-        signatures.push(file_signature(&path));
+        signatures.push(file_signature(
+            &path,
+            previous_by_path
+                .get(path.display().to_string().as_str())
+                .copied(),
+        ));
     }
     signatures.sort_by(|left, right| left.path.cmp(&right.path));
     signatures
 }
 
-fn file_signature(path: &Path) -> FileSignature {
+fn file_signature(path: &Path, previous: Option<&FileSignature>) -> FileSignature {
+    let path_string = path.display().to_string();
+    let metadata = std::fs::metadata(path).ok();
+    let (mtime, len) = match &metadata {
+        Some(metadata) => (metadata.modified().ok(), metadata.len()),
+        None => (None, 0),
+    };
+    // HDB-307 AC4: unchanged (mtime, len) reuses the digest; the
+    // file is only re-read and re-hashed when the signature moved.
+    if let Some(previous) = previous {
+        if previous.path == path_string && previous.mtime == mtime && previous.len == len {
+            return previous.clone();
+        }
+    }
     let digest = std::fs::read(path)
         .map(|bytes| sha256_hex(&bytes))
         .unwrap_or_default();
     FileSignature {
-        path: path.display().to_string(),
+        path: path_string,
         digest,
+        mtime,
+        len,
     }
 }
 

@@ -657,14 +657,51 @@ pub struct PanelMeta {
     pub coverage: String,
 }
 
+/// Maximum derived views one shell caches (HDB-307). Beyond this
+/// bound the least recently used entry is evicted on `put`.
+pub const SHELL_STATE_MAX_ENTRIES: usize = 256;
+
+/// Maximum estimated cache bytes one shell retains (HDB-307).
+/// The estimate charges key, scope/principal tags and payload
+/// bytes; a single entry estimated above the bound is not stored.
+pub const SHELL_STATE_MAX_BYTES: usize = 4 * 1024 * 1024;
+
 /// One cached derived view, tagged with the scope and principal
 /// that produced it so a stale entry can never be served across
 /// a scope or principal change, even before any purge runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 struct CachedView {
     scope: ExperienceScope,
     principal: String,
     payload: String,
+    /// Write/read recency tick (LRU). Interior cell so `get`
+    /// refreshes recency through its immutable borrow.
+    last_used: std::cell::Cell<u64>,
+}
+
+impl PartialEq for CachedView {
+    fn eq(&self, other: &Self) -> bool {
+        // Recency is bookkeeping, not identity (HDB-307).
+        self.scope == other.scope
+            && self.principal == other.principal
+            && self.payload == other.payload
+    }
+}
+
+impl CachedView {
+    fn estimated_bytes(&self, key: &str) -> usize {
+        key.len() + self.principal.len() + self.payload.len() + self.scope.estimated_bytes()
+    }
+}
+
+impl ExperienceScope {
+    fn estimated_bytes(&self) -> usize {
+        // Declared estimate (HDB-307): account + project + source
+        // identifier lengths; no field is retained twice.
+        self.account.len()
+            + self.project_id.as_ref().map_or(0, String::len)
+            + self.source_id.len()
+    }
 }
 
 /// Long-lived shell state: current scope and principal, derived
@@ -672,13 +709,29 @@ struct CachedView {
 /// source or principal purges every derived entry and resets the
 /// focus list, so no data from the previous scope survives in
 /// the new view (AC1).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ShellState {
     scope: ExperienceScope,
     principal: String,
     cache: BTreeMap<String, CachedView>,
+    /// Running estimated cache bytes (HDB-307), kept in sync by
+    /// `put`/`purge_derived`; excluded from equality.
+    cache_bytes: usize,
+    /// Recency tick source (HDB-307); excluded from equality.
+    tick: std::cell::Cell<u64>,
     focus: FocusList,
 }
+
+impl PartialEq for ShellState {
+    fn eq(&self, other: &Self) -> bool {
+        self.scope == other.scope
+            && self.principal == other.principal
+            && self.cache == other.cache
+            && self.focus == other.focus
+    }
+}
+
+impl Eq for ShellState {}
 
 impl ShellState {
     /// A fresh shell for one scope and principal, empty and loading.
@@ -688,6 +741,8 @@ impl ShellState {
             scope,
             principal: principal.into(),
             cache: BTreeMap::new(),
+            cache_bytes: 0,
+            tick: std::cell::Cell::new(0),
             focus: FocusList::new_loading(),
         }
     }
@@ -721,30 +776,87 @@ impl ShellState {
         self.cache.len()
     }
 
+    /// Estimated derived-view bytes currently retained (HDB-307).
+    #[must_use]
+    pub fn cache_bytes(&self) -> usize {
+        self.cache_bytes
+    }
+
+    fn next_tick(&self) -> u64 {
+        let tick = self.tick.get() + 1;
+        self.tick.set(tick);
+        tick
+    }
+
     /// Caches one derived view under the current scope/principal.
+    ///
+    /// Bounded (HDB-307): at most [`SHELL_STATE_MAX_ENTRIES`]
+    /// entries and [`SHELL_STATE_MAX_BYTES`] estimated bytes are
+    /// retained; overflow evicts the least recently used entry.
+    /// An entry estimated above the byte bound alone is dropped
+    /// (any previous value under the key is removed).
     pub fn put(&mut self, key: impl Into<String>, payload: impl Into<String>) {
+        let key = key.into();
         let entry = CachedView {
             scope: self.scope.clone(),
             principal: self.principal.clone(),
             payload: payload.into(),
+            last_used: std::cell::Cell::new(self.next_tick()),
         };
-        self.cache.insert(key.into(), entry);
+        let estimated = entry.estimated_bytes(&key);
+        if let Some(previous) = self.cache.insert(key.clone(), entry) {
+            self.cache_bytes = self
+                .cache_bytes
+                .saturating_sub(previous.estimated_bytes(&key));
+        }
+        if estimated > SHELL_STATE_MAX_BYTES {
+            if let Some(removed) = self.cache.remove(&key) {
+                self.cache_bytes = self
+                    .cache_bytes
+                    .saturating_sub(removed.estimated_bytes(&key));
+            }
+            return;
+        }
+        self.cache_bytes += estimated;
+        self.evict_overflow();
+    }
+
+    fn evict_overflow(&mut self) {
+        while self.cache.len() > SHELL_STATE_MAX_ENTRIES
+            || self.cache_bytes > SHELL_STATE_MAX_BYTES
+        {
+            let Some((oldest_key, _)) = self
+                .cache
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used.get())
+                .map(|(key, entry)| (key.clone(), entry.last_used.get()))
+            else {
+                break;
+            };
+            if let Some(removed) = self.cache.remove(&oldest_key) {
+                self.cache_bytes = self
+                    .cache_bytes
+                    .saturating_sub(removed.estimated_bytes(&oldest_key));
+            }
+        }
     }
 
     /// Reads a cached view only when it was produced under the
-    /// current scope and principal.
+    /// current scope and principal. A hit refreshes recency.
     #[must_use]
     pub fn get(&self, key: &str) -> Option<&str> {
         let entry = self.cache.get(key)?;
         if entry.scope != self.scope || entry.principal != self.principal {
             return None;
         }
+        entry.last_used.set(self.next_tick());
         Some(entry.payload.as_str())
     }
 
     fn purge_derived(&mut self) -> usize {
         let purged = self.cache.len();
         self.cache.clear();
+        self.cache_bytes = 0;
         self.focus.set_loading();
         purged
     }
