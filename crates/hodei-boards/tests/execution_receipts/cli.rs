@@ -477,3 +477,207 @@ fn cli_replay_reconcile_and_readonly_state_across_processes() {
     assert_eq!(read_back["deliveryAttempts"], 0);
     let _ = fs::remove_dir_all(&fresh);
 }
+
+#[test]
+fn cli_s15_equivalent_request_reconcile_and_no_task_mutation() {
+    let root = unique_project("s15");
+    write_task(&root);
+    let before = fs::read(task_path(&root)).expect("task bytes");
+
+    // AC1: repeating an equivalent request preserves the exact identity and
+    // replays the same journal generation instead of minting a second request.
+    let first_issue = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(first_issue["replayed"], false);
+    let request_id = first_issue["request"]["requestId"]
+        .as_str()
+        .expect("requestId")
+        .to_string();
+
+    let repeated_issue = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(repeated_issue["replayed"], true);
+    assert_eq!(repeated_issue["request"]["requestId"], request_id);
+    assert_eq!(repeated_issue["generation"], first_issue["generation"]);
+
+    // AC1: lost response leaves unknown-result observable after restart.
+    let lost = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "deliver",
+            "TASK-1",
+            "--request",
+            &request_id,
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--lose-response",
+            "--json",
+        ],
+    );
+    assert_eq!(lost["delivery"]["responseLost"], true);
+    assert_eq!(lost["projection"]["state"], "unknown-result");
+    assert_eq!(lost["projection"]["unknownResult"], true);
+    assert_eq!(
+        lost["projection"]["receipts"]
+            .as_array()
+            .expect("receipts")
+            .len(),
+        0
+    );
+
+    let after_restart_unknown = cli_state(&root, &request_id);
+    assert_eq!(after_restart_unknown["requestId"], request_id);
+    assert_eq!(after_restart_unknown["state"], "unknown-result");
+    assert_eq!(after_restart_unknown["unknownResult"], true);
+    assert_eq!(after_restart_unknown["deliveryAttempts"], 1);
+
+    // AC1: reconcile consults before re-emitting and resolves the request.
+    let reconciled = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "reconcile",
+            "TASK-1",
+            "--request",
+            &request_id,
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(reconciled["reconcile"]["reconciled"], true);
+    assert_eq!(reconciled["reemitted"], true);
+    assert_eq!(reconciled["delivery"]["attempt"], 2);
+    assert_eq!(reconciled["harness"]["deliveries"], 1);
+    assert_eq!(reconciled["harness"]["effects"], 1);
+    assert_eq!(reconciled["projection"]["state"], "admitted");
+
+    // AC1 + AC2: after restart, state shows admitted and distinguishes request
+    // identity from receipt sequence ([1, 2]).
+    let admitted = cli_state(&root, &request_id);
+    assert_eq!(admitted["requestId"], request_id);
+    assert_eq!(admitted["state"], "admitted");
+    assert_eq!(admitted["unknownResult"], false);
+    assert_eq!(admitted["deliveryAttempts"], 2);
+    assert_eq!(admitted["currentResult"]["result"], "pass");
+    let sequences: Vec<u64> = admitted["receipts"]
+        .as_array()
+        .expect("receipts")
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry["receipt"]["requestId"], request_id);
+            entry["receipt"]["sequence"].as_u64().expect("sequence")
+        })
+        .collect();
+    assert_eq!(sequences, vec![1, 2]);
+
+    // AC2: re-delivering in a fresh process does not duplicate receipts or effects.
+    let dup_deliver = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "deliver",
+            "TASK-1",
+            "--request",
+            &request_id,
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(dup_deliver["delivery"]["attempt"], 2);
+    assert_eq!(dup_deliver["harness"]["deliveries"], 0);
+    assert_eq!(dup_deliver["harness"]["effects"], 0);
+    assert!(dup_deliver["delivery"]["verdicts"]
+        .as_array()
+        .expect("verdicts")
+        .iter()
+        .all(|v| v["verdict"] == "duplicate"));
+    let dup_sequences: Vec<u64> = dup_deliver["projection"]["receipts"]
+        .as_array()
+        .expect("receipts")
+        .iter()
+        .map(|entry| entry["receipt"]["sequence"].as_u64().expect("sequence"))
+        .collect();
+    assert_eq!(dup_sequences, vec![1, 2]);
+
+    // AC1: a second reconcile after receipts are stored is a no-op observation.
+    let reconcile_again = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "reconcile",
+            "TASK-1",
+            "--request",
+            &request_id,
+            "--actor",
+            "alice",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    assert_eq!(reconcile_again["reconcile"]["reconciled"], true);
+    assert_eq!(reconcile_again["reemitted"], false);
+    assert_eq!(reconcile_again["projection"]["deliveryAttempts"], 2);
+
+    // AC2: result receipt never changes task status or acceptance criterion state.
+    assert_eq!(fs::read(task_path(&root)).expect("after"), before);
+    let view = run_bin(&root, &["task", "view", "TASK-1", "--plain"]);
+    assert_eq!(
+        view.status.code(),
+        Some(0),
+        "task view stderr: {}",
+        String::from_utf8_lossy(&view.stderr)
+    );
+    let view_text = String::from_utf8_lossy(&view.stdout);
+    assert!(
+        view_text.contains("Status: ○ To Do") || view_text.contains("To Do"),
+        "unexpected task view status: {view_text}"
+    );
+    assert!(
+        view_text.contains("- [ ] #1") || !view_text.contains("[x] #1"),
+        "acceptance criterion should remain unchecked: {view_text}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
