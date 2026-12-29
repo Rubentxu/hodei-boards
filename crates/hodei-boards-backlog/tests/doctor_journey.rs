@@ -407,3 +407,193 @@ fn doctor_cleanup_requires_confirmation_and_repeat_is_noop() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn doctor_diagnose_full_detects_ambiguous_keys_omissions_and_broken_relations_without_writes() {
+    let (root, project) = temp_project("full-findings");
+    // Ambiguous task keys.
+    write_fixture(&root, "backlog/tasks/task-1 - First.md", FIRST);
+    write_fixture(&root, "backlog/tasks/task-1 - Second.md", SECOND);
+    // Self-dependency.
+    write_fixture(
+        &root,
+        "backlog/tasks/task-3 - Self.md",
+        "---\nid: TASK-3\ntitle: Self\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-03T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-3\n---\n\n## Description\n\nSelf dep.\n",
+    );
+    // Dependency cycle (TASK-4 <-> TASK-5).
+    write_fixture(
+        &root,
+        "backlog/tasks/task-4 - Cycle A.md",
+        "---\nid: TASK-4\ntitle: Cycle A\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-04T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-5\n---\n\n## Description\n\nCycle A.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/tasks/task-5 - Cycle B.md",
+        "---\nid: TASK-5\ntitle: Cycle B\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-05T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-4\n---\n\n## Description\n\nCycle B.\n",
+    );
+    // Broken (missing) dependency + terminal cleanup candidate.
+    write_fixture(
+        &root,
+        "backlog/tasks/task-6 - Broken Dep.md",
+        "---\nid: TASK-6\ntitle: Broken Dep\nstatus: Done\nassignee: []\ncreated_date: '2020-01-01T00:00:00Z'\nlabels: []\ndependencies:\n  - TASK-999\n---\n\n## Description\n\nBroken dep.\n",
+    );
+    // Omission: unparseable task document (no frontmatter).
+    write_fixture(
+        &root,
+        "backlog/tasks/task-7 - Broken.md",
+        "not valid frontmatter at all\n",
+    );
+    // Ambiguous document keys + missing document id.
+    write_fixture(
+        &root,
+        "backlog/docs/doc-1 - Alpha.md",
+        "---\nid: doc-1\ntitle: Alpha\n---\n\nAlpha.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/docs/doc-1 - Beta.md",
+        "---\nid: doc-1\ntitle: Beta\n---\n\nBeta.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/docs/doc-missing.md",
+        "---\ntitle: No Id\n---\n\nMissing id.\n",
+    );
+    // Ambiguous decision keys + missing decision id.
+    write_fixture(
+        &root,
+        "backlog/decisions/dec-1 - One.md",
+        "---\nid: dec-1\ntitle: One\n---\n\nOne.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/decisions/dec-1 - Two.md",
+        "---\nid: dec-1\ntitle: Two\n---\n\nTwo.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/decisions/dec-missing.md",
+        "---\ntitle: No Id\n---\n\nMissing id.\n",
+    );
+    // Ambiguous draft keys + drifted draft.
+    write_fixture(
+        &root,
+        "backlog/drafts/draft-1 - A.md",
+        "---\nid: draft-1\ntitle: A\n---\n\nA.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/drafts/draft-1 - B.md",
+        "---\nid: draft-1\ntitle: B\n---\n\nB.\n",
+    );
+    write_fixture(
+        &root,
+        "backlog/drafts/draft-2 - Drifted.md",
+        "---\nid: draft-9\ntitle: Drifted\n---\n\nDrifted.\n",
+    );
+
+    let handlers = DoctorHandlers::new(project.clone());
+    let before = tree(&root);
+
+    let diagnosis = handlers.diagnose_full(0);
+    let direct_report = handlers.diagnose().expect("direct diagnose");
+
+    // Parity with `doctor` on the same corpus, with zero writes.
+    assert_eq!(diagnosis.report, direct_report);
+    assert!(!diagnosis.healthy);
+    assert!(diagnosis.error.is_none());
+    assert!(!diagnosis.reasons.is_empty());
+    assert_eq!(diagnosis.cleanup_candidates, vec!["TASK-6".to_string()]);
+    assert!(diagnosis.repair_preview.is_some());
+
+    // Ambiguous keys.
+    assert_eq!(diagnosis.report.duplicate_tasks.len(), 1);
+    assert_eq!(diagnosis.report.duplicate_documents.len(), 1);
+    assert_eq!(diagnosis.report.duplicate_decisions.len(), 1);
+    assert_eq!(diagnosis.report.duplicate_drafts.len(), 1);
+
+    // Omissions & drifted identities.
+    assert_eq!(diagnosis.report.missing_document_ids.len(), 1);
+    assert_eq!(diagnosis.report.missing_decision_ids.len(), 1);
+    assert_eq!(diagnosis.report.unreadable_tasks.len(), 1);
+    assert_eq!(diagnosis.report.drifted_drafts.len(), 1);
+
+    // Broken relations.
+    assert_eq!(diagnosis.report.self_dependencies.len(), 1);
+    assert_eq!(diagnosis.report.dependency_cycles.len(), 1);
+    assert_eq!(diagnosis.report.missing_dependencies.len(), 1);
+    assert_eq!(diagnosis.report.missing_dependencies[0].task_id, "TASK-6");
+    assert_eq!(
+        diagnosis.report.missing_dependencies[0].dependency,
+        "TASK-999"
+    );
+
+    // Zero filesystem changes.
+    assert_eq!(tree(&root), before, "full diagnosis writes nothing");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn doctor_apply_repair_cancels_when_corpus_changes_after_preview() {
+    let (root, project) = temp_project("changed-after-preview");
+    write_fixture(&root, "backlog/tasks/task-1 - First.md", FIRST);
+    write_fixture(&root, "backlog/tasks/task-1 - Second.md", SECOND);
+    let handlers = DoctorHandlers::new(project.clone());
+
+    let plan = handlers.preview_repair().expect("preview");
+    assert!(plan.repairable());
+    assert_eq!(plan.changes.len(), 1);
+
+    // Another file takes the target ID after the preview: source bytes of
+    // task-1 - Second.md did not change, yet the plan fingerprint shifted.
+    write_fixture(
+        &root,
+        "backlog/tasks/task-2 - Interloper.md",
+        "---\nid: TASK-2\ntitle: Interloper\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-05T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nTaken.\n",
+    );
+    let after_interloper = tree(&root);
+
+    let err = handlers
+        .apply_repair(&plan)
+        .expect_err("repair must cancel when fingerprint changed");
+    assert!(
+        matches!(err, hodei_boards_backlog::doctor::DoctorError::Changed { .. }),
+        "expected DoctorError::Changed, got: {err}"
+    );
+    assert_eq!(
+        tree(&root),
+        after_interloper,
+        "cancelled repair writes nothing"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn doctor_read_failure_never_reports_healthy() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (root, project) = temp_project("read-failure");
+    write_fixture(&root, "backlog/tasks/task-1 - First.md", FIRST);
+    let tasks_dir = root.join("backlog/tasks");
+    fs::set_permissions(&tasks_dir, fs::Permissions::from_mode(0o000))
+        .expect("remove read permission");
+
+    let handlers = DoctorHandlers::new(project);
+    let diagnosis = handlers.diagnose_full(0);
+
+    fs::set_permissions(&tasks_dir, fs::Permissions::from_mode(0o755))
+        .expect("restore read permission");
+
+    assert!(!diagnosis.healthy, "read failure must never report healthy");
+    assert!(diagnosis.error.is_some(), "read failure must carry error");
+    assert!(
+        !diagnosis.reasons.is_empty(),
+        "read failure must explain why it is not healthy"
+    );
+    assert!(diagnosis.repair_preview.is_none());
+
+    let _ = fs::remove_dir_all(&root);
+}

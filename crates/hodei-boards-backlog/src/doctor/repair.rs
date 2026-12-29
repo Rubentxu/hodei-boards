@@ -314,33 +314,39 @@ pub fn preview_repair(project: &ProjectContext) -> Result<RepairPlan, DoctorErro
     let (moves, blocked) = archived_task_moves(project, &records);
     plan.archived_moves = moves;
     plan.blocked_reasons.extend(blocked);
-    plan.source_digests = plan_source_digests(project, &plan);
+    plan.source_digests = plan_source_digests(project, &plan)?;
     plan.fingerprint = plan_fingerprint(&plan);
     Ok(plan)
 }
 
 /// The digest of every source a plan touches, in the order the plan applies them.
-fn plan_source_digests(project: &ProjectContext, plan: &RepairPlan) -> Vec<(String, String)> {
+fn plan_source_digests(
+    project: &ProjectContext,
+    plan: &RepairPlan,
+) -> Result<Vec<(String, String)>, DoctorError> {
     let mut digests = Vec::new();
     for change in &plan.changes {
         digests.push((
             change.source_path.clone(),
-            file_digest(project, &change.source_path),
+            file_digest(project, &change.source_path)?,
         ));
     }
     for movement in &plan.archived_moves {
         digests.push((
             movement.source_path.clone(),
-            file_digest(project, &movement.source_path),
+            file_digest(project, &movement.source_path)?,
         ));
     }
-    digests
+    Ok(digests)
 }
 
-/// The digest of one corpus file, or of no bytes when the file cannot be read.
-fn file_digest(project: &ProjectContext, relative_path: &str) -> String {
-    let bytes = fs::read(project.root.join(relative_path)).unwrap_or_default();
-    sha256_hex(&bytes)
+/// The digest of one corpus file.
+fn file_digest(project: &ProjectContext, relative_path: &str) -> Result<String, DoctorError> {
+    let bytes = fs::read(project.root.join(relative_path)).map_err(|error| DoctorError::Io {
+        path: relative_path.to_string(),
+        message: error.to_string(),
+    })?;
+    Ok(sha256_hex(&bytes))
 }
 
 /// The digest of the whole plan, so a corpus change that would alter any
@@ -414,11 +420,19 @@ pub fn apply_repair(
     plan: &RepairPlan,
 ) -> Result<RepairOutcome, DoctorError> {
     let prefix = project.config.task_prefix.as_deref().unwrap_or("task");
-    let current_sources = plan_source_digests(project, plan);
+    let current_sources = plan_source_digests(project, plan)?;
     if current_sources != plan.source_digests {
         return Err(DoctorError::Changed {
             path: changed_source(&plan.source_digests, &current_sources),
         });
+    }
+    if !plan.fingerprint.is_empty() {
+        let current_plan = preview_repair(project)?;
+        if current_plan.fingerprint != plan.fingerprint {
+            return Err(DoctorError::Changed {
+                path: "<corpus>".to_string(),
+            });
+        }
     }
     let create_guard = acquire_create_lock(project).map_err(|error| DoctorError::Lock { error })?;
     let mut outcome = RepairOutcome::default();

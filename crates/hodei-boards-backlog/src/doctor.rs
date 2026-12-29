@@ -66,6 +66,15 @@ pub struct SelfDependency {
     pub dependency: String,
 }
 
+/// A task that lists a dependency that does not exist in the corpus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingDependency {
+    /// Canonical identity of the task holding the broken reference.
+    pub task_id: String,
+    /// Dependency exactly as the record spells it.
+    pub dependency: String,
+}
+
 /// A draft whose frontmatter identity disagrees with its file name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DriftedDraft {
@@ -123,6 +132,8 @@ pub struct DoctorReport {
     pub self_dependencies: Vec<SelfDependency>,
     /// Dependency cycles found in the task graph.
     pub dependency_cycles: Vec<Vec<String>>,
+    /// Tasks that depend on an identity not present in the corpus.
+    pub missing_dependencies: Vec<MissingDependency>,
     /// Documents sharing one identity.
     pub duplicate_documents: Vec<DuplicateIdGroup>,
     /// Documents without an identity in their frontmatter.
@@ -160,6 +171,7 @@ impl DoctorReport {
             || !self.unreadable_tasks.is_empty()
             || !self.self_dependencies.is_empty()
             || !self.dependency_cycles.is_empty()
+            || !self.missing_dependencies.is_empty()
             || !self.duplicate_documents.is_empty()
             || !self.missing_document_ids.is_empty()
             || !self.unreadable_documents.is_empty()
@@ -169,6 +181,13 @@ impl DoctorReport {
             || !self.duplicate_drafts.is_empty()
             || !self.drifted_drafts.is_empty()
             || !self.unreadable_drafts.is_empty()
+            || self.reserved_task_prefix.is_some()
+    }
+
+    /// Whether the corpus is free of findings and archived-outside records.
+    #[must_use]
+    pub fn is_healthy(&self) -> bool {
+        !self.has_findings() && !self.has_archived_outside()
     }
 
     /// Whether the report holds archived task files outside the archive folder.
@@ -245,6 +264,25 @@ impl Default for CleanupRequest {
             dry_run: false,
         }
     }
+}
+
+/// Structured read-only diagnosis combining findings, repair preview and cleanup preview.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DoctorDiagnosis {
+    /// Whether the corpus has no findings, no archived-outside moves and no read errors.
+    pub healthy: bool,
+    /// Corpus scopes inspected during the diagnosis.
+    pub scope: Vec<String>,
+    /// Human-readable reasons why the corpus is not healthy (empty when healthy).
+    pub reasons: Vec<String>,
+    /// Raw findings report produced by `diagnose`.
+    pub report: DoctorReport,
+    /// Read-only repair plan preview, present when the corpus could be read.
+    pub repair_preview: Option<RepairPlan>,
+    /// Terminal task IDs selected by the read-only cleanup preview.
+    pub cleanup_candidates: Vec<String>,
+    /// Read error encountered while diagnosing or previewing, if any.
+    pub error: Option<String>,
 }
 
 /// The effect of a cleanup run.
@@ -343,6 +381,70 @@ impl DoctorHandlers {
     /// Returns the typed error when a directory of the corpus cannot be read.
     pub fn diagnose(&self) -> Result<DoctorReport, DoctorError> {
         diagnose::diagnose(&self.project)
+    }
+
+    /// Runs the full read-only diagnosis, combining `diagnose`, `preview_repair`
+    /// and `select_cleanup_candidates` without modifying any file.
+    ///
+    /// A read failure never reports `healthy: true`; instead it records the
+    /// error in `error` and `reasons` and sets `healthy` to `false`.
+    #[must_use]
+    pub fn diagnose_full(&self, cleanup_age_days: u32) -> DoctorDiagnosis {
+        let scope = vec![
+            "tasks".to_string(),
+            "archived_tasks".to_string(),
+            "completed_tasks".to_string(),
+            "docs".to_string(),
+            "decisions".to_string(),
+            "drafts".to_string(),
+        ];
+        let report = match self.diagnose() {
+            Ok(report) => report,
+            Err(error) => {
+                let message = error.to_string();
+                return DoctorDiagnosis {
+                    healthy: false,
+                    scope,
+                    reasons: vec![message.clone()],
+                    report: DoctorReport::default(),
+                    repair_preview: None,
+                    cleanup_candidates: Vec::new(),
+                    error: Some(message),
+                };
+            }
+        };
+        let mut reasons = collect_diagnosis_reasons(&report);
+        let mut error = None;
+        let repair_preview = match self.preview_repair() {
+            Ok(plan) => Some(plan),
+            Err(preview_error) => {
+                let message = preview_error.to_string();
+                reasons.push(format!("repair preview failed: {message}"));
+                error = Some(message);
+                None
+            }
+        };
+        let cleanup_candidates = match self.select_cleanup_candidates(cleanup_age_days) {
+            Ok(candidates) => candidates,
+            Err(cleanup_error) => {
+                let message = cleanup_error.to_string();
+                reasons.push(format!("cleanup preview failed: {message}"));
+                if error.is_none() {
+                    error = Some(message);
+                }
+                Vec::new()
+            }
+        };
+        let healthy = report.is_healthy() && error.is_none();
+        DoctorDiagnosis {
+            healthy,
+            scope,
+            reasons,
+            report,
+            repair_preview,
+            cleanup_candidates,
+            error,
+        }
     }
 
     /// Builds the repair plan for the current corpus, without writing anything.
@@ -531,9 +633,23 @@ fn read_task_records(
                 });
                 continue;
             };
-            let Ok(task) = parse_task(&text, Some(&path)) else {
-                continue;
+            let task = match parse_task(&text, Some(&path)) {
+                Ok(task) => task,
+                Err(error) => {
+                    report.unreadable_tasks.push(UnreadableRecord {
+                        path: relative_path,
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
             };
+            if frontmatter_id(&text).is_none_or(|id| id.trim().is_empty()) {
+                report.unreadable_tasks.push(UnreadableRecord {
+                    path: relative_path,
+                    reason: "task file is missing an id in frontmatter".to_string(),
+                });
+                continue;
+            }
             records.push(TaskRecord {
                 canonical_id: canonical_task_id(&task.id, prefix),
                 id: task.id,
@@ -596,4 +712,111 @@ fn archived_task_moves(
         }
     }
     (moves, blocked)
+}
+
+/// Builds concise human-readable reasons for every finding in a report.
+fn collect_diagnosis_reasons(report: &DoctorReport) -> Vec<String> {
+    let mut reasons = Vec::new();
+    if let Some(prefix) = &report.reserved_task_prefix {
+        reasons.push(format!(
+            "task prefix \"{prefix}\" collides with a reserved prefix"
+        ));
+    }
+    if !report.duplicate_tasks.is_empty() {
+        reasons.push(format!(
+            "{} duplicate task ID group(s)",
+            report.duplicate_tasks.len()
+        ));
+    }
+    if !report.unreadable_tasks.is_empty() {
+        reasons.push(format!(
+            "{} unreadable task file(s)",
+            report.unreadable_tasks.len()
+        ));
+    }
+    if !report.self_dependencies.is_empty() {
+        reasons.push(format!(
+            "{} self-referential dependency(ies)",
+            report.self_dependencies.len()
+        ));
+    }
+    if !report.dependency_cycles.is_empty() {
+        reasons.push(format!(
+            "{} dependency cycle(s)",
+            report.dependency_cycles.len()
+        ));
+    }
+    if !report.missing_dependencies.is_empty() {
+        reasons.push(format!(
+            "{} missing dependency reference(s)",
+            report.missing_dependencies.len()
+        ));
+    }
+    if !report.duplicate_documents.is_empty() {
+        reasons.push(format!(
+            "{} duplicate document ID group(s)",
+            report.duplicate_documents.len()
+        ));
+    }
+    if !report.missing_document_ids.is_empty() {
+        reasons.push(format!(
+            "{} document(s) missing an id",
+            report.missing_document_ids.len()
+        ));
+    }
+    if !report.unreadable_documents.is_empty() {
+        reasons.push(format!(
+            "{} unreadable document file(s)",
+            report.unreadable_documents.len()
+        ));
+    }
+    if !report.duplicate_decisions.is_empty() {
+        reasons.push(format!(
+            "{} duplicate decision ID group(s)",
+            report.duplicate_decisions.len()
+        ));
+    }
+    if !report.missing_decision_ids.is_empty() {
+        reasons.push(format!(
+            "{} decision(s) missing an id",
+            report.missing_decision_ids.len()
+        ));
+    }
+    if !report.unreadable_decisions.is_empty() {
+        reasons.push(format!(
+            "{} unreadable decision file(s)",
+            report.unreadable_decisions.len()
+        ));
+    }
+    if !report.duplicate_drafts.is_empty() {
+        reasons.push(format!(
+            "{} duplicate draft ID group(s)",
+            report.duplicate_drafts.len()
+        ));
+    }
+    if !report.drifted_drafts.is_empty() {
+        reasons.push(format!(
+            "{} drifted draft file(s)",
+            report.drifted_drafts.len()
+        ));
+    }
+    if !report.unreadable_drafts.is_empty() {
+        reasons.push(format!(
+            "{} unreadable draft file(s)",
+            report.unreadable_drafts.len()
+        ));
+    }
+    if !report.archived_outside.is_empty() {
+        reasons.push(format!(
+            "{} archived task file(s) outside archive folder",
+            report.archived_outside.len()
+        ));
+    }
+    if !report.blocked_archived.is_empty() {
+        reasons.push(format!(
+            "{} archived task move(s) blocked by existing target",
+            report.blocked_archived.len()
+        ));
+    }
+    reasons
 }
