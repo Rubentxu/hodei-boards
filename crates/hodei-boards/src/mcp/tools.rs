@@ -37,6 +37,7 @@ use hodei_boards_backlog::task;
 
 use super::resources;
 use super::schemas;
+use crate::milestone_presentation::present_rename_outcome;
 
 /// Tool metadata captured from the pinned oracle.
 const CATALOG: &str = include_str!("../../assets/mcp/tools.json");
@@ -2026,46 +2027,17 @@ fn milestone_rename(project: &ProjectContext, args: &Map<String, Value>) -> Valu
     };
     match milestones::rename_milestone(project, &from, &to, &options) {
         Ok(outcome) => {
-            if let Some(message) = outcome.unchanged_message.as_deref() {
-                return text_result(message);
-            }
-            let mut lines: Vec<String> = Vec::new();
-            if outcome.title_changed {
-                lines.push(format!(
-                    "Renamed milestone \"{}\" ({}) \u{2192} \"{}\" ({}).",
-                    outcome.previous_title, outcome.id, outcome.title, outcome.id
-                ));
-            }
-            if outcome.due_date_changed {
-                match outcome
-                    .due_date
-                    .as_deref()
-                    .filter(|value| !value.trim().is_empty())
-                {
-                    Some(due) => {
-                        lines.push(format!("Due: {}", format_utc_date_for_display(due, false)))
-                    }
-                    None => lines.push("Cleared milestone due date.".to_string()),
-                }
-            }
-            if outcome.updated_tasks {
-                let count = outcome.updated_task_ids.len();
-                lines.push(format!(
-                    "Updated {count} local task{}: {}",
-                    if count == 1 { "" } else { "s" },
-                    format_task_id_list(&outcome.updated_task_ids)
-                ));
-            } else if outcome.title_changed {
-                lines.push("Skipped updating tasks (updateTasks=false).".to_string());
-            }
-            if outcome.source_path != outcome.target_path {
-                lines.push(format!(
-                    "Renamed milestone file: {} -> {}",
-                    outcome.source_path.display(),
-                    outcome.target_path.display()
-                ));
-            }
-            text_result(lines.join("\n"))
+            let due_date_display = outcome
+                .due_date
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(|due| format_utc_date_for_display(due, false));
+            let task_list_display = format_task_id_list(&outcome.updated_task_ids);
+            text_result(present_rename_outcome(
+                &outcome,
+                due_date_display,
+                &task_list_display,
+            ))
         }
         Err(error) => milestone_error_result(error),
     }

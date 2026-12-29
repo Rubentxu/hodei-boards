@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use crate::milestone_presentation::present_rename_outcome;
 use crate::task_edit_command::{
     parse_task_edit_args, parse_task_edit_indexes, validate_task_edit, TaskEditMode,
 };
@@ -6572,41 +6573,12 @@ fn milestone_rename(args: &[String]) -> ExitCode {
     };
     match rename_milestone(&project, &positionals[0], &positionals[1], &options) {
         Ok(outcome) => {
-            if let Some(message) = outcome.unchanged_message {
-                println!("{message}");
-                return ExitCode::SUCCESS;
-            }
-            let mut lines: Vec<String> = Vec::new();
-            if outcome.title_changed {
-                lines.push(format!(
-                    "Renamed milestone \"{}\" ({}) → \"{}\" ({}).",
-                    outcome.previous_title, outcome.id, outcome.title, outcome.id
-                ));
-            }
-            if outcome.due_date_changed {
-                match &outcome.due_date {
-                    Some(due) => lines.push(format!("Due: {due}")),
-                    None => lines.push("Cleared milestone due date.".to_string()),
-                }
-            }
-            if outcome.updated_tasks {
-                let count = outcome.updated_task_ids.len();
-                let plural = if count == 1 { "" } else { "s" };
-                lines.push(format!(
-                    "Updated {count} local task{plural}: {}",
-                    format_task_id_summary(&outcome.updated_task_ids)
-                ));
-            } else if outcome.title_changed {
-                lines.push("Skipped updating tasks (updateTasks=false).".to_string());
-            }
-            if outcome.source_path != outcome.target_path {
-                lines.push(format!(
-                    "Renamed milestone file: {} -> {}",
-                    outcome.source_path.display(),
-                    outcome.target_path.display()
-                ));
-            }
-            println!("{}", lines.join("\n"));
+            let message = present_rename_outcome(
+                &outcome,
+                outcome.due_date.clone(),
+                &format_task_id_summary(&outcome.updated_task_ids),
+            );
+            println!("{message}");
             ExitCode::SUCCESS
         }
         Err(error) => fail(&error.to_string()),

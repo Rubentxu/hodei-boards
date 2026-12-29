@@ -99,6 +99,10 @@ pub mod hosted_claims;
 /// confinement and safe rendering for untrusted content (HDB-33).
 pub mod hosted_isolation;
 pub mod interfaces;
+/// Private shared presentation of milestone rename outcomes
+/// (HDB-272): CLI, local API and MCP supply their due-date and
+/// task-list renderings; the branch structure lives here once.
+pub(crate) mod milestone_presentation;
 /// MCP stdio server for the project surface.
 pub mod mcp;
 /// Multi-project portfolio use cases (HDB-41 / UX-03).
