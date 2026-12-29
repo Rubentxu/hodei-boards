@@ -469,8 +469,9 @@ pub async fn post_webmcp_session_revoke(
 
 /// Records the user's explicit consent for one exact mutation call.
 /// Nothing is written here; the permit only authorizes the matching
-/// execute call, once. An explicit refusal answers 403 and grants
-/// nothing.
+/// execute call, once. Anything other than an explicit boolean
+/// `consented: true` (missing, non-boolean or `false`) answers 403
+/// and grants nothing.
 pub async fn post_webmcp_consent(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
@@ -500,7 +501,11 @@ pub async fn post_webmcp_consent(
     if !tool_is_mutating(tool) {
         return error_response(StatusCode::BAD_REQUEST, "tool does not require consent");
     }
-    if object.get("consented").and_then(Value::as_bool) == Some(false) {
+    // Consent is strict: only an explicit boolean `true` grants a
+    // permit. A missing field, a non-boolean value or `false` all
+    // deny without writing (an absent field must never default to
+    // consent).
+    if object.get("consented").and_then(Value::as_bool) != Some(true) {
         state.hosted_audit(&context, "webmcp.consent", "denied");
         return json_response(
             StatusCode::FORBIDDEN,

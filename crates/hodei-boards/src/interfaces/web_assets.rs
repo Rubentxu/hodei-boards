@@ -287,6 +287,14 @@ mod tests {
         assert!(shim.contains("/api/webmcp/consent"));
         assert!(shim.contains("/api/webmcp/session/revoke"));
         assert!(shim.contains("webmcp-consent-confirm"));
+        // Fail-closed interception verification (HDB-288 review B1)
+        // and the explicit hosted-unauthenticated degradation are
+        // part of the served contract, not silent fallbacks.
+        assert!(shim.contains("wrappersActive"));
+        assert!(shim.contains("__hodeiWebmcpState"));
+        assert!(shim.contains("degraded-interception"));
+        assert!(shim.contains("degraded-unauthenticated"));
+        assert!(shim.contains("neutralizeSurface"));
         // No credential material embedded in the served script.
         for needle in ["Bearer ", "password", "secret"] {
             assert!(

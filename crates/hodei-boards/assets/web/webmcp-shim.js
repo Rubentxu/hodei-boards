@@ -22,7 +22,20 @@
 //   through `navigator.modelContext.registerTool`. This shim loads
 //   before the deferred bundle module and intercepts those managed
 //   registrations, substituting the consent-gated bridge execution
-//   so no mutation path bypasses consent.
+//   so no mutation path bypasses consent. The interception is
+//   verified by read-back identity after installation; if it cannot
+//   be proven active the bridge fails closed: no tool session is
+//   created, no bridge tool is registered, the registration surface
+//   is neutralized where possible so the bundle offers no tool
+//   mutations either, and the degraded state is published
+//   (`window.__hodeiWebmcpState`, `data-hodei-webmcp` on <html> and
+//   a visible badge) without breaking the habitual GUI.
+// - Hosted deployments authenticate per request with an access
+//   token the page never holds (the bundle sends no Authorization header and
+//   no credential source exists in-page; inventing a second channel
+//   is out of scope). When the bridge session is rejected with
+//   401/403 the shim therefore stays explicitly disabled
+//   (`degraded-unauthenticated` + badge) instead of inert silence.
 (function () {
   "use strict";
 
@@ -37,6 +50,8 @@
   var originalRegisterTools = null;
   var intercepted = {};
   var registered = false;
+  var interceptionVerified = false;
+  var bridgeState = null;
 
   function supportedModelContext() {
     try {
@@ -53,6 +68,54 @@
     } catch (err) {
       return null;
     }
+  }
+
+  // Explicit bridge state, observable without breaking the GUI:
+  // `unsupported` (no WebMCP in this browser), `active` (verified
+  // interception + bridge session path available),
+  // `degraded-interception` (registration surface could not be
+  // proven consent-gated) and `degraded-unauthenticated` (hosted
+  // deployment rejected the bridge session; see header). Degraded
+  // states also render a small visible badge once a body exists.
+  function publishState(state) {
+    bridgeState = state;
+    try {
+      window.__hodeiWebmcpState = state;
+    } catch (err) {}
+    try {
+      if (document.documentElement) {
+        document.documentElement.setAttribute("data-hodei-webmcp", state);
+      }
+    } catch (err) {}
+    if (state === "degraded-interception" || state === "degraded-unauthenticated") {
+      showDegradedBadge(state);
+    }
+  }
+
+  function showDegradedBadge(state) {
+    var ensure = function () {
+      try {
+        if (document.querySelector('[data-testid="webmcp-degraded"]')) return;
+        var badge = document.createElement("div");
+        badge.setAttribute("data-testid", "webmcp-degraded");
+        badge.setAttribute("role", "status");
+        badge.textContent =
+          state === "degraded-unauthenticated"
+            ? "WebMCP tools are disabled: this deployment requires a sign-in the page cannot present."
+            : "WebMCP tools are disabled: tool registration could not be verified.";
+        badge.style.cssText =
+          "position:fixed;left:12px;bottom:12px;z-index:9999;padding:8px 12px;" +
+          "border-radius:8px;background:#111827;color:#fff;font:13px sans-serif";
+        if (document.body) document.body.appendChild(badge);
+      } catch (err) {}
+    };
+    try {
+      if (typeof document !== "undefined" && document.body) {
+        ensure();
+      } else if (typeof document !== "undefined") {
+        document.addEventListener("DOMContentLoaded", ensure, { once: true });
+      }
+    } catch (err) {}
   }
 
   function textResult(value, isError) {
@@ -141,6 +204,7 @@
     revoked = true;
     sessionToken = null;
     registered = false;
+    publishState("revoked");
     unregisterTools();
   }
 
@@ -348,62 +412,179 @@
     }
   }
 
+  function makeWrappers(mc) {
+    var wrappers = {};
+    if (originalRegisterTool) {
+      wrappers.registerTool = function (tool) {
+        try {
+          if (tool && MANAGED_TOOLS.indexOf(tool.name) !== -1) {
+            intercepted[tool.name] = tool;
+            return;
+          }
+        } catch (err) {}
+        return originalRegisterTool.call(mc, tool);
+      };
+    }
+    if (originalRegisterTools) {
+      wrappers.registerTools = function (tools) {
+        var passthrough = [];
+        (tools || []).forEach(function (tool) {
+          if (tool && MANAGED_TOOLS.indexOf(tool.name) !== -1) {
+            intercepted[tool.name] = tool;
+          } else {
+            passthrough.push(tool);
+          }
+        });
+        if (passthrough.length > 0) {
+          return originalRegisterTools.call(mc, passthrough);
+        }
+        return undefined;
+      };
+    }
+    return wrappers;
+  }
+
+  // Read-back identity check: interception counts as active only
+  // when every originally present registration method now reads
+  // back as exactly the wrapper installed above. An assignment
+  // that silently did not take effect (or threw under strict
+  // mode) leaves the bundle's own tools able to mutate without
+  // consent or generation checks, so it must never pass.
+  function wrappersActive(mc, wrappers) {
+    try {
+      if (originalRegisterTool && mc.registerTool !== wrappers.registerTool) {
+        return false;
+      }
+      if (originalRegisterTools && mc.registerTools !== wrappers.registerTools) {
+        return false;
+      }
+      return !!(originalRegisterTool || originalRegisterTools);
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // Fail-closed last resort when no wrapper can be proven active:
+  // hide the registration surface from the bundle (preferred) or
+  // swallow registrations at the methods, so the page offers no
+  // tool mutations at all. The habitual GUI is unaffected either
+  // way; only the WebMCP tool surface disappears.
+  function neutralizeSurface(mc) {
+    try {
+      Object.defineProperty(navigator, "modelContext", {
+        value: undefined,
+        writable: true,
+        configurable: true,
+      });
+      if (navigator.modelContext === undefined) return;
+    } catch (err) {}
+    var swallow = function () {
+      return undefined;
+    };
+    if (originalRegisterTool) {
+      try {
+        Object.defineProperty(mc, "registerTool", {
+          value: swallow,
+          writable: true,
+          configurable: true,
+        });
+      } catch (err) {}
+    }
+    if (originalRegisterTools) {
+      try {
+        Object.defineProperty(mc, "registerTools", {
+          value: swallow,
+          writable: true,
+          configurable: true,
+        });
+      } catch (err) {}
+    }
+  }
+
   function installInterception(mc) {
     modelContext = mc;
     originalRegisterTool =
       typeof mc.registerTool === "function" ? mc.registerTool : null;
     originalRegisterTools =
       typeof mc.registerTools === "function" ? mc.registerTools : null;
+    var wrappers = makeWrappers(mc);
 
-    // Each assignment is guarded on its own: a non-writable
-    // registration surface must not abort init (strict-mode
-    // assignment to a read-only property throws). Without
-    // interception the bundle keeps its own HDB-59 tools over the
-    // same authenticated GUI API; the bridge tools still register
-    // directly at init.
-    if (originalRegisterTool) {
+    if (wrappers.registerTool) {
       try {
-        mc.registerTool = function (tool) {
-          try {
-            if (tool && MANAGED_TOOLS.indexOf(tool.name) !== -1) {
-              intercepted[tool.name] = tool;
-              return;
-            }
-          } catch (err) {}
-          return originalRegisterTool.call(mc, tool);
-        };
+        mc.registerTool = wrappers.registerTool;
       } catch (err) {}
     }
-    if (originalRegisterTools) {
+    if (wrappers.registerTools) {
       try {
-        mc.registerTools = function (tools) {
-          var passthrough = [];
-          (tools || []).forEach(function (tool) {
-            if (tool && MANAGED_TOOLS.indexOf(tool.name) !== -1) {
-              intercepted[tool.name] = tool;
-            } else {
-              passthrough.push(tool);
-            }
-          });
-          if (passthrough.length > 0) {
-            return originalRegisterTools.call(mc, passthrough);
-          }
-          return undefined;
-        };
+        mc.registerTools = wrappers.registerTools;
       } catch (err) {}
     }
+    if (wrappersActive(mc, wrappers)) {
+      interceptionVerified = true;
+      publishState("active");
+      return true;
+    }
+    // Second attempt via defineProperty: covers surfaces that
+    // reject plain assignment in strict mode (writable:false) but
+    // still allow redefinition (configurable:true).
+    if (wrappers.registerTool) {
+      try {
+        Object.defineProperty(mc, "registerTool", {
+          value: wrappers.registerTool,
+          writable: true,
+          configurable: true,
+        });
+      } catch (err) {}
+    }
+    if (wrappers.registerTools) {
+      try {
+        Object.defineProperty(mc, "registerTools", {
+          value: wrappers.registerTools,
+          writable: true,
+          configurable: true,
+        });
+      } catch (err) {}
+    }
+    if (wrappersActive(mc, wrappers)) {
+      interceptionVerified = true;
+      publishState("active");
+      return true;
+    }
+    neutralizeSurface(mc);
+    interceptionVerified = false;
+    publishState("degraded-interception");
+    return false;
   }
 
   function init() {
     try {
       var mc = supportedModelContext();
-      if (!mc || typeof fetch !== "function") return;
+      if (!mc || typeof fetch !== "function") {
+        if (!mc && bridgeState === null) publishState("unsupported");
+        return;
+      }
       if (!modelContext) installInterception(mc);
+      if (!interceptionVerified) {
+        // Fail closed (B1): without proven interception no tool
+        // session is created and no bridge tool is registered, so
+        // this page has no tool mutation path at all. The surface
+        // was neutralized during install; the habitual GUI keeps
+        // working exactly as before.
+        publishState("degraded-interception");
+        return;
+      }
       apiFetch("/api/webmcp/session", { method: "POST", body: {} })
         .then(function (resp) {
           if (!resp.ok || !resp.data || typeof resp.data.sessionToken !== "string") {
-            // No authenticated web principal (or bridge unreachable):
-            // register nothing; the GUI keeps working exactly as before.
+            // Hosted guard rejection (401/403): the deployment
+            // authenticates per request with a token this page
+            // cannot present (no credential source exists in-page;
+            // see header). Stay explicitly disabled and visible
+            // instead of silently inert; register nothing either
+            // way, and the GUI keeps working exactly as before.
+            if (resp.status === 401 || resp.status === 403) {
+              publishState("degraded-unauthenticated");
+            }
             return null;
           }
           sessionToken = resp.data.sessionToken;
@@ -443,7 +624,11 @@
     // Install the registration interception synchronously, before the
     // deferred application bundle registers its own tools.
     var bootContext = supportedModelContext();
-    if (bootContext) installInterception(bootContext);
+    if (bootContext) {
+      installInterception(bootContext);
+    } else {
+      publishState("unsupported");
+    }
 
     if (typeof window !== "undefined") {
       window.__hodeiWebmcpRevoke = revokeSession;
