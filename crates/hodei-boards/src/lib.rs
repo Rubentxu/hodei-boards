@@ -142,6 +142,10 @@ pub mod tui;
 /// TypeScript client generation from the capability catalog and
 /// pinned MCP schemas (HDB-90 / DIST-API2).
 pub mod typescript;
+/// Explicit authenticated team server process (HDB-281 / KUBE-19):
+/// composes the hosted router and the gated browser API over TLS
+/// with a separate loopback administration listener.
+pub mod team_server;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
 /// Work-experience use cases shared by CLI, local API and TUI (HDB-39).

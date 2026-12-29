@@ -1,0 +1,884 @@
+//! Explicit team server process (HDB-281 / KUBE-19).
+//!
+//! This process composes the already-existing authorized surfaces
+//! into one explicit, fail-closed deployment unit instead of
+//! inventing a second server:
+//!
+//! - the hosted HTTP router (`interfaces::http::router`) over the
+//!   registry, the hosted query service and a filesystem corpus
+//!   loader bound to the configured checkout;
+//! - the browser (compat) API (`interfaces::local_api::router`)
+//!   with `HostedGate` attached, so the browser GUI consumes the
+//!   same authenticator, the same Cedar evaluator and the same
+//!   audit sink as the hosted API. Without the gate this process
+//!   never serves the local single-user router.
+//!
+//! Both surfaces share one TLS listener. Administration lives on a
+//! separate loopback-only listener with distinct admin credentials:
+//! it exposes health and the bundle diagnostic (never policy text,
+//! tokens or record content) and accepts no user token.
+//!
+//! Fail-closed startup (AC2): missing or unparsable TLS keys,
+//! missing/empty identity or policy files, a missing project, a
+//! non-loopback admin bind, or an admin bind equal to the public
+//! bind all refuse to start with exit 1. There is no fallback to
+//! the local browser command or to a plain-HTTP listener.
+//!
+//! Identity provider: credentials arrive as bearer tokens verified
+//! through the published `PrincipalAuthenticator` port. This
+//! composition ships a file-backed digest authenticator (operator
+//! managed file of SHA-256 token digests; raw tokens never touch
+//! disk, logs or audit records) because the repository has no
+//! external OIDC/JWT issuer wired yet: the port remains the seam a
+//! real Hodei IAM adapter replaces without changing the routers.
+//!
+//! Declared limits: the registry is the in-memory store (one
+//! process, registrations from configuration at startup); the
+//! admin listener is plain HTTP confined to loopback by
+//! validation; the browser Host guard allowlists the configured
+//! public host plus loopback names (a reverse proxy must preserve
+//! Host); TLS termination for cluster ingress remains HDB-293's
+//! values work, while this process terminates TLS itself.
+
+use std::io::Write;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+
+use axum::extract::State;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use hodei_authz::{
+    verify_principal, AccountId, AuthenticationError, Authorizer, Credentials,
+    PrincipalAuthenticator, PrincipalClaims, PrincipalId, VerifiedContext,
+};
+use hodei_boards_backlog::locks::sha256_hex;
+use hodei_boards_backlog::project::ProjectContext;
+use hodei_hrn::Hrn;
+
+use crate::audit::{AuditRecord, AuditSink};
+use crate::hosted::{
+    FilesystemCorpusLoader, HostedAuthorizer, HostedGate, HostedQueryService, PolicyBundleDraft,
+    TrustedScope,
+};
+use crate::interfaces::local_api::{router as local_router, spawn_watcher, LocalApiState};
+use crate::registry::{RegisterProject, RegisterSource, RegistryService};
+use hodei_boards_core::{AuthorityMode, CanonicalLocation, SourceCapabilities, SourceId};
+use hodei_boards_store::registry::InMemoryRegistryStore;
+
+/// Help text for `serve-team`.
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
+
+/// Configuration of the explicit team server process.
+#[derive(Debug, Clone)]
+pub struct TeamConfig {
+    /// Public bind address (IP literal or `localhost`).
+    pub host: IpAddr,
+    /// Public TLS port.
+    pub port: u16,
+    /// Host name allowlisted by the browser Host guard.
+    pub public_host: String,
+    /// Admin bind address; must be loopback.
+    pub admin_host: IpAddr,
+    /// Admin port; must differ from the public bind.
+    pub admin_port: u16,
+    /// Project checkout served as the filesystem corpus.
+    pub project: PathBuf,
+    /// Owning account.
+    pub account: String,
+    /// Backlog source identifier.
+    pub source: String,
+    /// Project path segment.
+    pub project_id: String,
+    /// Cedar policy bundle file.
+    pub policy: PathBuf,
+    /// Effective bundle revision label.
+    pub policy_revision: String,
+    /// Identity digest file.
+    pub identities: PathBuf,
+    /// TLS certificate chain (PEM).
+    pub tls_cert: PathBuf,
+    /// TLS private key (PEM).
+    pub tls_key: PathBuf,
+    /// Optional audit JSON-lines file; stderr when absent.
+    pub audit_file: Option<PathBuf>,
+}
+
+/// Identity kind in the digest file. Admin credentials authenticate
+/// only against the admin listener, never as user principals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdentityKind {
+    /// Regular API/browser principal.
+    User,
+    /// Administration listener credential.
+    Admin,
+}
+
+/// One configured identity. Only the SHA-256 digest of its token is
+/// ever held; raw tokens are never read from disk, logged or audited.
+#[derive(Debug, Clone)]
+pub struct Identity {
+    /// Principal subject (HRN); its account must match `account`.
+    pub subject: String,
+    /// Owning account.
+    pub account: String,
+    /// User or admin credential.
+    pub kind: IdentityKind,
+    /// Lowercase hex SHA-256 of the bearer token.
+    pub token_digest: String,
+}
+
+/// Loaded identity digests with the fail-closed shape rules applied.
+#[derive(Debug, Clone)]
+pub struct Identities {
+    entries: Vec<Identity>,
+}
+
+impl Identities {
+    /// User entries (the only ones that can authenticate principals).
+    #[must_use]
+    pub fn users(&self) -> impl Iterator<Item = &Identity> {
+        self.entries.iter().filter(|e| e.kind == IdentityKind::User)
+    }
+
+    /// Admin entries.
+    #[must_use]
+    pub fn admins(&self) -> impl Iterator<Item = &Identity> {
+        self.entries
+            .iter()
+            .filter(|e| e.kind == IdentityKind::Admin)
+    }
+
+    /// Number of user identities.
+    #[must_use]
+    pub fn user_count(&self) -> usize {
+        self.users().count()
+    }
+
+    /// Number of admin identities.
+    #[must_use]
+    pub fn admin_count(&self) -> usize {
+        self.admins().count()
+    }
+
+    /// First user identity of `account` (startup registration actor).
+    #[must_use]
+    pub fn first_user(&self, account: &str) -> Option<&Identity> {
+        self.users().find(|e| e.account == account)
+    }
+
+    /// Whether `token` matches any admin digest (constant-time).
+    #[must_use]
+    pub fn is_admin_token(&self, token: &str) -> bool {
+        let digest = sha256_hex(token.as_bytes());
+        self.admins()
+            .any(|e| constant_time_eq(e.token_digest.as_bytes(), digest.as_bytes()))
+    }
+}
+
+/// Constant-time equality for equal-length digests.
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..a.len() {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
+/// Loads and validates an identity digest file. Any malformed line,
+/// duplicate digest/subject, HRN/account mismatch, missing user for
+/// the served account, or missing admin credential is a startup
+/// refusal (fail closed), never a silent skip.
+pub fn load_identities(path: &Path, account: &str) -> Result<Identities, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read identities file {}: {e}", path.display()))?;
+    load_identities_str(&text, account)
+}
+
+/// Parses identity digests from text (see [`load_identities`]).
+pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, String> {
+    let mut entries: Vec<Identity> = Vec::new();
+    let mut digests = std::collections::BTreeSet::new();
+    let mut subjects = std::collections::BTreeSet::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let bad = |why: &str| format!("identities line {}: {why}", index + 1);
+        let parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() != 4 {
+            return Err(bad("expected subject, account, kind and token digest"));
+        }
+        let (subject, entry_account, kind_raw, digest) = (parts[0], parts[1], parts[2], parts[3]);
+        let kind = match kind_raw {
+            "user" => IdentityKind::User,
+            "admin" => IdentityKind::Admin,
+            _ => return Err(bad("kind must be user or admin")),
+        };
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        {
+            return Err(bad("token digest must be 64 lowercase hex characters"));
+        }
+        let hrn: Hrn = subject
+            .parse()
+            .map_err(|_| bad("subject is not a valid HRN"))?;
+        if hrn.account() != entry_account {
+            return Err(bad("subject HRN account does not match the account column"));
+        }
+        if !digests.insert(digest.to_string()) {
+            return Err(bad("duplicate token digest"));
+        }
+        if !subjects.insert(subject.to_string()) {
+            return Err(bad("duplicate subject"));
+        }
+        entries.push(Identity {
+            subject: subject.to_string(),
+            account: entry_account.to_string(),
+            kind,
+            token_digest: digest.to_string(),
+        });
+    }
+    let identities = Identities { entries };
+    if identities.first_user(account).is_none() {
+        return Err(format!(
+            "identities file has no user identity for account '{account}'"
+        ));
+    }
+    if identities.admin_count() == 0 {
+        return Err("identities file has no admin identity".to_string());
+    }
+    Ok(identities)
+}
+
+/// File-backed bearer authenticator over user identity digests.
+///
+/// Implements the published `PrincipalAuthenticator` port: a
+/// presented bearer token is hashed and compared (constant time)
+/// against configured digests; admin digests never authenticate
+/// user principals, so administration cannot be reached with a
+/// user token and vice versa. Unknown or missing credentials fail
+/// closed with the port's authentication errors.
+#[derive(Debug, Clone)]
+pub struct DigestAuthenticator {
+    identities: Arc<Identities>,
+}
+
+impl DigestAuthenticator {
+    /// Builds the authenticator over loaded identities.
+    #[must_use]
+    pub fn new(identities: Arc<Identities>) -> Self {
+        Self { identities }
+    }
+}
+
+#[async_trait::async_trait]
+impl PrincipalAuthenticator for DigestAuthenticator {
+    async fn authenticate(
+        &self,
+        credentials: &Credentials,
+    ) -> Result<PrincipalClaims, AuthenticationError> {
+        let token = match credentials {
+            Credentials::Bearer(token) => token.as_str(),
+            _ => return Err(AuthenticationError::MissingCredentials),
+        };
+        if token.is_empty() {
+            return Err(AuthenticationError::MissingCredentials);
+        }
+        let digest = sha256_hex(token.as_bytes());
+        let matched = self
+            .identities
+            .users()
+            .find(|entry| constant_time_eq(entry.token_digest.as_bytes(), digest.as_bytes()));
+        let Some(entry) = matched else {
+            return Err(AuthenticationError::InvalidCredentials);
+        };
+        let subject = PrincipalId::new(entry.subject.clone())
+            .map_err(|_| AuthenticationError::InvalidCredentials)?;
+        let account = AccountId::new(entry.account.clone())
+            .map_err(|_| AuthenticationError::InvalidCredentials)?;
+        Ok(PrincipalClaims::new(subject, account))
+    }
+}
+
+/// Startup-only authenticator that yields one trusted configuration
+/// identity so registration can run through `verify_principal`
+/// (which still enforces the HRN/account match). It never serves
+/// requests: the registrar context comes from the operator's own
+/// identity file, not from a presented credential.
+struct TrustedClaimsAuthenticator(PrincipalClaims);
+
+#[async_trait::async_trait]
+impl PrincipalAuthenticator for TrustedClaimsAuthenticator {
+    async fn authenticate(
+        &self,
+        _credentials: &Credentials,
+    ) -> Result<PrincipalClaims, AuthenticationError> {
+        Ok(self.0.clone())
+    }
+}
+
+/// JSON-lines audit sink for the team process. One sink instance is
+/// shared by the registry and the hosted gate, so API and browser
+/// decisions land in the same trail. Records carry actor, tenant,
+/// source, outcome and policy revision only -- never credentials,
+/// payloads or record content (the `AuditRecord` shape).
+pub struct LineAuditSink {
+    inner: Mutex<Box<dyn Write + Send>>,
+}
+
+impl LineAuditSink {
+    /// Sink appending JSON lines to `path` (created when absent).
+    pub fn to_file(path: &Path) -> Result<Self, String> {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|e| format!("cannot open audit file {}: {e}", path.display()))?;
+        Ok(Self {
+            inner: Mutex::new(Box::new(file)),
+        })
+    }
+
+    /// Sink writing JSON lines to stderr.
+    #[must_use]
+    pub fn stderr() -> Self {
+        Self {
+            inner: Mutex::new(Box::new(std::io::stderr())),
+        }
+    }
+}
+
+impl AuditSink for LineAuditSink {
+    fn record(&self, record: AuditRecord) {
+        let line = serde_json::json!({
+            "action": record.action,
+            "actor": record.actor,
+            "actorKind": record.actor_kind,
+            "tenant": record.tenant,
+            "source": record.source.as_ref().map(|s| s.to_string()),
+            "outcome": record.outcome,
+            "eventId": record.event_id,
+            "operationKey": record.operation_key,
+            "policyRevision": record.policy_revision,
+        });
+        if let Ok(mut writer) = self.inner.lock() {
+            let _ = writeln!(writer, "{line}");
+            let _ = writer.flush();
+        }
+    }
+}
+
+/// Parses `serve-team` arguments. Unknown options and missing
+/// values are refusals; required options have no defaults to fall
+/// back to.
+pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
+    let mut host: IpAddr = IpAddr::from([127, 0, 0, 1]);
+    let mut port: u16 = 6420;
+    let mut public_host: Option<String> = None;
+    let mut admin_host: IpAddr = IpAddr::from([127, 0, 0, 1]);
+    let mut admin_port: u16 = 6421;
+    let mut project: Option<PathBuf> = None;
+    let mut account = String::new();
+    let mut source = String::new();
+    let mut project_id = String::new();
+    let mut policy: Option<PathBuf> = None;
+    let mut policy_revision = "team-1".to_string();
+    let mut identities: Option<PathBuf> = None;
+    let mut tls_cert: Option<PathBuf> = None;
+    let mut tls_key: Option<PathBuf> = None;
+    let mut audit_file: Option<PathBuf> = None;
+
+    let mut index = 0usize;
+    while index < args.len() {
+        let flag = args[index].as_str();
+        let value = |index: &mut usize| -> Result<String, String> {
+            *index += 1;
+            args.get(*index)
+                .cloned()
+                .ok_or_else(|| format!("option '{flag}' requires a value"))
+        };
+        match flag {
+            "--host" => host = parse_host(&value(&mut index)?)?,
+            "--port" => port = parse_port(&value(&mut index)?, "--port")?,
+            "--public-host" => public_host = Some(value(&mut index)?),
+            "--admin-host" => {
+                admin_host = parse_host(&value(&mut index)?)?;
+            }
+            "--admin-port" => admin_port = parse_port(&value(&mut index)?, "--admin-port")?,
+            "--project" => project = Some(PathBuf::from(value(&mut index)?)),
+            "--account" => account = value(&mut index)?,
+            "--source" => source = value(&mut index)?,
+            "--project-id" => project_id = value(&mut index)?,
+            "--policy" => policy = Some(PathBuf::from(value(&mut index)?)),
+            "--policy-revision" => policy_revision = value(&mut index)?,
+            "--identities" => identities = Some(PathBuf::from(value(&mut index)?)),
+            "--tls-cert" => tls_cert = Some(PathBuf::from(value(&mut index)?)),
+            "--tls-key" => tls_key = Some(PathBuf::from(value(&mut index)?)),
+            "--audit-file" => audit_file = Some(PathBuf::from(value(&mut index)?)),
+            other => return Err(format!("unknown option '{other}'")),
+        }
+        index += 1;
+    }
+
+    let required = |name: &str, present: bool, empty: bool| -> Result<(), String> {
+        if !present {
+            return Err(format!("--{name} is required"));
+        }
+        if empty {
+            return Err(format!("--{name} must not be empty"));
+        }
+        Ok(())
+    };
+    required("project", project.is_some(), false)?;
+    required("account", !account.is_empty(), account.is_empty())?;
+    required("source", !source.is_empty(), source.is_empty())?;
+    required("project-id", !project_id.is_empty(), project_id.is_empty())?;
+    required("policy", policy.is_some(), false)?;
+    required("identities", identities.is_some(), false)?;
+    required("tls-cert", tls_cert.is_some(), false)?;
+    required("tls-key", tls_key.is_some(), false)?;
+
+    Ok(TeamConfig {
+        host,
+        port,
+        public_host: public_host.unwrap_or_else(|| host.to_string()),
+        admin_host,
+        admin_port,
+        project: project.expect("checked above"),
+        account,
+        source,
+        project_id,
+        policy: policy.expect("checked above"),
+        policy_revision,
+        identities: identities.expect("checked above"),
+        tls_cert: tls_cert.expect("checked above"),
+        tls_key: tls_key.expect("checked above"),
+        audit_file,
+    })
+}
+
+fn parse_host(raw: &str) -> Result<IpAddr, String> {
+    if raw.eq_ignore_ascii_case("localhost") {
+        return Ok(IpAddr::from([127, 0, 0, 1]));
+    }
+    raw.parse::<IpAddr>()
+        .map_err(|_| format!("host '{raw}' must be an IP literal or localhost"))
+}
+
+fn parse_port(raw: &str, flag: &str) -> Result<u16, String> {
+    match raw.parse::<u16>() {
+        Ok(number) if number > 0 => Ok(number),
+        _ => Err(format!("{flag} requires a number between 1 and 65535")),
+    }
+}
+
+/// Fail-closed configuration validation: every file the process
+/// needs must exist (TLS material must look like PEM), the admin
+/// listener must be loopback and distinct from the public bind.
+pub fn validate(config: &TeamConfig) -> Result<(), String> {
+    if !config.admin_host.is_loopback() {
+        return Err("admin listener must bind a loopback address".to_string());
+    }
+    if config.host == config.admin_host && config.port == config.admin_port {
+        return Err("admin bind must differ from the public bind".to_string());
+    }
+    if config.public_host.trim().is_empty() {
+        return Err("--public-host must not be empty".to_string());
+    }
+    if !config.project.is_dir() {
+        return Err(format!(
+            "project path {} is not a directory",
+            config.project.display()
+        ));
+    }
+    require_file(&config.policy, "policy")?;
+    require_file(&config.identities, "identities")?;
+    let cert = require_file(&config.tls_cert, "TLS certificate")?;
+    let key = require_file(&config.tls_key, "TLS key")?;
+    let cert_text =
+        std::fs::read_to_string(&cert).map_err(|e| format!("cannot read TLS certificate: {e}"))?;
+    if !cert_text.contains("BEGIN CERTIFICATE") {
+        return Err("TLS certificate file is not a PEM certificate".to_string());
+    }
+    let key_text =
+        std::fs::read_to_string(&key).map_err(|e| format!("cannot read TLS key: {e}"))?;
+    if !key_text.contains("PRIVATE KEY") {
+        return Err("TLS key file is not a PEM private key".to_string());
+    }
+    if config.account.trim().is_empty()
+        || config.source.trim().is_empty()
+        || config.project_id.trim().is_empty()
+        || config.policy_revision.trim().is_empty()
+    {
+        return Err(
+            "account, source, project-id and policy revision must not be empty".to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn require_file(path: &Path, what: &str) -> Result<PathBuf, String> {
+    let metadata = std::fs::metadata(path)
+        .map_err(|e| format!("{what} file {} is unavailable: {e}", path.display()))?;
+    if !metadata.is_file() || metadata.len() == 0 {
+        return Err(format!(
+            "{what} file {} is missing or empty",
+            path.display()
+        ));
+    }
+    Ok(path.to_path_buf())
+}
+
+/// Composed team-server routers over one shared authorization core.
+pub struct TeamComposition {
+    /// Public listener router: gated browser API merged with the
+    /// hosted API router (disjoint prefixes, one evaluator).
+    pub public_router: Router,
+    /// Loopback administration router (health + diagnostics).
+    pub admin_router: Router,
+    /// Browser API state, kept so the process can spawn its watcher.
+    pub local_state: LocalApiState,
+}
+
+fn source_hrn(account: &str, source: &str) -> Result<Hrn, String> {
+    Hrn::new(
+        crate::authz::DEFAULT_PARTITION,
+        hodei_boards_core::HRN_SERVICE,
+        crate::authz::DEFAULT_REGION,
+        account,
+        hodei_boards_core::HRN_BACKLOG_SOURCE_TYPE,
+        source,
+    )
+    .map_err(|e| format!("invalid source identity: {e}"))
+}
+
+fn project_hrn(account: &str, project_id: &str) -> Result<Hrn, String> {
+    Hrn::new(
+        crate::authz::DEFAULT_PARTITION,
+        hodei_boards_core::HRN_SERVICE,
+        crate::authz::DEFAULT_REGION,
+        account,
+        hodei_boards_core::HRN_PROJECT_TYPE,
+        project_id,
+    )
+    .map_err(|e| format!("invalid project identity: {e}"))
+}
+
+/// Composes the team process from validated configuration.
+///
+/// One authenticator, one published Cedar bundle and one audit sink
+/// feed the hosted router and the gated browser API alike. Any
+/// failure (unparsable policy, unregistrable source/project,
+/// missing checkout) is a startup refusal, never a degraded mode.
+pub async fn compose(
+    config: &TeamConfig,
+    audit: Arc<dyn AuditSink>,
+) -> Result<TeamComposition, String> {
+    validate(config)?;
+    let identities = Arc::new(load_identities(&config.identities, &config.account)?);
+    let authenticator: Arc<dyn PrincipalAuthenticator> =
+        Arc::new(DigestAuthenticator::new(Arc::clone(&identities)));
+
+    let policy_text = std::fs::read_to_string(&config.policy)
+        .map_err(|e| format!("cannot read policy file {}: {e}", config.policy.display()))?;
+    let bundle = PolicyBundleDraft::new(
+        config.policy_revision.clone(),
+        Some(config.account.clone()),
+        policy_text,
+    )
+    .publish()
+    .map_err(|_| "policy bundle does not publish".to_string())?;
+    let authorizer = Arc::new(HostedAuthorizer::new(bundle));
+
+    let registry = Arc::new(RegistryService::new(
+        Arc::new(InMemoryRegistryStore::new()),
+        Arc::clone(&audit),
+    ));
+
+    // Registration actor: the first configured user of the served
+    // account, minted through verify_principal from trusted config.
+    let registrar_entry = identities
+        .first_user(&config.account)
+        .ok_or_else(|| format!("no user identity for account '{}'", config.account))?;
+    let registrar_claims = PrincipalClaims::new(
+        PrincipalId::new(registrar_entry.subject.clone())
+            .map_err(|_| "invalid registrar subject".to_string())?,
+        AccountId::new(registrar_entry.account.clone())
+            .map_err(|_| "invalid registrar account".to_string())?,
+    );
+    let registrar = verify_principal(
+        &TrustedClaimsAuthenticator(registrar_claims),
+        &Credentials::bearer("team-server-startup-registration"),
+    )
+    .await
+    .map_err(|error| format!("registrar verification failed: {error}"))?;
+    let registrar_context = VerifiedContext::from_principal(registrar);
+
+    let source_id =
+        SourceId::new(config.source.clone()).map_err(|e| format!("invalid source id: {e}"))?;
+    let location = canonical_location(&config.project)?;
+    registry
+        .register_source(
+            &registrar_context,
+            RegisterSource {
+                source_id: source_id.clone(),
+                canonical_location: location,
+                authority_mode: AuthorityMode::Owner,
+                capabilities: SourceCapabilities::read_write(),
+            },
+        )
+        .map_err(|e| format!("cannot register source: {e}"))?;
+    registry
+        .register_project(
+            &registrar_context,
+            RegisterProject {
+                project_path: config.project_id.clone(),
+                name: config.project_id.clone(),
+                owner_source: source_id,
+                repositories: vec![],
+            },
+        )
+        .map_err(|e| format!("cannot register project: {e}"))?;
+
+    let source = source_hrn(&config.account, &config.source)?;
+    let project = project_hrn(&config.account, &config.project_id)?;
+    let loader = Arc::new(FilesystemCorpusLoader::new());
+    loader.insert(&source, config.project.clone());
+    let hosted_service = Arc::new(HostedQueryService::new(
+        Arc::clone(&authorizer),
+        Arc::clone(&registry),
+        loader,
+    ));
+
+    let project_context = ProjectContext::open(&config.project)
+        .map_err(|e| format!("cannot open project {}: {e}", config.project.display()))?;
+    let scope = TrustedScope::new(
+        config.account.clone(),
+        Some(project.clone()),
+        source.clone(),
+    )
+    .map_err(|_| "trusted scope does not match the configured account".to_string())?;
+    let gate = Arc::new(
+        HostedGate::new(Arc::clone(&authenticator), Arc::clone(&authorizer), scope)
+            .with_audit_sink(Arc::clone(&audit)),
+    );
+    let local_state = LocalApiState::new(project_context.clone(), &config.public_host, config.host)
+        .with_hosted_gate(gate);
+
+    let hosted_authorizer: Arc<dyn Authorizer> = Arc::clone(&authorizer) as Arc<dyn Authorizer>;
+    let http_state = crate::interfaces::http::HttpState::new(
+        Arc::clone(&authenticator),
+        hosted_authorizer,
+        Arc::clone(&registry),
+    )
+    .with_hosted_service(Arc::clone(&hosted_service))
+    .with_hosted_project(project_context);
+
+    let public_router =
+        local_router(local_state.clone()).merge(crate::interfaces::http::router(http_state));
+    Ok(TeamComposition {
+        public_router,
+        admin_router: admin_router(Arc::clone(&identities), Arc::clone(&authorizer), config),
+        local_state,
+    })
+}
+
+fn canonical_location(project: &Path) -> Result<CanonicalLocation, String> {
+    let root = std::fs::canonicalize(project)
+        .map_err(|e| format!("cannot canonicalize project path: {e}"))?;
+    let text = root.to_string_lossy().replace('\\', "/");
+    CanonicalLocation::new(text).map_err(|e| format!("invalid source location: {e}"))
+}
+
+#[derive(Clone)]
+struct AdminState {
+    identities: Arc<Identities>,
+    authorizer: Arc<HostedAuthorizer>,
+    account: String,
+    source: String,
+}
+
+/// Administration on its own loopback listener: health plus the
+/// bundle diagnostic, gated by admin credentials only. User tokens
+/// never authenticate here (separate digest namespace), and the
+/// payload carries counts and the diagnostic -- no subjects,
+/// tokens, policy text or record content.
+fn admin_router(
+    identities: Arc<Identities>,
+    authorizer: Arc<HostedAuthorizer>,
+    config: &TeamConfig,
+) -> Router {
+    Router::new()
+        .route("/admin/healthz", get(admin_healthz))
+        .route("/admin/diagnostics", get(admin_diagnostics))
+        .with_state(AdminState {
+            identities,
+            authorizer,
+            account: config.account.clone(),
+            source: config.source.clone(),
+        })
+}
+
+async fn admin_healthz() -> Response {
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        serde_json::json!({"status": "ok", "surface": "admin"}).to_string(),
+    )
+        .into_response()
+}
+
+async fn admin_diagnostics(State(state): State<AdminState>, headers: HeaderMap) -> Response {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let authorized = token.is_some_and(|t| state.identities.is_admin_token(t));
+    if !authorized {
+        return (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
+    }
+    let mut body = state.authorizer.diagnostic().to_json();
+    if let serde_json::Value::Object(map) = &mut body {
+        map.insert("account".to_string(), serde_json::json!(state.account));
+        map.insert("source".to_string(), serde_json::json!(state.source));
+        map.insert(
+            "identities".to_string(),
+            serde_json::json!({
+                "users": state.identities.user_count(),
+                "admins": state.identities.admin_count(),
+            }),
+        );
+    }
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// Runs the `serve-team` command. Every startup failure exits 1
+/// with the reason on stderr; this process has no degraded or
+/// local fallback mode.
+pub fn run(args: &[String]) -> ExitCode {
+    if args.iter().any(|arg| arg == "-h" || arg == "--help") {
+        print!("{TEAM_HELP}");
+        return ExitCode::SUCCESS;
+    }
+    let config = match parse_args(args) {
+        Ok(config) => config,
+        Err(message) => return fail(&message),
+    };
+    if let Err(message) = validate(&config) {
+        return fail(&message);
+    }
+    // The ring provider must be the process default before any
+    // rustls ServerConfig is built (axum-server no-provider mode).
+    // `ring::default_provider` is marked deprecated upstream only
+    // because it lacks post-quantum key exchange; the TLS 1.2/1.3
+    // ring suites are the pinned offline set for this process.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
+    let audit: Arc<dyn AuditSink> = match &config.audit_file {
+        Some(path) => match LineAuditSink::to_file(path) {
+            Ok(sink) => Arc::new(sink),
+            Err(message) => return fail(&message),
+        },
+        None => Arc::new(LineAuditSink::stderr()),
+    };
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => return fail(&format!("cannot start the runtime: {error}")),
+    };
+    let result = runtime.block_on(async move {
+        let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
+            config.tls_cert.clone(),
+            config.tls_key.clone(),
+        )
+        .await
+        .map_err(|error| format!("cannot load TLS material: {error}"))?;
+        let composition = compose(&config, audit).await?;
+        spawn_watcher(composition.local_state.clone());
+
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+        tokio::spawn(async move {
+            crate::browser::shutdown_signal().await;
+            let _ = shutdown_tx.send(true);
+        });
+
+        println!(
+            "hodei-boards team API listening on https://{}:{} account={} source={} policyRevision={}",
+            config.host,
+            config.port,
+            config.account,
+            config.source,
+            config.policy_revision
+        );
+        println!(
+            "hodei-boards admin listening on http://{}:{} (loopback only)",
+            config.admin_host, config.admin_port
+        );
+
+        let public_addr = std::net::SocketAddr::new(config.host, config.port);
+        let public_handle = axum_server::Handle::new();
+        let public_server = axum_server::bind_rustls(public_addr, tls_config)
+            .handle(public_handle.clone())
+            .serve(composition.public_router.into_make_service());
+        let mut public_watch = shutdown_rx.clone();
+        let public_task = tokio::spawn(async move {
+            tokio::spawn(async move {
+                let _ = public_watch.wait_for(|signalled| *signalled).await;
+                public_handle.shutdown();
+            });
+            public_server.await
+        });
+
+        let admin_listener = tokio::net::TcpListener::bind((config.admin_host, config.admin_port))
+            .await
+            .map_err(|error| format!("cannot bind admin listener: {error}"))?;
+        let mut admin_watch = shutdown_rx;
+        let admin_server = axum::serve(admin_listener, composition.admin_router)
+            .with_graceful_shutdown(async move {
+                let _ = admin_watch.wait_for(|signalled| *signalled).await;
+            });
+
+        tokio::select! {
+            result = public_task => {
+                match result {
+                    Ok(Ok(())) => Ok(()),
+                    Ok(Err(error)) => Err(format!("team API stopped: {error}")),
+                    Err(error) => Err(format!("team API task failed: {error}")),
+                }
+            }
+            result = admin_server => {
+                result.map_err(|error| format!("admin listener stopped: {error}"))
+            }
+        }
+    });
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => fail(&message),
+    }
+}
+
+fn fail(message: &str) -> ExitCode {
+    eprintln!("error: {message}");
+    ExitCode::FAILURE
+}

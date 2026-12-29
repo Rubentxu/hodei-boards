@@ -34,6 +34,12 @@ workspace = true
 [dependencies]
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
+# Team-server TLS termination (HDB-281 / KUBE-19): the explicit
+# `serve-team` process serves the shared hosted router over HTTPS.
+# The rustls-no-provider feature keeps the crypto provider on the
+# ring backend pinned below instead of aws-lc-rs.
+axum-server = { version = "=0.7.3", features = ["tls-rustls-no-provider"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 cedar-policy = "4"
 hodei-authz = "=0.1.2"
 hodei-authz-axum = "=0.2.1"
@@ -63,6 +69,12 @@ tonic-build = { version = "=0.13.1", default-features = false, features = ["pros
 
 [dev-dependencies]
 async-trait = "0.1"
+# Loopback TLS tests for the team server (HDB-281): speak HTTPS
+# to the composed process in tests. Test certificates are minted
+# with the openssl CLI (already required by the evidence tooling)
+# instead of a certificate-generation dependency subtree.
+rustls-pemfile = "=2.2.0"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 # Paused Tokio time for the HDB-121 controlled-clock recovery
 # tests (dev-only; never in the shipped binary features).
 tokio = { version = "1", features = ["test-util"] }
