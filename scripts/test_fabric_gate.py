@@ -19,10 +19,17 @@ def granted_record(**overrides):
     record = {
         "decision": "granted",
         "holder": "Test Holder",
+        "fabric_repo": gate.FABRIC_REPO_URL,
         "fabric_revision": gate.FABRIC_REVISION,
+        "proto_path_in_fabric": gate.PROTO_PATH_IN_FABRIC,
+        "proto_path_in_boards": gate.PROTO_PATH_IN_BOARDS,
         "proto_sha256": gate.PROTO_SHA256,
+        "fabric_spdx": gate.FABRIC_SPDX,
+        "fabric_inventory": "%s (fila %s)"
+        % (gate.FABRIC_INVENTORY_PATH, gate.FABRIC_INVENTORY_MODULE),
         "route": "permissive-additional",
         "notices": "",
+        "recorded_in_fabric": "true",
     }
     record.update(overrides)
     return record
@@ -70,6 +77,36 @@ class EvaluateRecordTest(unittest.TestCase):
         )
         self.assertFalse(allowed)
 
+    def test_not_recorded_in_fabric_blocks(self):
+        # Granted + correct SHA + approved route, but no equivalent
+        # record in the Fabric tree: still blocked (legal lines 52-54).
+        allowed, reasons = gate.evaluate_record(
+            granted_record(recorded_in_fabric="false"), gate.PROTO_SHA256
+        )
+        self.assertFalse(allowed)
+        self.assertTrue(any("recorded_in_fabric" in r for r in reasons))
+
+    def test_other_revision_blocks(self):
+        # A different (well-formed) revision is not the pinned one.
+        allowed, reasons = gate.evaluate_record(
+            granted_record(fabric_revision="a" * 40), gate.PROTO_SHA256
+        )
+        self.assertFalse(allowed)
+        self.assertTrue(any("fabric_revision" in r for r in reasons))
+
+    def test_wrong_spdx_blocks(self):
+        allowed, _ = gate.evaluate_record(
+            granted_record(fabric_spdx="MIT"), gate.PROTO_SHA256
+        )
+        self.assertFalse(allowed)
+
+    def test_wrong_proto_path_in_fabric_blocks(self):
+        allowed, _ = gate.evaluate_record(
+            granted_record(proto_path_in_fabric="proto/other.proto"),
+            gate.PROTO_SHA256,
+        )
+        self.assertFalse(allowed)
+
 
 class ParseRecordTest(unittest.TestCase):
     def test_parses_repo_record_shape(self):
@@ -82,6 +119,10 @@ class ParseRecordTest(unittest.TestCase):
         self.assertEqual(record["holder"], "")
         self.assertEqual(record["route"], "none-approved")
         self.assertNotIn("prose", record)
+
+    def test_duplicate_key_is_rejected(self):
+        with self.assertRaises(ValueError):
+            gate.parse_record("decision: granted\ndecision: pending\n")
 
 
 class PackageListTest(unittest.TestCase):
@@ -111,6 +152,16 @@ class ConnectorGateFileTest(unittest.TestCase):
     def test_repo_record_is_pending_and_blocks(self):
         allowed, _ = gate.connector_gate(gate.SCRIPT_ROOT)
         self.assertFalse(allowed)
+
+    def test_duplicate_key_record_blocks_via_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "record.md"
+            path.write_text(
+                "decision: granted\ndecision: pending\n", encoding="utf-8"
+            )
+            allowed, lines = gate.connector_gate(gate.SCRIPT_ROOT, path)
+        self.assertFalse(allowed)
+        self.assertTrue(any("duplicate" in line for line in lines))
 
     def test_synthetic_granted_record_allows_via_file(self):
         actual = gate.boards_proto_sha256(gate.SCRIPT_ROOT)

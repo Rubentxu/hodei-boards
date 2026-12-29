@@ -77,7 +77,12 @@ def boards_proto_sha256(root):
 
 
 def parse_record(text):
-    """Extract ``key: value`` pairs from the concession record."""
+    """Extract ``key: value`` pairs from the concession record.
+
+    Duplicate keys are rejected (ValueError): silently keeping the
+    last value would let a second line quietly override the recorded
+    decision fields.
+    """
     record = {}
     for line in text.splitlines():
         stripped = line.strip()
@@ -85,12 +90,23 @@ def parse_record(text):
             continue
         match = re.match(r"^([a-z0-9_]+):\s*(.*)$", stripped)
         if match and match.group(1) in KNOWN_KEYS:
-            record[match.group(1)] = match.group(2).strip()
+            key = match.group(1)
+            if key in record:
+                raise ValueError("duplicate key in concession record: %s" % key)
+            record[key] = match.group(2).strip()
     return record
 
 
 def evaluate_record(record, actual_sha256):
-    """Return (allowed, reasons). Blocked unless every field holds."""
+    """Return (allowed, reasons). Blocked unless every field holds.
+
+    Mirrors legal/fabric-concession.md ("Publicar el conector exige
+    registrar antes"): granted decision by a named holder, an approved
+    route (with notices on the AGPL route), the exact proto
+    destinations in both trees and their SHA-256, the pinned Fabric
+    revision/repo/SPDX/inventory row, and the equivalent record
+    registered in the Fabric tree (recorded_in_fabric: true).
+    """
     reasons = []
     if record.get("decision") != "granted":
         reasons.append(
@@ -99,9 +115,43 @@ def evaluate_record(record, actual_sha256):
         )
     if not record.get("holder"):
         reasons.append("holder is empty (decision not attributable)")
+    if (record.get("recorded_in_fabric") or "") != "true":
+        reasons.append(
+            "recorded_in_fabric is %r, not 'true' (no equivalent record in the Fabric tree)"
+            % (record.get("recorded_in_fabric") or "<missing>")
+        )
     revision = record.get("fabric_revision", "")
-    if not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
-        reasons.append("fabric_revision %r is not a full commit id" % revision)
+    if revision != FABRIC_REVISION:
+        reasons.append(
+            "fabric_revision %r is not the pinned revision %r"
+            % (revision, FABRIC_REVISION)
+        )
+    if record.get("fabric_repo") != FABRIC_REPO_URL:
+        reasons.append(
+            "fabric_repo %r is not the pinned repo %r"
+            % (record.get("fabric_repo"), FABRIC_REPO_URL)
+        )
+    if record.get("proto_path_in_fabric") != PROTO_PATH_IN_FABRIC:
+        reasons.append(
+            "proto_path_in_fabric %r is not the pinned path %r"
+            % (record.get("proto_path_in_fabric"), PROTO_PATH_IN_FABRIC)
+        )
+    if record.get("proto_path_in_boards") != PROTO_PATH_IN_BOARDS:
+        reasons.append(
+            "proto_path_in_boards %r is not the pinned path %r"
+            % (record.get("proto_path_in_boards"), PROTO_PATH_IN_BOARDS)
+        )
+    if record.get("fabric_spdx") != FABRIC_SPDX:
+        reasons.append(
+            "fabric_spdx %r is not the inventoried %r"
+            % (record.get("fabric_spdx"), FABRIC_SPDX)
+        )
+    inventory = record.get("fabric_inventory") or ""
+    if FABRIC_INVENTORY_PATH not in inventory or FABRIC_INVENTORY_MODULE not in inventory:
+        reasons.append(
+            "fabric_inventory %r does not name %s row %s"
+            % (inventory, FABRIC_INVENTORY_PATH, FABRIC_INVENTORY_MODULE)
+        )
     recorded_sha = record.get("proto_sha256", "")
     if recorded_sha != actual_sha256:
         reasons.append(
@@ -127,7 +177,12 @@ def connector_gate(root, record_path=None):
         return False, [
             "BLOCKED connector publication: no concession record at %s" % path
         ]
-    record = parse_record(path.read_text(encoding="utf-8"))
+    try:
+        record = parse_record(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return False, [
+            "BLOCKED connector publication: %s in %s" % (exc, path)
+        ]
     actual = boards_proto_sha256(root)
     allowed, reasons = evaluate_record(record, actual)
     lines.append("record: %s" % path)
@@ -291,10 +346,16 @@ def build_evidence(root, fabric_repo=None, out=None):
     synthetic = {
         "decision": "granted",
         "holder": "synthetic-positive-control (not a real grant)",
+        "fabric_repo": FABRIC_REPO_URL,
         "fabric_revision": FABRIC_REVISION,
+        "proto_path_in_fabric": PROTO_PATH_IN_FABRIC,
+        "proto_path_in_boards": PROTO_PATH_IN_BOARDS,
         "proto_sha256": actual_sha,
+        "fabric_spdx": FABRIC_SPDX,
+        "fabric_inventory": "%s (fila %s)" % (FABRIC_INVENTORY_PATH, FABRIC_INVENTORY_MODULE),
         "route": "permissive-additional",
         "notices": "synthetic",
+        "recorded_in_fabric": "true",
     }
     synth_ok, synth_reasons = evaluate_record(synthetic, actual_sha)
     wrong_sha = dict(synthetic, proto_sha256="0" * 64)
