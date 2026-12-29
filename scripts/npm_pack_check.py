@@ -19,6 +19,15 @@ be consumed from a packed tarball, without trusting the caller:
   package: a missing ``hodei-boards`` CLI yields
   ``CLI_NOT_FOUND`` with the remedy, and an unsupported catalog
   version yields ``INCOMPATIBLE_VERSION``; both exit non-zero.
+  Their CODE/MESSAGE lines and exit codes are recorded in
+  the receipt, not only booleans.
+- The three producer preflight negatives (incompatible Node,
+  missing tsc, mismatched TypeScript) run for real against this
+  script's ``--check-only`` mode with PATH shims, and their
+  reason/detail/exit code are recorded likewise.
+- A direct ``npm pack`` from a clean ``dist/`` (prepack rebuild)
+  is compared member-by-member with the lane tarball, and the
+  SDK Node suite counts are recorded from ``npm test``.
 
 Run ``python3 scripts/npm_pack_check.py --check-only`` to run
 the version and manifest preconditions without packing. Nothing
@@ -414,9 +423,24 @@ def catalog_version(sdk_dir):
     return match.group(1) if match else "1"
 
 
+def parse_diag_output(text):
+    """CODE=/MESSAGE= pairs from a consumer diagnostic script."""
+    parsed = {}
+    for line in (text or "").splitlines():
+        if line.startswith("CODE="):
+            parsed["code"] = line[len("CODE="):].strip()
+        elif line.startswith("MESSAGE="):
+            parsed["message"] = line[len("MESSAGE="):].strip()
+    return parsed
+
+
 def consumer_checks(tarball, facts, sdk_dir, repo):
-    """Offline install, strict compile and AC2 diagnostics."""
+    """Offline install, strict compile and AC2 diagnostics.
+
+    Returns (boolean checks, captured CODE/MESSAGE diagnostics).
+    """
     checks = {}
+    diagnostics = {}
     consumer = Path(tempfile.mkdtemp(prefix="hdb284-consumer-"))
     try:
         (consumer / "package.json").write_text(
@@ -481,6 +505,10 @@ def consumer_checks(tarball, facts, sdk_dir, repo):
                 f"exit={code} output={relativize(out.strip(), repo, sdk_dir)[:200]}",
             )
         checks["ac2_missing_cli"] = True
+        diagnostics["ac2_missing_cli"] = {
+            "exit_code": code,
+            **parse_diag_output(out),
+        }
         code, out, _ = run_command(["node", "diag-version.mjs"], cwd=consumer)
         supported = catalog_version(sdk_dir)
         if (
@@ -493,9 +521,13 @@ def consumer_checks(tarball, facts, sdk_dir, repo):
                 f"exit={code} output={relativize(out.strip(), repo, sdk_dir)[:200]}",
             )
         checks["ac2_incompatible_version"] = True
+        diagnostics["ac2_incompatible_version"] = {
+            "exit_code": code,
+            **parse_diag_output(out),
+        }
     finally:
         shutil.rmtree(consumer, ignore_errors=True)
-    return checks
+    return checks, diagnostics
 
 
 def build_and_pack(repo, sdk_dir, manifest, facts, out_dir):
@@ -529,6 +561,152 @@ def build_and_pack(repo, sdk_dir, manifest, facts, out_dir):
     if not tarballs:
         raise PackCheckError("pack-failed", "npm pack produced no tarball")
     return tarballs[-1]
+
+
+def parse_fail_line(text):
+    """{reason, detail} parsed from one HDB284-FAIL line, or None."""
+    match = re.search(r"HDB284-FAIL reason=(\S+) detail=(.*)", text or "")
+    if not match:
+        return None
+    return {"reason": match.group(1), "detail": match.group(2).strip()}
+
+
+def _write_shim(path, body):
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+def negative_preflight_probes(repo, sdk_dir, facts):
+    """Run the three preflight negatives for real via PATH shims.
+
+    Each probe re-invokes this script in --check-only mode with a
+    forged toolchain on PATH (fake Node 25, no tsc, fake tsc
+    5.9.0), so the captured reason/detail/exit code come from the
+    public CLI path, not from calling the gate functions.
+    """
+    script = Path(__file__).resolve()
+    real_node = shutil.which("node")
+    real_npm = shutil.which("npm")
+    real_tsc = facts.get("tsc")
+    if not real_node or not real_npm or not real_tsc:
+        raise PackCheckError(
+            "negative-probe-unavailable",
+            "real node/npm/tsc required to forge toolchain shims",
+        )
+    results = []
+    tmp = Path(tempfile.mkdtemp(prefix="hdb284-neg-"))
+    try:
+        def probe(name, bindir, expected_reason):
+            env = dict(os.environ)
+            env["PATH"] = f"{bindir}:/usr/bin:/bin"
+            code, out, err = run_command(
+                [
+                    sys.executable, str(script),
+                    "--repo", str(repo), "--sdk-dir", str(sdk_dir),
+                    "--check-only",
+                ],
+                env=env,
+            )
+            parsed = parse_fail_line(err or out)
+            if code == 0 or parsed is None or parsed["reason"] != expected_reason:
+                raise PackCheckError(
+                    "negative-probe-mismatch",
+                    f"{name}: exit={code} expected reason={expected_reason} got={parsed}",
+                )
+            results.append(
+                {"probe": name, "exit_code": code, **parsed}
+            )
+
+        bindir = tmp / "node25"
+        bindir.mkdir()
+        _write_shim(
+            bindir / "node",
+            '#!/bin/sh\n'
+            'if [ "$1" = "--version" ]; then echo "v25.9.0"; exit 0; fi\n'
+            f'exec "{real_node}" "$@"\n',
+        )
+        (bindir / "npm").symlink_to(real_npm)
+        (bindir / "tsc").symlink_to(real_tsc)
+        probe("node-version-incompatible", bindir, "node-version-incompatible")
+
+        bindir = tmp / "notsc"
+        bindir.mkdir()
+        (bindir / "node").symlink_to(real_node)
+        (bindir / "npm").symlink_to(real_npm)
+        probe("tsc-missing", bindir, "tsc-missing")
+
+        bindir = tmp / "badtsc"
+        bindir.mkdir()
+        (bindir / "node").symlink_to(real_node)
+        (bindir / "npm").symlink_to(real_npm)
+        _write_shim(
+            bindir / "tsc",
+            '#!/bin/sh\n'
+            'if [ "$1" = "--version" ]; then echo "Version 5.9.0"; exit 0; fi\n'
+            f'exec "{real_tsc}" "$@"\n',
+        )
+        probe(
+            "typescript-version-mismatch",
+            bindir,
+            "typescript-version-mismatch",
+        )
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return results
+
+
+def direct_npm_pack(repo, sdk_dir):
+    """Independent `npm pack` from a clean dist/ (prepack rebuild).
+
+    Returns the resulting member set and tarball hash, taken with
+    no lane build step involved, for comparison with the lane.
+    """
+    dist = Path(sdk_dir) / "dist"
+    if dist.is_dir():
+        shutil.rmtree(dist)
+    out_tmp = Path(tempfile.mkdtemp(prefix="hdb284-direct-"))
+    try:
+        code, out, err = run_command(
+            ["npm", "pack", "--pack-destination", str(out_tmp)],
+            cwd=sdk_dir,
+        )
+        if code != 0:
+            detail = relativize((err or out).strip(), repo, sdk_dir)
+            tail = detail.splitlines()[-1:] or ["npm pack failed"]
+            raise PackCheckError("direct-pack-failed", tail[0])
+        tarballs = sorted(out_tmp.glob("*.tgz"), key=lambda p: p.stat().st_mtime)
+        if not tarballs:
+            raise PackCheckError("direct-pack-failed", "npm pack produced no tarball")
+        tarball = tarballs[-1]
+        with tarfile.open(tarball) as archive:
+            names = [
+                member.name[len("package/"):]
+                if member.name.startswith("package/")
+                else member.name
+                for member in archive.getmembers()
+            ]
+        return {
+            "file": tarball.name,
+            "sha256": sha256_file(tarball),
+            "files": sorted(names),
+        }
+    finally:
+        shutil.rmtree(out_tmp, ignore_errors=True)
+
+
+def sdk_node_suite(repo, sdk_dir):
+    """SDK Node test counts (tests/pass/fail/skipped) from `npm test`."""
+    code, out, err = run_command(["npm", "test"], cwd=sdk_dir)
+    counts = {}
+    for match in re.finditer(
+        r"ℹ\s+(tests|pass|fail|skipped|cancelled|todo)\s+(\d+)", out + "\n" + err
+    ):
+        counts[match.group(1)] = int(match.group(2))
+    if code != 0 or counts.get("fail", 1) != 0 or "pass" not in counts:
+        detail = relativize((err or out).strip(), repo, sdk_dir)
+        tail = detail.splitlines()[-1:] or ["npm test failed"]
+        raise PackCheckError("sdk-node-suite-failed", tail[0])
+    return counts
 
 
 def default_repo():
@@ -589,7 +767,16 @@ def main(argv=None):
     try:
         tarball = build_and_pack(repo, sdk_dir, manifest, facts, out_dir)
         members = inspect_tarball(tarball, manifest, sdk_dir, repo)
-        checks = consumer_checks(tarball, facts, sdk_dir, repo)
+        checks, diagnostics = consumer_checks(tarball, facts, sdk_dir, repo)
+        negatives = negative_preflight_probes(repo, sdk_dir, facts)
+        direct = direct_npm_pack(repo, sdk_dir)
+        if direct["files"] != members:
+            raise PackCheckError(
+                "direct-pack-mismatch",
+                f"direct={direct['files']} lane={members}",
+            )
+        direct["matches_lane_members"] = True
+        suite_counts = sdk_node_suite(repo, sdk_dir)
     except PackCheckError as exc:
         print(f"HDB284-FAIL reason={exc.reason} detail={exc.detail}", file=sys.stderr)
         return 1
@@ -599,9 +786,15 @@ def main(argv=None):
         "size_bytes": tarball.stat().st_size,
         "files": members,
     }
+    try:
+        invoked_from = str(Path.cwd().relative_to(repo.resolve()))
+    except ValueError:
+        invoked_from = None
     receipt = {
         "task": "HDB-284",
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "invoked_from": invoked_from,
+        "argv": [str(arg) for arg in sys.argv[1:]],
         "package": f"{manifest.get('name')}@{manifest.get('version')}",
         "node": facts["node"],
         "npm": facts["npm"],
@@ -609,10 +802,17 @@ def main(argv=None):
         "engines_node": facts["engines_node"],
         "typescript_pin": facts["typescript_pin"],
         "tarball": tarball_info,
+        "direct_npm_pack": direct,
+        "sdk_node_suite": suite_counts,
+        "diagnostics": diagnostics,
+        "negative_preflight": negatives,
         "checks": {
             "preflight": True,
             "build": True,
             "tarball_whitelist_and_scan": True,
+            "negative_preflight": True,
+            "direct_npm_pack_matches_lane": True,
+            "sdk_node_suite": True,
             **checks,
         },
         "result": "PASS",

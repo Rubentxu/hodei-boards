@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -154,6 +155,136 @@ class ManifestTest(unittest.TestCase):
                 "dist/generated/boards.d.ts",
             },
         )
+
+
+class PreflightTest(unittest.TestCase):
+    """Preflight branches, driven with a forged toolchain.
+
+    `shutil.which`, `run_command` and `resolve_tsc` are stubbed so
+    each rejection reason is exercised deterministically; the
+    same reasons are also captured for real, via PATH shims, in
+    the negative_preflight receipt section of a full lane run.
+    """
+
+    def load_real(self):
+        return json.loads((SDK / "package.json").read_text())
+
+    @staticmethod
+    def fake_run(node_ver="v24.21.0", npm_ver="11.19.0", tsc_ver="Version 7.0.2"):
+        def _run(cmd, cwd=None, env=None):
+            base = Path(str(cmd[0])).name
+            if base == "node":
+                return (0, node_ver + "\n", "")
+            if base == "npm":
+                return (0, npm_ver + "\n", "")
+            return (0, tsc_ver + "\n", "")
+
+        return _run
+
+    def run_preflight(self, which_map, run_fake, tsc_resolved="/fake/tsc", manifest=None):
+        manifest = manifest if manifest is not None else self.load_real()
+        with mock.patch.object(
+            npc.shutil, "which", lambda name, path=None: which_map.get(name)
+        ), mock.patch.object(npc, "run_command", run_fake), mock.patch.object(
+            npc, "resolve_tsc", lambda sdk_dir: tsc_resolved
+        ):
+            return npc.preflight(REPO, SDK, manifest)
+
+    def assert_reason(self, expected, *args, **kwargs):
+        with self.assertRaises(npc.PackCheckError) as caught:
+            self.run_preflight(*args, **kwargs)
+        self.assertEqual(caught.exception.reason, expected)
+        return caught.exception
+
+    def test_happy_path_returns_facts(self):
+        facts = self.run_preflight(
+            {"node": "/fake/node", "npm": "/fake/npm"}, self.fake_run()
+        )
+        self.assertEqual(facts["node"], "24.21.0")
+        self.assertEqual(facts["npm"], "11.19.0")
+        self.assertEqual(facts["typescript"], "7.0.2")
+
+    def test_node_missing(self):
+        error = self.assert_reason("node-missing", {}, self.fake_run())
+        self.assertIn("engines.node", error.detail)
+
+    def test_node_version_incompatible(self):
+        error = self.assert_reason(
+            "node-version-incompatible",
+            {"node": "/fake/node", "npm": "/fake/npm"},
+            self.fake_run(node_ver="v25.9.0"),
+        )
+        self.assertIn("25.9.0", error.detail)
+        self.assertIn(">=24.21.0 <25.0.0", error.detail)
+
+    def test_node_version_unparseable(self):
+        self.assert_reason(
+            "node-version-incompatible",
+            {"node": "/fake/node", "npm": "/fake/npm"},
+            self.fake_run(node_ver="weird"),
+        )
+
+    def test_npm_missing(self):
+        self.assert_reason(
+            "npm-missing", {"node": "/fake/node"}, self.fake_run()
+        )
+
+    def test_tsc_missing(self):
+        error = self.assert_reason(
+            "tsc-missing",
+            {"node": "/fake/node", "npm": "/fake/npm"},
+            self.fake_run(),
+            tsc_resolved=None,
+        )
+        self.assertIn("7.0.2", error.detail)
+
+    def test_typescript_version_mismatch(self):
+        error = self.assert_reason(
+            "typescript-version-mismatch",
+            {"node": "/fake/node", "npm": "/fake/npm"},
+            self.fake_run(tsc_ver="Version 5.9.0"),
+        )
+        self.assertIn("5.9.0", error.detail)
+        self.assertIn("7.0.2", error.detail)
+
+    def test_typescript_version_unparseable(self):
+        self.assert_reason(
+            "typescript-version-mismatch",
+            {"node": "/fake/node", "npm": "/fake/npm"},
+            self.fake_run(tsc_ver="Version nope"),
+        )
+
+    def test_manifest_invalid_precedes_toolchain(self):
+        manifest = self.load_real()
+        manifest["private"] = True
+        self.assert_reason(
+            "manifest-invalid",
+            {},
+            self.fake_run(),
+            manifest=manifest,
+        )
+
+
+class ParseHelpersTest(unittest.TestCase):
+    def test_parse_fail_line(self):
+        line = (
+            "HDB284-FAIL reason=node-version-incompatible "
+            "detail=node 25.9.0 does not satisfy engines.node "
+            "'>=24.21.0 <25.0.0'; use a Node 24.21.x toolchain\n"
+        )
+        parsed = npc.parse_fail_line(line)
+        self.assertEqual(parsed["reason"], "node-version-incompatible")
+        self.assertIn("25.9.0", parsed["detail"])
+        self.assertIsNone(npc.parse_fail_line("no failure here"))
+        self.assertIsNone(npc.parse_fail_line(""))
+
+    def test_parse_diag_output(self):
+        parsed = npc.parse_diag_output(
+            "CODE=CLI_NOT_FOUND\nMESSAGE=hodei-boards CLI not found: x (ENOENT)\n"
+        )
+        self.assertEqual(parsed["code"], "CLI_NOT_FOUND")
+        self.assertIn("not found", parsed["message"])
+        self.assertEqual(npc.parse_diag_output("nothing"), {})
 
 
 class RelativizeTest(unittest.TestCase):

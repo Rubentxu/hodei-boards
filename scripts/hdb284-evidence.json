@@ -1,19 +1,85 @@
 {
-  "built_at": "2026-12-29T18:47:24Z",
+  "argv": [
+    "--receipt",
+    "../../../scripts/hdb284-evidence.json"
+  ],
+  "built_at": "2026-12-29T18:52:09Z",
   "checks": {
     "ac2_incompatible_version": true,
     "ac2_missing_cli": true,
     "build": true,
     "consumer_install_offline": true,
     "consumer_strict_compile": true,
+    "direct_npm_pack_matches_lane": true,
+    "negative_preflight": true,
     "preflight": true,
+    "sdk_node_suite": true,
     "tarball_whitelist_and_scan": true
   },
+  "diagnostics": {
+    "ac2_incompatible_version": {
+      "code": "INCOMPATIBLE_VERSION",
+      "exit_code": 3,
+      "message": "incompatible catalog version 999999; supported version is 1"
+    },
+    "ac2_missing_cli": {
+      "code": "CLI_NOT_FOUND",
+      "exit_code": 3,
+      "message": "hodei-boards CLI not found: /nonexistent/hdb284-missing-hodei-boards (ENOENT: spawnSync /nonexistent/hdb284-missing-hodei-boards ENOENT); install the hodei-boards CLI or set HODEI_BOARDS_BIN to its path"
+    }
+  },
+  "direct_npm_pack": {
+    "file": "hodei-boards-sdk-0.1.0.tgz",
+    "files": [
+      "LICENSE",
+      "README.md",
+      "dist/client.d.ts",
+      "dist/client.js",
+      "dist/generated/boards.d.ts",
+      "dist/generated/boards.js",
+      "dist/index.d.ts",
+      "dist/index.js",
+      "dist/recipe.d.ts",
+      "dist/recipe.js",
+      "package.json"
+    ],
+    "matches_lane_members": true,
+    "sha256": "e0aef54126b92316df17c362a5190f3e71acce5cd9bb14187b7a20cbc0911d52"
+  },
   "engines_node": ">=24.21.0 <25.0.0",
+  "invoked_from": "crates/hodei-boards/sdk",
+  "negative_preflight": [
+    {
+      "detail": "node 25.9.0 does not satisfy engines.node '>=24.21.0 <25.0.0'; use a Node 24.21.x toolchain",
+      "exit_code": 1,
+      "probe": "node-version-incompatible",
+      "reason": "node-version-incompatible"
+    },
+    {
+      "detail": "tsc not found; install the pinned TypeScript 7.0.2 (npm install in the SDK directory, or the Node 24.21 toolchain)",
+      "exit_code": 1,
+      "probe": "tsc-missing",
+      "reason": "tsc-missing"
+    },
+    {
+      "detail": "tsc reports 5.9.0 but the manifest pins typescript 7.0.2; align the toolchain before packing",
+      "exit_code": 1,
+      "probe": "typescript-version-mismatch",
+      "reason": "typescript-version-mismatch"
+    }
+  ],
   "node": "24.21.0",
   "npm": "11.19.0",
   "package": "hodei-boards-sdk@0.1.0",
   "result": "PASS",
+  "sdk_node_suite": {
+    "cancelled": 0,
+    "fail": 0,
+    "pass": 30,
+    "skipped": 1,
+    "tests": 31,
+    "todo": 0
+  },
   "tarball": {
     "file": "hodei-boards-sdk-0.1.0.tgz",
     "files": [
@@ -29,8 +95,8 @@
       "dist/recipe.js",
       "package.json"
     ],
-    "sha256": "4f9726fa338f40f553ed3e3e7cd3dffdaaa98962e2af184a167a4172225221fa",
-    "size_bytes": 29405
+    "sha256": "e0aef54126b92316df17c362a5190f3e71acce5cd9bb14187b7a20cbc0911d52",
+    "size_bytes": 29408
   },
   "task": "HDB-284",
   "typescript": "7.0.2",
