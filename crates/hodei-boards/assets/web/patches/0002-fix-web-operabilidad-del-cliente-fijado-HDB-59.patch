@@ -1,0 +1,1341 @@
+From b684e139c2784e36579f92d8b9e03603b079a272 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 08:55:49 +0100
+Subject: [PATCH 02/10] fix(web): operabilidad del cliente fijado (HDB-59)
+
+Escape cierra el modal de creacion (salvo guardando) y el buscador global en cualquier estado; paridad con drawer, menu de acciones y cleanup sin romper el foco. Nombres accesibles en detalle, altas y Ajustes (responsable, etiquetas, referencias, modified-files, titulos de documento y decision, hito, proyecto, spinbuttons y casillas) y botones Add distinguidos por aria-label. data-testid estables en las acciones principales de la GUI. Herramientas WebMCP (crear tarea, buscar, cambiar estado) registradas de forma defensiva solo si navigator.modelContext existe, reutilizando el apiClient. El boton de editor deja de ejecutar procesos en el servidor: copiar ruta o descargar el contenido leido con fetchProjectFile. Sin cambios de backend ni de paleta.
+---
+ src/web/App.tsx                               |   6 +
+ .../components/AcceptanceCriteriaEditor.tsx   |   4 +-
+ src/web/components/ActionsMenu.tsx            |   5 +-
+ src/web/components/ChipInput.tsx              |   1 +
+ src/web/components/CleanupButton.tsx          |   1 +
+ src/web/components/CleanupModal.tsx           |   2 +
+ src/web/components/DecisionDetail.tsx         |  23 ++-
+ src/web/components/DocumentationDetail.tsx    |  11 +-
+ src/web/components/DraftsList.tsx             |   2 +-
+ .../{OpenInEditor.tsx => FileActions.tsx}     |  77 ++++++---
+ src/web/components/MilestoneDialog.tsx        |   3 +
+ src/web/components/MilestonesPage.tsx         |   1 +
+ src/web/components/Modal.tsx                  |   4 +
+ src/web/components/PageHeader.tsx             |   5 +-
+ src/web/components/RecordPage.tsx             |   1 +
+ src/web/components/RecordReadActions.tsx      |  16 +-
+ src/web/components/SearchDialog.tsx           |  17 +-
+ src/web/components/Settings.tsx               |  60 ++++++-
+ src/web/components/SideNavigation.tsx         |   2 +
+ src/web/components/TaskDetails.tsx            |  26 ++-
+ src/web/components/TaskFileList.tsx           |  22 +--
+ src/web/components/TaskFileViewer.tsx         |  20 +--
+ src/web/components/TaskPageLayout.tsx         |   1 +
+ src/web/components/TaskToolbar.tsx            |   4 +-
+ src/web/lib/api.ts                            |  15 ++
+ src/web/lib/webmcp.ts                         | 152 ++++++++++++++++++
+ 26 files changed, 397 insertions(+), 84 deletions(-)
+ rename src/web/components/{OpenInEditor.tsx => FileActions.tsx} (55%)
+ create mode 100644 src/web/lib/webmcp.ts
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 2c79750c..61a6dedb 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -45,6 +45,7 @@ import { collectAvailableLabels } from '../utils/label-filter';
+ import { isValidTaskId } from '../utils/task-id';
+ import { useBrowserConnection } from './hooks/useBrowserConnection';
+ import { getWebVersion } from './utils/version';
++import { registerWebMcpTools } from './lib/webmcp';
+ import { collectArchivedMilestoneKeys, collectMilestoneIds, milestoneKey } from './utils/milestones';
+ import { getProjectValues } from '../utils/project-config';
+ import { getTaskTypeValues } from '../utils/task-type-config';
+@@ -168,6 +169,11 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   const pageLocation = taskRoute ? pageBeneath(location, overviewProject) : location;
+   const taskRouteError = routeState.taskRouteError;
+ 
++  // Offer the local API as WebMCP tools where the browser provides them (HDB-59); a no-op elsewhere.
++  React.useEffect(() => {
++    registerWebMcpTools(apiClient);
++  }, [apiClient]);
++
+   // Set version data attribute on body
+   React.useEffect(() => {
+     getWebVersion().then(version => {
+diff --git a/src/web/components/AcceptanceCriteriaEditor.tsx b/src/web/components/AcceptanceCriteriaEditor.tsx
+index 701db036..b6e164c9 100644
+--- a/src/web/components/AcceptanceCriteriaEditor.tsx
++++ b/src/web/components/AcceptanceCriteriaEditor.tsx
+@@ -132,6 +132,7 @@ const AcceptanceCriteriaEditor: React.FC<Props> = ({
+             />
+             <button
+               type="button"
++              aria-label={`Remove ${label} item ${c.index}`}
+               onClick={() => handleRemove(c.index)}
+               className="shrink-0 rounded-control px-2 py-1 text-sm text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-blocked focus-ring"
+             >
+@@ -151,11 +152,12 @@ const AcceptanceCriteriaEditor: React.FC<Props> = ({
+             onKeyDown={handleKeyDown}
+             onPaste={handlePaste}
+             onInput={(e) => autoResize(e.currentTarget)}
+-            placeholder="New criterion"
++            placeholder={label === "Acceptance Criteria" ? "New criterion" : `New ${label} item`}
+             className="min-w-0 flex-1 resize-none overflow-hidden rounded-control border border-line bg-surface px-2 py-1 text-sm leading-5 text-ink placeholder:text-ink-3 focus-ring"
+           />
+           <button
+             type="button"
++            aria-label={`Add ${label} item`}
+             onClick={handleAdd}
+             className="shrink-0 rounded-control border border-line bg-surface px-2.5 py-1 text-sm font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring"
+           >
+diff --git a/src/web/components/ActionsMenu.tsx b/src/web/components/ActionsMenu.tsx
+index 292ffe47..8179181e 100644
+--- a/src/web/components/ActionsMenu.tsx
++++ b/src/web/components/ActionsMenu.tsx
+@@ -16,6 +16,8 @@ interface ActionsMenuProps {
+ 	 */
+ 	menuClassName: string;
+ 	disabled?: boolean;
++	/** Stable hook for browser tests and agents (HDB-59). */
++	testId?: string;
+ }
+ 
+ /**
+@@ -23,7 +25,7 @@ interface ActionsMenuProps {
+  * focus to the button, and choosing an action closes it and returns focus to the button before the action runs, so a
+  * confirmation the action asks for and the person cancels leaves focus on the button.
+  */
+-export default function ActionsMenu({ label, actions, menuClassName, disabled = false }: ActionsMenuProps) {
++export default function ActionsMenu({ label, actions, menuClassName, disabled = false, testId }: ActionsMenuProps) {
+ 	const [isOpen, setIsOpen] = useState(false);
+ 	const wrapperRef = useRef<HTMLDivElement>(null);
+ 	const buttonRef = useRef<HTMLButtonElement>(null);
+@@ -60,6 +62,7 @@ export default function ActionsMenu({ label, actions, menuClassName, disabled =
+ 				aria-haspopup="menu"
+ 				aria-expanded={isOpen}
+ 				aria-controls={isOpen ? menuId : undefined}
++				data-testid={testId}
+ 			>
+ 				<svg className="size-3.5" viewBox="0 0 16 16" aria-hidden="true">
+ 					<path d="M3.5 8h.01M8 8h.01M12.5 8h.01" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+diff --git a/src/web/components/ChipInput.tsx b/src/web/components/ChipInput.tsx
+index bbc31dca..18e33721 100644
+--- a/src/web/components/ChipInput.tsx
++++ b/src/web/components/ChipInput.tsx
+@@ -126,6 +126,7 @@ const ChipInput: React.FC<ChipInputProps> = ({ value, onChange, placeholder, lab
+           ))}
+           <input
+             id={inputId}
++            aria-label={label || name}
+             type="text"
+             role={suggestions ? 'combobox' : undefined}
+             aria-autocomplete={suggestions ? 'list' : undefined}
+diff --git a/src/web/components/CleanupButton.tsx b/src/web/components/CleanupButton.tsx
+index 200a8d83..4e35fc81 100644
+--- a/src/web/components/CleanupButton.tsx
++++ b/src/web/components/CleanupButton.tsx
+@@ -9,6 +9,7 @@ export default function CleanupButton({ onClick }: CleanupButtonProps) {
+ 			type="button"
+ 			onClick={onClick}
+ 			aria-label="Clean up old tasks"
++			data-testid="cleanup-open"
+ 			title="Clean up old tasks"
+ 			className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring"
+ 		>
+diff --git a/src/web/components/CleanupModal.tsx b/src/web/components/CleanupModal.tsx
+index f1688c4e..936a7a87 100644
+--- a/src/web/components/CleanupModal.tsx
++++ b/src/web/components/CleanupModal.tsx
+@@ -110,6 +110,7 @@ const CleanupModal: React.FC<CleanupModalProps> = ({ isOpen, onClose, onSuccess,
+ 			onClose={handleClose}
+ 			disableEscapeClose={isExecuting}
+ 			title="Clean Up Completed Tasks"
++			testId="cleanup-dialog"
+ 			maxWidthClass="max-w-3xl"
+ 		>
+ 			<div className="space-y-6">
+@@ -229,6 +230,7 @@ const CleanupModal: React.FC<CleanupModalProps> = ({ isOpen, onClose, onSuccess,
+ 							) : (
+ 								<button
+ 									onClick={handleExecuteCleanup}
++								data-testid="cleanup-execute"
+ 									disabled={isExecuting}
+ 									className="focus-ring px-4 py-2 text-sm font-medium text-on-ink bg-ink rounded-control hover:opacity-90 disabled:opacity-50 transition-colors duration-200"
+ 								>
+diff --git a/src/web/components/DecisionDetail.tsx b/src/web/components/DecisionDetail.tsx
+index 513a5a50..f0129de8 100644
+--- a/src/web/components/DecisionDetail.tsx
++++ b/src/web/components/DecisionDetail.tsx
+@@ -11,10 +11,22 @@ import RecordReadActions from "./RecordReadActions";
+ import AmbiguousIdNotice from "./AmbiguousIdNotice";
+ import DecisionEditor from "./DecisionEditor";
+ import DecisionReader from "./DecisionReader";
+-import { RecordEditorFailure, useOpenInEditor } from "./OpenInEditor";
++import { downloadTextFile, markdownDownloadName, RecordFileFailure, useFileAction } from "./FileActions";
++import { DECISION_SECTION_KEYS, decisionSectionTitle, getAdditionalDecisionMarkdown } from "../../markdown/structured-sections";
+ import { ArchiveRefusal, useRecordArchive } from "./RecordArchive";
+ import { SuccessToast } from "./SuccessToast";
+ 
++/** The decision as markdown, in the sections its reader shows, for the browser download (HDB-59). */
++function decisionMarkdown(record: Decision): string {
++	const sections = DECISION_SECTION_KEYS.map((key) => {
++		const body = record[key]?.trim();
++		return body ? `## ${decisionSectionTitle(key)}\n\n${body}` : "";
++	}).filter(Boolean);
++	const extra = getAdditionalDecisionMarkdown(record.rawContent).trim();
++	if (extra) sections.push(extra);
++	return [`# ${record.title}`, ...sections].join("\n\n") + "\n";
++}
++
+ interface DecisionDetailProps {
+ 	decisions: Decision[];
+ 	onRefreshData: () => Promise<void>;
+@@ -89,7 +101,7 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 		id,
+ 		onRefreshData,
+ 	);
+-	const editor = useOpenInEditor(decision?.id);
++	const fileAction = useFileAction(decision?.id);
+ 
+ 	useEffect(() => {
+ 		if (!id) return;
+@@ -218,8 +230,9 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 					editable && (
+ 						<RecordReadActions
+ 							onEdit={() => setEditId(id)}
+-							onOpenInEditor={() => void editor.open(() => apiClient.openDecisionInEditor(decision.id))}
+-							openingEditor={editor.pending}
++							onDownload={() => void fileAction.open(async () => downloadTextFile(markdownDownloadName(decision.path ?? decision.id), decisionMarkdown(decision)))}
++							downloading={fileAction.pending}
++							copyPath={decision.path}
+ 							onArchive={archive}
+ 							archiveDisabled={isArchiving || moving}
+ 							extraAction={workspace && projectId
+@@ -237,7 +250,7 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 							</p>
+ 						)}
+ 						{archiveError && <ArchiveRefusal message={archiveError} onDismiss={dismissArchiveError} />}
+-						{editor.failure && <RecordEditorFailure failure={editor.failure} onDismiss={editor.dismiss} />}
++						{fileAction.failure && <RecordFileFailure failure={fileAction.failure} onDismiss={fileAction.dismiss} />}
+ 					</>
+ 				}
+ 			/>
+diff --git a/src/web/components/DocumentationDetail.tsx b/src/web/components/DocumentationDetail.tsx
+index b059bf0e..9f824f87 100644
+--- a/src/web/components/DocumentationDetail.tsx
++++ b/src/web/components/DocumentationDetail.tsx
+@@ -19,7 +19,7 @@ import AmbiguousIdNotice from "./AmbiguousIdNotice";
+ import ChipInput from "./ChipInput";
+ import MarkdownEditor from "./MarkdownEditor";
+ import MermaidMarkdown from "./MermaidMarkdown";
+-import { EditorFailureNotice, useOpenInEditor } from "./OpenInEditor";
++import { downloadTextFile, FileActionFailureNotice, markdownDownloadName, useFileAction } from "./FileActions";
+ import PropertySelect from "./PropertySelect";
+ import { ArchivedLabel, ArchiveRefusal, useRecordArchive } from "./RecordArchive";
+ import { RecordProperties, RecordReader, RecordTitleField } from "./RecordPage";
+@@ -123,7 +123,7 @@ function DocumentSession({
+ 	const revision = useRef(0);
+ 	const [saveError, setSaveError] = useState("");
+ 	const [savedTitle, setSavedTitle] = useState("");
+-	const editor = useOpenInEditor(identity);
++	const fileAction = useFileAction(identity);
+ 	const writable = canWrite && !record?.archived;
+ 	const editing = writable && changes !== null;
+ 
+@@ -283,8 +283,9 @@ function DocumentSession({
+ 	) : writable && record ? (
+ 		<RecordReadActions
+ 			onEdit={() => setChanges({})}
+-			onOpenInEditor={() => void editor.open(() => apiClient.openDocumentInEditor(identity, kind))}
+-			openingEditor={editor.pending}
++			onDownload={() => void fileAction.open(async () => downloadTextFile(markdownDownloadName(record.path ?? title ?? identity), content))}
++			downloading={fileAction.pending}
++			copyPath={record.path}
+ 			onArchive={record.kind === "file" ? undefined : archive.archive}
+ 			archiveDisabled={archive.isArchiving || busy}
+ 		/>
+@@ -382,7 +383,7 @@ function DocumentSession({
+ 			{archive.archiveError && (
+ 				<ArchiveRefusal message={archive.archiveError} onDismiss={archive.dismissArchiveError} />
+ 			)}
+-			{editor.failure && <EditorFailureNotice failure={editor.failure} onDismiss={editor.dismiss} />}
++			{fileAction.failure && <FileActionFailureNotice failure={fileAction.failure} onDismiss={fileAction.dismiss} />}
+ 			{saveError && (
+ 				<p role="alert" className="rounded-control border border-blocked bg-blocked-bg p-3 text-sm text-blocked">
+ 					{saveError}
+diff --git a/src/web/components/DraftsList.tsx b/src/web/components/DraftsList.tsx
+index d2519719..488fd03b 100644
+--- a/src/web/components/DraftsList.tsx
++++ b/src/web/components/DraftsList.tsx
+@@ -107,7 +107,7 @@ export default function DraftsList({ onNewDraft, statuses, priorities, projects,
+ 		<>
+ 			<PageHeader title={APP_PAGES.drafts.label} count={drafts === null || readError ? undefined : drafts.length}>
+ 				<div className="flex justify-end">
+-					<NewButton ref={newDraftButton} label="New draft" onClick={onNewDraft} />
++					<NewButton ref={newDraftButton} label="New draft" onClick={onNewDraft} testId="draft-create-open" />
+ 				</div>
+ 			</PageHeader>
+ 			{readError ? (
+diff --git a/src/web/components/OpenInEditor.tsx b/src/web/components/FileActions.tsx
+similarity index 55%
+rename from src/web/components/OpenInEditor.tsx
+rename to src/web/components/FileActions.tsx
+index c5ddbdfc..e218daf2 100644
+--- a/src/web/components/OpenInEditor.tsx
++++ b/src/web/components/FileActions.tsx
+@@ -2,25 +2,26 @@ import { useEffect, useRef, useState } from "react";
+ import { ApiError } from "../lib/api";
+ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+ 
+-/** Why a file did not open in the editor, and the path the person can copy to open it another way. */
+-interface EditorFailure {
++/** Why a browser file action failed, and the path the person can copy to open it another way. */
++interface FileActionFailure {
+ 	message: string;
+ 	path?: string;
+ }
+ 
+ /**
+- * The state of one Open in editor control: the file rows of a panel, the head of the file viewer, or the head of a
+- * document or a decision. Every request starts an editor, so it sends one request at a time. It keeps the reason of
+- * the last failure, shown next to the control, until it is dismissed or the next request starts.
++ * The state of one browser file action: the file rows of a panel, the head of the file viewer, or the head of a
++ * document or a decision. The browser client never asks the server to start a process (HDB-59): it copies a path to
++ * the clipboard or downloads content it already read from the project file routes. One action runs at a time, and
++ * the last failure stays next to the control until it is dismissed or the next action starts.
+  *
+- * `owner` is what the control opens when it is used on a page that can change what it shows: the file of the viewer,
+- * the ID of a document or a decision. A failure belongs to the owner it was asked for, and is not shown once the page
+- * shows another file or record.
++ * `owner` is what the control acts on when it is used on a page that can change what it shows: the file of the
++ * viewer, the ID of a document or a decision. A failure belongs to the owner it was asked for, and is not shown
++ * once the page shows another file or record.
+  */
+-export function useOpenInEditor(owner = "") {
++export function useFileAction(owner = "") {
+ 	const requestRunning = useRef(false);
+ 	const [pending, setPending] = useState(false);
+-	const [failure, setFailure] = useState<(EditorFailure & { owner: string }) | null>(null);
++	const [failure, setFailure] = useState<(FileActionFailure & { owner: string }) | null>(null);
+ 
+ 	const open = async (request: () => Promise<void>) => {
+ 		if (requestRunning.current) return;
+@@ -31,7 +32,7 @@ export function useOpenInEditor(owner = "") {
+ 		try {
+ 			await request();
+ 		} catch (error) {
+-			setFailure({ ...editorFailureOf(error), owner: requestOwner });
++			setFailure({ ...fileActionFailureOf(error), owner: requestOwner });
+ 		} finally {
+ 			requestRunning.current = false;
+ 			setPending(false);
+@@ -41,15 +42,15 @@ export function useOpenInEditor(owner = "") {
+ 	return { open, pending, failure: failure?.owner === owner ? failure : null, dismiss: () => setFailure(null) };
+ }
+ 
+-/** The server's reason, and the path it names to copy, from a failed Open in editor request. */
+-function editorFailureOf(error: unknown): EditorFailure {
++/** The server's reason, and the path it names to copy, from a failed file action. */
++function fileActionFailureOf(error: unknown): FileActionFailure {
+ 	const message = error instanceof Error ? error.message : String(error);
+ 	const data = error instanceof ApiError ? (error.data as { path?: unknown } | undefined) : undefined;
+ 	return { message, path: typeof data?.path === "string" ? data.path : undefined };
+ }
+ 
+-/** Why a file did not open in the editor, with its path to copy, next to the control that was used. */
+-export function EditorFailureNotice({ failure, onDismiss }: { failure: EditorFailure; onDismiss: () => void }) {
++/** Why a browser file action did not complete, with its path to copy, next to the control that was used. */
++export function FileActionFailureNotice({ failure, onDismiss }: { failure: FileActionFailure; onDismiss: () => void }) {
+ 	return (
+ 		<div role="alert" className="flex flex-col gap-2 rounded-control bg-surface-2 px-3 py-2.5 text-[13px] leading-snug text-ink-2">
+ 			<p className="wrap-anywhere">{failure.message}</p>
+@@ -73,28 +74,51 @@ export function EditorFailureNotice({ failure, onDismiss }: { failure: EditorFai
+ }
+ 
+ /**
+- * Open in editor in the head of a document or a decision page, styled like the Edit button beside it until those pages
+- * are restyled (BACK-832, BACK-833).
++ * Downloads text content as a file in the browser, with no server process involved. The link exists only for the
++ * click, so nothing is left in the document.
+  */
+-export function RecordEditorButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
++export function downloadTextFile(fileName: string, content: string) {
++	const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
++	try {
++		const link = document.createElement("a");
++		link.href = url;
++		link.download = fileName;
++		link.click();
++	} finally {
++		URL.revokeObjectURL(url);
++	}
++}
++
++/** The file name a download is offered under: the base name of a path, with a markdown suffix when it has none. */
++export function markdownDownloadName(pathOrTitle: string): string {
++	const base = pathOrTitle.split("/").pop()?.trim() || "document";
++	return base.endsWith(".md") ? base : `${base}.md`;
++}
++
++/**
++ * Download in the head of a document or a decision page, styled like the Edit button beside it. The content is
++ * what the page already read; no editor is started on the server machine.
++ */
++export function RecordDownloadButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+ 	return (
+ 		<button
+ 			type="button"
+ 			onClick={onClick}
+ 			disabled={disabled}
++			data-testid="record-download"
+ 			className={SECONDARY_BUTTON}
+ 		>
+-			<EditorIcon />
+-			Open in editor
++			<DownloadIcon />
++			Download
+ 		</button>
+ 	);
+ }
+ 
+-/** Why a document or a decision did not open in the editor, under the head of its page, where a refused archive shows. */
+-export function RecordEditorFailure({ failure, onDismiss }: { failure: EditorFailure; onDismiss: () => void }) {
++/** Why a document or a decision file action did not complete, under the head of its page. */
++export function RecordFileFailure({ failure, onDismiss }: { failure: FileActionFailure; onDismiss: () => void }) {
+ 	return (
+ 		<div className="max-w-4xl mx-auto px-8 pb-4">
+-			<EditorFailureNotice failure={failure} onDismiss={onDismiss} />
++			<FileActionFailureNotice failure={failure} onDismiss={onDismiss} />
+ 		</div>
+ 	);
+ }
+@@ -121,6 +145,7 @@ export function CopyPathButton({ path }: { path: string }) {
+ 			onClick={() => void navigator.clipboard.writeText(path).then(() => setCopied(true), () => undefined)}
+ 			aria-label={label}
+ 			title={label}
++			data-testid="file-copy-path"
+ 			className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring"
+ 		>
+ 			<svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+@@ -140,12 +165,12 @@ export function CopyPathButton({ path }: { path: string }) {
+ 	);
+ }
+ 
+-/** The mark of Open in editor: angle brackets around a slash, as drawn. */
+-export function EditorIcon({ className = "size-3.5" }: { className?: string }) {
++/** The mark of a download: an arrow into a tray, as drawn. */
++export function DownloadIcon({ className = "size-3.5" }: { className?: string }) {
+ 	return (
+ 		<svg viewBox="0 0 16 16" className={className} aria-hidden="true">
+ 			<path
+-				d="m5.5 5-3 3 3 3M10.5 5l3 3-3 3M9 3.5 7 12.5"
++				d="M8 2.5v8m0 0 3-3m-3 3L5 7.5M2.5 12.5v1h11v-1"
+ 				fill="none"
+ 				stroke="currentColor"
+ 				strokeWidth="1.4"
+diff --git a/src/web/components/MilestoneDialog.tsx b/src/web/components/MilestoneDialog.tsx
+index 87f429e7..fc72a962 100644
+--- a/src/web/components/MilestoneDialog.tsx
++++ b/src/web/components/MilestoneDialog.tsx
+@@ -51,6 +51,7 @@ export default function MilestoneDialog({ milestone, onClose, onSave }: Mileston
+ 			isOpen
+ 			onClose={onClose}
+ 			title={isNew ? "New milestone" : "Edit milestone"}
++			testId="milestone-dialog"
+ 			maxWidthClass="max-w-md"
+ 			initialFocusRef={nameField}
+ 		>
+@@ -62,6 +63,7 @@ export default function MilestoneDialog({ milestone, onClose, onSave }: Mileston
+ 					<input
+ 						ref={nameField}
+ 						id="milestone-name"
++						aria-label="Milestone name"
+ 						type="text"
+ 						value={name}
+ 						onChange={(event) => {
+@@ -80,6 +82,7 @@ export default function MilestoneDialog({ milestone, onClose, onSave }: Mileston
+ 					</label>
+ 					<input
+ 						id="milestone-due-date"
++						aria-label="Due"
+ 						type="date"
+ 						value={dueDate}
+ 						onChange={(event) => setDueDate(event.target.value)}
+diff --git a/src/web/components/MilestonesPage.tsx b/src/web/components/MilestonesPage.tsx
+index 67b93e39..02a1b3bc 100644
+--- a/src/web/components/MilestonesPage.tsx
++++ b/src/web/components/MilestonesPage.tsx
+@@ -597,6 +597,7 @@ export default function MilestonesPage({
+ 								<span className="block font-medium text-ink">Reassign tasks</span>
+ 								<span className="block text-xs text-ink-3">Move matching local tasks to another milestone.</span>
+ 								<select
++									aria-label="Reassign tasks to milestone"
+ 									value={removeReassignTo}
+ 									onChange={(event) => {
+ 										setRemoveReassignTo(event.target.value);
+diff --git a/src/web/components/Modal.tsx b/src/web/components/Modal.tsx
+index dd295e64..96204406 100644
+--- a/src/web/components/Modal.tsx
++++ b/src/web/components/Modal.tsx
+@@ -15,6 +15,8 @@ interface ModalProps {
+ 	actions?: React.ReactNode; // optional actions rendered in header before close
+ 	headerNotice?: React.ReactNode;
+ 	initialFocusRef?: React.RefObject<HTMLElement | null>;
++	/** Stable hook for browser tests and agents; see the testid convention in NOTICE.md (HDB-59). */
++	testId?: string;
+ 	/**
+ 	 * Where the dialog opens: in the middle of the screen, or at the top for a dialog that grows and shrinks while it is
+ 	 * open, such as search. At the top its first controls stay where they are, and its body takes the height left below
+@@ -46,6 +48,7 @@ const Modal: React.FC<ModalProps> = ({
+ 	actions,
+ 	headerNotice,
+ 	initialFocusRef,
++	testId,
+ 	placement = "center",
+ }) => {
+ 	const dialogRef = useRef<HTMLDivElement | null>(null);
+@@ -147,6 +150,7 @@ const Modal: React.FC<ModalProps> = ({
+ 				className={`bg-surface text-ink rounded-panel border border-line shadow-2xl ${maxWidthClass} w-full max-h-[96dvh] overflow-y-auto overscroll-contain outline-none ${PLACEMENT_CLASSES[placement].dialog} transition-colors duration-200`}
+ 				onClick={(event) => event.stopPropagation()}
+ 				role="dialog"
++				data-testid={testId}
+ 				tabIndex={-1}
+ 				aria-modal="true"
+ 				aria-labelledby="modal-title"
+diff --git a/src/web/components/PageHeader.tsx b/src/web/components/PageHeader.tsx
+index a5d2048d..47b8c635 100644
+--- a/src/web/components/PageHeader.tsx
++++ b/src/web/components/PageHeader.tsx
+@@ -32,17 +32,20 @@ export function PageHeader({ title, count, children }: PageHeaderProps) {
+ interface NewButtonProps {
+ 	label: string;
+ 	onClick: () => void;
++	/** Stable hook for browser tests and agents (HDB-59). */
++	testId?: string;
+ 	/** Lets the page move keyboard focus to the button, as the Drafts page does when its last draft is promoted. */
+ 	ref?: Ref<HTMLButtonElement>;
+ }
+ 
+ /** The ink button with a plus that adds a task or a draft from a list page's toolbar: New task, New draft. */
+-export function NewButton({ label, onClick, ref }: NewButtonProps) {
++export function NewButton({ label, onClick, testId, ref }: NewButtonProps) {
+ 	return (
+ 		<button
+ 			ref={ref}
+ 			type="button"
+ 			onClick={onClick}
++			data-testid={testId}
+ 			className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control bg-ink px-3 text-sm font-medium text-on-ink transition-opacity duration-200 hover:opacity-90 focus-ring"
+ 		>
+ 			<svg viewBox="0 0 16 16" className="size-3.5 shrink-0" aria-hidden="true">
+diff --git a/src/web/components/RecordPage.tsx b/src/web/components/RecordPage.tsx
+index 624ff50d..cb2173ec 100644
+--- a/src/web/components/RecordPage.tsx
++++ b/src/web/components/RecordPage.tsx
+@@ -259,6 +259,7 @@ export function RecordTitleField({
+ 			<span className="section-caption">Title</span>
+ 			<input
+ 				type="text"
++				aria-label="Title"
+ 				required
+ 				className="w-full rounded-control border border-line bg-surface px-2.5 py-1.5 text-ink placeholder:text-ink-3 focus-ring record-title"
+ 				placeholder={placeholder}
+diff --git a/src/web/components/RecordReadActions.tsx b/src/web/components/RecordReadActions.tsx
+index 58a2af5f..b5016aa1 100644
+--- a/src/web/components/RecordReadActions.tsx
++++ b/src/web/components/RecordReadActions.tsx
+@@ -1,12 +1,14 @@
+ import ActionsMenu, { type MenuAction } from "./ActionsMenu";
+-import { RecordEditorButton } from "./OpenInEditor";
++import { CopyPathButton, RecordDownloadButton } from "./FileActions";
+ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+ 
+ interface RecordReadActionsProps {
+ 	onEdit: () => void;
+ 	extraAction?: MenuAction;
+-	onOpenInEditor: () => void;
+-	openingEditor: boolean;
++	onDownload: () => void;
++	downloading: boolean;
++	/** The record path to copy, when the record has one. */
++	copyPath?: string;
+ 	onArchive?: () => void;
+ 	archiveDisabled: boolean;
+ }
+@@ -15,8 +17,9 @@ interface RecordReadActionsProps {
+ export default function RecordReadActions({
+ 	onEdit,
+ 	extraAction,
+-	onOpenInEditor,
+-	openingEditor,
++	onDownload,
++	downloading,
++	copyPath,
+ 	onArchive,
+ 	archiveDisabled,
+ }: RecordReadActionsProps) {
+@@ -35,7 +38,8 @@ export default function RecordReadActions({
+ 				</svg>
+ 				Edit
+ 			</button>
+-			<RecordEditorButton onClick={onOpenInEditor} disabled={openingEditor} />
++			<RecordDownloadButton onClick={onDownload} disabled={downloading} />
++			{copyPath && <CopyPathButton path={copyPath} />}
+ 			{(onArchive || extraAction) && <div className="relative">
+ 				<ActionsMenu
+ 					label="More actions"
+diff --git a/src/web/components/SearchDialog.tsx b/src/web/components/SearchDialog.tsx
+index fcbaf61f..3ca3eeab 100644
+--- a/src/web/components/SearchDialog.tsx
++++ b/src/web/components/SearchDialog.tsx
+@@ -239,6 +239,20 @@ export default function SearchDialog({ query, onQueryChange, statuses, tasksPath
+ 	// A chosen project matches the text on screen, while the results on screen may be those of older text.
+ 	const projectChosen = chosenPosition < list.projects.length;
+ 
++	// Escape closes the dialog from anywhere in it, listed or not: the field handler below also closes it, but the
++	// modal leaves Escape to an expanded combobox, so a capture listener here makes the closing unconditional (HDB-59).
++	useEffect(() => {
++		const closeOnEscape = (event: Event) => {
++			const key = (event as { key?: string; isComposing?: boolean });
++			if (key.key !== "Escape" || key.isComposing) return;
++			event.preventDefault();
++			event.stopPropagation();
++			onClose();
++		};
++		document.addEventListener("keydown", closeOnEscape, true);
++		return () => document.removeEventListener("keydown", closeOnEscape, true);
++	}, [onClose]);
++
+ 	// The chosen result stays in view while the arrow keys move through a long list.
+ 	useEffect(() => {
+ 		chosenRef.current?.scrollIntoView?.({ block: "nearest" });
+@@ -276,11 +290,12 @@ export default function SearchDialog({ query, onQueryChange, statuses, tasksPath
+ 	};
+ 
+ 	return (
+-		<Modal isOpen onClose={onClose} title="Search" initialFocusRef={fieldRef} placement="top">
++		<Modal isOpen onClose={onClose} title="Search" initialFocusRef={fieldRef} placement="top" testId="global-search-dialog">
+ 			<label className="flex h-8 shrink-0 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-ink-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-strong">
+ 				<SearchIcon />
+ 				<input
+ 					ref={fieldRef}
++					data-testid="global-search-input"
+ 					type="search"
+ 					role="combobox"
+ 					aria-label="Search"
+diff --git a/src/web/components/Settings.tsx b/src/web/components/Settings.tsx
+index d0a9c1bc..b1da9dda 100644
+--- a/src/web/components/Settings.tsx
++++ b/src/web/components/Settings.tsx
+@@ -1,6 +1,7 @@
+ import { type InputHTMLAttributes, type ReactNode, useEffect, useId, useState } from "react";
+ import type { BacklogConfig } from "../../types";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import type { ServerCapabilities } from "../lib/api";
+ import { APP_PAGES } from "../lib/app-pages";
+ import { PageHeader } from "./PageHeader";
+ import { TaskPrefix } from "./ProjectMark";
+@@ -71,6 +72,8 @@ const Settings = () => {
+ 	const [saveError, setSaveError] = useState<string | null>(null);
+ 	const [showSuccess, setShowSuccess] = useState(false);
+ 	const [statuses, setStatuses] = useState<string[]>([]);
++	// What the serving binary declares about itself, shown in the Server section; null while unread or unavailable.
++	const [capabilities, setCapabilities] = useState<ServerCapabilities | null>(null);
+ 	const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+ 	// The Definition of Done item that Add item appended: its field takes keyboard focus as it appears.
+ 	const [addedItemIndex, setAddedItemIndex] = useState<number | null>(null);
+@@ -78,6 +81,7 @@ const Settings = () => {
+ 	useEffect(() => {
+ 		loadConfig();
+ 		loadStatuses();
++		loadCapabilities();
+ 	}, [apiClient]);
+ 
+ 	// A config that cannot be read stays null, and the page says it could not load.
+@@ -94,6 +98,17 @@ const Settings = () => {
+ 		}
+ 	};
+ 
++	// The binary's declared revision and profile (GET /api/capabilities). An unreadable declaration stays null and
++	// the Server section says it is not available instead of inventing values.
++	const loadCapabilities = async () => {
++		try {
++			setCapabilities(await apiClient.fetchCapabilities());
++		} catch (err) {
++			console.error("Failed to load server capabilities:", err);
++			setCapabilities(null);
++		}
++	};
++
+ 	// A published site answers from its snapshot, so the status marks show there too.
+ 	const loadStatuses = async () => {
+ 		try {
+@@ -171,10 +186,10 @@ const Settings = () => {
+ 				</p>
+ 			)}
+ 			<div className="flex gap-1.5">
+-				<button type="button" onClick={handleCancel} disabled={!hasUnsavedChanges || saving} className={SECONDARY_BUTTON}>
++				<button type="button" data-testid="settings-cancel" onClick={handleCancel} disabled={!hasUnsavedChanges || saving} className={SECONDARY_BUTTON}>
+ 					Cancel
+ 				</button>
+-				<button type="button" onClick={handleSave} disabled={!hasUnsavedChanges || saving} className={PRIMARY_BUTTON}>
++				<button type="button" data-testid="settings-save" onClick={handleSave} disabled={!hasUnsavedChanges || saving} className={PRIMARY_BUTTON}>
+ 					{saving ? "Saving…" : "Save"}
+ 				</button>
+ 			</div>
+@@ -204,7 +219,7 @@ const Settings = () => {
+ 	if (!canWrite) {
+ 		return (
+ 			<SettingsPage>
+-				<PublishedSettings config={config} statuses={statuses} />
++				<PublishedSettings config={config} statuses={statuses} capabilities={capabilities} />
+ 			</SettingsPage>
+ 		);
+ 	}
+@@ -221,6 +236,7 @@ const Settings = () => {
+ 						<SettingRow label="Project name" labelFor="projectName">
+ 							<input
+ 								id="projectName"
++								aria-label="Project name"
+ 								type="text"
+ 								value={config.projectName}
+ 								onChange={(e) => handleInputChange("projectName", e.target.value)}
+@@ -326,6 +342,7 @@ const Settings = () => {
+ 						<SettingRow label="Default port" labelFor="defaultPort">
+ 							<NumberField
+ 								id="defaultPort"
++								aria-label="Default port"
+ 								min="1"
+ 								max="65535"
+ 								value={config.defaultPort || 6420}
+@@ -355,6 +372,7 @@ const Settings = () => {
+ 						<SettingRow label="Max column width" labelFor="maxColumnWidth">
+ 							<NumberField
+ 								id="maxColumnWidth"
++								aria-label="Max column width"
+ 								min="20"
+ 								max="200"
+ 								value={config.maxColumnWidth}
+@@ -364,6 +382,7 @@ const Settings = () => {
+ 						<SettingRow label="Zero-padded IDs" labelFor="zeroPaddedIds">
+ 							<NumberField
+ 								id="zeroPaddedIds"
++								aria-label="Zero-padded IDs"
+ 								min="0"
+ 								max="10"
+ 								value={config.zeroPaddedIds || 0}
+@@ -379,6 +398,7 @@ const Settings = () => {
+ 						</SettingRow>
+ 					</SettingRows>
+ 				</SettingsSection>
++			<ServerSection capabilities={capabilities} />
+ 			</SettingsPage>
+ 
+ 			{showSuccess && (
+@@ -395,7 +415,7 @@ const Settings = () => {
+  * (src/server/project.ts), and a published site carries only the fields publishedConfig copies
+  * (src/server/browser-export.ts), which this list then shows.
+  */
+-function PublishedSettings({ config, statuses }: { config: BacklogConfig; statuses: string[] }) {
++function PublishedSettings({ config, statuses, capabilities }: { config: BacklogConfig; statuses: string[]; capabilities: ServerCapabilities | null }) {
+ 	const definitionOfDone = config.definitionOfDone ?? [];
+ 	return (
+ 		<>
+@@ -456,6 +476,8 @@ function PublishedSettings({ config, statuses }: { config: BacklogConfig; status
+ 					</SettingRow>
+ 				</SettingRows>
+ 			</SettingsSection>
++
++			<ServerSection capabilities={capabilities} />
+ 		</>
+ 	);
+ }
+@@ -530,6 +552,7 @@ function CheckboxSetting({
+ 		<SettingRow label={label} labelFor={id}>
+ 			<input
+ 				id={id}
++				aria-label={label}
+ 				type="checkbox"
+ 				checked={checked ?? false}
+ 				onChange={(e) => onChange(e.target.checked)}
+@@ -561,6 +584,29 @@ function FieldError({ id, message }: { id: string; message?: string }) {
+ 	);
+ }
+ 
++/** The serving binary as it declares itself (GET /api/capabilities): revision, profile and version (HDB-59). */
++function ServerSection({ capabilities }: { capabilities: ServerCapabilities | null }) {
++	const value = (declared: string | undefined) => capabilities === null ? "Not available" : declared;
++	return (
++		<SettingsSection title="Server">
++			<SettingRows>
++				<SettingRow label="Revision">
++					<SettingValue value={value(capabilities?.revision)} mono testId="settings-revision" />
++				</SettingRow>
++				<SettingRow label="Build profile">
++					<SettingValue value={value(capabilities?.profile)} testId="settings-profile" />
++				</SettingRow>
++				<SettingRow label="Version">
++					<SettingValue value={value(capabilities?.version)} testId="settings-version" />
++				</SettingRow>
++				<SettingRow label="Serving profile">
++					<SettingValue value={value(capabilities?.servingProfile)} testId="settings-serving-profile" />
++				</SettingRow>
++			</SettingRows>
++		</SettingsSection>
++	);
++}
++
+ /** The default status as the task page draws a status: its mark and its name. */
+ function DefaultStatus({ status, statuses }: { status?: string; statuses: string[] }) {
+ 	if (!status) return <SettingValue />;
+@@ -576,9 +622,9 @@ function DefaultStatus({ status, statuses }: { status?: string; statuses: string
+  * A setting's value as text, drawn as the Properties of a task draw a value: text in medium weight, a code-like value in
+  * mono, and an empty value as None.
+  */
+-function SettingValue({ value, mono = false }: { value?: string | number; mono?: boolean }) {
+-	if (value === undefined || value === "") return <span className="font-mono text-xs text-ink-3">None</span>;
+-	return <span className={`min-w-0 wrap-anywhere ${mono ? "font-mono text-xs text-ink-2" : "font-medium"}`}>{value}</span>;
++function SettingValue({ value, mono = false, testId }: { value?: string | number; mono?: boolean; testId?: string }) {
++	if (value === undefined || value === "") return <span data-testid={testId} className="font-mono text-xs text-ink-3">None</span>;
++	return <span data-testid={testId} className={`min-w-0 wrap-anywhere ${mono ? "font-mono text-xs text-ink-2" : "font-medium"}`}>{value}</span>;
+ }
+ 
+ export default Settings;
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index c45f4e94..3e7c402a 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -308,6 +308,7 @@ const SideNavigation = memo(function SideNavigation({
+ 						aria-haspopup="dialog"
+ 						className="flex items-center justify-center p-2 text-ink-2 hover:bg-hover hover:text-ink rounded-control transition-colors duration-200 focus-ring"
+ 						title="Search (⌘K)"
++						data-testid="global-search-open"
+ 					>
+ 						<Icons.Search />
+ 					</button>
+@@ -318,6 +319,7 @@ const SideNavigation = memo(function SideNavigation({
+ 						type="button"
+ 						onClick={openSearch}
+ 						aria-haspopup="dialog"
++						data-testid="global-search-open"
+ 						className="flex h-11 w-full items-center gap-2 rounded-control border border-line bg-surface pl-3 pr-2 text-left text-sm text-ink-3 transition-colors duration-200 hover:border-ink-3 focus-ring lg:h-8 lg:text-[13px]"
+ 					>
+ 						<SearchIcon />
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 9830146d..c6288623 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -1258,10 +1258,10 @@ export default function TaskDetails({
+ 
+   const editActions = (
+     <>
+-      <button type="button" onClick={handleCancelEdit} disabled={demoting} className={SECONDARY_BUTTON}>
++      <button type="button" data-testid="task-cancel-edit" onClick={handleCancelEdit} disabled={demoting} className={SECONDARY_BUTTON}>
+         Cancel
+       </button>
+-      <button type="button" onClick={() => void handleSave()} disabled={saving || saveBlocked} className={PRIMARY_BUTTON}>
++      <button type="button" data-testid="task-save" onClick={() => void handleSave()} disabled={saving || saveBlocked} className={PRIMARY_BUTTON}>
+         {saving ? "Saving…" : isCreateMode ? "Create" : "Save"}
+       </button>
+     </>
+@@ -1295,6 +1295,7 @@ export default function TaskDetails({
+           emptyText="No description"
+           editorHeight={320}
+           theme={theme}
++          label="Description"
+         />
+       </TaskSection>
+ 
+@@ -1341,6 +1342,7 @@ export default function TaskDetails({
+           <AcceptanceCriteriaEditor criteria={criteria} onChange={setCriteria} />
+         ) : (
+           <Checklist
++            label="Acceptance criteria"
+             items={criteria}
+             emptyText="No acceptance criteria"
+             canToggle={canEditPreview}
+@@ -1388,6 +1390,7 @@ export default function TaskDetails({
+           />
+         ) : (
+           <Checklist
++            label="Definition of Done"
+             items={definitionOfDone}
+             emptyText="No Definition of Done items"
+             canToggle={canEditPreview}
+@@ -1410,6 +1413,7 @@ export default function TaskDetails({
+           emptyText="No plan"
+           editorHeight={280}
+           theme={theme}
++          label="Implementation plan"
+         />
+       </TaskSection>
+ 
+@@ -1421,6 +1425,7 @@ export default function TaskDetails({
+           emptyText="No notes"
+           editorHeight={280}
+           theme={theme}
++          label="Implementation notes"
+         />
+       </TaskSection>
+ 
+@@ -1487,6 +1492,7 @@ export default function TaskDetails({
+             emptyText=""
+             editorHeight={220}
+             theme={theme}
++            label="Final summary"
+             placeholder="PR-style summary of what was implemented (write when task is complete)"
+           />
+         </TaskSection>
+@@ -1704,7 +1710,7 @@ export default function TaskDetails({
+                 availableTasks={availableTasks}
+                 suggestableTasks={localAvailableTasks}
+                 currentTaskId={task?.id}
+-                label=""
++                label="Dependencies"
+               />
+               {shownReadiness && (
+                 <p className={`flex items-start gap-1.5 text-xs font-medium ${shownReadiness.isReady ? "text-accent-text" : "text-blocked"}`}>
+@@ -1780,7 +1786,8 @@ export default function TaskDetails({
+         onClose={closeTask}
+         title={isDraftMode ? "Create new draft" : "Create new task"}
+         maxWidthClass="max-w-5xl"
+-        disableEscapeClose
++        disableEscapeClose={saving}
++        testId="task-create-dialog"
+         actions={<div className="flex flex-nowrap items-center justify-end gap-2">{editActions}</div>}
+       >
+         {error && <p role="alert" className="mb-3 text-sm text-blocked">{error}</p>}
+@@ -1797,7 +1804,7 @@ export default function TaskDetails({
+     editActions
+   ) : canEditPreview ? (
+     <>
+-      <button type="button" onClick={() => setMode("edit")} disabled={demoting} className={SECONDARY_BUTTON}>
++      <button type="button" data-testid="task-edit-open" onClick={() => setMode("edit")} disabled={demoting} className={SECONDARY_BUTTON}>
+         <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden="true">
+           <path d="M10.8 2.8 13.2 5.2 5.5 12.9 2.5 13.5l.6-3zM9.5 4.1l2.4 2.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+         </svg>
+@@ -1805,7 +1812,7 @@ export default function TaskDetails({
+       </button>
+       {moreActions.length > 0 && (
+         <div className="relative">
+-          <ActionsMenu label="More actions" actions={moreActions} menuClassName="absolute right-0 top-full mt-1 w-48" disabled={demoting} />
++          <ActionsMenu label="More actions" actions={moreActions} menuClassName="absolute right-0 top-full mt-1 w-48" disabled={demoting} testId="task-more-actions" />
+         </div>
+       )}
+     </>
+@@ -1935,11 +1942,13 @@ function PropertyText({ value, mono = false }: { value: string; mono?: boolean }
+ 
+ /** Acceptance criteria or Definition of Done items outside edit mode, each checked in place while the task can change. */
+ function Checklist({
++  label,
+   items,
+   emptyText,
+   canToggle,
+   onToggle,
+ }: {
++  label: string;
+   items: AcceptanceCriterion[];
+   emptyText: string;
+   canToggle: boolean;
+@@ -1953,6 +1962,7 @@ function Checklist({
+           <label className="grid max-w-[72ch] grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 py-1 text-sm leading-normal text-ink">
+             <input
+               type="checkbox"
++              aria-label={`${label} item ${item.index}: ${item.text}`}
+               checked={item.checked}
+               disabled={!canToggle}
+               onChange={(event) => onToggle(item.index, event.target.checked)}
+@@ -1987,6 +1997,7 @@ function MarkdownField({
+   editorHeight,
+   theme,
+   placeholder,
++  label,
+ }: {
+   value: string;
+   onChange: (value: string) => void;
+@@ -1995,9 +2006,10 @@ function MarkdownField({
+   editorHeight: number;
+   theme: "light" | "dark";
+   placeholder?: string;
++  label?: string;
+ }) {
+   if (!isEditing) {
+     return value ? <MarkdownText source={value} theme={theme} /> : <p className="text-sm text-ink-3">{emptyText}</p>;
+   }
+-  return <MarkdownEditor value={value} onChange={onChange} height={editorHeight} placeholder={placeholder} />;
++  return <MarkdownEditor value={value} onChange={onChange} height={editorHeight} placeholder={placeholder} label={label} />;
+ }
+diff --git a/src/web/components/TaskFileList.tsx b/src/web/components/TaskFileList.tsx
+index d9dc315c..b660ea8a 100644
+--- a/src/web/components/TaskFileList.tsx
++++ b/src/web/components/TaskFileList.tsx
+@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
+ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext.tsx";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import { taskFileLinkTarget } from "../lib/task-links.ts";
+-import { EditorFailureNotice, EditorIcon, useOpenInEditor } from "./OpenInEditor";
++import { downloadTextFile, DownloadIcon, FileActionFailureNotice, markdownDownloadName, useFileAction } from "./FileActions";
+ import { TaskPanel } from "./TaskPageLayout";
+ 
+ interface TaskFileListProps {
+@@ -25,7 +25,7 @@ interface TaskFileListProps {
+ 	/**
+ 	 * Present while the task is being read on a live server. Each path is then a link that shows the file in the
+ 	 * viewer in place of the task text, the row of `viewedFile` (the file the viewer shows) is marked, and each path
+-	 * has an Open in editor button. Without it, paths are plain text: in edit mode, in the dialog that creates a task
++	 * has a download button. Without it, paths are plain text: in edit mode, in the dialog that creates a task
+ 	 * and in a static export, which has no server to read files from.
+ 	 */
+ 	fileViewer?: { viewedFile: string | null };
+@@ -35,7 +35,7 @@ const isUrl = (value: string) => value.startsWith("http://") || value.startsWith
+ 
+ /**
+  * A panel beside the task's reading column that lists files and links: each row has a file or link icon and the path
+- * in mono, a URL opens in a new tab, a path can open in the file viewer and the editor (fileViewer), and while the
++ * in mono, a URL opens in a new tab, a path can open in the file viewer and be downloaded (fileViewer), and while the
+  * task can be changed a row can be removed and a new entry added.
+  */
+ export default function TaskFileList({
+@@ -51,7 +51,7 @@ export default function TaskFileList({
+ }: TaskFileListProps) {
+ 	const { apiClient } = useBrowserAccess();
+ 	const inputId = useId();
+-	const editor = useOpenInEditor();
++	const fileAction = useFileAction();
+ 
+ 	const addEntry = (event: FormEvent<HTMLFormElement>) => {
+ 		event.preventDefault();
+@@ -80,13 +80,13 @@ export default function TaskFileList({
+ 								{opensInViewer && (
+ 									<button
+ 										type="button"
+-										onClick={() => void editor.open(() => apiClient.openProjectFileInEditor(item))}
+-										disabled={editor.pending}
+-										aria-label={`Open ${item} in your editor`}
+-										title="Open in editor"
++										onClick={() => void fileAction.open(async () => { const file = await apiClient.fetchProjectFile(item); downloadTextFile(markdownDownloadName(file.path), file.content); })}
++										disabled={fileAction.pending}
++										aria-label={`Download ${item}`}
++										title="Download file"
+ 										className="inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 transition-colors duration-200 hover:bg-surface-2 hover:text-ink focus-ring disabled:opacity-50"
+ 									>
+-										<EditorIcon />
++										<DownloadIcon />
+ 									</button>
+ 								)}
+ 								{onRemove && (
+@@ -109,7 +109,7 @@ export default function TaskFileList({
+ 			) : (
+ 				<p className="text-xs text-ink-3">{emptyText}</p>
+ 			)}
+-			{editor.failure && <EditorFailureNotice failure={editor.failure} onDismiss={editor.dismiss} />}
++			{fileAction.failure && <FileActionFailureNotice failure={fileAction.failure} onDismiss={fileAction.dismiss} />}
+ 			{onAdd && (
+ 				<form onSubmit={addEntry} className="flex gap-1.5">
+ 					<label htmlFor={inputId} className="sr-only">
+@@ -117,6 +117,7 @@ export default function TaskFileList({
+ 					</label>
+ 					<input
+ 						id={inputId}
++						aria-label={`Add ${entryName}`}
+ 						name="entry"
+ 						type="text"
+ 						placeholder={addPlaceholder}
+@@ -124,6 +125,7 @@ export default function TaskFileList({
+ 					/>
+ 					<button
+ 						type="submit"
++					aria-label={`Add ${entryName}`}
+ 						className="h-8 shrink-0 rounded-control border border-line bg-surface px-2.5 text-xs font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring"
+ 					>
+ 						Add
+diff --git a/src/web/components/TaskFileViewer.tsx b/src/web/components/TaskFileViewer.tsx
+index d2d58cd7..dedd1224 100644
+--- a/src/web/components/TaskFileViewer.tsx
++++ b/src/web/components/TaskFileViewer.tsx
+@@ -1,7 +1,7 @@
+ import { type CSSProperties, useEffect, useMemo, useState } from "react";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import { type CodeToken, codeLines, type TokenKind } from "../lib/code-tokens";
+-import { CopyPathButton, EditorFailureNotice, EditorIcon, useOpenInEditor } from "./OpenInEditor";
++import { CopyPathButton, downloadTextFile, DownloadIcon, markdownDownloadName } from "./FileActions";
+ import { FileIcon } from "./TaskFileList";
+ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+ 
+@@ -23,7 +23,7 @@ const TOKEN_CLASS: Record<TokenKind, string> = {
+ };
+ 
+ /**
+- * A file of the task, read-only, in place of the task text: Back, the path, the line count, Open in editor and Copy
++ * A file of the task, read-only, in place of the task text: Back, the path, the line count, Download and Copy
+  * path, then the numbered lines with light syntax coloring, or the server's reason when it does not show the file
+  * (outside the project, missing, binary, too large). It reads the file again whenever its path changes. Borrowed from
+  * Groma's source viewer.
+@@ -31,7 +31,6 @@ const TOKEN_CLASS: Record<TokenKind, string> = {
+ export default function TaskFileViewer({ path, onBack }: TaskFileViewerProps) {
+ 	const { apiClient } = useBrowserAccess();
+ 	const [read, setRead] = useState<FileRead | null>(null);
+-	const editor = useOpenInEditor(path);
+ 
+ 	useEffect(() => {
+ 		// The answer for a file that is no longer shown is dropped, so a slow read cannot replace a newer one.
+@@ -79,21 +78,18 @@ export default function TaskFileViewer({ path, onBack }: TaskFileViewerProps) {
+ 				<span className="ml-auto flex items-center gap-1">
+ 					<button
+ 						type="button"
+-						onClick={() => void editor.open(() => apiClient.openProjectFileInEditor(path))}
+-						disabled={editor.pending}
++						data-testid="file-download"
++						onClick={() => { if (lines && current && "content" in current) downloadTextFile(markdownDownloadName(path), current.content); }}
++						disabled={lines === null}
+ 						className={SECONDARY_BUTTON}
+ 					>
+-						<EditorIcon />
+-						Open in editor
++						<DownloadIcon />
++						Download
+ 					</button>
+ 					<CopyPathButton path={path} />
+ 				</span>
+ 			</div>
+-			{editor.failure && (
+-				<div className="border-b border-line-soft p-2">
+-					<EditorFailureNotice failure={editor.failure} onDismiss={editor.dismiss} />
+-				</div>
+-			)}
++			
+ 			{lines ? (
+ 				<ol
+ 					aria-label={path}
+diff --git a/src/web/components/TaskPageLayout.tsx b/src/web/components/TaskPageLayout.tsx
+index 263feccb..59988635 100644
+--- a/src/web/components/TaskPageLayout.tsx
++++ b/src/web/components/TaskPageLayout.tsx
+@@ -175,6 +175,7 @@ export default function TaskPageLayout({
+ 								onClick={onClose}
+ 								disabled={closeDisabled}
+ 								aria-label="Close task"
++							data-testid="task-close"
+ 								title="Close task"
+ 								className="inline-flex size-6 items-center justify-center rounded-[6px] text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring disabled:opacity-50"
+ 							>
+diff --git a/src/web/components/TaskToolbar.tsx b/src/web/components/TaskToolbar.tsx
+index 24cc015a..d600351f 100644
+--- a/src/web/components/TaskToolbar.tsx
++++ b/src/web/components/TaskToolbar.tsx
+@@ -153,6 +153,7 @@ export default function TaskToolbar({
+ 						onChange={(event) => onSearchChange(event.target.value)}
+ 						placeholder="Search tasks"
+ 						aria-label="Search tasks"
++					data-testid="task-search-input"
+ 						className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-3"
+ 					/>
+ 				</label>
+@@ -161,6 +162,7 @@ export default function TaskToolbar({
+ 					type="button"
+ 					aria-expanded={isFilterPanelOpen}
+ 					aria-controls={filterPanelId}
++				data-testid="task-filter-open"
+ 					onClick={onToggleFilterPanel}
+ 					className={`${QUIET_BUTTON_CLASS} ${isFilterPanelOpen ? "bg-surface-2 text-ink" : ""}`}
+ 				>
+@@ -173,7 +175,7 @@ export default function TaskToolbar({
+ 						</span>
+ 					)}
+ 				</button>
+-				{onNewTask && <NewButton label="New task" onClick={onNewTask} />}
++				{onNewTask && <NewButton label="New task" onClick={onNewTask} testId="task-create-open" />}
+ 			</div>
+ 		</div>
+ 	);
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 9f05521b..210e3f73 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -52,6 +52,15 @@ export interface MoveTasksPayload {
+ 	targetMilestone?: string | null;
+ }
+ 
++/** What GET /api/capabilities declares about the binary that answers (HDB-59). */
++export interface ServerCapabilities {
++	version?: string;
++	revision?: string;
++	profile?: string;
++	servingProfile?: string;
++	capabilities?: Record<string, boolean>;
++}
++
+ export interface MoveTasksResult {
+ 	success: boolean;
+ 	tasks: Task[];
+@@ -534,6 +543,12 @@ export class ApiClient {
+ 		});
+ 	}
+ 
++	/** The serving binary's declared revision and profile, read by Settings (HDB-59). A published snapshot has no server to ask, so it declares nothing. */
++	async fetchCapabilities(): Promise<ServerCapabilities> {
++		if (this.snapshot) return {};
++		return this.fetchJson<ServerCapabilities>(`${API_BASE}/capabilities`);
++	}
++
+ 	async fetchStatuses(): Promise<string[]> {
+ 		if (this.snapshot) return publishedStatuses(this.snapshot.config);
+ 		const response = await this.fetchLive(`${API_BASE}/statuses`);
+diff --git a/src/web/lib/webmcp.ts b/src/web/lib/webmcp.ts
+new file mode 100644
+index 00000000..c601f409
+--- /dev/null
++++ b/src/web/lib/webmcp.ts
+@@ -0,0 +1,152 @@
++import type { TaskStatus } from "../../types/index.ts";
++import type { ApiClient } from "./api";
++
++/**
++ * WebMCP tools for browser agents (HDB-59).
++ *
++ * The WebMCP API is still emerging and its exact shape is not settled in every
++ * browser, so this adapter is deliberately defensive and minimal: it looks for
++ * `navigator.modelContext` and registers each tool through `registerTool` when
++ * that exists, or through `registerTools` when only the plural form does. Where
++ * neither exists it does nothing, and a registration failure never breaks the
++ * client. A browser without WebMCP simply gets no tools.
++ *
++ * The tools reuse the existing ApiClient, so they act on the same project and
++ * routes as the GUI: creating a task, searching, and changing a task status.
++ */
++
++interface WebMcpToolInput {
++	[key: string]: unknown;
++}
++
++interface WebMcpTool {
++	name: string;
++	description: string;
++	inputSchema: Record<string, unknown>;
++	execute: (input: WebMcpToolInput) => Promise<unknown>;
++}
++
++interface WebMcpModelContext {
++	registerTool?: (tool: WebMcpTool) => void;
++	registerTools?: (tools: WebMcpTool[]) => void;
++}
++
++type NavigatorWithWebMcp = Navigator & { modelContext?: WebMcpModelContext };
++
++const textResult = (value: unknown) => ({
++	content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }],
++});
++
++function requiredString(input: WebMcpToolInput, field: string): string {
++	const value = input[field];
++	if (typeof value !== "string" || value.trim() === "") {
++		throw new Error(`Tool input requires a non-empty "${field}" string.`);
++	}
++	return value;
++}
++
++function stringList(input: WebMcpToolInput, field: string): string[] {
++	const value = input[field];
++	return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
++}
++
++/** The three tools offered to a WebMCP browser agent, each backed by the ApiClient the GUI uses. */
++export function webMcpTools(apiClient: ApiClient): WebMcpTool[] {
++	return [
++		{
++			name: "create_task",
++			description: "Create a task in the current project.",
++			inputSchema: {
++				type: "object",
++				properties: {
++					title: { type: "string" },
++					description: { type: "string" },
++					status: { type: "string" },
++					assignee: { type: "array", items: { type: "string" } },
++					labels: { type: "array", items: { type: "string" } },
++				},
++				required: ["title"],
++			},
++			execute: async (input) => {
++				const status = typeof input.status === "string" && input.status.trim() ? input.status : "To Do";
++				const task = await apiClient.createTask({
++					title: requiredString(input, "title"),
++					status: status as TaskStatus,
++					assignee: stringList(input, "assignee"),
++					labels: stringList(input, "labels"),
++					dependencies: [],
++					description: typeof input.description === "string" ? input.description : undefined,
++				});
++				return textResult(task);
++			},
++		},
++		{
++			name: "search_tasks",
++			description: "Search tasks, documents and decisions in the current project.",
++			inputSchema: {
++				type: "object",
++				properties: {
++					query: { type: "string" },
++					limit: { type: "number" },
++				},
++				required: ["query"],
++			},
++			execute: async (input) => {
++				const rawLimit = typeof input.limit === "number" ? input.limit : 15;
++				const limit = Math.min(50, Math.max(1, Math.trunc(rawLimit) || 15));
++				const results = await apiClient.search({ query: requiredString(input, "query"), limit });
++				return textResult(results);
++			},
++		},
++		{
++			name: "update_task_status",
++			description: "Change the status of a task by id.",
++			inputSchema: {
++				type: "object",
++				properties: {
++					id: { type: "string" },
++					status: { type: "string" },
++				},
++				required: ["id", "status"],
++			},
++			execute: async (input) => {
++				const task = await apiClient.updateTaskStatus(
++					requiredString(input, "id"),
++					requiredString(input, "status") as TaskStatus,
++				);
++				return textResult(task);
++			},
++		},
++	];
++}
++
++/**
++ * Registers the WebMCP tools when the browser offers them, and reports whether
++ * any registration happened. Absence is the normal case outside WebMCP
++ * browsers: this never throws.
++ */
++export function registerWebMcpTools(apiClient: ApiClient): boolean {
++	try {
++		if (typeof navigator === "undefined") return false;
++		const modelContext = (navigator as NavigatorWithWebMcp).modelContext;
++		if (!modelContext) return false;
++		const tools = webMcpTools(apiClient);
++		if (typeof modelContext.registerTool === "function") {
++			for (const tool of tools) {
++				try {
++					modelContext.registerTool(tool);
++				} catch {
++					// One refused tool does not stop the others from registering.
++				}
++			}
++			return true;
++		}
++		if (typeof modelContext.registerTools === "function") {
++			modelContext.registerTools(tools);
++			return true;
++		}
++		return false;
++	} catch {
++		return false;
++	}
++}
+-- 
+2.56.1
+

@@ -1,0 +1,750 @@
+From 2fa89c1f0831c24ef9f18ee6e78991fc759942b7 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 09:30:07 +0100
+Subject: [PATCH 05/10] feat(web): coordinacion visible en el detalle de tarea
+ (HDB-61)
+
+Seccion Coordination en el detalle: elegibilidad leible (claimState, titular, generacion, vencimiento, razones y resumeCondition) desde GET eligibility con el actor local; acciones claim/renew/release en perfil local con actor editable persistido en localStorage, errores visibles y descartables y ConfirmDialog para liberar; evidencia por criterio (listar GET evidence y anadir POST evidence declarada sin cambiar el estado); boton para copiar la capsula de contexto GET context con confirmacion y resumen minimo. data-testid estables coordination-* y evidence-* y nombres accesibles reales. Sin cambios de backend.
+---
+ src/web/components/TaskCoordination.tsx | 528 ++++++++++++++++++++++++
+ src/web/components/TaskDetails.tsx      |   7 +
+ src/web/lib/api.ts                      | 156 +++++++
+ 3 files changed, 691 insertions(+)
+ create mode 100644 src/web/components/TaskCoordination.tsx
+
+diff --git a/src/web/components/TaskCoordination.tsx b/src/web/components/TaskCoordination.tsx
+new file mode 100644
+index 00000000..0a1dba44
+--- /dev/null
++++ b/src/web/components/TaskCoordination.tsx
+@@ -0,0 +1,528 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import type { AcceptanceCriterion } from "../../types";
++import { ApiError, type CriterionEvidenceGroup, type TaskEligibility, type TaskEvidenceReport } from "../lib/api";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import ConfirmDialog from "./ConfirmDialog";
++import { SECONDARY_BUTTON } from "./TaskPageLayout";
++
++/**
++ * Coordination visible in the task detail (HDB-61): who holds the claim,
++ * whether the local actor may claim now, declared evidence per criterion
++ * and a copyable context capsule. Every action goes to the same local API
++ * the CLI uses; nothing here changes the task record or its status.
++ * The local actor follows the /hodei/changes pattern ("Actor local",
++ * default `local`) and persists in localStorage.
++ */
++
++const ACTOR_STORAGE_KEY = "hodei-local-actor";
++
++const TEXT_FIELD =
++	"w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-ring";
++const FIELD_LABEL = "flex flex-col gap-1 text-xs font-normal text-ink-3";
++
++const CLAIM_STATE_LABELS: Record<string, string> = {
++	free: "Free",
++	"held-by-you": "Reserved by you",
++	"held-by-other": "Reserved",
++	expired: "Expired",
++	released: "Released",
++	quarantined: "Quarantined",
++	unknown: "Unknown",
++};
++
++const REASON_LABELS: Record<string, string> = {
++	"dependencies-resolved": "Its dependencies are resolved",
++	"blocked-by-dependencies": "It is blocked by unfinished dependencies",
++	"status-not-initial": "It is not in its initial status",
++	"hidden-or-missing-dependencies": "Some dependencies are hidden or missing",
++	authorized: "You are authorized to work on it",
++	"not-authorized": "You are not authorized to work on it",
++	"local-profile-unverified": "The local profile does not verify authorization",
++	"no-confirmed-reservation": "Nobody has a confirmed reservation on it",
++	"held-by-you": "You hold the reservation",
++	"held-by-other": "Another actor holds the reservation",
++	"lease-expired": "The previous lease expired",
++	"reservation-released": "The previous reservation was released",
++	"quarantined-unresolved-operations": "The claim is quarantined by unresolved operations",
++	"reservation-unknown": "The reservation state is unknown",
++	"terminal-or-archived": "The task is finished or archived",
++	"canonical-revision-moved": "The task changed since it was read",
++};
++
++function humanReason(code: string): string {
++	const known = REASON_LABELS[code];
++	if (known) return known;
++	const words = code.replace(/[-_]+/g, " ").trim();
++	return words ? words[0]!.toUpperCase() + words.slice(1) : code;
++}
++
++function errorMessageOf(error: unknown, fallback: string): string {
++	if (error instanceof ApiError) return error.message;
++	if (error instanceof Error) return error.message;
++	return fallback;
++}
++
++function loadLocalActor(): string {
++	try {
++		return localStorage.getItem(ACTOR_STORAGE_KEY)?.trim() || "local";
++	} catch {
++		return "local";
++	}
++}
++
++async function copyTextToClipboard(text: string): Promise<void> {
++	try {
++		await navigator.clipboard.writeText(text);
++		return;
++	} catch {
++		// Fall through to the textarea path, which also works where the
++		// async Clipboard API is unavailable or refused.
++	}
++	const area = document.createElement("textarea");
++	area.value = text;
++	area.setAttribute("readonly", "");
++	area.style.position = "fixed";
++	area.style.opacity = "0";
++	document.body.appendChild(area);
++	try {
++		area.select();
++		if (!document.execCommand("copy")) throw new Error("Copy was refused by the browser");
++	} finally {
++		area.remove();
++	}
++}
++
++type BusyAction = "claim" | "renew" | "release" | "evidence" | "context" | null;
++
++export default function TaskCoordination({ taskId, criteria }: { taskId: string; criteria: AcceptanceCriterion[] }) {
++	const { apiClient } = useBrowserAccess();
++	const [actor, setActor] = useState(loadLocalActor);
++	const [eligibility, setEligibility] = useState<TaskEligibility | null>(null);
++	const [evidence, setEvidence] = useState<TaskEvidenceReport | null>(null);
++	const [busy, setBusy] = useState<BusyAction>(null);
++	const [error, setError] = useState<string | null>(null);
++	const [releaseOpen, setReleaseOpen] = useState(false);
++	const [copiedSummary, setCopiedSummary] = useState<string | null>(null);
++	const [evidenceAdded, setEvidenceAdded] = useState<string | null>(null);
++	const [evidenceCriterion, setEvidenceCriterion] = useState<number>(criteria[0]?.index ?? 1);
++	const [evidenceMethod, setEvidenceMethod] = useState("");
++	const [evidenceResult, setEvidenceResult] = useState("pass");
++	const [evidenceKnowledge, setEvidenceKnowledge] = useState("declared");
++	const [evidenceNote, setEvidenceNote] = useState("");
++	const loadSeq = useRef(0);
++
++	const loadEligibility = useCallback(
++		async (forActor: string) => {
++			const seq = ++loadSeq.current;
++			try {
++				const report = await apiClient.fetchTaskEligibility(taskId, forActor);
++				if (loadSeq.current === seq) setEligibility(report);
++			} catch (loadError) {
++				if (loadSeq.current === seq) setError(errorMessageOf(loadError, "Could not load coordination"));
++			}
++		},
++		[apiClient, taskId],
++	);
++
++	const loadEvidence = useCallback(async () => {
++		try {
++			setEvidence(await apiClient.fetchTaskEvidence(taskId));
++		} catch (loadError) {
++			setError(errorMessageOf(loadError, "Could not load evidence"));
++		}
++	}, [apiClient, taskId]);
++
++	// Eligibility depends on the asking actor (held-by-you), so it reloads
++	// shortly after the actor text settles; evidence does not.
++	useEffect(() => {
++		const seq = ++loadSeq.current;
++		const timer = setTimeout(() => {
++			void (async () => {
++				try {
++					const report = await apiClient.fetchTaskEligibility(taskId, actor);
++					if (loadSeq.current === seq) setEligibility(report);
++				} catch (loadError) {
++					if (loadSeq.current === seq) setError(errorMessageOf(loadError, "Could not load coordination"));
++				}
++			})();
++		}, 250);
++		return () => clearTimeout(timer);
++	}, [apiClient, taskId, actor]);
++
++	useEffect(() => {
++		void loadEvidence();
++	}, [taskId, loadEvidence]);
++
++	useEffect(() => {
++		if (!criteria.some((criterion) => criterion.index === evidenceCriterion)) {
++			setEvidenceCriterion(criteria[0]?.index ?? 1);
++		}
++	}, [criteria, evidenceCriterion]);
++
++	const handleActorChange = (value: string) => {
++		setActor(value);
++		try {
++			localStorage.setItem(ACTOR_STORAGE_KEY, value);
++		} catch {
++			// Storage can be unavailable (private mode); the actor still applies for this visit.
++		}
++	};
++
++	const runClaimAction = async (action: "claim" | "renew" | "release") => {
++		const generation = eligibility?.claimGeneration;
++		setBusy(action);
++		setError(null);
++		try {
++			if (action === "claim") await apiClient.claimTask(taskId, actor.trim());
++			else if (action === "renew") {
++				if (generation == null) throw new Error("No claim generation to renew");
++				await apiClient.renewTask(taskId, actor.trim(), generation);
++			} else {
++				if (generation == null) throw new Error("No claim generation to release");
++				await apiClient.releaseTask(taskId, actor.trim(), generation);
++			}
++			setReleaseOpen(false);
++			await loadEligibility(actor);
++		} catch (actionError) {
++			setError(errorMessageOf(actionError, "The claim action failed"));
++		} finally {
++			setBusy(null);
++		}
++	};
++
++	const handleAddEvidence = async () => {
++		setBusy("evidence");
++		setError(null);
++		setEvidenceAdded(null);
++		try {
++			await apiClient.addTaskEvidence(taskId, {
++				criterionIndex: evidenceCriterion,
++				producer: actor.trim(),
++				method: evidenceMethod.trim(),
++				knowledgeClass: evidenceKnowledge,
++				result: evidenceResult,
++				note: evidenceNote.trim() || undefined,
++			});
++			setEvidenceMethod("");
++			setEvidenceNote("");
++			setEvidenceAdded(`Evidence added to criterion #${evidenceCriterion}. Recording evidence does not change the task status.`);
++			await loadEvidence();
++		} catch (addError) {
++			setError(errorMessageOf(addError, "Could not add evidence"));
++		} finally {
++			setBusy(null);
++		}
++	};
++
++	const handleCopyContext = async () => {
++		setBusy("context");
++		setError(null);
++		try {
++			const capsule = await apiClient.fetchTaskContext(taskId);
++			await copyTextToClipboard(JSON.stringify(capsule, null, 2));
++			const criteriaCount = capsule.data?.acceptanceCriteria?.length ?? 0;
++			const evidenceCount = capsule.data?.evidence?.length ?? 0;
++			setCopiedSummary(
++				`Context capsule copied: ${capsule.capsuleId} · Task ${capsule.identity?.taskId ?? taskId} · ${criteriaCount} criteria · ${evidenceCount} evidence`,
++			);
++		} catch (copyError) {
++			setError(errorMessageOf(copyError, "Could not copy the context capsule"));
++		} finally {
++			setBusy(null);
++		}
++	};
++
++	const claimState = eligibility?.claimState ?? null;
++	const heldByYou = claimState === "held-by-you";
++	const generation = eligibility?.claimGeneration ?? null;
++	const leaseExpiresAt =
++		eligibility?.leaseExpiresAtUnix != null ? new Date(eligibility.leaseExpiresAtUnix * 1000).toLocaleString() : null;
++
++	const evidenceGroups = evidence?.criteria ?? [];
++	const historicalGroups = evidence?.historical ?? [];
++
++	const renderGroup = (group: CriterionEvidenceGroup, historical: boolean) => (
++		<li
++			key={group.criterionHash}
++			data-testid={historical ? "coordination-evidence-historical" : "coordination-evidence-group"}
++			className="border-l-2 border-line pl-3"
++		>
++			<p className="text-sm text-ink">
++				{group.currentIndex != null ? <span className="mr-1.5 font-mono text-xs font-medium text-ink-3">#{group.currentIndex}</span> : null}
++				{group.criterionText}
++				{historical ? <span className="ml-1.5 text-xs text-ink-3">(no longer in the task)</span> : null}
++			</p>
++			{(group.supports ?? []).length > 0 ? (
++				<ul role="list" className="mt-1 flex flex-col gap-1">
++					{(group.supports ?? []).map((support) => (
++						<li key={support.record.id} data-testid="coordination-evidence-item" className="text-xs text-ink-2">
++							<span className="font-medium text-ink">{support.record.producer || "Unknown producer"}</span>
++							{` · ${support.record.method || "no method"} · result ${support.record.result ?? "not recorded"} · ${support.record.knowledgeClass} · ${support.derivedState}`}
++							{support.record.note ? ` · ${support.record.note}` : ""}
++							{(support.record.artifacts ?? []).map((artifact) => (
++								<span key={artifact} className="ml-2 font-mono">{artifact}</span>
++							))}
++						</li>
++					))}
++				</ul>
++			) : (
++				<p className="mt-1 text-xs text-ink-3">No evidence yet</p>
++			)}
++			{((group.claims?.length ?? 0) > 0 || (group.evaluations?.length ?? 0) > 0 || (group.acceptances?.length ?? 0) > 0) && (
++				<p className="mt-1 text-xs text-ink-3">
++					{group.claims?.length ?? 0} claim(s) · {group.evaluations?.length ?? 0} evaluation(s) · {group.acceptances?.length ?? 0} acceptance(s)
++				</p>
++			)}
++		</li>
++	);
++
++	return (
++		<div className="flex flex-col gap-3" data-testid="task-coordination">
++			{error && (
++				<div
++					role="alert"
++					data-testid="coordination-error"
++					className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-surface-2 px-3 py-2.5 text-sm text-blocked"
++				>
++					<span>{error}</span>
++					<span className="flex gap-2">
++						<button
++							type="button"
++							data-testid="coordination-error-retry"
++							onClick={() => {
++								setError(null);
++								void loadEligibility(actor);
++								void loadEvidence();
++							}}
++							className="rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring"
++						>
++							Retry
++						</button>
++						<button
++							type="button"
++							data-testid="coordination-error-dismiss"
++							aria-label="Dismiss error"
++							onClick={() => setError(null)}
++							className="rounded-control border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring"
++						>
++							Dismiss
++						</button>
++					</span>
++				</div>
++			)}
++
++			{eligibility === null && !error ? (
++				<p role="status" data-testid="coordination-loading" className="text-sm text-ink-3">Loading coordination…</p>
++			) : eligibility ? (
++				<div className="flex flex-col gap-2">
++					<p className="flex flex-wrap items-center gap-2 text-sm text-ink">
++						<span data-testid="coordination-claim-state" className="rounded-chip bg-surface-2 px-1.5 py-0.5 text-[11.5px] font-medium text-ink-2">
++							{CLAIM_STATE_LABELS[claimState ?? ""] ?? claimState}
++						</span>
++						<span data-testid="coordination-eligible">{eligibility.eligible ? "Eligible to claim now" : "Not eligible to claim now"}</span>
++					</p>
++					<dl className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-sm">
++						<dt className="text-[12.5px] text-ink-3">Holder</dt>
++						<dd data-testid="coordination-holder" className="min-w-0 text-ink">
++							{eligibility.claimHolderSubject ?? <span className="font-mono text-xs text-ink-3">None</span>}
++						</dd>
++						<dt className="text-[12.5px] text-ink-3">Generation</dt>
++						<dd data-testid="coordination-generation" className="min-w-0 font-mono text-xs text-ink-2">
++							{generation ?? "None"}
++						</dd>
++						<dt className="text-[12.5px] text-ink-3">Lease expires</dt>
++						<dd data-testid="coordination-lease-expires" className="min-w-0 text-ink-2">
++							{leaseExpiresAt ?? <span className="font-mono text-xs text-ink-3">None</span>}
++						</dd>
++					</dl>
++					<ul role="list" data-testid="coordination-reasons" className="flex flex-col gap-0.5 text-sm text-ink-2">
++						{eligibility.reasons.map((reason) => (
++							<li key={reason}>{humanReason(reason)}</li>
++						))}
++					</ul>
++					<p data-testid="coordination-resume" className="text-sm text-ink-2">
++						Next step: {eligibility.resumeCondition}
++					</p>
++				</div>
++			) : null}
++
++			<div className="flex flex-wrap items-center gap-2">
++				<label className={`${FIELD_LABEL} min-w-40 flex-1`} htmlFor="coordination-actor-input">
++					Local actor
++					<input
++						id="coordination-actor-input"
++						type="text"
++						data-testid="coordination-actor"
++						aria-label="Local actor"
++						value={actor}
++						onChange={(event) => handleActorChange(event.target.value)}
++						className={TEXT_FIELD}
++					/>
++				</label>
++				<button
++					type="button"
++					data-testid="coordination-claim"
++					disabled={busy !== null || !actor.trim() || heldByYou}
++					onClick={() => void runClaimAction("claim")}
++					className={SECONDARY_BUTTON}
++				>
++					{busy === "claim" ? "Claiming…" : "Claim"}
++				</button>
++				<button
++					type="button"
++					data-testid="coordination-renew"
++					disabled={busy !== null || !heldByYou || generation == null}
++					onClick={() => void runClaimAction("renew")}
++					className={SECONDARY_BUTTON}
++				>
++					{busy === "renew" ? "Renewing…" : "Renew"}
++				</button>
++				<button
++					type="button"
++					data-testid="coordination-release"
++					disabled={busy !== null || !heldByYou || generation == null}
++					onClick={() => setReleaseOpen(true)}
++					className={SECONDARY_BUTTON}
++				>
++					Release
++				</button>
++			</div>
++
++			<div className="flex flex-col gap-2 border-t border-line-soft pt-3">
++				<h4 className="section-caption">Evidence by criterion</h4>
++				{evidenceGroups.length === 0 && historicalGroups.length === 0 ? (
++					<p data-testid="coordination-evidence-empty" className="text-sm text-ink-3">
++						{criteria.length === 0 ? "No acceptance criteria to attach evidence to." : "No evidence recorded yet."}
++					</p>
++				) : (
++					<ul role="list" className="flex flex-col gap-2">
++						{evidenceGroups.map((group) => renderGroup(group, false))}
++						{historicalGroups.map((group) => renderGroup(group, true))}
++					</ul>
++				)}
++				{criteria.length > 0 && (
++					<form
++						className="mt-1 flex flex-col gap-2"
++						onSubmit={(event) => {
++							event.preventDefault();
++							void handleAddEvidence();
++						}}
++					>
++						<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
++						<label className={FIELD_LABEL}>
++							Criterion
++							<select
++								data-testid="evidence-criterion-select"
++								aria-label="Criterion for new evidence"
++								value={evidenceCriterion}
++								onChange={(event) => setEvidenceCriterion(Number(event.target.value))}
++								className={TEXT_FIELD}
++							>
++								{criteria.map((criterion) => (
++									<option key={criterion.index} value={criterion.index}>
++										#{criterion.index} {criterion.text}
++									</option>
++								))}
++							</select>
++						</label>
++						<label className={FIELD_LABEL}>
++							Method
++							<input
++								type="text"
++								data-testid="evidence-method"
++								aria-label="Evidence method"
++								value={evidenceMethod}
++								onChange={(event) => setEvidenceMethod(event.target.value)}
++								placeholder="How was this checked?"
++								className={TEXT_FIELD}
++							/>
++						</label>
++						<label className={FIELD_LABEL}>
++							Result
++							<select
++								data-testid="evidence-result"
++								aria-label="Evidence result"
++								value={evidenceResult}
++								onChange={(event) => setEvidenceResult(event.target.value)}
++								className={TEXT_FIELD}
++							>
++								<option value="pass">Pass</option>
++								<option value="fail">Fail</option>
++								<option value="not-run">Not run</option>
++								<option value="blocked">Blocked</option>
++							</select>
++						</label>
++						<label className={FIELD_LABEL}>
++							Knowledge
++							<select
++								data-testid="evidence-knowledge"
++								aria-label="Evidence knowledge class"
++								value={evidenceKnowledge}
++								onChange={(event) => setEvidenceKnowledge(event.target.value)}
++								className={TEXT_FIELD}
++							>
++								<option value="declared">Declared</option>
++								<option value="derived">Derived</option>
++								<option value="proposed">Proposed</option>
++							</select>
++						</label>
++						</div>
++						<label className={FIELD_LABEL}>
++							Note
++							<input
++								type="text"
++								data-testid="evidence-note"
++								aria-label="Evidence note"
++								value={evidenceNote}
++								onChange={(event) => setEvidenceNote(event.target.value)}
++								placeholder="Optional note"
++								className={TEXT_FIELD}
++							/>
++						</label>
++						<div className="flex items-center gap-2">
++							<button
++								type="submit"
++								data-testid="evidence-add"
++								disabled={busy !== null || !actor.trim() || !evidenceMethod.trim()}
++								className={SECONDARY_BUTTON}
++							>
++								{busy === "evidence" ? "Adding…" : "Add evidence"}
++							</button>
++							{evidenceAdded && (
++								<p role="status" data-testid="evidence-added" className="text-xs text-ink-2">{evidenceAdded}</p>
++							)}
++						</div>
++					</form>
++				)}
++			</div>
++
++			<div className="flex flex-col gap-2 border-t border-line-soft pt-3">
++				<div className="flex flex-wrap items-center gap-2">
++					<button
++						type="button"
++						data-testid="coordination-copy-context"
++						disabled={busy !== null}
++						onClick={() => void handleCopyContext()}
++						className={SECONDARY_BUTTON}
++					>
++						{busy === "context" ? "Copying…" : "Copy context capsule"}
++					</button>
++					{copiedSummary && (
++						<p role="status" data-testid="coordination-context-copied" className="text-xs text-ink-2">{copiedSummary}</p>
++					)}
++				</div>
++			</div>
++
++			<ConfirmDialog
++				isOpen={releaseOpen}
++				title="Release claim"
++				description={`Release your claim on ${taskId}${generation != null ? ` (generation ${generation})` : ""}? The task becomes free for anyone to claim.${eligibility?.claimHolderSubject ? ` Current holder: ${eligibility.claimHolderSubject}.` : ""}`}
++				confirmLabel="Release"
++				busy={busy === "release"}
++				testId="coordination-release-confirm"
++				onConfirm={() => void runClaimAction("release")}
++				onCancel={() => setReleaseOpen(false)}
++			/>
++		</div>
++	);
++}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index f7887ba8..23883ecf 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -20,6 +20,7 @@ import PriorityBars from "./PriorityBars";
+ import StatusMark from "./StatusMark";
+ import StoredDate from "./StoredDate";
+ import TaskBranch from "./TaskBranch";
++import TaskCoordination from "./TaskCoordination";
+ import TaskQuestions from "./TaskQuestions";
+ import TaskFileList from "./TaskFileList";
+ import TaskFileViewer from "./TaskFileViewer";
+@@ -1358,6 +1359,12 @@ export default function TaskDetails({
+         )}
+       </TaskSection>
+ 
++      {task && !isCreateMode && (
++        <TaskSection title="Coordination">
++          <TaskCoordination taskId={task.id} criteria={criteria} />
++        </TaskSection>
++      )}
++
+       {task && !isOpenDraft && (!isReadOnly || Boolean(task.questions?.length)) && (
+         <div ref={questionSection} tabIndex={-1} className="min-w-0 focus-ring">
+           <TaskQuestions task={task} canWrite={!isReadOnly} onPromoted={() => { void onSaved?.(); }} dateFormat={dateFormat} theme={theme}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 7272478a..dbe8bbd4 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -61,6 +61,108 @@ export interface ServerCapabilities {
+ 	capabilities?: Record<string, boolean>;
+ }
+ 
++/** Eligibility report of GET /api/tasks/{id}/eligibility (HDB-61). */
++export interface TaskEligibility {
++	taskId: string;
++	status: string;
++	isReady: boolean;
++	isBlocked: boolean;
++	visibleBlockingDependencies: string[];
++	hiddenOrMissingDependencies: number;
++	authorization: string;
++	claimState: string;
++	claimHolderSubject: string | null;
++	claimGeneration: number | null;
++	leaseExpiresAtUnix: number | null;
++	provider: string;
++	delegationSupported: boolean;
++	freshness: string;
++	eligible: boolean;
++	reasons: string[];
++	resumeCondition: string;
++	dependents: string[];
++	dependentsCount: number;
++	suggestionDoesNotReserve: boolean;
++}
++
++/** Claim record returned by the claim/renew/release endpoints (HDB-61). */
++export interface ClaimRecord {
++	scope: string;
++	provider: string;
++	status: string;
++	holderSubject: string;
++	holderKind: string;
++	holderAccount: string | null;
++	generation: number;
++	leaseExpiresAtUnix: number;
++	observedRevision: string | null;
++	quarantined: boolean;
++	unresolvedOperations: number;
++	delegationSupported: boolean;
++}
++
++/** One stored evidence record as the report serializes it (HDB-61). */
++export interface EvidenceRecordView {
++	id: string;
++	kind: string;
++	taskId: string;
++	criterionHash: string;
++	criterionText: string;
++	criterionIndex?: number;
++	producer: string;
++	method: string;
++	knowledgeClass: string;
++	result?: string;
++	note?: string;
++	artifacts?: string[];
++	recordedAt: number;
++}
++
++/** Evidence grouped under one criterion identity (HDB-61). */
++export interface CriterionEvidenceGroup {
++	criterionHash: string;
++	criterionText: string;
++	currentIndex?: number;
++	supports?: Array<{ record: EvidenceRecordView; derivedState: string }>;
++	claims?: EvidenceRecordView[];
++	evaluations?: EvidenceRecordView[];
++	acceptances?: Array<{ record: EvidenceRecordView; confirmation: string }>;
++	fulfilledByVerifiedSupport: boolean;
++}
++
++/** Evidence report of GET /api/tasks/{id}/evidence (HDB-61). */
++export interface TaskEvidenceReport {
++	taskId: string;
++	taskStatus: string;
++	criteria: CriterionEvidenceGroup[];
++	historical?: CriterionEvidenceGroup[];
++}
++
++/** Body of POST /api/tasks/{id}/evidence: declared support only (HDB-61). */
++export interface AddEvidenceInput {
++	criterionIndex: number;
++	producer: string;
++	method: string;
++	knowledgeClass: string;
++	result: string;
++	note?: string;
++	artifacts?: string[];
++}
++
++/** The slice of the context capsule the detail summarizes (HDB-61). */
++export interface ContextCapsuleView {
++	schemaVersion: string;
++	capsuleId: string;
++	identity?: { taskId?: string; sourceId?: string };
++	data?: {
++		acceptanceCriteria?: unknown[];
++		evidence?: unknown[] | null;
++		dependencies?: unknown[] | null;
++	};
++	omissions?: Array<{ field: string; reason: string }>;
++	[key: string]: unknown;
++}
++
+ export interface MoveTasksResult {
+ 	success: boolean;
+ 	tasks: Task[];
+@@ -501,6 +603,60 @@ export class ApiClient {
+ 		await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
+ 	}
+ 
++	// Coordination (HDB-61): eligibility reads retry like other GETs, but
++	// claim mutations never retry: a repeated claim would contend with the
++	// first attempt's own reservation and replace its real outcome.
++	async fetchTaskEligibility(id: string, actor?: string): Promise<TaskEligibility> {
++		const trimmed = actor?.trim();
++		const params = trimmed ? `?actor=${encodeURIComponent(trimmed)}` : "";
++		return this.fetchJson<TaskEligibility>(`${API_BASE}/tasks/${encodeURIComponent(id)}/eligibility${params}`);
++	}
++
++	async claimTask(id: string, actor: string): Promise<ClaimRecord> {
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/claim`, {
++				method: "POST",
++				body: JSON.stringify({ actor }),
++			})
++		).json();
++	}
++
++	async renewTask(id: string, actor: string, generation: number): Promise<ClaimRecord> {
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/renew`, {
++				method: "POST",
++				body: JSON.stringify({ actor, generation }),
++			})
++		).json();
++	}
++
++	async releaseTask(id: string, actor: string, generation: number): Promise<ClaimRecord> {
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/release`, {
++				method: "POST",
++				body: JSON.stringify({ actor, generation }),
++			})
++		).json();
++	}
++
++	async fetchTaskEvidence(id: string): Promise<TaskEvidenceReport> {
++		return this.fetchJson<TaskEvidenceReport>(`${API_BASE}/tasks/${encodeURIComponent(id)}/evidence`);
++	}
++
++	async addTaskEvidence(id: string, input: AddEvidenceInput): Promise<EvidenceRecordView> {
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/evidence`, {
++				method: "POST",
++				body: JSON.stringify(input),
++			})
++		).json();
++	}
++
++	/** The same deterministic capsule the CLI `context` surface serves (HDB-61). */
++	async fetchTaskContext(id: string): Promise<ContextCapsuleView> {
++		return this.fetchJson<ContextCapsuleView>(`${API_BASE}/tasks/${encodeURIComponent(id)}/context`);
++	}
++
+ 	async demoteTask(id: string): Promise<TaskVacancyResponse> {
+ 		const response = await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/demote`, {
+ 			method: "POST",
+-- 
+2.56.1
+

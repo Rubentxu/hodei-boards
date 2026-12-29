@@ -1,0 +1,884 @@
+From ca89cea5561fc417731fa0dacda293ed4472fc17 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 09:43:39 +0100
+Subject: [PATCH 06/10] feat(web): mi trabajo y consultas guardadas en la GUI
+ (HDB-62)
+
+---
+ src/web/App.tsx                          |   2 +
+ src/web/components/MyWorkPage.tsx        | 543 +++++++++++++++++++++++
+ src/web/components/SideNavigation.tsx    |   6 +
+ src/web/components/TaskCoordination.tsx  |  20 +-
+ src/web/components/WorkspaceOverview.tsx |  10 +
+ src/web/lib/api.ts                       | 128 ++++++
+ src/web/lib/app-pages.ts                 |   1 +
+ src/web/lib/local-actor.ts               |  30 ++
+ 8 files changed, 724 insertions(+), 16 deletions(-)
+ create mode 100644 src/web/components/MyWorkPage.tsx
+ create mode 100644 src/web/lib/local-actor.ts
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 0b980859..29a82b09 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -9,6 +9,7 @@ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+ import DraftsList from './components/DraftsList';
+ import ArchivedPage from './components/ArchivedPage';
++import MyWorkPage from './components/MyWorkPage';
+ import Settings from './components/Settings';
+ import Statistics from './components/Statistics';
+ import MilestonesPage from './components/MilestonesPage';
+@@ -815,6 +816,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+               <>
+                 <Route path="drafts" element={<DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
+                 <Route path="archived" element={<ArchivedPage onRefreshData={refreshData} />} />
++                <Route path="my-work" element={<MyWorkPage />} />
+               </>
+             )}
+             {projectRecordRoutes}
+diff --git a/src/web/components/MyWorkPage.tsx b/src/web/components/MyWorkPage.tsx
+new file mode 100644
+index 00000000..b0129a6e
+--- /dev/null
++++ b/src/web/components/MyWorkPage.tsx
+@@ -0,0 +1,543 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import { ApiError, type MyWorkReport, type SavedQuery, type SavedQueryExecution, type WorkItemView } from "../lib/api";
++import { persistLocalActor, readStoredLocalActor } from "../lib/local-actor";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { APP_PAGES } from "../lib/app-pages";
++import ConfirmDialog from "./ConfirmDialog";
++import { PageHeader } from "./PageHeader";
++import TaskLink from "./TaskLink";
++import { SECONDARY_BUTTON } from "./TaskPageLayout";
++
++/**
++ * My work and saved queries (HDB-62): the work of the shared local
++ * actor (the same persisted identity as the coordination section,
++ * lib/local-actor) plus the saved queries of this project. My work is
++ * read from GET /api/work/my-work and only when an actor is set: with
++ * an empty actor the page explains itself instead of calling the API
++ * (which would answer 400). Opening an item lands on its task detail
++ * through the usual task route, using the item's taskId (the deep
++ * link names the same task). Saved queries list, execute, save and
++ * delete over /api/work/saved-queries; deleting asks through the
++ * app's own ConfirmDialog.
++ */
++
++const TEXT_FIELD =
++	"w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-ring";
++const FIELD_LABEL = "flex flex-col gap-1 text-xs font-normal text-ink-3";
++const DELETE_BUTTON =
++	"inline-flex compact-control items-center gap-1.5 border border-blocked bg-surface px-2.5 text-xs font-medium text-blocked transition-colors duration-200 hover:bg-hover focus-ring disabled:opacity-50";
++
++const ROLE_LABELS: Record<string, string> = {
++	assignee: "Assigned to you",
++	"claim-holder": "Claimed by you",
++	"agent-execution": "Agent execution",
++};
++
++function errorMessageOf(error: unknown, fallback: string): string {
++	if (error instanceof ApiError) return error.message;
++	if (error instanceof Error) return error.message;
++	return fallback;
++}
++
++/** The task an item names: its taskId, or the last segment of its deep link. */
++function taskIdOf(item: WorkItemView): string {
++	if (item.taskId) return item.taskId;
++	const segments = (item.deepLink ?? "").split("/").filter(Boolean);
++	return segments[segments.length - 1] ?? "";
++}
++
++function filterSummary(query: SavedQuery): string {
++	const filter = query.filter ?? {};
++	const parts: string[] = [];
++	if (filter.statuses?.length) parts.push(`status: ${filter.statuses.join(", ")}`);
++	if (filter.assignee) parts.push(`assignee: ${filter.assignee}`);
++	if (filter.label) parts.push(`label: ${filter.label}`);
++	if (filter.milestone) parts.push(`milestone: ${filter.milestone}`);
++	if (filter.text) parts.push(`text: ${filter.text}`);
++	if (filter.team) parts.push(`team: ${filter.team}`);
++	if (filter.workType) parts.push(`work type: ${filter.workType}`);
++	if (filter.iteration) parts.push(`iteration: ${filter.iteration}`);
++	if (filter.unassignedIterationOnly) parts.push("no iteration");
++	return parts.length ? parts.join(" · ") : "All tasks";
++}
++
++function WorkItemRow({ item, testId }: { item: WorkItemView; testId: string }) {
++	const taskId = taskIdOf(item);
++	const roles = (item.roles ?? []).map((role) => ROLE_LABELS[role] ?? role);
++	const claim = item.claimRole;
++	const claimNote =
++		claim && claim.state && claim.state !== "none" && claim.state !== "held-by-principal"
++			? ` · claim: ${claim.state}${claim.holderSubject ? ` (${claim.holderSubject})` : ""}`
++			: "";
++	return (
++		<li data-testid={testId} className="flex flex-wrap items-center gap-3 px-4 py-3">
++			<div className="min-w-0 flex-1">
++				{taskId ? (
++					<TaskLink
++						task={{ id: taskId, title: item.title }}
++						aria-label={`Open task ${item.title}`}
++						title={item.deepLink || undefined}
++						className="wrap-anywhere text-sm font-medium text-ink hover:underline focus-ring"
++					>
++						{item.title}
++					</TaskLink>
++				) : (
++					<p className="wrap-anywhere text-sm font-medium text-ink">{item.title}</p>
++				)}
++				<p className="text-xs text-ink-3">
++					<span className="font-mono">{taskId}</span>
++					{` • ${item.status}`}
++					{roles.length ? ` • ${roles.join(" · ")}` : ""}
++					{claimNote}
++				</p>
++			</div>
++		</li>
++	);
++}
++
++export default function MyWorkPage() {
++	const { apiClient } = useBrowserAccess();
++	const [actor, setActor] = useState(() => readStoredLocalActor() ?? "");
++	const [report, setReport] = useState<MyWorkReport | null>(null);
++	const [workLoading, setWorkLoading] = useState(false);
++	const [workError, setWorkError] = useState<string | null>(null);
++	const [queries, setQueries] = useState<SavedQuery[]>([]);
++	const [queriesLoading, setQueriesLoading] = useState(true);
++	const [queriesError, setQueriesError] = useState<string | null>(null);
++	const [execution, setExecution] = useState<SavedQueryExecution | null>(null);
++	const [busyQueryId, setBusyQueryId] = useState<string | null>(null);
++	const [pendingDelete, setPendingDelete] = useState<SavedQuery | null>(null);
++	const [queryTitle, setQueryTitle] = useState("");
++	const [queryId, setQueryId] = useState("");
++	const [queryStatus, setQueryStatus] = useState("");
++	const [queryText, setQueryText] = useState("");
++	const [savingQuery, setSavingQuery] = useState(false);
++	const [savedConfirmation, setSavedConfirmation] = useState<string | null>(null);
++	const [deletedConfirmation, setDeletedConfirmation] = useState<string | null>(null);
++	const loadSeq = useRef(0);
++
++	const actorTrimmed = actor.trim();
++
++	const loadQueries = useCallback(async () => {
++		try {
++			setQueries(await apiClient.fetchSavedQueries());
++			setQueriesError(null);
++		} catch (loadError) {
++			setQueriesError(errorMessageOf(loadError, "Could not load saved queries"));
++		} finally {
++			setQueriesLoading(false);
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void loadQueries();
++	}, [loadQueries]);
++
++	// My work depends on the actor, so it reloads shortly after the
++	// actor text settles. An empty actor never calls the API: the
++	// empty state below explains what would be shown instead.
++	useEffect(() => {
++		const seq = ++loadSeq.current;
++		if (!actorTrimmed) {
++			setReport(null);
++			setWorkLoading(false);
++			setWorkError(null);
++			return;
++		}
++		setWorkLoading(true);
++		const timer = setTimeout(() => {
++			void (async () => {
++				try {
++					const next = await apiClient.fetchMyWork(actorTrimmed);
++					if (loadSeq.current === seq) {
++						setReport(next);
++						setWorkError(null);
++					}
++				} catch (loadError) {
++					if (loadSeq.current === seq) setWorkError(errorMessageOf(loadError, "Could not load your work"));
++				} finally {
++					if (loadSeq.current === seq) setWorkLoading(false);
++				}
++			})();
++		}, 250);
++		return () => clearTimeout(timer);
++	}, [apiClient, actorTrimmed]);
++
++	const refreshWork = useCallback(async () => {
++		if (!actorTrimmed) return;
++		const seq = ++loadSeq.current;
++		setWorkLoading(true);
++		setWorkError(null);
++		try {
++			const next = await apiClient.fetchMyWork(actorTrimmed);
++			if (loadSeq.current === seq) setReport(next);
++		} catch (loadError) {
++			if (loadSeq.current === seq) setWorkError(errorMessageOf(loadError, "Could not load your work"));
++		} finally {
++			if (loadSeq.current === seq) setWorkLoading(false);
++		}
++	}, [apiClient, actorTrimmed]);
++
++	const handleActorChange = (value: string) => {
++		setActor(value);
++		persistLocalActor(value);
++	};
++
++	const handleExecute = async (query: SavedQuery) => {
++		setBusyQueryId(query.id);
++		setQueriesError(null);
++		try {
++			setExecution(await apiClient.executeSavedQuery(query.id, actorTrimmed));
++		} catch (executeError) {
++			setQueriesError(errorMessageOf(executeError, "Could not execute the saved query"));
++		} finally {
++			setBusyQueryId(null);
++		}
++	};
++
++	const handleSaveQuery = async () => {
++		setSavingQuery(true);
++		setQueriesError(null);
++		setSavedConfirmation(null);
++		try {
++			const saved = await apiClient.createSavedQuery({
++				id: queryId.trim(),
++				title: queryTitle.trim(),
++				actor: actorTrimmed,
++				filter: {
++					statuses: queryStatus.trim() ? queryStatus.split(",").map((status) => status.trim()).filter(Boolean) : [],
++					text: queryText.trim() || undefined,
++				},
++			});
++			setQueryTitle("");
++			setQueryId("");
++			setQueryStatus("");
++			setQueryText("");
++			setSavedConfirmation(`Saved query "${saved.title}" (${saved.id}).`);
++			await loadQueries();
++		} catch (saveError) {
++			setQueriesError(errorMessageOf(saveError, "Could not save the query"));
++		} finally {
++			setSavingQuery(false);
++		}
++	};
++
++	const handleConfirmDelete = async () => {
++		const pending = pendingDelete;
++		if (!pending) return;
++		setPendingDelete(null);
++		setBusyQueryId(pending.id);
++		setQueriesError(null);
++		try {
++			await apiClient.deleteSavedQuery(pending.id);
++			setDeletedConfirmation(`Deleted saved query "${pending.title}" (${pending.id}).`);
++			if (execution?.query.id === pending.id) setExecution(null);
++			await loadQueries();
++		} catch (deleteError) {
++			setQueriesError(errorMessageOf(deleteError, "Could not delete the saved query"));
++		} finally {
++			setBusyQueryId(null);
++		}
++	};
++
++	const items = report?.items ?? [];
++
++	return (
++		<div data-testid="my-work-page">
++			<PageHeader title={APP_PAGES.myWork.label} count={report ? items.length : undefined}>
++				<p className="text-sm text-ink-2">
++					Tasks assigned to the local actor or claimed by them, and the saved queries of this project.
++				</p>
++			</PageHeader>
++			<div className="panel-gutter py-4">
++				<form
++					className="flex flex-wrap items-center gap-2"
++					onSubmit={(event) => {
++						event.preventDefault();
++						void refreshWork();
++						void loadQueries();
++					}}
++				>
++					<label className={`${FIELD_LABEL} min-w-40 flex-1`} htmlFor="my-work-actor-input">
++						Local actor
++						<input
++							id="my-work-actor-input"
++							type="text"
++							data-testid="my-work-actor"
++							aria-label="Local actor"
++							value={actor}
++							placeholder="local"
++							onChange={(event) => handleActorChange(event.target.value)}
++							className={TEXT_FIELD}
++						/>
++					</label>
++					<button type="submit" data-testid="my-work-refresh" disabled={!actorTrimmed} className={SECONDARY_BUTTON}>
++						Refresh
++					</button>
++				</form>
++				<p className="mt-3 text-sm text-ink-2">
++					This is the same local actor as the Coordination section of a task: it is stored only in this browser,
++					and changing it here changes it there too. Set it to your name to see the tasks assigned to you or
++					claimed by you.
++				</p>
++
++				{!actorTrimmed && (
++					<div
++						role="status"
++						data-testid="my-work-no-actor"
++						className="mt-4 rounded-control border border-line bg-surface px-4 py-3 text-sm text-ink-2"
++					>
++						No local actor is set. Type your actor name above and this page will list the tasks assigned to
++						that actor or claimed by them in this project; opening one lands on its task detail. Saved queries
++						below can still be listed, and they run for the actor you set.
++					</div>
++				)}
++
++				{actorTrimmed && workLoading && (
++					<p role="status" data-testid="my-work-loading" className="py-4 text-sm text-ink-2">
++						Loading your work…
++					</p>
++				)}
++				{workError && (
++					<div
++						role="alert"
++						data-testid="my-work-error"
++						className="mt-4 flex flex-wrap items-center gap-3 rounded-control border border-blocked bg-blocked-bg px-4 py-3"
++					>
++						<span className="flex-1 text-sm text-blocked break-words">{workError}</span>
++						<button
++							type="button"
++							data-testid="my-work-error-retry"
++							onClick={() => {
++								setWorkError(null);
++								setWorkLoading(true);
++								void apiClient
++									.fetchMyWork(actorTrimmed)
++									.then((next) => setReport(next))
++									.catch((retryError) => setWorkError(errorMessageOf(retryError, "Could not load your work")))
++									.finally(() => setWorkLoading(false));
++							}}
++							className={SECONDARY_BUTTON}
++						>
++							Retry
++						</button>
++						<button
++							type="button"
++							data-testid="my-work-error-dismiss"
++							aria-label="Dismiss error"
++							onClick={() => setWorkError(null)}
++							className={SECONDARY_BUTTON}
++						>
++							Dismiss
++						</button>
++					</div>
++				)}
++				{actorTrimmed && report && items.length === 0 && !workLoading && (
++					<p role="status" data-testid="my-work-empty" className="px-4 py-8 text-center text-sm text-ink-3">
++						No work for {report.principal || actorTrimmed}: no task in this project is assigned to this actor or
++						claimed by them. Change the local actor above to see another person's work.
++					</p>
++				)}
++				{items.length > 0 && (
++					<ul className="mt-4 divide-y divide-line-soft rounded-control border border-line bg-surface">
++						{items.map((item) => (
++							<WorkItemRow key={taskIdOf(item) || item.deepLink} item={item} testId="my-work-item" />
++						))}
++					</ul>
++				)}
++
++				<section aria-label="Saved queries" data-testid="saved-queries-section" className="mt-4 flex flex-col gap-3 border-t border-line-soft pt-4">
++					<h2 className="section-caption">Saved queries</h2>
++					{queriesLoading && (
++						<p role="status" data-testid="saved-queries-loading" className="text-sm text-ink-2">
++							Loading saved queries…
++						</p>
++					)}
++					{queriesError && (
++						<div
++							role="alert"
++							data-testid="saved-query-error"
++							className="flex flex-wrap items-center gap-3 rounded-control border border-blocked bg-blocked-bg px-4 py-3"
++						>
++							<span className="flex-1 text-sm text-blocked break-words">{queriesError}</span>
++							<button type="button" data-testid="saved-query-error-retry" onClick={() => void loadQueries()} className={SECONDARY_BUTTON}>
++								Retry
++							</button>
++							<button
++								type="button"
++								data-testid="saved-query-error-dismiss"
++								aria-label="Dismiss error"
++								onClick={() => setQueriesError(null)}
++								className={SECONDARY_BUTTON}
++							>
++								Dismiss
++							</button>
++						</div>
++					)}
++					{!queriesLoading && queries.length === 0 && (
++						<p role="status" data-testid="saved-query-empty" className="py-4 text-sm text-ink-3">
++							No saved queries yet. Save one below to run it again with one click.
++						</p>
++					)}
++					{queries.length > 0 && (
++						<ul className="divide-y divide-line-soft rounded-control border border-line bg-surface">
++							{queries.map((query) => {
++								const busy = busyQueryId === query.id;
++								return (
++									<li key={query.id} data-testid="saved-query-item" className="flex flex-wrap items-center gap-3 px-4 py-3">
++										<div className="min-w-0 flex-1">
++											<p className="wrap-anywhere text-sm font-medium text-ink">{query.title}</p>
++											<p className="text-xs text-ink-3">
++												<span className="font-mono">{query.id}</span>
++												{` • owner: ${query.owner} • ${filterSummary(query)}`}
++											</p>
++										</div>
++										<button
++											type="button"
++											data-testid="saved-query-execute"
++											aria-label={`Execute saved query ${query.title}`}
++											disabled={busy || !actorTrimmed}
++											onClick={() => void handleExecute(query)}
++											className={SECONDARY_BUTTON}
++										>
++											{busy ? "Running…" : "Execute"}
++										</button>
++										<button
++											type="button"
++											data-testid="saved-query-delete"
++											aria-label={`Delete saved query ${query.title}`}
++											disabled={busy}
++											onClick={() => setPendingDelete(query)}
++											className={DELETE_BUTTON}
++										>
++											Delete
++										</button>
++									</li>
++								);
++							})}
++						</ul>
++					)}
++
++					{execution && (
++						<div data-testid="saved-query-results" role="status" aria-label={`Results for ${execution.query.title}`}>
++							<p className="text-sm text-ink-2">
++								{`Results for "${execution.query.title}" (${execution.items.length}): claims ${execution.claimsStatus}`}
++								{execution.scopeMatches ? "" : " — this query belongs to another scope, so it matched nothing here."}
++							</p>
++							{execution.items.length > 0 ? (
++								<ul className="mt-3 divide-y divide-line-soft rounded-control border border-line bg-surface">
++									{execution.items.map((item) => (
++										<WorkItemRow key={taskIdOf(item) || item.deepLink} item={item} testId="saved-query-result-item" />
++									))}
++								</ul>
++							) : (
++								<p data-testid="saved-query-results-empty" className="py-4 text-sm text-ink-3">
++									No tasks match this saved query for the current actor.
++								</p>
++							)}
++						</div>
++					)}
++
++					{deletedConfirmation && (
++						<p role="status" data-testid="saved-query-deleted" className="text-sm text-ink-2">
++							{deletedConfirmation}
++						</p>
++					)}
++
++					<form
++						data-testid="saved-query-form"
++						className="flex flex-col gap-3 border-t border-line-soft pt-4"
++						onSubmit={(event) => {
++							event.preventDefault();
++							void handleSaveQuery();
++						}}
++					>
++						<h3 className="section-caption">Save a query</h3>
++						<div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
++							<label className={FIELD_LABEL}>
++								Title
++								<input
++									type="text"
++									data-testid="saved-query-title"
++									aria-label="Saved query title"
++									value={queryTitle}
++									onChange={(event) => setQueryTitle(event.target.value)}
++									placeholder="Ada open work"
++									className={TEXT_FIELD}
++								/>
++							</label>
++							<label className={FIELD_LABEL}>
++								Query ID
++								<input
++									type="text"
++									data-testid="saved-query-id"
++									aria-label="Saved query identifier"
++									value={queryId}
++									onChange={(event) => setQueryId(event.target.value)}
++									placeholder="ada-open (no spaces, / or @)"
++									className={TEXT_FIELD}
++								/>
++							</label>
++							<label className={FIELD_LABEL}>
++								Status (optional)
++								<input
++									type="text"
++									data-testid="saved-query-status"
++									aria-label="Status filter for the saved query"
++									value={queryStatus}
++									onChange={(event) => setQueryStatus(event.target.value)}
++									placeholder="To Do, In Progress"
++									className={TEXT_FIELD}
++								/>
++							</label>
++							<label className={FIELD_LABEL}>
++								Text contains (optional)
++								<input
++									type="text"
++									data-testid="saved-query-text"
++									aria-label="Text filter for the saved query"
++									value={queryText}
++									onChange={(event) => setQueryText(event.target.value)}
++									placeholder="Title or ID text"
++									className={TEXT_FIELD}
++								/>
++							</label>
++						</div>
++						<div className="flex flex-wrap items-center gap-2">
++							<button
++								type="submit"
++								data-testid="saved-query-save"
++								disabled={savingQuery || !actorTrimmed || !queryTitle.trim() || !queryId.trim()}
++								className={SECONDARY_BUTTON}
++							>
++								{savingQuery ? "Saving…" : "Save query"}
++							</button>
++							{savedConfirmation && (
++								<p role="status" data-testid="saved-query-saved" className="text-xs text-ink-2">
++									{savedConfirmation}
++								</p>
++							)}
++						</div>
++						{!actorTrimmed && <p className="text-xs text-ink-3">Set a local actor above to save or execute a query.</p>}
++					</form>
++				</section>
++			</div>
++			<ConfirmDialog
++				isOpen={pendingDelete !== null}
++				title="Delete saved query"
++				description={
++					pendingDelete
++						? `Delete the saved query "${pendingDelete.title}" (${pendingDelete.id})? This removes only the saved definition; no task changes. This cannot be undone.`
++						: ""
++				}
++				confirmLabel="Delete"
++				destructive
++				busy={busyQueryId !== null}
++				testId="saved-query-delete-confirm"
++				onConfirm={() => void handleConfirmDelete()}
++				onCancel={() => setPendingDelete(null)}
++			/>
++		</div>
++	);
++}
++
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 61dbcd19..80f561b6 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -134,6 +134,11 @@ const Icons = {
+ 			<circle cx="12" cy="12" r="1" strokeWidth={2} />
+ 		</svg>
+ 	),
++	MyWork: () => (
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
++		</svg>
++	),
+ 	Trash: () => (
+ 		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+@@ -267,6 +272,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		...(isCollapsed && !inWorkspace ? [draftLink, milestoneLink] : [milestoneLink, draftLink]),
+ 		{ ...APP_PAGES.documents, Icon: Icons.DocumentPage, visible: sections.docs, count: countBadge(docs.length, 'document') },
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
++		{ ...APP_PAGES.myWork, Icon: Icons.MyWork, visible: canWrite, testId: 'my-work-open' },
+ 		{ ...APP_PAGES.archived, Icon: Icons.Trash, visible: canWrite, count: countBadge(archivedCount ?? undefined, 'archived items'), testId: 'archived-open' },
+ 		{ ...APP_PAGES.statistics, Icon: Icons.Statistics, visible: sections.tasks },
+ 		{ ...APP_PAGES.settings, Icon: Icons.DocumentSettings, visible: inWorkspace },
+diff --git a/src/web/components/TaskCoordination.tsx b/src/web/components/TaskCoordination.tsx
+index 0a1dba44..21fb26f0 100644
+--- a/src/web/components/TaskCoordination.tsx
++++ b/src/web/components/TaskCoordination.tsx
+@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import type { AcceptanceCriterion } from "../../types";
+ import { ApiError, type CriterionEvidenceGroup, type TaskEligibility, type TaskEvidenceReport } from "../lib/api";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { loadLocalActor, persistLocalActor } from "../lib/local-actor";
+ import ConfirmDialog from "./ConfirmDialog";
+ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+ 
+@@ -11,11 +12,10 @@ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+  * and a copyable context capsule. Every action goes to the same local API
+  * the CLI uses; nothing here changes the task record or its status.
+  * The local actor follows the /hodei/changes pattern ("Actor local",
+- * default `local`) and persists in localStorage.
++ * default `local`) and persists in localStorage; the same shared
++ * identity serves My work (HDB-62) through lib/local-actor.
+  */
+ 
+-const ACTOR_STORAGE_KEY = "hodei-local-actor";
+-
+ const TEXT_FIELD =
+ 	"w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus-ring";
+ const FIELD_LABEL = "flex flex-col gap-1 text-xs font-normal text-ink-3";
+@@ -62,14 +62,6 @@ function errorMessageOf(error: unknown, fallback: string): string {
+ 	return fallback;
+ }
+ 
+-function loadLocalActor(): string {
+-	try {
+-		return localStorage.getItem(ACTOR_STORAGE_KEY)?.trim() || "local";
+-	} catch {
+-		return "local";
+-	}
+-}
+-
+ async function copyTextToClipboard(text: string): Promise<void> {
+ 	try {
+ 		await navigator.clipboard.writeText(text);
+@@ -161,11 +153,7 @@ export default function TaskCoordination({ taskId, criteria }: { taskId: string;
+ 
+ 	const handleActorChange = (value: string) => {
+ 		setActor(value);
+-		try {
+-			localStorage.setItem(ACTOR_STORAGE_KEY, value);
+-		} catch {
+-			// Storage can be unavailable (private mode); the actor still applies for this visit.
+-		}
++		persistLocalActor(value);
+ 	};
+ 
+ 	const runClaimAction = async (action: "claim" | "renew" | "release") => {
+diff --git a/src/web/components/WorkspaceOverview.tsx b/src/web/components/WorkspaceOverview.tsx
+index 43fbce2f..1c194721 100644
+--- a/src/web/components/WorkspaceOverview.tsx
++++ b/src/web/components/WorkspaceOverview.tsx
+@@ -141,6 +141,16 @@ function ProjectCard({ project }: { project: WorkspaceProjectView }) {
+ 					</span>
+ 				)}
+ 				{overview && <StatusCounts overview={overview} />}
++				{!project.error && (
++					<a
++						className="flex items-center gap-1.5 rounded-control px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-hover hover:text-ink focus-ring"
++						href={projectPageBase(project.id) + APP_PAGES.myWork.path}
++						data-testid="workspace-my-work-open"
++						aria-label={`My work in ${name}`}
++					>
++						My work
++					</a>
++				)}
+ 			</header>
+ 			{overview ? (
+ 				<div className="overview-columns">
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index dbe8bbd4..248dbf79 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -163,6 +163,94 @@ export interface ContextCapsuleView {
+ 	[key: string]: unknown;
+ }
+ 
++/** Owning scope of a work item or saved query, as the reports serialize it (HDB-62). */
++export interface WorkScopeView {
++	account: string;
++	projectId?: string | null;
++	sourceId: string;
++}
++
++/** Claim dimension of a work item (HDB-62). */
++export interface WorkClaimRoleView {
++	state: string;
++	holderSubject?: string | null;
++	holderKind?: string | null;
++	generation?: number | null;
++	leaseExpiresAtUnix?: number | null;
++	provider?: string | null;
++}
++
++/** One work item of My work / a saved-query execution, with its stable deep link (HDB-62). */
++export interface WorkItemView {
++	taskId: string;
++	title: string;
++	status: string;
++	scope: WorkScopeView;
++	isAssignee: boolean;
++	claimRole: WorkClaimRoleView;
++	agentExecution?: { reference: string; [key: string]: unknown } | null;
++	roles: string[];
++	team?: string | null;
++	workType?: string | null;
++	iteration?: string | null;
++	planningState?: string;
++	parentTaskId?: string | null;
++	dependencies?: string[];
++	deepLink: string;
++}
++
++/** My work report of GET /api/work/my-work (HDB-62). */
++export interface MyWorkReport {
++	schemaVersion: number;
++	scope: WorkScopeView;
++	principal: string;
++	claimsStatus: string;
++	items: WorkItemView[];
++}
++
++/** Conserved filter of a saved query, as the store serializes it (HDB-62). */
++export interface WorkFilterView {
++	statuses?: string[];
++	assignee?: string | null;
++	label?: string | null;
++	milestone?: string | null;
++	text?: string | null;
++	team?: string | null;
++	workType?: string | null;
++	iteration?: string | null;
++	unassignedIterationOnly?: boolean;
++}
++
++/** One saved query definition (HDB-62). */
++export interface SavedQuery {
++	id: string;
++	title: string;
++	owner: string;
++	scope: WorkScopeView;
++	filter: WorkFilterView;
++}
++
++/** Execution of a saved query (HDB-62). */
++export interface SavedQueryExecution {
++	query: SavedQuery;
++	scopeMatches: boolean;
++	claimsStatus: string;
++	items: WorkItemView[];
++}
++
++/** Body filter accepted by POST /api/work/saved-queries (HDB-62). */
++export interface WorkFilterInput {
++	statuses?: string[];
++	assignee?: string;
++	label?: string;
++	milestone?: string;
++	text?: string;
++	team?: string;
++	workType?: string;
++	iteration?: string;
++	unassigned?: boolean;
++}
++
+ export interface MoveTasksResult {
+ 	success: boolean;
+ 	tasks: Task[];
+@@ -657,6 +745,46 @@ export class ApiClient {
+ 		return this.fetchJson<ContextCapsuleView>(`${API_BASE}/tasks/${encodeURIComponent(id)}/context`);
+ 	}
+ 
++	// Work experience (HDB-62): reads retry like other GETs; creating and
++	// deleting a saved query never retry, so a repeated attempt cannot
++	// mask the outcome of the first one.
++	async fetchMyWork(actor: string): Promise<MyWorkReport> {
++		return this.fetchJson<MyWorkReport>(`${API_BASE}/work/my-work?actor=${encodeURIComponent(actor.trim())}`);
++	}
++
++	async fetchSavedQueries(): Promise<SavedQuery[]> {
++		const response = await this.fetchJson<{ savedQueries?: SavedQuery[] }>(`${API_BASE}/work/saved-queries`);
++		return response.savedQueries ?? [];
++	}
++
++	async createSavedQuery(input: { id: string; title: string; actor: string; filter: WorkFilterInput }): Promise<SavedQuery> {
++		const filter: WorkFilterInput = {};
++		if (input.filter.statuses?.some((status) => status.trim())) {
++			filter.statuses = input.filter.statuses.map((status) => status.trim()).filter(Boolean);
++		}
++		for (const key of ["assignee", "label", "milestone", "text", "team", "workType", "iteration"] as const) {
++			const value = input.filter[key]?.trim();
++			if (value) filter[key] = value;
++		}
++		if (input.filter.unassigned) filter.unassigned = true;
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/work/saved-queries`, {
++				method: "POST",
++				body: JSON.stringify({ id: input.id.trim(), title: input.title.trim(), actor: input.actor.trim(), filter }),
++			})
++		).json();
++	}
++
++	async executeSavedQuery(id: string, actor: string): Promise<SavedQueryExecution> {
++		return this.fetchJson<SavedQueryExecution>(
++			`${API_BASE}/work/saved-queries/${encodeURIComponent(id)}/execute?actor=${encodeURIComponent(actor.trim())}`,
++		);
++	}
++
++	async deleteSavedQuery(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/work/saved-queries/${encodeURIComponent(id)}`, { method: "DELETE" });
++	}
++
+ 	async demoteTask(id: string): Promise<TaskVacancyResponse> {
+ 		const response = await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/demote`, {
+ 			method: "POST",
+diff --git a/src/web/lib/app-pages.ts b/src/web/lib/app-pages.ts
+index ac13c846..28f9b3b8 100644
+--- a/src/web/lib/app-pages.ts
++++ b/src/web/lib/app-pages.ts
+@@ -10,6 +10,7 @@ export const APP_PAGES = {
+ 	tasks: { path: "/tasks", label: "Tasks" },
+ 	milestones: { path: "/milestones", label: "Milestones" },
+ 	drafts: { path: "/drafts", label: "Drafts" },
++	myWork: { path: "/my-work", label: "My work" },
+ 	statistics: { path: "/statistics", label: "Statistics" },
+ 	documents: { path: "/documentation", label: "Docs" },
+ 	decisions: { path: "/decisions", label: "Decisions" },
+diff --git a/src/web/lib/local-actor.ts b/src/web/lib/local-actor.ts
+new file mode 100644
+index 00000000..3ac9f11a
+--- /dev/null
++++ b/src/web/lib/local-actor.ts
+@@ -0,0 +1,30 @@
++/**
++ * The local actor shared by the coordination section (HDB-61) and
++ * My work (HDB-62): one identity, persisted in this browser under one
++ * key, so the actor typed in either place is the actor the other
++ * place reads after a reload.
++ */
++export const ACTOR_STORAGE_KEY = "hodei-local-actor";
++
++/** The stored actor, trimmed, or null when none was configured (or storage is unavailable/empty). */
++export function readStoredLocalActor(): string | null {
++	try {
++		const stored = localStorage.getItem(ACTOR_STORAGE_KEY)?.trim();
++		return stored ? stored : null;
++	} catch {
++		return null;
++	}
++}
++
++/** The stored actor with the coordination default: `local` when nothing was configured. */
++export function loadLocalActor(): string {
++	return readStoredLocalActor() ?? "local";
++}
++
++export function persistLocalActor(value: string): void {
++	try {
++		localStorage.setItem(ACTOR_STORAGE_KEY, value);
++	} catch {
++		// Storage can be unavailable (private mode); the actor still applies for this visit.
++	}
++}
+-- 
+2.56.1
+

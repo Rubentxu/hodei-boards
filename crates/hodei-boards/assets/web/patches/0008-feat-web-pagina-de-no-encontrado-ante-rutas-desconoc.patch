@@ -1,0 +1,105 @@
+From 74508797f57f52ee363fd03a812d61ba87a416d7 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 12:31:22 +0100
+Subject: [PATCH 08/10] feat(web): pagina de no encontrado ante rutas
+ desconocidas y despertar del asistente (HDB-65)
+
+---
+ src/web/App.tsx | 50 +++++++++++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 46 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 29a82b09..aeecbc74 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -1,5 +1,5 @@
+ import React, { useState, useEffect, useRef, useCallback } from 'react';
+-import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
++import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+ import DocumentationDetail from './components/DocumentationDetail';
+@@ -78,6 +78,34 @@ type TaskViewState =
+       value: Task | TaskDetail | null;
+     };
+ 
++/**
++ * What an unknown page address renders (HDB-65): the server serves
++ * the shell for extensionless unknowns, and this minimal view
++ * names the miss and links back to the project's landing page
++ * (Tasks where the section exists) instead of leaving a blank
++ * outlet. The testids are the stable locators for the dead end.
++ */
++function RouteNotFound({ to }: { to: string }) {
++  const label = to === '/documentation' || to === '/decisions' || to === '/milestones'
++    ? 'Go to the project home'
++    : 'Go to Tasks';
++  return (
++    <div data-testid="route-not-found" className="px-4 py-8 text-center">
++      <h1 className="text-base font-medium text-ink">Page not found</h1>
++      <p className="py-4 text-sm text-ink-2">
++        This page does not exist. It may have moved, or the address may be mistyped.
++      </p>
++      <Link
++        data-testid="route-not-found-tasks-link"
++        to={to}
++        className="text-sm font-medium text-ink hover:underline focus-ring"
++      >
++        {label}
++      </Link>
++    </div>
++  );
++}
++
+ export function AppContent({ overviewTask = false, onDependencyCleanup }: { overviewTask?: boolean; onDependencyCleanup: ReportDependencyCleanup }) {
+   const { apiClient, canWrite, projectId, sections } = useBrowserAccess();
+   const overviewProject = overviewTask ? projectId : undefined;
+@@ -185,20 +213,32 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     });
+   }, []);
+ 
+-  // Check initialization status on mount
++  // Check initialization status on mount. While the wizard is open
++  // the check repeats (HDB-65): a project created outside the
++  // server is adopted by the status endpoint, and polling lets the
++  // wizard wake to the board without a restart or a reload.
+   React.useEffect(() => {
+     if (!canWrite) return;
++    let timer: number | undefined;
+     const checkInitStatus = async () => {
+       try {
+         const status = await apiClient.checkStatus();
+         setIsInitialized(status.initialized);
++        if (status.initialized && timer !== undefined) {
++          window.clearInterval(timer);
++          timer = undefined;
++        }
+       } catch (error) {
+         // If we can't check status, assume not initialized
+         console.error('Failed to check initialization status:', error);
+         setIsInitialized(false);
+       }
+     };
+-    checkInitStatus();
++    void checkInitStatus();
++    timer = window.setInterval(() => { void checkInitStatus(); }, 2000);
++    return () => {
++      if (timer !== undefined) window.clearInterval(timer);
++    };
+   }, [canWrite]);
+ 
+   const handleInitialized = useCallback(() => {
+@@ -821,7 +861,9 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             )}
+             {projectRecordRoutes}
+             <Route path="settings" element={<Settings />} />
+-            {!canWrite && <Route path="*" element={<Navigate to={landingPath} replace />} />}
++            {canWrite
++              ? <Route path="*" element={<RouteNotFound to={landingPath} />} />
++              : <Route path="*" element={<Navigate to={landingPath} replace />} />}
+           </Route>
+         </Routes>}
+ 
+-- 
+2.56.1
+

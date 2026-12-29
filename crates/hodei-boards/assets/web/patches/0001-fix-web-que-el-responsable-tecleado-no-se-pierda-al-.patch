@@ -1,0 +1,78 @@
+From a893e772a31e2bdb9fceafd3d5812d9b4a194f40 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 08:46:18 +0100
+Subject: [PATCH 01/10] fix(web): que el responsable tecleado no se pierda al
+ salir del campo (HDB-58)
+
+ChipInput conserva el texto sin confirmar al perder el foco en vez de descartarlo en silencio, y TaskDetails ofrece como sugerencias de responsable los assignees del corpus ya cargado en availableTasks, sin endpoints nuevos. Vaciar el campo sigue limpiando el responsable.
+---
+ src/web/components/ChipInput.tsx   | 13 ++++++++++++-
+ src/web/components/TaskDetails.tsx | 14 ++++++++++++++
+ 2 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/ChipInput.tsx b/src/web/components/ChipInput.tsx
+index 11b53965..bbc31dca 100644
+--- a/src/web/components/ChipInput.tsx
++++ b/src/web/components/ChipInput.tsx
+@@ -84,6 +84,17 @@ const ChipInput: React.FC<ChipInputProps> = ({ value, onChange, placeholder, lab
+     onChange(value.filter((_, i) => i !== index));
+   };
+ 
++  // Leaving the field with text still typed keeps that text as a chip instead of
++  // silently dropping it: the parent's state is the only thing a save serializes,
++  // and this input's text lives here until it is committed (HDB-58).
++  const handleBlur = () => {
++    if (!disabled && inputValue.trim()) {
++      addValue(inputValue);
++    } else {
++      closeSuggestions();
++    }
++  };
++
+   // A quiet field, as the property values beside it: its frame shows on hover and focus. The property list names it
+   // on screen, so its own label is for screen readers only.
+   return (
+@@ -122,7 +133,7 @@ const ChipInput: React.FC<ChipInputProps> = ({ value, onChange, placeholder, lab
+             aria-controls={expanded ? listId : undefined}
+             aria-activedescendant={activeSuggestion ? `${listId}-${activeIndex}` : undefined}
+             onFocus={() => setShowSuggestions(true)}
+-            onBlur={closeSuggestions}
++            onBlur={handleBlur}
+             value={inputValue}
+             onChange={handleInputChange}
+             onKeyDown={handleKeyDown}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index f31b5e0c..9830146d 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -458,6 +458,19 @@ export default function TaskDetails({
+     return local.filter((candidate) => resolveTaskReference(index, candidate.id) === candidate);
+   }, [availableTasks]);
+ 
++  // Assignee suggestions come from the corpus already loaded for dependency selection, each name
++  // once, spelled as the first task that has it: the filter matches any letter case, as the CLI does.
++  const assigneeSuggestions = useMemo(() => {
++    const namesByKey = new Map<string, string>();
++    for (const candidate of availableTasks) {
++      for (const name of candidate.assignee ?? []) {
++        const trimmed = name.trim();
++        if (trimmed && !namesByKey.has(trimmed.toLowerCase())) namesByKey.set(trimmed.toLowerCase(), trimmed);
++      }
++    }
++    return [...namesByKey.values()].sort((left, right) => left.localeCompare(right));
++  }, [availableTasks]);
++
+   // Hierarchy is derived from the shared corpus rather than the task payload: the single-task
+   // API does not carry parent/subtask fields, while the list the page already receives does.
+   // The task page has no filters, so its Subtasks tree lists every subtask in that list.
+@@ -1556,6 +1569,7 @@ export default function TaskDetails({
+               <ChipInput
+                 name="assignee"
+                 label="Assignee"
++                suggestions={assigneeSuggestions}
+                 value={assignee}
+                 onChange={(value) => void handleInlineMetaUpdate({ assignee: value })}
+                 placeholder="Add a name"
+-- 
+2.56.1
+

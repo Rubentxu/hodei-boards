@@ -1,0 +1,830 @@
+From adc6c552d72bf2f4709caba1facecfdcd7bee321 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 09:20:02 +0100
+Subject: [PATCH 04/10] feat(web): papelera en la GUI y confirmacion propia
+ (HDB-60)
+
+---
+ src/web/App.tsx                            |   6 +-
+ src/web/components/ArchivedPage.tsx        | 265 +++++++++++++++++++++
+ src/web/components/ConfirmDialog.tsx       |  83 +++++++
+ src/web/components/DecisionDetail.tsx      |  13 +-
+ src/web/components/DocumentationDetail.tsx |  11 +
+ src/web/components/RecordArchive.tsx       |  56 +++--
+ src/web/components/SideNavigation.tsx      |  37 ++-
+ src/web/components/TaskDetails.tsx         |  22 +-
+ src/web/lib/api.ts                         |  56 +++++
+ src/web/lib/app-pages.ts                   |   1 +
+ 10 files changed, 521 insertions(+), 29 deletions(-)
+ create mode 100644 src/web/components/ArchivedPage.tsx
+ create mode 100644 src/web/components/ConfirmDialog.tsx
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 61a6dedb..0b980859 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -8,6 +8,7 @@ import DecisionDetail from './components/DecisionDetail';
+ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+ import DraftsList from './components/DraftsList';
++import ArchivedPage from './components/ArchivedPage';
+ import Settings from './components/Settings';
+ import Statistics from './components/Statistics';
+ import MilestonesPage from './components/MilestonesPage';
+@@ -811,7 +812,10 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             />
+             {taskRoutes}
+             {canWrite && (
+-              <Route path="drafts" element={<DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
++              <>
++                <Route path="drafts" element={<DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
++                <Route path="archived" element={<ArchivedPage onRefreshData={refreshData} />} />
++              </>
+             )}
+             {projectRecordRoutes}
+             <Route path="settings" element={<Settings />} />
+diff --git a/src/web/components/ArchivedPage.tsx b/src/web/components/ArchivedPage.tsx
+new file mode 100644
+index 00000000..6b1d1e8d
+--- /dev/null
++++ b/src/web/components/ArchivedPage.tsx
+@@ -0,0 +1,265 @@
++import { useCallback, useEffect, useState } from "react";
++import type { Decision, Document, Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { APP_PAGES } from "../lib/app-pages";
++import ConfirmDialog from "./ConfirmDialog";
++import { PageHeader } from "./PageHeader";
++import { SECONDARY_BUTTON } from "./TaskPageLayout";
++
++/**
++ * The Archived page (HDB-60): the trash of the project. Archived tasks, documents and
++ * decisions are listed by kind, each row with Restore (back to its board, list or log) and
++ * Delete (permanent, after the app's own confirmation). The page reads the archived lists
++ * itself and reads them again after every change; `onRefreshData` keeps the sidebar
++ * counters and the board in step, and the `archived-updated` event refreshes the sidebar
++ * badge (the same pattern as `drafts-updated`).
++ */
++export const ARCHIVED_UPDATED_EVENT = "archived-updated";
++
++type ArchivedKind = "task" | "document" | "decision";
++
++const KIND_LABELS: Record<ArchivedKind, string> = {
++	task: "task",
++	document: "document",
++	decision: "decision",
++};
++
++const KIND_PLURALS: Record<ArchivedKind, string> = {
++	task: "tasks",
++	document: "documents",
++	decision: "decisions",
++};
++
++interface PendingDelete {
++	kind: ArchivedKind;
++	id: string;
++	title: string;
++}
++
++interface ArchivedPageProps {
++	onRefreshData: () => Promise<void>;
++}
++
++const DELETE_BUTTON =
++	"inline-flex compact-control items-center gap-1.5 border border-blocked bg-surface px-2.5 text-xs font-medium text-blocked transition-colors duration-200 hover:bg-hover focus-ring disabled:opacity-50";
++
++export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
++	const { apiClient } = useBrowserAccess();
++	const [tab, setTab] = useState<ArchivedKind>("task");
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [docs, setDocs] = useState<Document[]>([]);
++	const [decisions, setDecisions] = useState<Decision[]>([]);
++	const [loading, setLoading] = useState(true);
++	const [error, setError] = useState<string | null>(null);
++	const [actionError, setActionError] = useState<string | null>(null);
++	const [busyKey, setBusyKey] = useState<string | null>(null);
++	const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
++
++	const load = useCallback(async () => {
++		try {
++			const [nextTasks, nextDocs, nextDecisions] = await Promise.all([
++				apiClient.fetchArchivedTasks(),
++				apiClient.fetchArchivedDocs(),
++				apiClient.fetchArchivedDecisions(),
++			]);
++			setTasks(nextTasks);
++			setDocs(nextDocs);
++			setDecisions(nextDecisions);
++			setError(null);
++		} catch (err) {
++			setError(err instanceof Error ? err.message : String(err));
++		} finally {
++			setLoading(false);
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void load();
++	}, [load]);
++
++	const changed = useCallback(async () => {
++		window.dispatchEvent(new Event(ARCHIVED_UPDATED_EVENT));
++		await load();
++		await onRefreshData();
++	}, [load, onRefreshData]);
++
++	const runAction = useCallback(
++		async (key: string, action: () => Promise<void>) => {
++			setBusyKey(key);
++			setActionError(null);
++			try {
++				await action();
++				await changed();
++			} catch (err) {
++				setActionError(err instanceof Error ? err.message : String(err));
++			} finally {
++				setBusyKey(null);
++			}
++		},
++		[changed],
++	);
++
++	const restore = (kind: ArchivedKind, id: string) =>
++		runAction(`${kind}:${id}`, async () => {
++			if (kind === "task") await apiClient.restoreTask(id);
++			else if (kind === "document") await apiClient.restoreDoc(id);
++			else await apiClient.restoreDecision(id);
++		});
++
++	const confirmDelete = async () => {
++		const pending = pendingDelete;
++		if (!pending) return;
++		setPendingDelete(null);
++		await runAction(`${pending.kind}:${pending.id}`, async () => {
++			if (pending.kind === "task") await apiClient.deleteTask(pending.id);
++			else if (pending.kind === "document") await apiClient.deleteDoc(pending.id);
++			else await apiClient.deleteDecision(pending.id);
++		});
++	};
++
++	const total = tasks.length + docs.length + decisions.length;
++
++	const row = (kind: ArchivedKind, id: string, title: string, detail: string | undefined, actionable: boolean) => {
++		const key = `${kind}:${id}`;
++		const busy = busyKey === key;
++		return (
++			<li key={key} data-testid={`trash-${kind}-item`} className="flex flex-wrap items-center gap-3 px-4 py-3">
++				<div className="min-w-0 flex-1">
++					<p className="wrap-anywhere text-sm font-medium text-ink">{title}</p>
++					<p className="text-xs text-ink-3">
++						<span className="font-mono">{id}</span>
++						{detail ? ` • ${detail}` : ""}
++					</p>
++				</div>
++				{actionable && (
++					<>
++						<button
++							type="button"
++							data-testid={`trash-${kind}-restore`}
++							aria-label={`Restore ${KIND_LABELS[kind]} ${title}`}
++							disabled={busy}
++							onClick={() => void restore(kind, id)}
++							className={SECONDARY_BUTTON}
++						>
++							Restore
++						</button>
++						<button
++							type="button"
++							data-testid={`trash-${kind}-delete`}
++							aria-label={`Delete ${KIND_LABELS[kind]} ${title} permanently`}
++							disabled={busy}
++							onClick={() => setPendingDelete({ kind, id, title })}
++							className={DELETE_BUTTON}
++						>
++							Delete
++						</button>
++					</>
++				)}
++			</li>
++		);
++	};
++
++	const emptyMessage = (kind: ArchivedKind) => (
++		<p role="status" className="px-4 py-8 text-center text-sm text-ink-3">
++			No archived {KIND_PLURALS[kind]}.
++		</p>
++	);
++
++	const tabButton = (kind: ArchivedKind, label: string, count: number) => (
++		<button
++			key={kind}
++			type="button"
++			data-testid={`trash-tab-${kind}`}
++			aria-pressed={tab === kind}
++			onClick={() => setTab(kind)}
++			className={`rounded-control px-3 py-1.5 text-sm font-medium transition-colors duration-200 focus-ring ${
++				tab === kind ? "bg-ink text-on-ink" : "text-ink-2 hover:bg-hover hover:text-ink"
++			}`}
++		>
++			{label} ({count})
++		</button>
++	);
++
++	return (
++		<div data-testid="archived-page">
++			<PageHeader title={APP_PAGES.archived.label} count={total}>
++				<div className="flex flex-wrap gap-2" role="group" aria-label="Archived record type">
++					{tabButton("task", "Tasks", tasks.length)}
++					{tabButton("document", "Docs", docs.length)}
++					{tabButton("decision", "Decisions", decisions.length)}
++				</div>
++				<p className="text-sm text-ink-2">
++					Archived records stay off the tree, lists and search. Restore one to bring it back, or delete it
++					permanently.
++				</p>
++			</PageHeader>
++			<div className="panel-gutter py-4">
++				{loading && (
++					<p role="status" className="py-4 text-sm text-ink-2">
++						Loading archived records…
++					</p>
++				)}
++				{error && (
++					<div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-control border border-blocked bg-blocked-bg px-4 py-3">
++						<span className="flex-1 text-sm text-blocked break-words">{error}</span>
++						<button type="button" data-testid="trash-retry" onClick={() => void load()} className={SECONDARY_BUTTON}>
++							Retry
++						</button>
++					</div>
++				)}
++				{actionError && (
++					<p role="alert" className="mb-4 rounded-control border border-blocked bg-blocked-bg px-4 py-3 text-sm text-blocked">
++						{actionError}
++					</p>
++				)}
++				{tab === "task" &&
++					(tasks.length > 0 ? (
++						<ul className="divide-y divide-line-soft rounded-control border border-line bg-surface">
++							{tasks.map((task) => row("task", task.id, task.title, task.status, true))}
++						</ul>
++					) : (
++						!loading && emptyMessage("task")
++					))}
++				{tab === "document" &&
++					(docs.length > 0 ? (
++						<ul className="divide-y divide-line-soft rounded-control border border-line bg-surface">
++							{docs.map((document) =>
++								row(
++									"document",
++									document.id,
++									document.title,
++									document.kind === "file" ? document.path : document.type,
++									document.kind !== "file",
++								),
++							)}
++						</ul>
++					) : (
++						!loading && emptyMessage("document")
++					))}
++				{tab === "decision" &&
++					(decisions.length > 0 ? (
++						<ul className="divide-y divide-line-soft rounded-control border border-line bg-surface">
++							{decisions.map((decision) => row("decision", decision.id, decision.title, decision.status, true))}
++						</ul>
++					) : (
++						!loading && emptyMessage("decision")
++					))}
++			</div>
++			<ConfirmDialog
++				isOpen={pendingDelete !== null}
++				title={pendingDelete ? `Delete ${KIND_LABELS[pendingDelete.kind]}` : "Delete"}
++				description={
++					pendingDelete
++						? `Delete "${pendingDelete.title}" permanently? This cannot be undone. The record file is removed and its ID is released.`
++						: ""
++				}
++				confirmLabel="Delete"
++				destructive
++				busy={busyKey !== null}
++				testId="trash-delete-confirm"
++				onConfirm={() => void confirmDelete()}
++				onCancel={() => setPendingDelete(null)}
++			/>
++		</div>
++	);
++}
+diff --git a/src/web/components/ConfirmDialog.tsx b/src/web/components/ConfirmDialog.tsx
+new file mode 100644
+index 00000000..698e3519
+--- /dev/null
++++ b/src/web/components/ConfirmDialog.tsx
+@@ -0,0 +1,83 @@
++import type { ReactNode } from "react";
++import Modal from "./Modal";
++
++/**
++ * The app's own confirmation dialog for consequential actions (HDB-60):
++ * a native `window.confirm` replacement with a real accessible name,
++ * a visible effect description and how to undo it. Escape closes it
++ * through the shared Modal, which also traps focus and restores it.
++ *
++ * Generic on purpose: the same component serves the archive and
++ * delete confirmations now, and cleanup or duplicate-repair later.
++ * `testId` is the stable kebab-case prefix (`<area>-<accion>`); the
++ * dialog and its buttons append `-dialog`, `-confirm` and `-cancel`.
++ */
++export interface ConfirmDialogProps {
++	isOpen: boolean;
++	title: string;
++	description: ReactNode;
++	confirmLabel: string;
++	cancelLabel?: string;
++	/** Destructive styling for the confirm button (permanent deletion). */
++	destructive?: boolean;
++	/** While the confirmed action runs: both buttons disable and Escape stops closing. */
++	busy?: boolean;
++	testId: string;
++	onConfirm: () => void;
++	onCancel: () => void;
++}
++
++const CANCEL_BUTTON =
++	"inline-flex items-center rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring disabled:opacity-50";
++const CONFIRM_BUTTON =
++	"inline-flex items-center rounded-control bg-ink px-3 py-1.5 text-sm font-medium text-on-ink transition-opacity duration-200 hover:opacity-90 focus-ring disabled:opacity-50";
++const DESTRUCTIVE_BUTTON =
++	"inline-flex items-center rounded-control bg-blocked px-3 py-1.5 text-sm font-medium text-on-ink transition-opacity duration-200 hover:opacity-90 focus-ring disabled:opacity-50";
++
++export default function ConfirmDialog({
++	isOpen,
++	title,
++	description,
++	confirmLabel,
++	cancelLabel = "Cancel",
++	destructive = false,
++	busy = false,
++	testId,
++	onConfirm,
++	onCancel,
++}: ConfirmDialogProps) {
++	return (
++		<Modal
++			isOpen={isOpen}
++			onClose={onCancel}
++			title={title}
++			testId={`${testId}-dialog`}
++			maxWidthClass="max-w-md"
++			disableEscapeClose={busy}
++		>
++			<div className="space-y-4">
++				<div className="text-sm text-ink-2 whitespace-pre-line">{description}</div>
++				<div className="flex flex-wrap justify-end gap-2">
++					<button
++						type="button"
++						data-testid={`${testId}-cancel`}
++						onClick={onCancel}
++						disabled={busy}
++						className={CANCEL_BUTTON}
++					>
++						{cancelLabel}
++					</button>
++					<button
++						type="button"
++						data-testid={`${testId}-confirm`}
++						onClick={onConfirm}
++						disabled={busy}
++						className={destructive ? DESTRUCTIVE_BUTTON : CONFIRM_BUTTON}
++					>
++						{confirmLabel}
++					</button>
++				</div>
++			</div>
++		</Modal>
++	);
++}
+diff --git a/src/web/components/DecisionDetail.tsx b/src/web/components/DecisionDetail.tsx
+index f0129de8..0517510a 100644
+--- a/src/web/components/DecisionDetail.tsx
++++ b/src/web/components/DecisionDetail.tsx
+@@ -14,6 +14,7 @@ import DecisionReader from "./DecisionReader";
+ import { downloadTextFile, markdownDownloadName, RecordFileFailure, useFileAction } from "./FileActions";
+ import { DECISION_SECTION_KEYS, decisionSectionTitle, getAdditionalDecisionMarkdown } from "../../markdown/structured-sections";
+ import { ArchiveRefusal, useRecordArchive } from "./RecordArchive";
++import ConfirmDialog from "./ConfirmDialog";
+ import { SuccessToast } from "./SuccessToast";
+ 
+ /** The decision as markdown, in the sections its reader shows, for the browser download (HDB-59). */
+@@ -95,7 +96,7 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 	const editable = canWrite && decision && !decision.archived;
+ 	const isEditing = canWrite && (!id || (editable && editId === id));
+ 	const archiveRecord = editable && !isEditing ? decision : null;
+-	const { archive, isArchiving, archiveError, dismissArchiveError } = useRecordArchive(
++	const { archive, confirmArchive, cancelArchive, confirmOpen, confirmTitle, confirmDescription, isArchiving, archiveError, dismissArchiveError } = useRecordArchive(
+ 		"decision",
+ 		archiveRecord,
+ 		id,
+@@ -261,6 +262,16 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 					icon={<span aria-hidden="true">✓</span>}
+ 				/>
+ 			)}
++			<ConfirmDialog
++				isOpen={confirmOpen}
++				title={confirmTitle}
++				description={confirmDescription}
++				confirmLabel="Archive"
++				busy={isArchiving}
++				testId="decision-archive-confirm"
++				onConfirm={() => void confirmArchive()}
++				onCancel={cancelArchive}
++			/>
+ 		</>
+ 	);
+ }
+diff --git a/src/web/components/DocumentationDetail.tsx b/src/web/components/DocumentationDetail.tsx
+index 9f824f87..8630b613 100644
+--- a/src/web/components/DocumentationDetail.tsx
++++ b/src/web/components/DocumentationDetail.tsx
+@@ -22,6 +22,7 @@ import MermaidMarkdown from "./MermaidMarkdown";
+ import { downloadTextFile, FileActionFailureNotice, markdownDownloadName, useFileAction } from "./FileActions";
+ import PropertySelect from "./PropertySelect";
+ import { ArchivedLabel, ArchiveRefusal, useRecordArchive } from "./RecordArchive";
++import ConfirmDialog from "./ConfirmDialog";
+ import { RecordProperties, RecordReader, RecordTitleField } from "./RecordPage";
+ import StoredDate from "./StoredDate";
+ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "./TaskPageLayout";
+@@ -383,6 +384,16 @@ function DocumentSession({
+ 			{archive.archiveError && (
+ 				<ArchiveRefusal message={archive.archiveError} onDismiss={archive.dismissArchiveError} />
+ 			)}
++			<ConfirmDialog
++				isOpen={archive.confirmOpen}
++				title={archive.confirmTitle}
++				description={archive.confirmDescription}
++				confirmLabel="Archive"
++				busy={archive.isArchiving}
++				testId="document-archive-confirm"
++				onConfirm={() => void archive.confirmArchive()}
++				onCancel={archive.cancelArchive}
++			/>
+ 			{fileAction.failure && <FileActionFailureNotice failure={fileAction.failure} onDismiss={fileAction.dismiss} />}
+ 			{saveError && (
+ 				<p role="alert" className="rounded-control border border-blocked bg-blocked-bg p-3 text-sm text-blocked">
+diff --git a/src/web/components/RecordArchive.tsx b/src/web/components/RecordArchive.tsx
+index bc2222f9..e59679a4 100644
+--- a/src/web/components/RecordArchive.tsx
++++ b/src/web/components/RecordArchive.tsx
+@@ -5,25 +5,25 @@ import { readMovedFailureState } from '../lib/api';
+ 
+ /**
+  * The Archive button of the document page and the decision page, and what it does. It extends the
+- * Archive flow of the task details view: the same native confirmation, the request to the server,
+- * and the same handling of a record that moved while only the commit failed (`archiveState`).
++ * Archive flow of the task details view: the same app-owned confirmation (HDB-60, see
++ * ConfirmDialog), the request to the server, and the same handling of a record that moved while
++ * only the commit failed (`archiveState`).
+  *
+  * The server decides whether the record can be archived. This code passes the ID, shows the
+- * server's message when it refuses, and leaves the page when the record is archived.
++ * server's message when it refuses, and leaves the page when the record is archived. The
++ * confirmation explains that the record can be restored later from the Archived page.
+  */
+ 
+-/** What differs between the two pages: the noun, the list page, the CLI restore command and the route. */
++/** What differs between the two pages: the noun, the list page and the route. */
+ const ARCHIVABLE_PAGES = {
+ 	document: {
+ 		noun: 'document',
+ 		listPath: '/documentation',
+-		restoreCommand: 'backlog doc restore',
+ 		archive: 'archiveDoc',
+ 	},
+ 	decision: {
+ 		noun: 'decision',
+ 		listPath: '/decisions',
+-		restoreCommand: 'backlog decision restore',
+ 		archive: 'archiveDecision',
+ 	},
+ } as const;
+@@ -31,11 +31,12 @@ const ARCHIVABLE_PAGES = {
+ export type ArchivablePageKind = keyof typeof ARCHIVABLE_PAGES;
+ 
+ /**
+- * Archives the record a page shows. `archive` asks for confirmation, sends one request at a time,
+- * and on success refreshes the app's data and goes to the list page of the kind. When the server
+- * refuses, `archiveError` holds its message and the page stays on the record. When the record
+- * moved and only the commit failed, the browser says so in the short sentence the task details view
+- * uses for the same case and treats the record as archived, as that view does.
++ * Archives the record a page shows. `archive` opens the confirmation the page renders from
++ * `confirmOpen`; `confirmArchive` sends one request at a time and, on success, refreshes the
++ * app's data and goes to the list page of the kind. When the server refuses, `archiveError`
++ * holds its message and the page stays on the record. When the record moved and only the
++ * commit failed, the browser says so in the short sentence the task details view uses for the
++ * same case and treats the record as archived, as that view does.
+  */
+ export function useRecordArchive(
+ 	kind: ArchivablePageKind,
+@@ -43,9 +44,10 @@ export function useRecordArchive(
+ 	routeIdentity: string | null,
+ 	onRefreshData: () => Promise<void>,
+ ) {
+-	const { apiClient, workspaceRecords } = useBrowserAccess();
++	const { apiClient } = useBrowserAccess();
+ 	const navigate = useNavigate();
+ 	const [isArchiving, setIsArchiving] = useState(false);
++	const [confirmOpen, setConfirmOpen] = useState(false);
+ 	const route = useMemo(() => ({ identity: routeIdentity }), [routeIdentity]);
+ 	const currentRoute = useRef<typeof route | null>(route);
+ 	const [refusal, setRefusal] = useState<{ route: typeof route; message: string } | null>(null);
+@@ -60,17 +62,19 @@ export function useRecordArchive(
+ 		};
+ 	}, [route]);
+ 
+-	const archive = useCallback(async () => {
++	const archive = useCallback(() => {
++		if (!record || !route.identity || currentRoute.current !== route || requestRunning.current) return;
++		setConfirmOpen(true);
++	}, [record, route]);
++
++	const cancelArchive = useCallback(() => {
++		setConfirmOpen(false);
++	}, []);
++
++	const confirmArchive = useCallback(async () => {
++		setConfirmOpen(false);
+ 		if (!record || !route.identity || currentRoute.current !== route || requestRunning.current) return;
+ 		const page = ARCHIVABLE_PAGES[kind];
+-		const restore = workspaceRecords
+-			? `backlog workspace ${kind === 'document' ? 'doc' : 'decision'} --file <workspace-file> restore`
+-			: page.restoreCommand;
+-		const recovery = workspaceRecords
+-			? `To restore it, use the same workspace file with ${restore} ${record.id}.`
+-			: `Restore it from the CLI with: ${restore} ${record.id}`;
+-		const question = `Archive "${record.title}"? It leaves the sidebar and search. ${recovery}`;
+-		if (!window.confirm(question)) return;
+ 
+ 		requestRunning.current = true;
+ 		setIsArchiving(true);
+@@ -105,10 +109,18 @@ export function useRecordArchive(
+ 			requestRunning.current = false;
+ 			setIsArchiving(false);
+ 		}
+-	}, [apiClient, workspaceRecords, kind, record, route, onRefreshData, navigate]);
++	}, [apiClient, kind, record, route, onRefreshData, navigate]);
+ 
++	const page = ARCHIVABLE_PAGES[kind];
+ 	return {
+ 		archive,
++		confirmArchive,
++		cancelArchive,
++		confirmOpen,
++		confirmTitle: `Archive ${page.noun}`,
++		confirmDescription: record
++			? `Archive "${record.title}"? It leaves the sidebar and search. Its ID, record and references are kept. You can restore it later from the Archived page.`
++			: '',
+ 		isArchiving,
+ 		archiveError: refusal?.route === route ? refusal.message : null,
+ 		dismissArchiveError: () => setRefusal(null),
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 3e7c402a..61dbcd19 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -13,6 +13,7 @@ import SearchDialog, { SearchIcon } from './SearchDialog';
+ import ThemeToggle from './ThemeToggle';
+ import { getWebVersion } from '../utils/version';
+ import { APP_PAGES } from '../lib/app-pages';
++import { ARCHIVED_UPDATED_EVENT } from './ArchivedPage';
+ import { readRememberedTaskLayout, TASK_LAYOUT_PATHS, taskLayoutOfPath } from '../lib/task-view';
+ 
+ const NavigationCount = ({
+@@ -133,6 +134,11 @@ const Icons = {
+ 			<circle cx="12" cy="12" r="1" strokeWidth={2} />
+ 		</svg>
+ 	),
++	Trash: () => (
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
++		</svg>
++	),
+ };
+ 
+ // The look of a sidebar row: its shape, its keyboard focus ring and whether it is the current page, which
+@@ -172,7 +178,7 @@ const SideNavigation = memo(function SideNavigation({
+ 	const workspace = useWorkspace();
+ 	const inWorkspace = workspace !== null;
+ 	const selectedProject = workspace?.projects.find(project => project.id === workspace.selectedId);
+-	const { canWrite, sections } = useBrowserAccess();
++	const { apiClient, canWrite, sections } = useBrowserAccess();
+ 	const canSearch = sections.tasks || sections.docs || sections.decisions;
+ 	const [desktopCollapsed, setDesktopCollapsed] = useState(() => {
+ 		const saved = localStorage.getItem('sideNavCollapsed');
+@@ -194,6 +200,29 @@ const SideNavigation = memo(function SideNavigation({
+ 		getWebVersion().then(setVersion).catch(() => setVersion(''));
+ 	}, []);
+ 
++	// The Archived badge (HDB-60): total archived tasks, documents and decisions. Reloaded on
++	// navigation and whenever the Archived page reports a change, like the drafts badge data.
++	const [archivedCount, setArchivedCount] = useState<number | null>(null);
++	useEffect(() => {
++		let active = true;
++		const loadArchivedCount = () => {
++			Promise.allSettled([
++				apiClient.fetchArchivedTasks(),
++				apiClient.fetchArchivedDocs(),
++				apiClient.fetchArchivedDecisions(),
++			]).then((results) => {
++				if (!active || !results.some((result) => result.status === 'fulfilled')) return;
++				setArchivedCount(results.reduce((sum, result) => sum + (result.status === 'fulfilled' ? result.value.length : 0), 0));
++			});
++		};
++		loadArchivedCount();
++		window.addEventListener(ARCHIVED_UPDATED_EVENT, loadArchivedCount);
++		return () => {
++			active = false;
++			window.removeEventListener(ARCHIVED_UPDATED_EVENT, loadArchivedCount);
++		};
++	}, [apiClient, location.pathname]);
++
+ 	// Search opens in a dialog over the page. From the navigation drawer it closes the drawer first: the drawer is a modal
+ 	// dialog and would cover it.
+ 	const openSearch = useCallback(() => {
+@@ -232,24 +261,26 @@ const SideNavigation = memo(function SideNavigation({
+ 		...APP_PAGES.drafts, Icon: Icons.Draft, visible: canWrite,
+ 		count: inWorkspace ? countBadge(selectedProject?.draftCount, 'draft') : null,
+ 	};
+-	const pageLinks: Array<{ path: string; label: string; Icon: ComponentType; visible: boolean; count?: ReactNode }> = [
++	const pageLinks: Array<{ path: string; label: string; Icon: ComponentType; visible: boolean; count?: ReactNode; testId?: string }> = [
+ 		{ path: tasksPath, label: APP_PAGES.tasks.label, Icon: Icons.Tasks, visible: sections.tasks, count: countBadge(taskCount, 'task') },
+ 		{ path: feedbackPath, label: "Needs feedback", Icon: Icons.Feedback, visible: sections.tasks, count: countBadge(feedbackCount, "tasks needing feedback") },
+ 		...(isCollapsed && !inWorkspace ? [draftLink, milestoneLink] : [milestoneLink, draftLink]),
+ 		{ ...APP_PAGES.documents, Icon: Icons.DocumentPage, visible: sections.docs, count: countBadge(docs.length, 'document') },
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
++		{ ...APP_PAGES.archived, Icon: Icons.Trash, visible: canWrite, count: countBadge(archivedCount ?? undefined, 'archived items'), testId: 'archived-open' },
+ 		{ ...APP_PAGES.statistics, Icon: Icons.Statistics, visible: sections.tasks },
+ 		{ ...APP_PAGES.settings, Icon: Icons.DocumentSettings, visible: inWorkspace },
+ 	].filter(({ visible }) => visible);
+ 
+ 	const expandedRowSize = inWorkspace ? 'px-2 lg:h-7' : 'px-3 py-2 lg:h-[30px] lg:px-2 lg:py-0';
+ 	const rowSize = isCollapsed ? 'justify-center min-h-12' : `min-h-11 lg:min-h-0 ${expandedRowSize}`;
+-	const pageItems = pageLinks.map(({ path, label, Icon, count }) => {
++	const pageItems = pageLinks.map(({ path, label, Icon, count, testId }) => {
+ 		const matchesFilter = path === feedbackPath ? viewingFeedback : path !== tasksPath || !viewingFeedback;
+ 		return (
+ 		<li key={path}>
+ 			<NavLink
+ 				to={path}
++				data-testid={testId}
+ 				aria-current={matchesFilter ? "page" : false}
+ 				aria-label={isCollapsed ? label : undefined}
+ 				data-tooltip-id={isCollapsed ? 'sidebar-tooltip' : undefined}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index c6288623..f7887ba8 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+ import { isReadOnlyTask, isWorkingCopyTask, type AcceptanceCriterion, type Milestone, type Task, type TaskComment } from "../../types";
+ import { type TaskDetail, taskDependencyGraph, taskReadiness } from "../../core/task-detail";
+ import Modal, { isExpandedCombobox } from "./Modal";
++import ConfirmDialog from "./ConfirmDialog";
+ import { ApiError, type TaskUpdateRequest, NetworkError, readDemotionFailureCause, readMovedFailureState } from "../lib/api";
+ import { useTheme } from "../contexts/ThemeContext";
+ import { useBrowserAccess, useTaskProjectLabel } from "../contexts/BrowserAccessContext";
+@@ -243,6 +244,7 @@ export default function TaskDetails({
+   const activeDemotionRequest = useRef<{ identity: string } | null>(null);
+   const [saving, setSaving] = useState(false);
+   const [demoting, setDemoting] = useState(false);
++  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+   const saveBlocked = isReadOnly || demoting || newVersionAvailable || refreshing || hasPendingUpdates;
+   const [error, setError] = useState<string | null>(null);
+ 
+@@ -1236,9 +1238,14 @@ export default function TaskDetails({
+ 		}
+ 	};
+ 
+-  const handleArchive = async () => {
++  const handleArchive = () => {
++    if (isReadOnly || demoting || !task || !onArchive) return;
++    setArchiveConfirmOpen(true);
++  };
++
++  const confirmArchive = async () => {
++    setArchiveConfirmOpen(false);
+     if (isReadOnly || demoting || !task || !onArchive) return;
+-    if (!window.confirm(`Archive "${task.title}"? It moves off the board. Its ID, record, dependencies, and references are kept.`)) return;
+     setError(null);
+     try {
+       await onArchive();
+@@ -1861,6 +1868,7 @@ export default function TaskDetails({
+   );
+ 
+   return (
++    <>
+     <TaskPageLayout
+       presentation={presentation}
+       onExpand={onExpand}
+@@ -1899,6 +1907,16 @@ export default function TaskDetails({
+           : undefined
+       }
+     />
++    <ConfirmDialog
++      isOpen={archiveConfirmOpen}
++      title="Archive task"
++      description={`Archive "${task.title}"? It moves off the board. Its ID, record, dependencies and references are kept. You can restore it later from the Archived page.`}
++      confirmLabel="Archive"
++      testId="task-archive-confirm"
++      onConfirm={() => void confirmArchive()}
++      onCancel={() => setArchiveConfirmOpen(false)}
++    />
++    </>
+   );
+ }
+ 
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 210e3f73..7272478a 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -481,6 +481,26 @@ export class ApiClient {
+ 		});
+ 	}
+ 
++	/** The archived tasks (the trash of the board), for the Archived page (HDB-60). */
++	async fetchArchivedTasks(): Promise<Task[]> {
++		if (this.snapshot) return [];
++		const response = await this.fetchLive(`${API_BASE}/tasks/archived`);
++		if (!response.ok) {
++			throw new Error("Failed to fetch archived tasks");
++		}
++		return response.json();
++	}
++
++	// Restore/delete are not retried, for the same reason archive is not: a second
++	// attempt would target a record the first attempt already moved or removed.
++	async restoreTask(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/restore`, { method: "POST" });
++	}
++
++	async deleteTask(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
++	}
++
+ 	async demoteTask(id: string): Promise<TaskVacancyResponse> {
+ 		const response = await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/demote`, {
+ 			method: "POST",
+@@ -634,6 +654,42 @@ export class ApiClient {
+ 		await this.fetchWithoutRetry(`${API_BASE}/decisions/${encodeURIComponent(id)}/archive`, { method: "POST" });
+ 	}
+ 
++	/** The archived documents, for the Archived page (HDB-60). */
++	async fetchArchivedDocs(): Promise<Document[]> {
++		if (this.snapshot) return [];
++		const response = await this.fetchLive(`${API_BASE}/docs/archived`);
++		if (!response.ok) {
++			throw new Error("Failed to fetch archived documents");
++		}
++		return response.json();
++	}
++
++	async restoreDoc(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/docs/${encodeURIComponent(id)}/restore`, { method: "POST" });
++	}
++
++	async deleteDoc(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/docs/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
++	}
++
++	/** The archived decisions, for the Archived page (HDB-60). */
++	async fetchArchivedDecisions(): Promise<Decision[]> {
++		if (this.snapshot) return [];
++		const response = await this.fetchLive(`${API_BASE}/decisions/archived`);
++		if (!response.ok) {
++			throw new Error("Failed to fetch archived decisions");
++		}
++		return response.json();
++	}
++
++	async restoreDecision(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/decisions/${encodeURIComponent(id)}/restore`, { method: "POST" });
++	}
++
++	async deleteDecision(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/decisions/${encodeURIComponent(id)}/delete`, { method: "DELETE" });
++	}
++
+ 	/**
+ 	 * The text of a file of the project, by its path from the project root, for the file viewer. A file the viewer does
+ 	 * not show (outside the project, missing, binary, too large) rejects with the server's message.
+diff --git a/src/web/lib/app-pages.ts b/src/web/lib/app-pages.ts
+index da90221f..ac13c846 100644
+--- a/src/web/lib/app-pages.ts
++++ b/src/web/lib/app-pages.ts
+@@ -13,6 +13,7 @@ export const APP_PAGES = {
+ 	statistics: { path: "/statistics", label: "Statistics" },
+ 	documents: { path: "/documentation", label: "Docs" },
+ 	decisions: { path: "/decisions", label: "Decisions" },
++	archived: { path: "/archived", label: "Archived" },
+ 	settings: { path: "/settings", label: "Settings" },
+ } as const;
+ 
+-- 
+2.56.1
+
