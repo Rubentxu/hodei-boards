@@ -16,6 +16,12 @@ textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
 .state-confirmed{color:#046a38;font-weight:600}
 .state-rejected,.state-failed,.state-indeterminate{color:#b00020;font-weight:600}
 .meta{font-size:.85rem;color:#555}
+.draft-badge{display:inline-block;margin:.25rem 0;padding:.15rem .45rem;font-size:.8rem;background:#fff8e1;border:1px solid #d49b00;color:#5d4000;border-radius:4px}
+.decision-bar{border:2px solid #d49b00;background:#fffdf2;border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem}
+.decision-bar[hidden]{display:none}
+.compare-box{border:2px solid #b06000;background:#fff8ef;border-radius:6px;padding:.75rem;margin:.75rem 0}
+.draft-actions{margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.inline-confirm{display:inline-flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.25rem .5rem;border:1px solid #b00020;background:#fff5f5;border-radius:4px;font-size:.85rem}
 </style>
 </head>
 <body>
@@ -28,6 +34,7 @@ textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
 <button id="redo" data-testid="redo" type="button">Rehacer propuesta</button>
 <button id="apply" data-testid="apply" type="button">Aplicar</button>
 </header>
+<section id="pending-decision" class="decision-bar" data-testid="pending-drafts-decision" role="alertdialog" aria-live="assertive" hidden></section>
 <section id="summary" data-testid="summary" aria-live="polite">Sin efectos aplicados.</section>
 <section id="items" data-testid="items"></section>
 </main>
