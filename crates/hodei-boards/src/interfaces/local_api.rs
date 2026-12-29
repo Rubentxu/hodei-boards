@@ -5074,6 +5074,7 @@ struct WorkProjectsQuery {
     work_type: Option<String>,
     iteration: Option<String>,
     unassigned: Option<String>,
+    impediment: Option<String>,
     key: Option<String>,
     link: Option<String>,
 }
@@ -5133,6 +5134,7 @@ fn parse_work_projects_query(raw: &str) -> WorkProjectsQuery {
             "workType" => query.work_type = Some(value),
             "iteration" => query.iteration = Some(value),
             "unassigned" => query.unassigned = Some(value),
+            "impediment" => query.impediment = Some(value),
             "key" => query.key = Some(value),
             "link" => query.link = Some(value),
             _ => {}
@@ -5486,6 +5488,25 @@ async fn get_work_portfolio(
             &filter,
             now,
         );
+        let mut view = view;
+        if let Some(impediment) = params
+            .impediment
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            view.entries.retain(|entry| entry.state == impediment);
+            view.total_items = view.entries.len();
+        }
+        if let Some(key) = params
+            .key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            view.entries.retain(|entry| entry.canonical_key == key);
+            view.total_items = view.entries.len();
+        }
         return json_response(
             StatusCode::OK,
             serde_json::to_value(&view).unwrap_or(Value::Null),
@@ -5505,12 +5526,30 @@ async fn get_work_portfolio(
         );
     }
     let roots = params.roots(&project.root);
-    let view = crate::portfolio::portfolio_local(
+    let mut view = crate::portfolio::portfolio_local(
         &roots,
         &filter,
         now,
         Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
     );
+    if let Some(impediment) = params
+        .impediment
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        view.entries.retain(|entry| entry.state == impediment);
+        view.total_items = view.entries.len();
+    }
+    if let Some(key) = params
+        .key
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        view.entries.retain(|entry| entry.canonical_key == key);
+        view.total_items = view.entries.len();
+    }
     json_response(
         StatusCode::OK,
         serde_json::to_value(&view).unwrap_or(Value::Null),
@@ -7762,16 +7801,163 @@ async fn promote_draft(
     }
 }
 
-/// Reports the corpus statistics of the project.
+/// Reports the corpus statistics of the project with navigable portfolio
+/// breakdowns, explicit coverage and review timestamp (HDB-251 / S21).
 async fn get_statistics(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
+    RawQuery(raw): RawQuery,
 ) -> Response {
-    let project = state.project.read().expect("project lock");
-    let mut tasks = task::load_tasks(&project).unwrap_or_default();
-    tasks.extend(load_archived_tasks(&project).unwrap_or_default());
+    let now_secs = crate::task_claims::claim_now();
+    let reviewed_at = crate::portfolio::format_unix_rfc3339(now_secs);
+    let params = parse_work_projects_query(raw.as_deref().unwrap_or(""));
+    let project = state.project.read().expect("project lock").clone();
+
+    if state.hosted.is_some() && LocalApiState::hosted_context(&context).is_none() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+
+    if state.hosted.is_none() {
+        let local_scope = crate::work_experience::local_scope(&project);
+        if work_shell_scope_mismatch(&state, &local_scope).is_some() {
+            return json_response(
+                StatusCode::OK,
+                json!({
+                    "schemaVersion": crate::portfolio::STATISTICS_SCHEMA_VERSION,
+                    "coverageStatus": "unknown",
+                    "partial": true,
+                    "failedSources": 0,
+                    "withheldSources": 1,
+                    "reviewedAtUnix": now_secs,
+                    "reviewedAt": reviewed_at,
+                    "retryable": false,
+                    "aggregateRequests": 1,
+                    "baseQuery": "/api/work/portfolio",
+                    "statusCounts": {},
+                    "priorityCounts": {},
+                    "noPriorityCount": Value::Null,
+                    "totalTasks": Value::Null,
+                    "completedTasks": Value::Null,
+                    "completionPercentage": Value::Null,
+                    "draftCount": Value::Null,
+                    "statusBreakdown": [],
+                    "assigneeBreakdown": [],
+                    "teamBreakdown": [],
+                    "impedimentBreakdown": [],
+                    "impediments": [],
+                    "sources": [],
+                    "recentActivity": { "created": [], "updated": [] },
+                    "projectHealth": {
+                        "averageTaskAge": Value::Null,
+                        "staleTasks": [],
+                        "blockedTasks": [],
+                    },
+                }),
+            );
+        }
+    }
+
+    let filter = params.filter();
+    let has_extra_sources = !params.project.is_empty() || !params.source.is_empty();
+
+    if !project.tasks_dir().is_dir() && !has_extra_sources {
+        return json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            json!({
+                "error": "statistics source unavailable",
+                "schemaVersion": crate::portfolio::STATISTICS_SCHEMA_VERSION,
+                "coverageStatus": "unknown",
+                "partial": true,
+                "failedSources": 1,
+                "withheldSources": 0,
+                "reviewedAtUnix": now_secs,
+                "reviewedAt": reviewed_at,
+                "retryable": true,
+                "aggregateRequests": 1,
+                "baseQuery": "/api/work/portfolio",
+                "totalTasks": Value::Null,
+            }),
+        );
+    }
+
+    let mut active_tasks = match task::load_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(_) if !has_extra_sources => {
+            return json_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                json!({
+                    "error": "statistics source unavailable",
+                    "schemaVersion": crate::portfolio::STATISTICS_SCHEMA_VERSION,
+                    "coverageStatus": "unknown",
+                    "partial": true,
+                    "failedSources": 1,
+                    "withheldSources": 0,
+                    "reviewedAtUnix": now_secs,
+                    "reviewedAt": reviewed_at,
+                    "retryable": true,
+                    "aggregateRequests": 1,
+                    "baseQuery": "/api/work/portfolio",
+                    "totalTasks": Value::Null,
+                }),
+            );
+        }
+        Err(_) => Vec::new(),
+    };
+    let mut extra_failed_sources = 0usize;
+    let archived_tasks = match load_archived_tasks(&project) {
+        Ok(tasks) => tasks,
+        Err(_) => {
+            extra_failed_sources += 1;
+            Vec::new()
+        }
+    };
+    active_tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    let visible_active = state.hosted_visible_tasks(&context, active_tasks);
+    let mut tasks = visible_active.clone();
+    tasks.extend(state.hosted_visible_tasks(&context, archived_tasks));
     tasks.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
-    let tasks = state.hosted_visible_tasks(&context, tasks);
+
+    let terminal = task::terminal_status(&project.config).map(str::to_string);
+    let initial = task::initial_status(&project.config).map(str::to_string);
+    let portfolio_view = if let Some(gate) = &state.hosted {
+        crate::portfolio::portfolio_authorized(
+            &visible_active,
+            &work_gate_scope(gate),
+            &project.config.statuses,
+            terminal.as_deref(),
+            initial.as_deref(),
+            &filter,
+            now_secs,
+        )
+    } else if has_extra_sources {
+        let roots = params.roots(&project.root);
+        crate::portfolio::portfolio_local(
+            &roots,
+            &filter,
+            now_secs,
+            Some(hodei_boards_core::DEFAULT_MAX_SOURCE_AGE_SECS),
+        )
+    } else {
+        crate::portfolio::portfolio_authorized(
+            &visible_active,
+            &crate::work_experience::local_scope(&project),
+            &project.config.statuses,
+            terminal.as_deref(),
+            initial.as_deref(),
+            &filter,
+            now_secs,
+        )
+    };
+    let base_query = "/api/work/portfolio";
+    let portfolio_stats = crate::portfolio::build_portfolio_statistics(
+        &portfolio_view,
+        &project.config.statuses,
+        &tasks,
+        base_query,
+        now_secs,
+        extra_failed_sources,
+    );
+
     let metadata = state.service_read_metadata(&tasks);
     let drafts = state.hosted_visible_tasks(&context, lifecycle::list_drafts(&project));
     let statuses = project.config.statuses.clone();
@@ -7916,6 +8102,22 @@ async fn get_statistics(
     json_response(
         StatusCode::OK,
         json!({
+            "schemaVersion": portfolio_stats.schema_version,
+            "coverageStatus": portfolio_stats.coverage_status,
+            "partial": portfolio_stats.partial,
+            "failedSources": portfolio_stats.failed_sources,
+            "withheldSources": portfolio_stats.withheld_sources,
+            "reviewedAtUnix": portfolio_stats.reviewed_at_unix,
+            "reviewedAt": portfolio_stats.reviewed_at,
+            "retryable": portfolio_stats.retryable,
+            "aggregateRequests": portfolio_stats.aggregate_requests,
+            "baseQuery": portfolio_stats.base_query,
+            "statusBreakdown": portfolio_stats.status_breakdown,
+            "assigneeBreakdown": portfolio_stats.assignee_breakdown,
+            "teamBreakdown": portfolio_stats.team_breakdown,
+            "impedimentBreakdown": portfolio_stats.impediment_breakdown,
+            "impediments": portfolio_stats.impediments,
+            "sources": portfolio_stats.sources,
             "statusCounts": status_counts,
             "priorityCounts": priority_counts,
             "noPriorityCount": no_priority,
