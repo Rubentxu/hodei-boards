@@ -809,4 +809,182 @@ async fn hosted_capsule_keeps_hosted_authority_and_counts_withheld_blockers() {
         denied,
         HostedToolError::Hosted(HostedError::NotFound)
     ));
+
+    // Bob cannot bypass visibility by presenting Alice's valid checkpoint:
+    // still generic not-found, never sees delta or global snapshot.
+    let denied_with_checkpoint = call_hosted_tool(
+        &TestAuthenticator,
+        &Credentials::bearer("bob"),
+        &service,
+        call(
+            "task_context_capsule",
+            json!({"taskId": "HDB-1", "checkpoint": capsule["checkpoint"]}),
+        ),
+    )
+    .await
+    .expect_err("bob with checkpoint is denied");
+    assert!(matches!(
+        denied_with_checkpoint,
+        HostedToolError::Hosted(HostedError::NotFound)
+    ));
+}
+
+#[test]
+fn delta_comparison_measures_bytes_and_approx_tokens_against_full_capsule() {
+    let root = scratch("delta-size-comparison");
+    let checkpoint = root.join("checkpoint.json");
+    let first = run_cli(
+        &root,
+        &[
+            "context",
+            "HDB-1",
+            "--json",
+            "--save-checkpoint",
+            checkpoint.to_str().expect("path"),
+        ],
+    );
+    assert!(first.status.success(), "{}", stdout(&first));
+    let first = parse_json(&first);
+    let first_used = first["budget"]["used"].as_u64().expect("used");
+    let first_tokens = first["budget"]["approxTokens"]
+        .as_u64()
+        .expect("approxTokens");
+    assert_eq!(first_tokens, first_used.div_ceil(4));
+    assert!(first.get("deltaComparison").is_none(), "{first}");
+
+    // Modify one criterion so the incremental delta is non-empty.
+    write_task(
+        &root,
+        "HDB-1",
+        "Main task",
+        "To Do",
+        &["HDB-2"],
+        "Capsule keeps authority, identity and measured delta",
+    );
+    let second = run_cli(
+        &root,
+        &[
+            "context",
+            "HDB-1",
+            "--json",
+            "--checkpoint",
+            checkpoint.to_str().expect("path"),
+        ],
+    );
+    assert!(second.status.success(), "{}", stdout(&second));
+    let second = parse_json(&second);
+
+    // Destination preserved and handoff never grants permissions.
+    assert_eq!(second["identity"]["taskId"], first["identity"]["taskId"]);
+    assert_eq!(second["identity"]["taskHrn"], first["identity"]["taskHrn"]);
+    assert_eq!(second["identity"]["account"], first["identity"]["account"]);
+    assert_eq!(
+        second["identity"]["sourceId"],
+        first["identity"]["sourceId"]
+    );
+    assert_eq!(second["authority"]["handoff"]["grants"], json!([]));
+    assert_eq!(second["authority"]["handoff"]["contextOnly"], json!(true));
+    assert_eq!(
+        second["authority"]["handoff"]["requiresVerificationBeforeEffect"],
+        json!(true)
+    );
+
+    // Delta size comparison against the full capsule in bytes and approx tokens.
+    let cmp = &second["deltaComparison"];
+    let full_bytes = cmp["fullCapsuleBytes"].as_u64().expect("fullCapsuleBytes");
+    let full_tokens = cmp["fullCapsuleApproxTokens"]
+        .as_u64()
+        .expect("fullCapsuleApproxTokens");
+    let delta_bytes = cmp["deltaBytes"].as_u64().expect("deltaBytes");
+    let delta_tokens = cmp["deltaApproxTokens"]
+        .as_u64()
+        .expect("deltaApproxTokens");
+    let saved_bytes = cmp["savedBytes"].as_u64().expect("savedBytes");
+    let saved_tokens = cmp["savedApproxTokens"]
+        .as_u64()
+        .expect("savedApproxTokens");
+    assert_eq!(full_tokens, full_bytes.div_ceil(4));
+    assert_eq!(delta_tokens, delta_bytes.div_ceil(4));
+    assert_eq!(saved_bytes, full_bytes.saturating_sub(delta_bytes));
+    assert_eq!(saved_tokens, full_tokens.saturating_sub(delta_tokens));
+    assert!(
+        delta_bytes < full_bytes,
+        "expected delta ({delta_bytes}B) smaller than full capsule ({full_bytes}B)"
+    );
+
+    // Plain output exposes the same measurements.
+    let plain = run_cli(
+        &root,
+        &[
+            "context",
+            "HDB-1",
+            "--checkpoint",
+            checkpoint.to_str().expect("path"),
+        ],
+    );
+    assert!(plain.status.success(), "{}", stdout(&plain));
+    let plain_text = stdout(&plain);
+    assert!(
+        plain_text.contains(&format!(
+            "deltaSize: fullBytes={full_bytes} fullApproxTokens={full_tokens} deltaBytes={delta_bytes} deltaApproxTokens={delta_tokens} savedBytes={saved_bytes} savedApproxTokens={saved_tokens}"
+        )),
+        "{plain_text}"
+    );
+    assert!(
+        plain_text.contains(&format!(
+            "approxTokens={}",
+            second["budget"]["approxTokens"].as_u64().expect("tokens")
+        )),
+        "{plain_text}"
+    );
+
+    // Tight budget omits description: omitted text does not leak.
+    let minimum = minimal_budget(&root);
+    let tight = run_cli(
+        &root,
+        &["context", "HDB-1", "--budget", &minimum.to_string(), "--json"],
+    );
+    assert!(tight.status.success(), "{}", stdout(&tight));
+    let tight_raw = stdout(&tight);
+    let tight_json = parse_json(&tight);
+    assert!(!tight_raw.contains("SECRET-BODY-MARKER"), "{tight_raw}");
+    assert!(
+        tight_json["omissions"]
+            .as_array()
+            .expect("omissions")
+            .iter()
+            .any(|o| o["field"] == json!("description")),
+        "{tight_json}"
+    );
+
+    // When the base checkpoint is too old, full-snapshot resync preserves
+    // the destination and emits no delta or deltaComparison.
+    let mut stale: Value =
+        serde_json::from_str(&fs::read_to_string(&checkpoint).expect("checkpoint"))
+            .expect("checkpoint json");
+    stale["issuedAt"] = json!(1);
+    let stale_path = root.join("stale-size.json");
+    fs::write(
+        &stale_path,
+        serde_json::to_string(&stale).expect("serialize"),
+    )
+    .expect("write stale");
+    let resynced = run_cli(
+        &root,
+        &[
+            "context",
+            "HDB-1",
+            "--json",
+            "--checkpoint",
+            stale_path.to_str().expect("path"),
+        ],
+    );
+    assert!(resynced.status.success(), "{}", stdout(&resynced));
+    let resynced = parse_json(&resynced);
+    assert_eq!(resynced["resync"]["reason"], json!("checkpoint-too-old"));
+    assert_eq!(resynced["resync"]["fullSnapshot"], json!(true));
+    assert_eq!(resynced["identity"]["taskId"], first["identity"]["taskId"]);
+    assert_eq!(resynced["identity"]["taskHrn"], first["identity"]["taskHrn"]);
+    assert!(resynced.get("delta").is_none(), "{resynced}");
+    assert!(resynced.get("deltaComparison").is_none(), "{resynced}");
 }

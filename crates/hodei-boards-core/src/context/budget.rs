@@ -26,6 +26,38 @@ pub const BUDGET_COUNTER: &str = "canonical-json-bytes";
 /// Default explicit budget for a capsule request, in BUDGET_UNIT.
 pub const DEFAULT_BUDGET_BYTES: u32 = 16_384;
 
+/// Conservative bytes-per-token heuristic used for approximate token
+/// estimates when comparing a delta against a full capsule.
+pub const APPROX_BYTES_PER_TOKEN: u32 = 4;
+
+/// Estimates token count from UTF-8 byte length using ceiling division
+/// by [`APPROX_BYTES_PER_TOKEN`].
+#[must_use]
+pub const fn approx_tokens_for_bytes(bytes: u32) -> u32 {
+    bytes.div_ceil(APPROX_BYTES_PER_TOKEN)
+}
+
+/// Measured bytes and approximate tokens comparing an incremental
+/// delta payload against the full capsule body (HDB-259 / UXLAB-S12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextSizeComparison {
+    /// Canonical JSON byte length of the full capsule body (without delta).
+    pub full_capsule_bytes: u32,
+    /// Approximate token count for `full_capsule_bytes`.
+    pub full_capsule_approx_tokens: u32,
+    /// Canonical JSON byte length of the delta payload, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_bytes: Option<u32>,
+    /// Approximate token count for `delta_bytes`, when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_approx_tokens: Option<u32>,
+    /// Bytes saved by delivering the delta instead of the full capsule.
+    pub saved_bytes: u32,
+    /// Approximate tokens saved by delivering the delta.
+    pub saved_approx_tokens: u32,
+}
+
 /// One declared budget omission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +80,9 @@ pub struct ContextBudgetReport {
     pub limit: u32,
     /// Measured size of the accepted capsule body.
     pub used: u32,
+    /// Approximate token count for `used` bytes (ceiling of UTF-8 bytes / 4).
+    #[serde(default)]
+    pub approx_tokens: u32,
     /// Smallest budget that accepts the mandatory block.
     pub mandatory_minimum: u32,
 }

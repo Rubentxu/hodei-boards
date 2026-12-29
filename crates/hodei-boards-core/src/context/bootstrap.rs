@@ -756,6 +756,7 @@ pub fn build_bootstrap(input: &BootstrapInput) -> Result<AgentBootstrap, Bootstr
             counter: BUDGET_COUNTER.to_string(),
             limit: input.budget,
             used,
+            approx_tokens: super::budget::approx_tokens_for_bytes(used),
             mandatory_minimum: minimum_budget,
         },
     })
