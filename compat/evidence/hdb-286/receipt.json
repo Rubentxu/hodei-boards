@@ -1,0 +1,114 @@
+{
+  "task": "HDB-286",
+  "generated_at": "2026-12-29T19:16:39.907502+00:00",
+  "head": "8931d69f538c93f458f4c67dba240321a20bb47b",
+  "versions": {
+    "postgresql_server": "18.3",
+    "crates": {
+      "sqlx": "0.8.6",
+      "sqlx-postgres": "0.8.6",
+      "rustls": "0.23.49",
+      "webpki-roots": "0.26.11"
+    },
+    "openssl": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)"
+  },
+  "suites": [
+    {
+      "label": "store-lib-units-no-db",
+      "command": "cargo test --offline -p hodei-boards-store --features hosted-postgres --lib",
+      "exit_code": 0,
+      "passed": 14,
+      "failed": 0,
+      "phases": [],
+      "output_tail": "   |\n78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running unittests src/lib.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hodei_boards_store-bf89e6e27c67858e)",
+      "verdict": "PASS"
+    },
+    {
+      "label": "postgres-external-phases-a-h",
+      "command": "cargo test --offline -p hodei-boards-store --features hosted-postgres --test postgres_external postgres_external_operations -- --nocapture",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "phases": [
+        "hdb286 server_version=18.3",
+        "hdb286 phase A clean-install+roles ok",
+        "hdb286 phase B incomplete-blocks ok",
+        "hdb286 phase C upgrade+reconcile ok",
+        "hdb286 phase D legacy-adoption ok",
+        "hdb286 phase E exclusive-migrator ok",
+        "hdb286 phase F write-gate+loss ok",
+        "hdb286 phase G concurrent-idempotent ok",
+        "hdb286 phase H tls-policy ok"
+      ],
+      "output_tail": "78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running tests/postgres_external.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/postgres_external-9c64a79d84d8fe2f)\nhdb286 server_version=18.3\nhdb286 phase A clean-install+roles ok\nhdb286 phase B incomplete-blocks ok\nhdb286 phase C upgrade+reconcile ok\nhdb286 phase D legacy-adoption ok\nhdb286 phase E exclusive-migrator ok\nhdb286 phase F write-gate+loss ok\nhdb286 phase G concurrent-idempotent ok\nhdb286 phase H tls-policy ok",
+      "verdict": "PASS"
+    },
+    {
+      "label": "postgres-contract-regression",
+      "command": "cargo test --offline -p hodei-boards-store --features hosted-postgres --test postgres_contract",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "phases": [],
+      "output_tail": "   |\n78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s\n     Running tests/postgres_contract.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/postgres_contract-1e0fe1341d2341c8)",
+      "verdict": "PASS"
+    },
+    {
+      "label": "sqlite-contract-regression",
+      "command": "cargo test --offline -p hodei-boards-store --test contract",
+      "exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "phases": [],
+      "output_tail": "   |\n78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s\n     Running tests/contract.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/contract-006db29e063ecbd4)",
+      "verdict": "PASS"
+    },
+    {
+      "label": "hosted-claims-on-postgres-regression",
+      "command": "cargo test --offline -p hodei-boards --features hosted-postgres --test hosted_claims",
+      "exit_code": 0,
+      "passed": 19,
+      "failed": 0,
+      "phases": [],
+      "output_tail": "warning: type `tui::View` is more private than the item `tui::App::work_return_view`\n    --> crates/hodei-boards/src/tui.rs:1437:5\n     |\n1437 |     pub work_return_view: View,\n     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::work_return_view` is reachable at visibility `pub`\n     |\nnote: but type `tui::View` is only usable at visibility `pub(self)`\n    --> crates/hodei-boards/src/tui.rs:1095:1\n     |\n1095 | enum View {\n     | ^^^^^^^^^\nwarning: `hodei-boards` (lib) generated 22 warnings (run `cargo fix --lib -p hodei-boards` to apply 15 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.35s\n     Running tests/hosted_claims.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/hosted_claims-c71d751fd6c986d8)",
+      "verdict": "PASS"
+    },
+    {
+      "label": "tls-live-verified",
+      "command": "cargo test --offline -p hodei-boards-store --features hosted-postgres --test postgres_external postgres_external_tls_live -- --nocapture",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "phases": [
+        "hdb286 phase I tls-live ok"
+      ],
+      "output_tail": "78 |     pub fn drain(&mut self) -> Drain<K, V> {\n   |                  ^^^^^^^^^     ^^^^^^^^^^^ the same lifetime is hidden here\n   |                  |\n   |                  the lifetime is elided here\n   |\n   = help: the same lifetime is referred to in inconsistent ways, making the signature confusing\nhelp: use `'_` for type paths\n   |\n78 |     pub fn drain(&mut self) -> Drain<'_, K, V> {\n   |                                      +++\nwarning: `hashlink` (lib) generated 12 warnings (run `cargo fix --lib -p hashlink` to apply 12 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running tests/postgres_external.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/postgres_external-9c64a79d84d8fe2f)\nhdb286 phase I tls-live ok",
+      "verdict": "PASS"
+    }
+  ],
+  "acceptance": {
+    "AC1_clean_install_upgrade_readiness_single_writer": {
+      "verdict": "PASS",
+      "evidence": "phases A (clean install), C (v1->v2 + reconcile), D (legacy adoption), E (exclusive migrator/readiness): hdb286 server_version=18.3\nhdb286 phase A clean-install+roles ok\nhdb286 phase B incomplete-blocks ok\nhdb286 phase C upgrade+reconcile ok\nhdb286 phase D legacy-adoption ok\nhdb286 phase E exclusive-migrator ok\nhdb286 phase F write-gate+loss ok\nhdb286 phase G concurrent-idempotent ok\nhdb286 phase H tls-policy ok"
+    },
+    "AC2_fail_closed_and_no_duplicate_effects": {
+      "verdict": "PASS",
+      "evidence": "phases B (incomplete migration blocks runtime), F (write gate + connection loss), G (concurrent prepare = one row): hdb286 server_version=18.3\nhdb286 phase A clean-install+roles ok\nhdb286 phase B incomplete-blocks ok\nhdb286 phase C upgrade+reconcile ok\nhdb286 phase D legacy-adoption ok\nhdb286 phase E exclusive-migrator ok\nhdb286 phase F write-gate+loss ok\nhdb286 phase G concurrent-idempotent ok\nhdb286 phase H tls-policy ok"
+    },
+    "TLS_verified_external": {
+      "verdict": "PASS",
+      "evidence": "unit policy tests + phase H refusals + phase I live verify-full round trip"
+    },
+    "regressions": {
+      "verdict": "PASS",
+      "evidence": {
+        "store-lib-units-no-db": "PASS",
+        "postgres-external-phases-a-h": "PASS",
+        "postgres-contract-regression": "PASS",
+        "sqlite-contract-regression": "PASS",
+        "hosted-claims-on-postgres-regression": "PASS",
+        "tls-live-verified": "PASS"
+      }
+    }
+  }
+}

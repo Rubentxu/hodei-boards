@@ -20,9 +20,9 @@ hodei-boards-core = { path = "../hodei-boards-core" }
 hodei-hrn = "=0.2.1"
 rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
 sha2 = "0.10"
-sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"], optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki"], optional = true }
 
 [dev-dependencies]
 async-trait = "0.1"
-sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

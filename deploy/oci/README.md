@@ -171,7 +171,7 @@ no cambia las respuestas).
 | `backlog/.proposals/` | Sí | Propuestas AG-04. |
 | `.hodei-boards/operational-state/execution.db` | Sí | Journal HST-02 (operaciones, leases, cabezas), solicitudes/recibos INT-01, outbox de auditoría, proyecciones. Copia consistente vía API de respaldo de SQLite. |
 | Caché de lectura de tareas | No | Reconstruible por reindexación; fuera del respaldo imprescindible. |
-| PostgreSQL (perfil alojado, feature `hosted-postgres`) | `pg_dump` | Mismas siete tablas del contrato `OperationStore`; ver abajo. |
+| PostgreSQL (perfil alojado, feature `hosted-postgres`) | `pg_dump` | Mismas ocho tablas del contrato `OperationStore` (incluida `schema_migrations`); ver abajo y ../postgres/README.md. |
 
 ## Respaldo y restauración (perfil local)
 
@@ -221,15 +221,15 @@ aceptar escritores, en este orden:
 
 ## Respaldo PostgreSQL (perfil alojado)
 
-Con la feature `hosted-postgres`, el mismo contrato vive en siete
-tablas. Respaldo y restauración reales (ejercitados por la evidencia
+Con la feature `hosted-postgres`, el mismo contrato vive en ocho
+tablas (las siete del journal más `schema_migrations`, HDB-286). Respaldo y restauración reales (ejercitados por la evidencia
 HDB-36 contra una instancia temporal):
 
 ```sh
 pg_dump "$DATABASE_URL" \
   -t operations -t writer_leases -t confirmed_heads \
   -t operational_receipts -t projection_heads -t projection_entries \
-  -t audit_outbox -Fc -f hodei-boards.dump
+  -t audit_outbox -t schema_migrations -Fc -f hodei-boards.dump
 createdb hodei-boards-restored
 pg_restore --dbname=dbname=hodei-boards-restored --clean --if-exists hodei-boards.dump
 ```

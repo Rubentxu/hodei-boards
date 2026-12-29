@@ -51,7 +51,9 @@ pub use local_project::{
     LocalProjectParams, NewTask, ProjectAuthority, TaskEdit, TaskSnapshot, TaskSummary,
 };
 #[cfg(feature = "hosted-postgres")]
-pub use postgres::PgOperationStore;
+pub use postgres::{
+    PgOperationStore, Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY,
+};
 pub use rehearsal::{
     apply_rehearsal, compare_rehearsal, rehearsal_apply_key, rehearsal_apply_ref,
     rehearsal_authority, rehearsal_revert_key, rehearsal_revert_ref, revert_rehearsal, ApplyEntry,
