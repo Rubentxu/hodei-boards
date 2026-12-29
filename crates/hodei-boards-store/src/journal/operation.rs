@@ -180,6 +180,23 @@ pub enum OpStoreError {
     },
     /// The local-state path lies inside the canonical backlog tree.
     InsideCanonicalTree(PathBuf),
+    /// The hosted PostgreSQL schema is not at the version this build
+    /// requires (missing, behind, or a migration was left incomplete):
+    /// the runtime refuses to open or write instead of guessing.
+    /// `found_version` is 0 when no version row exists.
+    SchemaNotReady {
+        /// Schema version recorded in the database (0 when absent).
+        found_version: i32,
+        /// Schema version this build requires.
+        expected_version: i32,
+    },
+    /// A recorded migration checksum no longer matches the migration
+    /// this build would apply: the database was migrated by different
+    /// code (or edited by hand), so further DDL and writes refuse.
+    MigrationChecksumMismatch {
+        /// Migration version whose checksum diverged.
+        version: i32,
+    },
     /// The SQL backend failed.
     Backend(String),
 }
@@ -242,6 +259,17 @@ impl fmt::Display for OpStoreError {
                     path.display()
                 )
             }
+            Self::SchemaNotReady {
+                found_version,
+                expected_version,
+            } => write!(
+                f,
+                "PostgreSQL schema version {found_version} does not match required version {expected_version}; run the migrator before serving writes"
+            ),
+            Self::MigrationChecksumMismatch { version } => write!(
+                f,
+                "recorded checksum for PostgreSQL schema migration {version} does not match this build; refusing to migrate or write"
+            ),
             Self::Backend(message) => write!(f, "operation store backend failed: {message}"),
         }
     }

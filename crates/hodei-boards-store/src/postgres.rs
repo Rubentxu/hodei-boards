@@ -12,8 +12,19 @@
 //! guarantee belongs to this profile only; it is never attributed to
 //! the local SQLite file.
 //!
+//! External operation (HDB-286 / KUBE-20): the schema is versioned
+//! in `schema_migrations` and applied only by the migrator role
+//! under an advisory lock (`migrate`); the runtime role opens with
+//! `from_pool_runtime`/`connect_runtime`, which never issue DDL and
+//! refuse to serve writes while the schema is behind, corrupt, or
+//! mid-migration. External deployments use the `*_tls`
+//! constructors, which require `sslmode=verify-full`. The plain
+//! `connect`/`from_pool` pair keeps its historical migrator
+//! semantics for existing callers and ephemeral test instances.
+//!
 //! The implementation is split by reason to change into private
-//! submodules: `connection` (schema application), `leases`
+//! submodules: `connection` (TLS policy and error mapping),
+//! `migrate` (versioned schema), `leases`
 //! (locked lease reads, fencing check and CAS takeover),
 //! `operations` (operation rows, queue queries and operational
 //! receipts), `audit` (outbox rows) and `projection` (confirmed
@@ -29,6 +40,7 @@
 mod audit;
 mod connection;
 mod leases;
+pub mod migrate;
 mod operations;
 mod projection;
 
@@ -36,8 +48,10 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use audit::{enqueue_audit_on, get_audit_on, pending_on as pending_audit_on};
-use connection::backend;
+use connection::{backend, parse_options, require_verified_tls};
+
 use leases::{acquire_writer_on, check_writer, lease_on};
+pub use migrate::{Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY};
 use operations::{
     get_op_on, get_operational_on, not_found, pending_queue_on, publication_after_confirm,
     queued_on, transition, unresolved_on, update_op_state,
@@ -58,25 +72,136 @@ use crate::journal::{
 #[derive(Debug)]
 pub struct PgOperationStore {
     pool: PgPool,
+    expected_version: i32,
+    runtime_mode: bool,
 }
 
 impl PgOperationStore {
     /// Connects to PostgreSQL at `database_url` and applies the schema.
+    ///
+    /// Historical migrator semantics, kept for existing callers and
+    /// ephemeral test instances: any `sslmode` in the URL is honored
+    /// as-is and pending migrations run on open. Deployed processes
+    /// use [`Self::connect_migrator_tls`] (one-shot migration job)
+    /// or [`Self::connect_runtime_tls`] (serving process) instead.
     pub async fn connect(database_url: &str) -> Result<Self, OpStoreError> {
         let pool = PgPool::connect(database_url).await.map_err(backend)?;
         Self::from_pool(pool).await
     }
 
-    /// Builds the store over an existing pool and applies the schema.
+    /// Builds the store over an existing pool and applies the schema
+    /// (historical migrator semantics; see [`Self::connect`]).
     pub async fn from_pool(pool: PgPool) -> Result<Self, OpStoreError> {
-        connection::init_schema(&pool).await?;
-        Ok(Self { pool })
+        Self::from_pool_migrator(pool).await
+    }
+
+    /// Migrator entry point: connects with the plain URL policy and
+    /// applies pending versioned migrations under the exclusive
+    /// advisory lock. Callers must connect with the migrator role,
+    /// never the runtime role.
+    pub async fn connect_migrator(database_url: &str) -> Result<Self, OpStoreError> {
+        let pool = PgPool::connect(database_url).await.map_err(backend)?;
+        Self::from_pool_migrator(pool).await
+    }
+
+    /// Migrator entry point with verified TLS: the URL must carry
+    /// `sslmode=verify-full` (plus `sslrootcert` as needed), or the
+    /// call refuses before connecting.
+    pub async fn connect_migrator_tls(database_url: &str) -> Result<Self, OpStoreError> {
+        let options = parse_options(database_url)?;
+        require_verified_tls(&options)?;
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_with(options)
+            .await
+            .map_err(backend)?;
+        Self::from_pool_migrator(pool).await
+    }
+
+    /// Builds a migrator store over an existing pool: applies
+    /// pending migrations under the exclusive advisory lock.
+    pub async fn from_pool_migrator(pool: PgPool) -> Result<Self, OpStoreError> {
+        migrate::migrate(&pool).await?;
+        Ok(Self {
+            pool,
+            expected_version: CURRENT_SCHEMA_VERSION,
+            runtime_mode: false,
+        })
+    }
+
+    /// Runtime entry point: connects with the plain URL policy and
+    /// verifies the schema without issuing any DDL. Fails closed
+    /// when the schema is missing, behind, corrupt, mid-migration,
+    /// or when the connected role could itself run DDL.
+    pub async fn connect_runtime(database_url: &str) -> Result<Self, OpStoreError> {
+        let pool = PgPool::connect(database_url).await.map_err(backend)?;
+        Self::from_pool_runtime(pool).await
+    }
+
+    /// Runtime entry point with verified TLS: the URL must carry
+    /// `sslmode=verify-full`, or the call refuses before connecting.
+    pub async fn connect_runtime_tls(database_url: &str) -> Result<Self, OpStoreError> {
+        let options = parse_options(database_url)?;
+        require_verified_tls(&options)?;
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_with(options)
+            .await
+            .map_err(backend)?;
+        Self::from_pool_runtime(pool).await
+    }
+
+    /// Builds a runtime store over an existing pool. Never runs
+    /// DDL: the schema must already be at the required version
+    /// (see [`migrate::migrate`]) and the connected role must lack
+    /// DDL privileges, or construction fails closed.
+    pub async fn from_pool_runtime(pool: PgPool) -> Result<Self, OpStoreError> {
+        migrate::verify_runtime_ready(&pool).await?;
+        Ok(Self {
+            pool,
+            expected_version: CURRENT_SCHEMA_VERSION,
+            runtime_mode: true,
+        })
     }
 
     /// Returns the underlying pool (tests and composition).
     #[must_use]
     pub fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// Schema version this store was verified against at open.
+    #[must_use]
+    pub fn schema_version(&self) -> i32 {
+        self.expected_version
+    }
+
+    /// Whether this store opened in runtime (non-DDL) mode.
+    #[must_use]
+    pub fn is_runtime(&self) -> bool {
+        self.runtime_mode
+    }
+
+    /// Probes current readiness for health composition: `Ready`
+    /// only when the schema is current and no migration runs.
+    pub async fn check_ready(&self) -> Readiness {
+        migrate::readiness(&self.pool).await
+    }
+
+    /// Runtime write gate: a runtime store re-checks the recorded
+    /// schema version before every mutation, so a downgraded or
+    /// half-migrated schema blocks writes even after a healthy open.
+    /// Migrator stores skip the re-check because they own the schema.
+    async fn ensure_writable(&self) -> Result<(), OpStoreError> {
+        if !self.runtime_mode {
+            return Ok(());
+        }
+        let found_version = migrate::recorded_version(&self.pool).await?;
+        if found_version != self.expected_version {
+            return Err(OpStoreError::SchemaNotReady {
+                found_version,
+                expected_version: self.expected_version,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -87,6 +212,7 @@ impl OperationStore for PgOperationStore {
         request: PrepareOperation,
         audit: Option<AuditOutboxEvent>,
     ) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         let source_key = request.validate()?;
         if let Some(event) = &audit {
             event.validate()?;
@@ -171,6 +297,7 @@ impl OperationStore for PgOperationStore {
         confirmation: ConfirmOperation,
         audit: Option<AuditOutboxEvent>,
     ) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         confirmation.validate()?;
         if let Some(event) = &audit {
             event.validate()?;
@@ -287,6 +414,7 @@ impl OperationStore for PgOperationStore {
         generation: i64,
         reason: &str,
     ) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         self.transition_to(
             idempotency_key,
             writer_id,
@@ -304,6 +432,7 @@ impl OperationStore for PgOperationStore {
         generation: i64,
         reason: &str,
     ) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         self.transition_to(
             idempotency_key,
             writer_id,
@@ -319,6 +448,7 @@ impl OperationStore for PgOperationStore {
         idempotency_key: &str,
         observed: ObservedOutcome,
     ) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         if let ObservedOutcome::Present {
             confirmed_commit,
             confirmed_ref_value,
@@ -407,6 +537,7 @@ impl OperationStore for PgOperationStore {
         expected: Option<WriterLease>,
         lease_expires_at_unix: i64,
     ) -> Result<WriterLease, OpStoreError> {
+        self.ensure_writable().await?;
         let source_key = canonical_source_key(source_key)?;
         check_ref_value(ref_name, "refName")?;
         check_actor(writer_id, "writerId")?;
@@ -469,6 +600,7 @@ impl OperationStore for PgOperationStore {
     }
 
     async fn mark_published(&self, idempotency_key: &str) -> Result<OperationRecord, OpStoreError> {
+        self.ensure_writable().await?;
         let mut tx = self.pool.begin().await.map_err(backend)?;
         let record = get_op_on(&mut tx, idempotency_key)
             .await?
@@ -499,6 +631,7 @@ impl OperationStore for PgOperationStore {
         &self,
         input: OperationalReceiptInput,
     ) -> Result<OperationalReceipt, OpStoreError> {
+        self.ensure_writable().await?;
         check_key(&input.idempotency_key, "idempotencyKey")?;
         let source_key = canonical_source_key(&input.source_key)?;
         check_ref_value(&input.ref_name, "refName")?;
@@ -543,6 +676,7 @@ impl OperationStore for PgOperationStore {
         &self,
         rebuild: RebuildProjection,
     ) -> Result<ProjectionHead, OpStoreError> {
+        self.ensure_writable().await?;
         let source_key = canonical_source_key(&rebuild.source_key)?;
         check_ref_value(&rebuild.ref_name, "refName")?;
         check_ref_value(&rebuild.confirmed_commit, "confirmedCommit")?;
@@ -569,6 +703,7 @@ impl OperationStore for PgOperationStore {
     }
 
     async fn clear_projection(&self, source_key: &str, ref_name: &str) -> Result<(), OpStoreError> {
+        self.ensure_writable().await?;
         let source_key = canonical_source_key(source_key)?;
         let mut tx = self.pool.begin().await.map_err(backend)?;
         clear_projection_on(&mut tx, &source_key, ref_name).await?;
@@ -580,6 +715,7 @@ impl OperationStore for PgOperationStore {
         &self,
         event: AuditOutboxEvent,
     ) -> Result<AuditOutboxRecord, OpStoreError> {
+        self.ensure_writable().await?;
         event.validate()?;
         let mut tx = self.pool.begin().await.map_err(backend)?;
         let record = enqueue_audit_on(&mut tx, &event).await?;
@@ -602,6 +738,7 @@ impl OperationStore for PgOperationStore {
         event_id: &str,
         delivery_ref: &str,
     ) -> Result<AuditOutboxRecord, OpStoreError> {
+        self.ensure_writable().await?;
         if delivery_ref.is_empty() || delivery_ref.len() > MAX_REF_LEN {
             return Err(OpStoreError::InvalidInput("deliveryRef"));
         }
