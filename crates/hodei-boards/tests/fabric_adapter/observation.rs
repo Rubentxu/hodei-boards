@@ -486,3 +486,357 @@ fn cli_fabric_flow_never_touches_task_and_reports_not_run_without_endpoint() {
     assert_eq!(fs::read(&task_file).expect("after"), before);
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn cli_fabric_show_recovers_cursor_and_attaches_metadata_without_bytes() {
+    let root = unique_project("s16-ac1");
+    let task_file = root.join("backlog/tasks/task-1 - Fabric Work.md");
+    let before = fs::read(&task_file).expect("task bytes");
+    let full_custody = serde_json::json!({
+        "sealed": [
+            {"name": "index.html", "digest": REVISION, "size_bytes": 10},
+            {"name": "data.json", "digest": format!("sha256:{SHA_B}"), "size_bytes": 20}
+        ],
+        "held": [],
+        "takes_more": false,
+        "expired": false
+    });
+    let fixture = root.join("fixture.json");
+    fs::write(
+        &fixture,
+        serde_json::to_string_pretty(&fixture_value(Some(full_custody))).expect("fixture json"),
+    )
+    .expect("write fixture");
+    let fixture_arg = fixture.to_str().expect("fixture path");
+
+    // Negative check: unissued request is refused and never linked.
+    let unissued = run_bin(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "link",
+            "TASK-1",
+            "--request",
+            "exec-never-issued",
+            "--run",
+            "run-1",
+            "--json",
+        ],
+    );
+    assert_ne!(unissued.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&unissued.stderr)
+            .to_lowercase()
+            .contains("not found"),
+        "stderr: {}",
+        String::from_utf8_lossy(&unissued.stderr)
+    );
+
+    let _issued = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--route",
+            "external-runner",
+            "--request-id",
+            "exec-s16-ac1",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    let _registered = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "register",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--json",
+        ],
+    );
+    let _linked = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "link",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--run",
+            "run-1",
+            "--json",
+        ],
+    );
+
+    // Page 1 only: cursor token is persisted and recovered by `task fabric show`.
+    let page1 = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "observe",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--fixture",
+            fixture_arg,
+            "--max-pages",
+            "1",
+            "--json",
+        ],
+    );
+    assert_eq!(page1["observation"]["pages"][0]["newFacts"], 3);
+
+    let mid = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "show",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--json",
+        ],
+    );
+    assert_eq!(mid["cursorToken"], "tok-1");
+    assert_eq!(mid["pagesIngested"], 1);
+    assert_eq!(mid["coverage"]["partial"], true);
+    assert_eq!(mid["facts"].as_array().expect("mid facts").len(), 3);
+    assert_eq!(mid["publications"], serde_json::json!([]));
+    assert_eq!(mid["startAttempts"], serde_json::json!([]));
+    assert_eq!(mid["liveFabricInterop"], "not-run");
+
+    // Page 2 resumes from the persisted cursor token.
+    let page2 = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "observe",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--fixture",
+            fixture_arg,
+            "--max-pages",
+            "1",
+            "--json",
+        ],
+    );
+    assert_eq!(page2["observation"]["pages"][0]["newFacts"], 2);
+
+    let _status = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "status",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--fixture",
+            fixture_arg,
+            "--json",
+        ],
+    );
+    let custody = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "custody",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--fixture",
+            fixture_arg,
+            "--json",
+        ],
+    );
+    assert_eq!(custody["custody"]["capabilityAvailable"], true);
+    assert_eq!(custody["custody"]["sealedCount"], 2);
+
+    let shown = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "show",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac1",
+            "--json",
+        ],
+    );
+    assert_eq!(shown["fabricRunId"], "run-1");
+    assert_eq!(shown["runLinkVia"], "observed");
+    assert_eq!(shown["cursorToken"], serde_json::Value::Null);
+    assert_eq!(shown["pagesIngested"], 2);
+    assert_eq!(shown["facts"].as_array().expect("facts").len(), 5);
+    assert_eq!(shown["coverage"]["gaps"], serde_json::json!([3]));
+    assert_eq!(shown["coverage"]["partial"], true);
+    assert_eq!(shown["status"]["state"], "running");
+    assert_eq!(shown["status"]["revision"], "f5.abc123");
+    assert_eq!(shown["liveFabricInterop"], "not-run");
+    assert_eq!(shown["startAttempts"], serde_json::json!([]));
+
+    // Publication metadata is attached without artifact bytes.
+    let pub_ref = &shown["publications"][0];
+    assert_eq!(pub_ref["publicationId"]["value"], "pub-1");
+    assert_eq!(pub_ref["availability"], "custody-sealed");
+    assert_eq!(pub_ref["accreditsCriterion"], false);
+    assert!(pub_ref.get("bytes").is_none());
+    assert!(pub_ref.get("content").is_none());
+    let members = pub_ref["members"].as_array().expect("members");
+    assert_eq!(members.len(), 2);
+    for member in members {
+        assert_eq!(member["custodyMatched"], true);
+        assert!(member.get("sha256").is_some());
+        assert!(member.get("sizeBytes").is_some());
+        assert!(member.get("bytes").is_none());
+        assert!(member.get("content").is_none());
+        assert!(member.get("payload").is_none());
+    }
+
+    let evidence = &shown["publicationEvidence"][0];
+    assert_eq!(evidence["knowledgeClass"], "declared");
+    assert_eq!(evidence["result"], "not-run");
+    assert_eq!(
+        evidence["artifacts"],
+        serde_json::json!(["fabric-run:run-1/publication:pub-1"])
+    );
+
+    // Even with sealed custody metadata, the task file is never accepted or mutated.
+    assert_eq!(fs::read(&task_file).expect("after"), before);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cli_fabric_without_endpoint_reports_not_run_and_never_accepts_or_starts() {
+    let root = unique_project("s16-ac2");
+    let task_file = root.join("backlog/tasks/task-1 - Fabric Work.md");
+    let before = fs::read(&task_file).expect("task bytes");
+
+    let _issued = run_ok(
+        &root,
+        &[
+            "task",
+            "execution",
+            "request",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--actor",
+            "alice",
+            "--route",
+            "external-runner",
+            "--request-id",
+            "exec-s16-ac2",
+            "--now",
+            "1900000000",
+            "--json",
+        ],
+    );
+    let _registered = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "register",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac2",
+            "--json",
+        ],
+    );
+    let _linked = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "link",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac2",
+            "--run",
+            "run-1",
+            "--json",
+        ],
+    );
+
+    // Without endpoint or fixture, every driver operation reports honest not-run.
+    for op in ["observe", "status", "custody"] {
+        let out = run_bin(
+            &root,
+            &[
+                "task",
+                "fabric",
+                op,
+                "TASK-1",
+                "--request",
+                "exec-s16-ac2",
+                "--json",
+            ],
+        );
+        assert_ne!(out.status.code(), Some(0), "op {op} should fail");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("not-run"),
+            "op {op} stderr missing not-run: {stderr}"
+        );
+    }
+
+    // Start without endpoint or fixture is refused by the guard before any driver call.
+    let start = run_bin(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "start",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac2",
+            "--authorize",
+            "--json",
+        ],
+    );
+    assert_ne!(start.status.code(), Some(0));
+    let start_stderr = String::from_utf8_lossy(&start.stderr);
+    assert!(
+        start_stderr.contains("endpoint"),
+        "start stderr missing endpoint guard: {start_stderr}"
+    );
+
+    // Read-only inspection succeeds without endpoint, declares not-run, and launches nothing.
+    let shown = run_ok(
+        &root,
+        &[
+            "task",
+            "fabric",
+            "show",
+            "TASK-1",
+            "--request",
+            "exec-s16-ac2",
+            "--json",
+        ],
+    );
+    assert_eq!(shown["liveFabricInterop"], "not-run");
+    assert_eq!(shown["startAttempts"], serde_json::json!([]));
+    assert_eq!(shown["facts"], serde_json::json!([]));
+    assert_eq!(shown["publications"], serde_json::json!([]));
+    assert_eq!(fs::read(&task_file).expect("after"), before);
+    let _ = fs::remove_dir_all(&root);
+}
