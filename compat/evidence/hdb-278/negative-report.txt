@@ -1,0 +1,22 @@
+license_control: target=x86_64-unknown-linux-gnu cargo=cargo 1.99.0 (5f94df478 2026-08-27) result=FAIL
+lock packages: 367 (host graph: 308, omitted-other-target: 59)
+destination all-features     shipped(normal): 265
+destination default          shipped(normal): 196
+destination fabric-wire      shipped(normal): 210
+destination hosted-postgres  shipped(normal): 253
+categories: build-only=41, dev-only=2, shipped=265
+vendor fallible-iterator            normalized-only license='MIT/Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-iterator-0.3.0
+vendor fallible-streaming-iterator  identical license='MIT/Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fallible-streaming-iterator-0.1.9
+vendor hashlink                     identical license='MIT OR Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hashlink-0.10.0
+vendor unicode-bidi                 identical license='MIT OR Apache-2.0' registry=/home/rubentxu/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/unicode-bidi-0.3.18
+blocked components: 8
+  BLOCKED cedar-policy 4.16.0 [shipped] missing-text
+  BLOCKED cedar-policy-core 4.16.0 [shipped] missing-text
+  BLOCKED cedar-policy-formatter 4.16.0 [shipped] missing-text
+  BLOCKED hashlink 0.10.0 [shipped] missing-text
+  BLOCKED hodei-authz 0.1.2 [shipped] missing-text
+  BLOCKED hodei-authz-axum 0.2.1 [shipped] missing-text
+  BLOCKED hodei-derive 0.1.0 [shipped] missing-text
+  BLOCKED hodei-hrn 0.2.1 [shipped] missing-text
+AC1 (every shipped component has SPDX, OR election, text, provenance): FAIL
+AC2 (unknown component or unattributed vendor patch blocks): PASS
