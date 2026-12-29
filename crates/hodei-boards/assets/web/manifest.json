@@ -3,11 +3,11 @@
   "assets": {
     "chunk-sv6qq5ky.js": {
       "built_bytes": 7470318,
-      "built_name": "chunk-jp49n5m7.js",
-      "built_sha256": "35eb4721907cc47dc552f8b0f61bb57dc3084eb281a1d19f0802a3a333c3623c",
+      "built_name": "chunk-zsn8yq7a.js",
+      "built_sha256": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
       "byte_identical": true,
       "embedded_bytes": 7470318,
-      "embedded_sha256": "35eb4721907cc47dc552f8b0f61bb57dc3084eb281a1d19f0802a3a333c3623c",
+      "embedded_sha256": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
       "oracle_ref_bytes": 7376255,
       "oracle_ref_delta_bytes": 94063,
       "oracle_ref_name": "chunk-x36h4g4n.js",
@@ -15,12 +15,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 366059,
-      "built_name": "chunk-h85bbah9.css",
-      "built_sha256": "171b9e1bf4a5fcd7fd822ebb241025603a8ecb2697e25f4826d437ed7413f630",
+      "built_bytes": 431569,
+      "built_name": "chunk-bh8960rj.css",
+      "built_sha256": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
       "byte_identical": true,
-      "embedded_bytes": 366059,
-      "embedded_sha256": "171b9e1bf4a5fcd7fd822ebb241025603a8ecb2697e25f4826d437ed7413f630",
+      "embedded_bytes": 431569,
+      "embedded_sha256": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1108,9 +1108,14 @@
       "bytes": 1163,
       "file": "0018-fix-web-corrige-el-padding-superior-del-boton-Menu-movil-a-10px-HDB-309.patch",
       "sha256": "5a71f9aeedd6d80520533cf4ddce39b799083f546e8ce99cc4edddc97b6fec90"
+    },
+    {
+      "bytes": 67180,
+      "file": "0019-fix-web-embebe-la-Inter-del-prototipo-en-el-marco-Studio-HDB-309.patch",
+      "sha256": "9ae133347bcac0da2e6dbabbf6a173c67e741e4c1aedb1c9f77a0d7f8aae7bbc"
     }
   ],
-  "patches_count": 18,
+  "patches_count": 19,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
