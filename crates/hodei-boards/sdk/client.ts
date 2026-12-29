@@ -124,9 +124,56 @@ export interface ContextCapsuleDocument {
   [key: string]: unknown;
 }
 
-function extractCode(text: string): string {
-  for (const code of BOARDS_ERROR_CODES) {
-    if (text.includes(code)) {
+const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+
+const CODES_BY_SPECIFICITY: ReadonlyArray<string> = [...BOARDS_ERROR_CODES].sort(
+  (left, right) => right.length - left.length,
+);
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function structuredCode(value: unknown): string | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const direct = value.code;
+  if (typeof direct === "string" && ERROR_CODE_PATTERN.test(direct.trim())) {
+    return direct.trim();
+  }
+  const error = value.error;
+  if (typeof error === "string" && ERROR_CODE_PATTERN.test(error.trim())) {
+    return error.trim();
+  }
+  if (
+    isJsonObject(error) &&
+    typeof error.code === "string" &&
+    ERROR_CODE_PATTERN.test(error.code.trim())
+  ) {
+    return error.code.trim();
+  }
+  return null;
+}
+
+function matchCodeToken(text: string, code: string): boolean {
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?<![A-Z0-9_])${escaped}(?![A-Z0-9_])`);
+  return pattern.test(text);
+}
+
+function extractCode(stdout: string, stderr: string, parsed?: unknown): string {
+  const fromParsed = structuredCode(parsed);
+  if (fromParsed !== null) {
+    return fromParsed;
+  }
+  const fromStderrJson = structuredCode(parseJson(stderr.trim()));
+  if (fromStderrJson !== null) {
+    return fromStderrJson;
+  }
+  const combined = `${stdout}\n${stderr}`;
+  for (const code of CODES_BY_SPECIFICITY) {
+    if (matchCodeToken(combined, code)) {
       return code;
     }
   }
@@ -139,6 +186,38 @@ function parseJson(text: string): unknown {
   } catch {
     return null;
   }
+}
+
+function isCandidateView(value: unknown): value is NextCandidateView {
+  return isJsonObject(value) && typeof value.taskId === "string";
+}
+
+function validateNextPreview(
+  document: Record<string, unknown>,
+): NextPreviewDocument {
+  if (typeof document.reserved !== "boolean") {
+    throw new BoardsError(
+      "INVALID_RESPONSE",
+      "invalid nextPreview document: expected boolean reserved field",
+    );
+  }
+  const selected = document.selected;
+  if (selected !== null && !isCandidateView(selected)) {
+    throw new BoardsError(
+      "INVALID_RESPONSE",
+      "invalid nextPreview document: expected selected to be null or a candidate with taskId",
+    );
+  }
+  if (
+    !Array.isArray(document.rankedEligible) ||
+    !document.rankedEligible.every(isCandidateView)
+  ) {
+    throw new BoardsError(
+      "INVALID_RESPONSE",
+      "invalid nextPreview document: expected rankedEligible to be an array of candidates with taskId",
+    );
+  }
+  return document as NextPreviewDocument;
 }
 
 /**
@@ -161,13 +240,12 @@ export class BoardsClient {
     const result = this.transport.run(args, cwd ?? this.projectRoot);
     const parsed = parseJson(result.stdout.trim());
     if (result.status !== 0) {
-      const text = `${result.stdout}\n${result.stderr}`;
       throw new BoardsError(
-        extractCode(text),
+        extractCode(result.stdout, result.stderr, parsed),
         result.stderr.trim() || result.stdout.trim() || "command failed",
       );
     }
-    if (parsed === null || typeof parsed !== "object") {
+    if (!isJsonObject(parsed)) {
       throw new BoardsError(
         "INVALID_RESPONSE",
         `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
@@ -188,10 +266,15 @@ export class BoardsClient {
       this.projectRoot,
     );
     const parsed = parseJson(result.stdout.trim());
-    if (parsed === null || typeof parsed !== "object") {
+    if (!isJsonObject(parsed)) {
+      const code =
+        result.status === 0
+          ? "INVALID_RESPONSE"
+          : extractCode(result.stdout, result.stderr, parsed);
       throw new BoardsError(
-        extractCode(`${result.stdout}\n${result.stderr}`),
-        result.stderr.trim() || "destination resolution failed",
+        code,
+        result.stderr.trim() ||
+          `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
       );
     }
     const document = parsed as DestinationExplanation;
@@ -264,9 +347,13 @@ export class BoardsClient {
     args.push("--version", String(input.version ?? CATALOG_SCHEMA_VERSION));
     const result = this.transport.run(args, this.projectRoot);
     const parsed = parseJson(result.stdout.trim());
-    if (parsed === null || typeof parsed !== "object") {
+    if (!isJsonObject(parsed)) {
+      const code =
+        result.status === 0
+          ? "INVALID_RESPONSE"
+          : extractCode(result.stdout, result.stderr, parsed);
       throw new BoardsError(
-        extractCode(`${result.stdout}\n${result.stderr}`),
+        code,
         result.stderr.trim() || result.stdout.trim() || "capability describe failed",
       );
     }
@@ -275,7 +362,8 @@ export class BoardsClient {
 
   /** Read-only next-work selection; reserves nothing. */
   nextPreview(): NextPreviewDocument {
-    return this.runJson<NextPreviewDocument>(["task", "next", "--json"]);
+    const document = this.runJson<Record<string, unknown>>(["task", "next", "--json"]);
+    return validateNextPreview(document);
   }
 
   /** Reserves the next eligible task for `actor` via the server
