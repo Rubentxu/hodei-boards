@@ -190,6 +190,194 @@ fn doctor_preview_redacts_secrets_in_reference_lines() {
     );
 }
 
+/// Plants duplicate `task-1` files plus one reviewer task per given
+/// reference line, runs the classic doctor, and asserts every planted
+/// marker is absent from stdout while the redaction marker and the
+/// ordinary `task-1` reference survive. The reference lines are the
+/// observable surface of `support_redact` in the classic doctor.
+fn assert_reference_lines_redacted(label: &str, lines: &[(&str, &str)], markers: &[&str]) {
+    let project = TempProject::new(label);
+    project.write(
+        "backlog/tasks/task-1 - First.md",
+        &task_markdown("task-1", "First", "First body."),
+    );
+    project.write(
+        "backlog/tasks/task-1 - Second.md",
+        &task_markdown("task-1", "Second", "Second body."),
+    );
+    for (id, body) in lines {
+        project.write(
+            &format!("backlog/tasks/{id} - Reviewer.md"),
+            &task_markdown(id, "Reviewer", body),
+        );
+    }
+
+    let output = run_in(project.path(), &["doctor"]);
+    assert_eq!(output.status.code(), Some(1), "doctor fails on duplicates");
+    let text = stdout(&output);
+    for marker in markers {
+        assert!(
+            !text.contains(marker),
+            "doctor leaked planted marker {marker:?}:\n{text}"
+        );
+    }
+    assert!(text.contains("<redacted>"), "redaction marker missing:\n{text}");
+    assert!(
+        text.contains("task-1"),
+        "ordinary reference must survive:\n{text}"
+    );
+}
+
+#[test]
+fn doctor_redacts_spaced_equals_assignment() {
+    // Gap (a): `token = SECRET` — the separator word must not be
+    // consumed as the value.
+    assert_reference_lines_redacted(
+        "doctor-spaced-equals",
+        &[(
+            "task-3",
+            "See task-1 token = SUPPORT-SPACE-EQUALS-MARKER other token= SUPPORT-SPACE-EQUALS-B",
+        )],
+        &[
+            "SUPPORT-SPACE-EQUALS-MARKER",
+            "SUPPORT-SPACE-EQUALS-B",
+        ],
+    );
+}
+
+#[test]
+fn doctor_redacts_json_spaced_credentials() {
+    // Gap (b): JSON spellings with quotes and spaces around the colon.
+    assert_reference_lines_redacted(
+        "doctor-json-spaced",
+        &[
+            (
+                "task-3",
+                "See task-1 {\"token\": \"SUPPORT-JSON-TOKEN\"}",
+            ),
+            (
+                "task-4",
+                "See task-1 \"password\" : \"SUPPORT-JSON-PASS\"",
+            ),
+        ],
+        &["SUPPORT-JSON-TOKEN", "SUPPORT-JSON-PASS"],
+    );
+}
+
+#[test]
+fn doctor_redacts_hyphenated_and_spaced_keys() {
+    // Gap (c): hyphen/underscore/space are the same key separator.
+    assert_reference_lines_redacted(
+        "doctor-hyphen-key",
+        &[
+            ("task-3", "See task-1 api-key=SUPPORT-HYPHEN-KEY"),
+            (
+                "task-4",
+                "See task-1 Api-Key: SUPPORT-HYPHEN-KEY2",
+            ),
+            ("task-5", "See task-1 api key: SUPPORT-SPACE-KEY"),
+        ],
+        &[
+            "SUPPORT-HYPHEN-KEY",
+            "SUPPORT-HYPHEN-KEY2",
+            "SUPPORT-SPACE-KEY",
+        ],
+    );
+}
+
+#[test]
+fn doctor_redacts_multiword_password_values() {
+    // Gap (d): a colon-form value spanning several words masks to the
+    // end of the line, in both spaced and in-word spellings.
+    assert_reference_lines_redacted(
+        "doctor-multiword-password",
+        &[
+            (
+                "task-3",
+                "See task-1 password: SUPPORT-MULTIWORD-A SUPPORT-MULTIWORD-B tail",
+            ),
+            (
+                "task-4",
+                "See task-1 password:SUPPORT-MULTIWORD-C SUPPORT-MULTIWORD-D",
+            ),
+        ],
+        &[
+            "SUPPORT-MULTIWORD-A",
+            "SUPPORT-MULTIWORD-B",
+            "SUPPORT-MULTIWORD-C",
+            "SUPPORT-MULTIWORD-D",
+        ],
+    );
+}
+
+#[test]
+fn doctor_redacts_every_url_in_line() {
+    // Gap (e): a URL without userinfo first must not stop the scan;
+    // userinfo in every later URL of the line is masked.
+    assert_reference_lines_redacted(
+        "doctor-multiple-urls",
+        &[(
+            "task-3",
+            "See task-1 https://example.invalid/plain \
+             https://user:SUPPORT-SECOND-URL@example.invalid/a \
+             https://admin:SUPPORT-THIRD-URL@example.invalid/b end",
+        )],
+        &["SUPPORT-SECOND-URL", "SUPPORT-THIRD-URL"],
+    );
+}
+
+#[test]
+fn support_without_project_redacts_stderr() {
+    // `doctor --support` with no resolvable project: stderr goes
+    // through the redactor with $HOME collapsed, never raw.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let unique = COUNTER.fetch_add(1, Ordering::SeqCst);
+    let fake_home = std::env::temp_dir()
+        .join(format!("hodei-boards-stderr-home-{nanos}-{unique}"));
+    let empty = fake_home.join("empty");
+    fs::create_dir_all(&empty).expect("create temp dir");
+    let bogus_cwd = fake_home
+        .join("token=SUPPORT-STDERR-MARKER")
+        .join("missing")
+        .to_string_lossy()
+        .to_string();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_hodei-boards"))
+        .args(["doctor", "--support"])
+        .current_dir(&empty)
+        .env("HOME", &fake_home)
+        .env("BACKLOG_CWD", &bogus_cwd)
+        .env_remove("HODEI_BOARDS_HOSTED_MODE")
+        .env_remove("HODEI_BOARDS_WORKSPACE_FILE")
+        .output()
+        .expect("run hodei-boards");
+    assert_eq!(output.status.code(), Some(1), "no project resolves");
+    let text = stdout(&output);
+    assert!(text.contains("project: unavailable"), "{text}");
+    let err = stderr(&output);
+    assert!(
+        !err.contains("SUPPORT-STDERR-MARKER"),
+        "support stderr leaked the planted marker:\n{err}"
+    );
+    assert!(
+        !err.contains(&fake_home.to_string_lossy().to_string()),
+        "support stderr leaked the raw HOME path:\n{err}"
+    );
+    assert!(
+        err.contains("<redacted>") || err.contains('~'),
+        "support stderr shows no redaction/collapse:\n{err}"
+    );
+    assert!(
+        !text.contains("SUPPORT-STDERR-MARKER"),
+        "support stdout leaked the planted marker:\n{text}"
+    );
+
+    let _ = fs::remove_dir_all(&fake_home);
+}
+
 #[test]
 fn support_rejects_combination_with_fix() {
     let project = TempProject::new("support-conflict");

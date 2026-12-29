@@ -444,9 +444,13 @@ fn run_status_change_callback(
 /// never shared with another invocation.
 const WORKSPACE_FILE_ENV: &str = "HODEI_BOARDS_WORKSPACE_FILE";
 
-fn workspace_records_context(file: &Path) -> Result<ProjectContext, ExitCode> {
-    let location = hodei_boards_backlog::workspace::workspace_record_location(file)
-        .map_err(|message| fail(&message))?;
+fn workspace_records_context(
+    file: &Path,
+    redact_errors: bool,
+) -> Result<ProjectContext, ExitCode> {
+    let location = hodei_boards_backlog::workspace::workspace_record_location(file).map_err(
+        |message| report_project_context_error(&message, redact_errors),
+    )?;
     Ok(ProjectContext {
         root: location.root.clone(),
         backlog_dir_name: location.records_directory.clone(),
@@ -460,12 +464,35 @@ fn workspace_records_context(file: &Path) -> Result<ProjectContext, ExitCode> {
 }
 
 pub(crate) fn project_context() -> Result<ProjectContext, ExitCode> {
+    project_context_inner(false)
+}
+
+/// `project_context` for `doctor --support` (HDB-302): the failure goes
+/// to stderr through the support redactor with `$HOME` collapsed, so a
+/// bundle captured together with its stderr carries no raw paths or
+/// secret-looking values. Every other command keeps the raw message.
+pub(crate) fn project_context_for_support() -> Result<ProjectContext, ExitCode> {
+    project_context_inner(true)
+}
+
+fn project_context_inner(redact_errors: bool) -> Result<ProjectContext, ExitCode> {
     if let Ok(file) = std::env::var(WORKSPACE_FILE_ENV) {
         if !file.trim().is_empty() {
-            return workspace_records_context(Path::new(&file));
+            return workspace_records_context(Path::new(&file), redact_errors);
         }
     }
-    ProjectContext::open_runtime(None).map_err(|error| fail(&error.to_string()))
+    ProjectContext::open_runtime(None)
+        .map_err(|error| report_project_context_error(&error.to_string(), redact_errors))
+}
+
+/// Prints a project resolution failure on stderr, redacted only on the
+/// `--support` path; other commands keep their historical raw message.
+fn report_project_context_error(message: &str, redact_errors: bool) -> ExitCode {
+    if redact_errors {
+        fail(&support_redact(&support_collapse_home_text(message)))
+    } else {
+        fail(message)
+    }
 }
 
 fn parse_bool(value: &str, key: &str) -> Result<bool, String> {
@@ -1479,7 +1506,29 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
     if workspace_project.is_none() && command.starts_with('-') {
         return Ok(rest);
     }
-    let cwd = resolve_runtime_cwd(None).map_err(|error| fail(&error.to_string()))?;
+    // HDB-302: on the `doctor --support` path every resolution failure
+    // below (invalid BACKLOG_CWD, ambiguous candidates, workspace
+    // file) is reported redacted with $HOME collapsed, like the
+    // failure `project_context_for_support` prints later. Other
+    // commands keep the raw messages.
+    let support_redact_errors =
+        command == "doctor" && rest.iter().any(|arg| arg == "--support");
+    let cwd = match resolve_runtime_cwd(None) {
+        Ok(cwd) => cwd,
+        Err(error) => {
+            if support_redact_errors && workspace_project.is_none() && workspace_file.is_none() {
+                // Defer to run_doctor_support: it prints the bundle
+                // with the project unavailable and reports this same
+                // failure on stderr, redacted. An explicit workspace
+                // selection failure stays an error (also redacted).
+                return Ok(rest);
+            }
+            return Err(report_project_context_error(
+                &error.to_string(),
+                support_redact_errors,
+            ));
+        }
+    };
     if let Some(project_key) = &workspace_project {
         if command == "workspace" {
             return Err(fail(
@@ -1505,22 +1554,33 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         // the manifest instead of stopping at the nearest project.
         let manifest = match workspace_file.as_deref() {
             Some(file) => hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file))
-                .map_err(|message| fail(&message))?,
+                .map_err(|message| {
+                    report_project_context_error(&message, support_redact_errors)
+                })?,
             None => match hodei_boards_backlog::workspace::find_workspace_file_upwards(&cwd) {
                 Ok(Some(file)) => file,
                 Ok(None) => cwd.join(hodei_boards_backlog::workspace::DEFAULT_WORKSPACE_FILE),
-                Err(message) => return Err(fail(&message)),
+                Err(message) => {
+                    return Err(report_project_context_error(
+                        &message,
+                        support_redact_errors,
+                    ))
+                }
             },
         };
         let project =
             hodei_boards_backlog::workspace::select_workspace_project(&manifest, project_key)
-                .map_err(|message| fail(&message))?;
+                .map_err(|message| {
+                    report_project_context_error(&message, support_redact_errors)
+                })?;
         std::env::set_var("BACKLOG_CWD", &project.path);
         return Ok(rest);
     }
     if let Some(file) = &workspace_file {
         let manifest = hodei_boards_backlog::workspace::resolve_workspace_file(&cwd, Some(file))
-            .map_err(|message| fail(&message))?;
+            .map_err(|message| {
+                report_project_context_error(&message, support_redact_errors)
+            })?;
         std::env::set_var(WORKSPACE_FILE_ENV, &manifest);
     }
     // `context explain` only reports resolution (HDB-67); like the
@@ -1544,7 +1604,17 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
                 return Err(fail(PROJECT_SELECTION_REQUIRED));
             }
             Ok(_) => {}
-            Err(message) => return Err(fail(&message)),
+            Err(message) => {
+                if !support_redact_errors {
+                    return Err(report_project_context_error(
+                        &message,
+                        support_redact_errors,
+                    ));
+                }
+                // `doctor --support` continues: the bundle reports the
+                // project as unavailable and project_context_for_support
+                // re-reports the resolution failure, redacted.
+            }
         }
     }
     if command == "instructions" {
@@ -12731,7 +12801,7 @@ fn run_doctor(args: &[String]) -> ExitCode {
     }
     let outcome = match handlers.apply_repair(&plan) {
         Ok(outcome) => outcome,
-        Err(error) => return fail(&error.to_string()),
+        Err(error) => return fail(&support_redact(&error.to_string())),
     };
     let repair_failed = !outcome.failures.is_empty();
     for failure in &outcome.failures {
@@ -12893,7 +12963,7 @@ fn print_duplicate_repair_plan(report: &DoctorReport, plan: &RepairPlan) {
     if !plan.blocked_reasons.is_empty() {
         println!("\nRepair is blocked:");
         for reason in &plan.blocked_reasons {
-            println!("  - {reason}");
+            println!("  - {}", support_redact(reason));
         }
     }
 }
@@ -13084,14 +13154,15 @@ fn run_doctor_support() -> ExitCode {
         support_target_triple(),
         support_glibc()
     );
-    match project_context() {
+    match project_context_for_support() {
         Ok(project) => {
             print_support_project(&project);
             ExitCode::SUCCESS
         }
         Err(code) => {
-            // project_context already reported the failure on stderr;
-            // the bundle still carries versions/platform/channels.
+            // project_context_for_support already reported the failure
+            // on stderr, redacted; the bundle still carries
+            // versions/platform/channels.
             println!("project: unavailable (see stderr; no project resolved)");
             print_support_channels();
             print_support_env();
@@ -13226,7 +13297,8 @@ fn print_support_channels() {
     let (active, installed) = support_installed_channels();
     match active {
         Some(label) => println!(
-            "channels.installed: current -> versions/{label} (versioned prefix install)"
+            "channels.installed: current -> versions/{} (versioned prefix install)",
+            support_redact(&label)
         ),
         None => println!(
             "channels.installed: source build (binary not under a versions/<label>/ prefix)"
@@ -13326,19 +13398,25 @@ fn support_glibc() -> String {
 /// Collapses a leading `$HOME` prefix to `~` so bundles do not publish the
 /// account name embedded in absolute home paths.
 fn support_collapse_home(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    if let Ok(home) = std::env::var("HOME") {
-        let home = home.replace('\\', "/");
-        if !home.is_empty() {
-            if text == home {
-                return "~".to_string();
-            }
-            if let Some(rest) = text.strip_prefix(&format!("{home}/")) {
-                return format!("~/{rest}");
-            }
-        }
+    support_collapse_home_text(&path.to_string_lossy().replace('\\', "/"))
+}
+
+/// Collapses every `$HOME/` occurrence inside arbitrary diagnostic text
+/// to `~/`, so error messages that embed absolute paths do not publish
+/// the account name either.
+fn support_collapse_home_text(text: &str) -> String {
+    let Ok(home) = std::env::var("HOME") else {
+        return text.to_string();
+    };
+    let home = home.replace('\\', "/");
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return text.to_string();
     }
-    text
+    if text == home {
+        return "~".to_string();
+    }
+    text.replace(&format!("{home}/"), "~/")
 }
 
 /// Counts Markdown records in one directory without naming any file.
@@ -13392,54 +13470,148 @@ fn support_installed_channels() -> (Option<String>, Vec<String>) {
     (Some(label.clone()), installed)
 }
 
-/// Redacts credential-looking values from one diagnostic line (HDB-302).
+/// Redacts credential-looking values from diagnostic text (HDB-302).
 ///
 /// Covers `Authorization`/Bearer headers, `token=`/`password:`/
-/// `api_key`-style assignments, URL userinfo passwords and PEM blocks.
-/// Ordinary prose (including task references without credentials) passes
-/// through unchanged, so the corpus doctor keeps its review output.
+/// `api_key`-style assignments in their spaced, quoted, JSON and
+/// hyphenated spellings (`token = x`, `"token": "x"`, `api-key=x`,
+/// `api key: x`), multi-word values after a colon form (masked to the
+/// end of the line), URL userinfo passwords and PEM blocks. Key
+/// recognition normalizes the `-`/`_`/`.`/space separators, so every
+/// spelling of a key matches the same normalized form. Ordinary prose
+/// (including task references without credentials) passes through
+/// unchanged, so the corpus doctor keeps its review output. When a
+/// form is doubtful the redactor errs on the side of masking more.
 fn support_redact(text: &str) -> String {
-    const SECRET_KEYS: [&str; 7] = [
-        "authorization",
-        "proxy-authorization",
-        "token",
-        "password",
-        "passwd",
-        "secret",
-        "api_key",
-    ];
     let without_pem = redact_pem_blocks(text);
     let cleaned = redact_url_userinfo(&without_pem);
-    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    cleaned
+        .split('\n')
+        .map(redact_support_line)
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
+/// Normalized key form of one word: lowercased, surrounding quotes and
+/// brackets trimmed, and `-`/`_`/`.` separators removed, so `api-key`,
+/// `api_key` and `apikey` all normalize to `apikey`.
+fn support_key_norm(word: &str) -> String {
+    let lower = word.to_ascii_lowercase();
+    let trimmed = lower
+        .trim_start_matches(['"', '\'', '(', '[', '{'])
+        .trim_end_matches([':', '=', ',', ';', '"', '\'', ')', ']', '}']);
+    trimmed
+        .chars()
+        .filter(|ch| !matches!(ch, '-' | '_' | '.'))
+        .collect()
+}
+
+fn support_is_secret_key_norm(norm: &str) -> bool {
+    matches!(
+        norm,
+        "authorization"
+            | "proxyauthorization"
+            | "token"
+            | "password"
+            | "passwd"
+            | "secret"
+            | "apikey"
+            | "bearer"
+    )
+}
+
+/// A word that is only a separator (`=`, `:`, possibly quoted), as in
+/// `token = value` or `"password" : "value"`.
+fn support_is_separator_word(word: &str) -> bool {
+    let trimmed = word.trim_matches(['"', '\'', ',', ';', '(', ')', '[', ']', '{', '}']);
+    trimmed == "=" || trimmed == ":"
+}
+
+/// Redacts one line word by word; see [`support_redact`] for the forms.
+fn redact_support_line(line: &str) -> String {
+    let words: Vec<&str> = line.split_whitespace().collect();
     let mut out: Vec<String> = Vec::with_capacity(words.len());
     let mut index = 0usize;
     while index < words.len() {
         let word = words[index];
-        let lower = word.to_ascii_lowercase();
-        let core = lower.trim_end_matches([':', '=', ',', ';', '"', '\'']);
-        // `key: <value>`, `key <value>` and `Bearer <value>` across words:
-        // the value is the next word, skipping a Bearer scheme word.
-        if SECRET_KEYS.contains(&core) || core == "bearer" || core == "apikey" {
-            out.push(word.to_string());
-            index += 1;
-            if index < words.len()
-                && words[index]
-                    .trim_end_matches([':', ','])
-                    .eq_ignore_ascii_case("bearer")
-            {
+        let norm = support_key_norm(word);
+        // Two-word keys split by a space: `api key`, `proxy authorization`.
+        let pair_norm = if index + 1 < words.len() {
+            format!("{}{}", norm, support_key_norm(words[index + 1]))
+        } else {
+            String::new()
+        };
+        let is_pair_key = matches!(pair_norm.as_str(), "apikey" | "proxyauthorization")
+            && !support_is_secret_key_norm(&norm);
+        if support_is_secret_key_norm(&norm) || is_pair_key {
+            let key_words = if is_pair_key { 2 } else { 1 };
+            let mut had_colon = words[index..index + key_words]
+                .iter()
+                .any(|key_word| key_word.contains(':'));
+            for key_word in &words[index..index + key_words] {
+                out.push(key_word.to_string());
+            }
+            index += key_words;
+            // Separator words between key and value (`token = x`,
+            // `"password" : "x"`): consume them, never as the value.
+            while index < words.len() && support_is_separator_word(words[index]) {
+                if words[index].contains(':') {
+                    had_colon = true;
+                }
                 out.push(words[index].to_string());
                 index += 1;
             }
-            if index < words.len() {
-                out.push("<redacted>".to_string());
+            // Bearer scheme word after Authorization, with its own
+            // optional separator (`Authorization: Bearer x`).
+            if index < words.len() && support_key_norm(words[index]) == "bearer" {
+                out.push(words[index].to_string());
                 index += 1;
+                while index < words.len() && support_is_separator_word(words[index]) {
+                    if words[index].contains(':') {
+                        had_colon = true;
+                    }
+                    out.push(words[index].to_string());
+                    index += 1;
+                }
+            }
+            if index >= words.len() {
+                break;
+            }
+            if had_colon {
+                // A colon-form value may span several words
+                // (`password: two words`): mask to the end of the line.
+                out.push("<redacted>".to_string());
+                break;
+            }
+            // `=`/bare forms carry a single value, except a quoted
+            // value, which may itself contain spaces.
+            let quote = if words[index].starts_with('"') {
+                '"'
+            } else if words[index].starts_with('\'') {
+                '\''
+            } else {
+                '\0'
+            };
+            out.push("<redacted>".to_string());
+            let mut previous = words[index];
+            index += 1;
+            if quote != '\0' {
+                while index < words.len() && !previous.ends_with(quote) {
+                    previous = words[index];
+                    index += 1;
+                }
             }
             continue;
         }
         // `key=value`, `key:value` and `Bearer:value` inside one word.
-        if let Some(masked) = redact_word_value(word, &lower, &SECRET_KEYS) {
+        if let Some((masked, colon_form)) = redact_word_value(word) {
             out.push(masked);
             index += 1;
+            if colon_form && index < words.len() {
+                // Multi-word value after an in-word colon form.
+                out.push("<redacted>".to_string());
+                break;
+            }
             continue;
         }
         out.push(word.to_string());
@@ -13448,29 +13620,58 @@ fn support_redact(text: &str) -> String {
     out.join(" ")
 }
 
-/// Masks the value inside one word such as `token=abc`, `password:abc`
-/// or `Bearer:abc`; returns `None` when the word carries no credential.
-fn redact_word_value(word: &str, lower: &str, secret_keys: &[&str]) -> Option<String> {
-    for key in secret_keys.iter().chain(std::iter::once(&"apikey")) {
-        if let Some(at) = lower.find(key) {
-            let after_key = at + key.len();
-            if let Some(sep) = word[after_key..].find(['=', ':']) {
-                let value_start = after_key + sep + 1;
-                if value_start < word.len() {
-                    return Some(format!(
-                        "{}<redacted>",
-                        &word[..value_start]
-                    ));
-                }
-            }
+/// Masks the value inside one word such as `token=abc`, `password:abc`,
+/// `api-key=abc` or `"token":"abc"`; returns the masked word and whether
+/// the separator was a colon. `None` when the word carries no
+/// credential: a key mention such as `secretary:` does not match
+/// because the separator must follow the key immediately (an optional
+/// JSON closing quote may sit between key and separator).
+fn redact_word_value(word: &str) -> Option<(String, bool)> {
+    const VARIANTS: [&str; 12] = [
+        "proxy-authorization",
+        "proxy_authorization",
+        "proxyauthorization",
+        "authorization",
+        "api-key",
+        "api_key",
+        "apikey",
+        "password",
+        "passwd",
+        "token",
+        "secret",
+        "bearer",
+    ];
+    let lower = word.to_ascii_lowercase();
+    for key in VARIANTS {
+        let Some(at) = lower.find(key) else {
+            continue;
+        };
+        let mut pos = at + key.len();
+        if lower[pos..].starts_with('"') || lower[pos..].starts_with('\'') {
+            pos += 1;
         }
-    }
-    if lower.starts_with("bearer") {
-        if let Some(sep) = word.find(['=', ':']) {
-            if sep + 1 < word.len() {
-                return Some(format!("{}<redacted>", &word[..sep + 1]));
-            }
+        let separator = lower[pos..].chars().next()?;
+        if separator != '=' && separator != ':' {
+            continue;
         }
+        let value_start = pos + separator.len_utf8();
+        if value_start >= word.len() {
+            continue;
+        }
+        // Keep a JSON closing quote/comma that ends the word.
+        let suffix = if word.ends_with("\",") {
+            "\","
+        } else if word.ends_with('"') {
+            "\""
+        } else if word.ends_with(',') {
+            ","
+        } else {
+            ""
+        };
+        return Some((
+            format!("{}<redacted>{suffix}", &word[..value_start]),
+            separator == ':',
+        ));
     }
     None
 }
@@ -13509,15 +13710,23 @@ fn redact_pem_blocks(text: &str) -> String {
 fn redact_url_userinfo(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
+    // Every `://` in the text is visited: a URL without userinfo (no
+    // `@` before the first `/`) is copied through and the scan
+    // continues with the next URL on the same line instead of stopping.
     while let Some(scheme_end) = rest.find("://") {
         let after = &rest[scheme_end + 3..];
-        match after.find('@') {
-            Some(at) if !after[..at].contains('/') => {
+        let at = after.find('@');
+        let slash = after.find('/');
+        match at {
+            Some(at) if slash.is_none_or(|slash| at < slash) => {
                 out.push_str(&rest[..scheme_end + 3]);
                 out.push_str("<redacted>@");
                 rest = &after[at + 1..];
             }
-            _ => break,
+            _ => {
+                out.push_str(&rest[..scheme_end + 3]);
+                rest = after;
+            }
         }
     }
     out.push_str(rest);
