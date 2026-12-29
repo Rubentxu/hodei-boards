@@ -616,7 +616,13 @@ fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, RemoteError> {
         if size == 0 {
             return Ok(out);
         }
-        if rest.len() < size + 2 {
+        // Checked arithmetic: a hostile size such as
+        // 0xffffffffffffffff must be a typed error, never an
+        // overflow panic.
+        let Some(chunk_end) = size.checked_add(2) else {
+            return Err(malformed());
+        };
+        if rest.len() < chunk_end {
             return Err(RemoteError::ServerError(
                 "truncated chunked response from server".to_string(),
             ));
@@ -627,6 +633,20 @@ fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, RemoteError> {
             return Err(malformed());
         }
         rest = &rest[2..];
+    }
+}
+
+/// Replaces every occurrence of the resolved credential in
+/// server-controlled text. A hostile server can echo the bearer
+/// token back in an error body or a malformed header; errors are
+/// printed to stderr and captured in logs, so the credential must
+/// never reach them. Redaction runs on the full text before any
+/// excerpt truncation, so no fragment of the token survives.
+fn redact_token(text: &str, token: &str) -> String {
+    if token.is_empty() {
+        text.to_string()
+    } else {
+        text.replace(token, "[redacted]")
     }
 }
 
@@ -644,9 +664,12 @@ impl HttpResponse {
             .map(|(_, value)| value.as_str())
     }
 
-    fn excerpt(&self) -> String {
+    /// One-line excerpt with the resolved credential redacted
+    /// before truncation (see [`redact_token`]).
+    fn excerpt_redacting(&self, token: &str) -> String {
         let text = String::from_utf8_lossy(&self.body);
-        let single_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let redacted = redact_token(&text, token);
+        let single_line = redacted.split_whitespace().collect::<Vec<_>>().join(" ");
         single_line.chars().take(160).collect()
     }
 }
@@ -849,8 +872,9 @@ impl RemoteClient {
             None => negotiate_protocol(None).map(|_| ()),
             Some(raw) => {
                 let reported: u32 = raw.trim().parse().map_err(|_| {
+                    let safe = redact_token(raw, &self.token);
                     RemoteError::IncompatibleProtocol(format!(
-                        "server sent a malformed {PROTOCOL_HEADER} header {raw:?}"
+                        "server sent a malformed {PROTOCOL_HEADER} header {safe:?}"
                     ))
                 })?;
                 negotiate_protocol(Some(reported)).map(|_| ())
@@ -860,7 +884,7 @@ impl RemoteClient {
 
     fn ensure_success(&self, response: &HttpResponse, what: &str) -> Result<(), RemoteError> {
         self.check_protocol(response)?;
-        let excerpt = response.excerpt();
+        let excerpt = response.excerpt_redacting(&self.token);
         let suffix = if excerpt.is_empty() {
             String::new()
         } else {
@@ -950,13 +974,16 @@ impl RemoteClient {
 }
 
 fn parse_response(raw: &[u8]) -> Result<HttpResponse, RemoteError> {
-    let text = String::from_utf8_lossy(raw);
-    let Some(header_end) = text.find("\r\n\r\n") else {
+    // Split headers/body on the raw bytes. Lossy-text offsets do
+    // not map back to raw offsets (invalid UTF-8 expands to
+    // multi-byte replacement characters), so indexing the raw
+    // buffer with a text offset could panic or slice wrongly.
+    let Some(header_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
         return Err(RemoteError::ServerError(
             "malformed HTTP response from server".to_string(),
         ));
     };
-    let head = &text[..header_end];
+    let head = String::from_utf8_lossy(&raw[..header_end]);
     let mut lines = head.lines();
     let status_line = lines.next().unwrap_or_default();
     let status: u16 = status_line
@@ -1714,7 +1741,7 @@ mod tests {
         let plain: &[u8] = b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 12\r\n\r\nunauthorized";
         let parsed = parse_response(plain).expect("plain");
         assert_eq!(parsed.status, 401);
-        assert_eq!(parsed.excerpt(), "unauthorized");
+        assert_eq!(parsed.excerpt_redacting(""), "unauthorized");
         assert!(parse_response(b"garbage").is_err());
     }
 
@@ -1786,5 +1813,74 @@ mod tests {
             .await
             .expect("within-limit response");
         assert_eq!(body, vec![b'y'; 16]);
+    }
+
+    #[test]
+    fn hostile_chunked_size_and_invalid_utf8_headers_are_typed_not_panics() {
+        // Chunk size 0xffffffffffffffff: checked arithmetic must
+        // turn this into a typed error, never an overflow panic.
+        let extreme: &[u8] = b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\nffffffffffffffff\r\nxxxx\r\n0\r\n\r\n";
+        let error = match parse_response(extreme) {
+            Ok(_) => panic!("extreme chunk size must fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code(), "REMOTE_SERVER_ERROR");
+        assert!(error.to_string().contains("malformed"), "{error}");
+
+        // Declared chunk longer than the body: truncated, typed.
+        let truncated: &[u8] = b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nab";
+        let error = match parse_response(truncated) {
+            Ok(_) => panic!("truncated chunk must fail"),
+            Err(error) => error,
+        };
+        assert_eq!(error.code(), "REMOTE_SERVER_ERROR");
+        assert!(error.to_string().contains("truncated"), "{error}");
+
+        // Invalid UTF-8 in headers expands under lossy decoding;
+        // the body split must use raw byte offsets regardless.
+        let mut raw: Vec<u8> = b"HTTP/1.1 401 Unauthorized\r\nx-junk: ".to_vec();
+        raw.extend_from_slice(&[0xff, 0xfe, 0x80]);
+        raw.extend_from_slice(b"\r\n\r\n{\"error\":\"nope\"}");
+        let parsed = parse_response(&raw).expect("invalid UTF-8 headers still parse");
+        assert_eq!(parsed.status, 401);
+        assert_eq!(parsed.body, b"{\"error\":\"nope\"}");
+    }
+
+    #[test]
+    fn ensure_success_redacts_token_echoed_by_hostile_server() {
+        let token = "synthetic-token";
+        let client = RemoteClient::with_token(sample_profile(), token.to_string()).expect("client");
+
+        // Token echoed in an error body: redacted before excerpting.
+        let echoed = HttpResponse {
+            status: 401,
+            headers: vec![(PROTOCOL_HEADER.to_string(), "1".to_string())],
+            body: format!("denied: {token} / {token}").into_bytes(),
+        };
+        let error = client
+            .ensure_success(&echoed, "project probe")
+            .expect_err("401 must fail");
+        assert_eq!(error.code(), "REMOTE_UNAUTHENTICATED");
+        assert!(
+            !error.to_string().contains(token),
+            "token must never reach stderr/logs: {error}"
+        );
+        assert!(error.to_string().contains("[redacted]"), "{error}");
+
+        // Token echoed inside a malformed protocol header value.
+        let bad_header = HttpResponse {
+            status: 200,
+            headers: vec![(PROTOCOL_HEADER.to_string(), format!("banana-{token}"))],
+            body: b"{}".to_vec(),
+        };
+        let error = client
+            .ensure_success(&bad_header, "project probe")
+            .expect_err("malformed header must fail");
+        assert_eq!(error.code(), "REMOTE_PROTOCOL_INCOMPATIBLE");
+        assert!(
+            !error.to_string().contains(token),
+            "token must never reach stderr/logs: {error}"
+        );
+        assert!(error.to_string().contains("[redacted]"), "{error}");
     }
 }

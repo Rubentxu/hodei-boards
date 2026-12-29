@@ -793,3 +793,106 @@ async fn oversized_response_from_hostile_server_fails_closed() {
     assert_marker_unchanged(&marker);
     server.join().expect("hostile server thread");
 }
+
+/// Hostile-echo negatives (review): a loopback server that echoes
+/// the presented token in a malformed protocol header, in an error
+/// body behind invalid-UTF-8 headers, and that answers chunked
+/// with an extreme size. Every failure must be typed, panic-free,
+/// free of the raw token, and must not write locally.
+#[tokio::test]
+async fn hostile_echo_invalid_utf8_and_extreme_chunk_never_leak_or_panic() {
+    use std::io::{Read as _, Write as _};
+
+    // Response 1: malformed protocol header echoing the token.
+    let first: Vec<u8> = format!(
+        "HTTP/1.1 200 OK\r\nx-hodei-boards-protocol: banana-{ALICE_TOKEN}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+    )
+    .into_bytes();
+    // Response 2: invalid UTF-8 header bytes, 401 body echoing token.
+    let mut second: Vec<u8> = b"HTTP/1.1 401 Unauthorized\r\nx-junk: ".to_vec();
+    second.extend_from_slice(&[0xff, 0xfe, 0x80]);
+    second.extend_from_slice(b"\r\nconnection: close\r\n\r\n");
+    second.extend_from_slice(format!("denied token={ALICE_TOKEN}").as_bytes());
+    // Response 3: chunked with extreme declared size.
+    let third: Vec<u8> =
+        b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\nffffffffffffffff\r\nxxxx\r\n0\r\n\r\n"
+            .to_vec();
+    let responses = [first, second, third];
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind hostile listener");
+    let port = listener.local_addr().expect("hostile addr").port();
+    let server = std::thread::spawn(move || {
+        for response in &responses {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            // Drain the probe request head (best effort, bounded).
+            let mut sink = [0u8; 8192];
+            let mut got: Vec<u8> = Vec::new();
+            loop {
+                match stream.read(&mut sink) {
+                    Ok(0) | Err(_) => break,
+                    Ok(count) => {
+                        got.extend_from_slice(&sink[..count]);
+                        if got.len() >= 8192 || got.windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                }
+            }
+            let _ = stream.write_all(response);
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        }
+    });
+
+    let marker = marker_project("echo-marker");
+    let profile = RemoteProfile {
+        name: "hostile-echo".to_string(),
+        server: format!("http://127.0.0.1:{port}"),
+        account: "acme".to_string(),
+        source: "src-main".to_string(),
+        project_id: "proj-main".to_string(),
+        ca_cert: None,
+        token_digest: sha256_hex(ALICE_TOKEN.as_bytes()),
+        credential: CredentialRef::Store,
+    };
+    let client =
+        RemoteClient::with_token(profile, ALICE_TOKEN.to_string()).expect("hostile client");
+
+    let error = client
+        .view_task("TASK-1")
+        .await
+        .expect_err("malformed echoed header must fail");
+    assert_eq!(error.code(), "REMOTE_PROTOCOL_INCOMPATIBLE", "{error}");
+    assert!(
+        !error.to_string().contains(ALICE_TOKEN),
+        "token must never reach errors: {error}"
+    );
+    assert!(error.to_string().contains("[redacted]"), "{error}");
+    assert_marker_unchanged(&marker);
+
+    let error = client
+        .view_task("TASK-1")
+        .await
+        .expect_err("401 echo must fail without panic");
+    assert_eq!(error.code(), "REMOTE_UNAUTHENTICATED", "{error}");
+    assert!(
+        !error.to_string().contains(ALICE_TOKEN),
+        "token must never reach errors: {error}"
+    );
+    assert_marker_unchanged(&marker);
+
+    let error = client
+        .view_task("TASK-1")
+        .await
+        .expect_err("extreme chunk size must fail without panic");
+    assert_eq!(error.code(), "REMOTE_SERVER_ERROR", "{error}");
+    assert!(
+        !error.to_string().contains(ALICE_TOKEN),
+        "token must never reach errors: {error}"
+    );
+    assert_marker_unchanged(&marker);
+
+    server.join().expect("hostile server thread");
+}
