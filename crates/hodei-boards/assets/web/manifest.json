@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7510059,
-      "built_name": "chunk-gq6hsktz.js",
-      "built_sha256": "b2c1c6b2ddd7c149e81058eb8e1e02ec24dfae23bb4b1442332036c284256ead",
+      "built_bytes": 7510410,
+      "built_name": "chunk-bbg42gs7.js",
+      "built_sha256": "c19dbe00d146772e3ae8e2f222772acbd9f4e55b120a7e711649e7650642a027",
       "byte_identical": true,
-      "embedded_bytes": 7510059,
-      "embedded_sha256": "b2c1c6b2ddd7c149e81058eb8e1e02ec24dfae23bb4b1442332036c284256ead",
+      "embedded_bytes": 7510410,
+      "embedded_sha256": "c19dbe00d146772e3ae8e2f222772acbd9f4e55b120a7e711649e7650642a027",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 133804,
+      "oracle_ref_delta_bytes": 134155,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 444379,
-      "built_name": "chunk-t3fp3bqv.css",
-      "built_sha256": "7bb109ededdba401e54d5700d7005ca20873cff25564a872ff6eac74ac1d025f",
+      "built_bytes": 444389,
+      "built_name": "chunk-4rq95das.css",
+      "built_sha256": "2e12ac4de251fcb98f7a08aaebbc07123b8492cc8105403a1e3dd4ef9788c5fe",
       "byte_identical": true,
-      "embedded_bytes": 444379,
-      "embedded_sha256": "7bb109ededdba401e54d5700d7005ca20873cff25564a872ff6eac74ac1d025f",
+      "embedded_bytes": 444389,
+      "embedded_sha256": "2e12ac4de251fcb98f7a08aaebbc07123b8492cc8105403a1e3dd4ef9788c5fe",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1198,9 +1198,14 @@
       "bytes": 1178,
       "file": "0036-fix-web-iguala-interbloques-alto-de-fecha-y-placeholder-de-la-ficha-HDB-314.patch",
       "sha256": "9c1fb85b84f8195d2bfd34c4836f5d9eed070e3a6fd927b7477a38c938249c82"
+    },
+    {
+      "bytes": 2306,
+      "file": "0037-fix-web-escape-tras-el-conflicto-y-pie-a-14px-del-cuerpo-en-la-ficha-HDB-314.patch",
+      "sha256": "6ce74336d4dd750725ca309ab6e25ff895209d30daecc0b5f180a46db4cc2736"
     }
   ],
-  "patches_count": 36,
+  "patches_count": 37,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -489,7 +489,7 @@ por `studio-board.css` y la fila de resumen compartida.
 
 ## Marco de ficha Studio (HDB-314 / R9-07)
 
-Los parches `0031` a `0036` entregan el marco de ficha sobre la superficie
+Los parches `0031` a `0037` entregan el marco de ficha sobre la superficie
 de colección de HDB-311 sin duplicar el motor: con la navegación Studio
 activa, abrir una tarea o crear una («Nueva tarea», «Nuevo borrador»)
 muestra una hoja ancha (`min(980px, 100%)`, cabecera fija con
@@ -516,18 +516,18 @@ otra) y no añade paquetes al grafo JS. Los estilos viven en
 el prototipo del kit externo R9 y Rust conserva la autoridad de datos,
 estados y revisiones.
 
-Con la serie `0001..0036`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0037`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 510 059 | `b2c1c6b2ddd7c149e81058eb8e1e02ec24dfae23bb4b1442332036c284256ead` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 444 379 | `7bb109ededdba401e54d5700d7005ca20873cff25564a872ff6eac74ac1d025f` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 510 410 | `c19dbe00d146772e3ae8e2f222772acbd9f4e55b120a7e711649e7650642a027` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 444 389 | `2e12ac4de251fcb98f7a08aaebbc07123b8492cc8105403a1e3dd4ef9788c5fe` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 133 804 bytes sobre la referencia fijada (7 510 059 frente a
-7 376 255), correspondientes a la serie completa `0001..0036`; el CSS
-crece 5 078 bytes sobre la serie de HDB-311 (444 379 frente a 439 301)
+El JS crece 134 155 bytes sobre la referencia fijada (7 510 410 frente a
+7 376 255)  correspondientes a la serie completa `0001..0037`; el CSS
+crece 5 088 bytes sobre la serie de HDB-311 (444 389 frente a 439 301)
 por `studio-task.css`.
 
 ## Avisos transitivos del grafo JS (HDB-277)
