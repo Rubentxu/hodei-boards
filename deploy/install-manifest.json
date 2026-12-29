@@ -1,7 +1,8 @@
 {
-  "manifestVersion": 1,
+  "manifestVersion": 2,
   "product": "hodei-boards",
   "version": "0.1.0",
+  "discoverySchemaVersion": 1,
   "profile": "partial",
   "fullParityClaimed": false,
   "parityNote": "Perfil parcial instalable. La paridad completa con Backlog.md y su certificación corresponden a PAR-20 (HDB-28); este manifiesto no la afirma ni la hereda.",
@@ -19,6 +20,96 @@
     "factory": false,
     "graph": false
   },
+  "profiles": [
+    {
+      "id": "local",
+      "channel": "candidate",
+      "version": "0.1.0",
+      "destination": {
+        "kind": "local-prefix",
+        "installer": "packaging/install.sh"
+      },
+      "networkRequirement": "none",
+      "requiredCapabilities": [
+        "browserApi",
+        "embeddedClient",
+        "mcpStdio"
+      ],
+      "optionalCapabilities": [],
+      "artifacts": [
+        {
+          "kind": "binary",
+          "descriptor": "packaging/install.sh",
+          "sha256": "1c3cabf541254e51fb52da2307c5345c3f6ee3fc67763f5b68b91ba92b1fba7d"
+        },
+        {
+          "kind": "completions",
+          "descriptor": "crates/hodei-boards/assets/completions",
+          "sha256": "a336035f27b765a7a5ed6e9ba93ae09cd8de7eb9a9ed6170606dc10f3255a82c"
+        }
+      ]
+    },
+    {
+      "id": "private",
+      "channel": "candidate",
+      "version": "0.1.0",
+      "destination": {
+        "kind": "kubernetes-private",
+        "installer": "deploy/helm/hodei-boards"
+      },
+      "networkRequirement": "cluster-internal",
+      "requiredCapabilities": [
+        "browserApi",
+        "embeddedClient"
+      ],
+      "optionalCapabilities": [
+        "operator"
+      ],
+      "artifacts": [
+        {
+          "kind": "helm-chart",
+          "descriptor": "deploy/helm/hodei-boards",
+          "sha256": "ca34736add5dbb7114b42535ec24db4c82b27dff712809cd30d79995a5b549ff"
+        },
+        {
+          "kind": "oci-image",
+          "descriptor": "deploy/oci/Dockerfile.runtime",
+          "sha256": "6a7bca61ac6b0f57fcc6275af26f83d16da15336a3b02855b6c22c0daf6aa666"
+        }
+      ]
+    },
+    {
+      "id": "team",
+      "channel": "dev",
+      "version": "0.1.0",
+      "destination": {
+        "kind": "kubernetes-team",
+        "installer": "deploy/helm/hodei-boards"
+      },
+      "networkRequirement": "public-tls",
+      "requiredCapabilities": [
+        "browserApi",
+        "embeddedClient",
+        "hostedHttpServer",
+        "hostedPostgresServer"
+      ],
+      "optionalCapabilities": [
+        "operator"
+      ],
+      "artifacts": [
+        {
+          "kind": "helm-chart",
+          "descriptor": "deploy/helm/hodei-boards",
+          "sha256": "ca34736add5dbb7114b42535ec24db4c82b27dff712809cd30d79995a5b549ff"
+        },
+        {
+          "kind": "oci-image",
+          "descriptor": "deploy/oci/Dockerfile.runtime",
+          "sha256": "6a7bca61ac6b0f57fcc6275af26f83d16da15336a3b02855b6c22c0daf6aa666"
+        }
+      ]
+    }
+  ],
   "persistence": {
     "localProfile": "SQLite (.hodei-boards/operational-state/execution.db: journal HST-02, solicitudes/recibos INT-01, outbox de auditoría, leases y proyecciones) + árbol backlog/ (fuente canónica, claims .locks, evidencia .evidence, propuestas .proposals)",
     "hostedProfile": "PostgreSQL tras la feature hosted-postgres (mismo contrato OperationStore); respaldo con pg_dump/pg_restore",
