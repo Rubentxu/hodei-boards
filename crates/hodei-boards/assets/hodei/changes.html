@@ -5,23 +5,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hodei Boards · Revisar cambios propuestos</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;margin:1.5rem;color:#1b1b1b;background:#fafafa}
+*,*::before,*::after{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;margin:1.5rem;color:#1b1b1b;background:#fafafa;line-height:1.45;overflow-wrap:anywhere}
+h1{font-size:clamp(1.35rem,5vw,2rem);line-height:1.2;margin:0 0 .5rem}
 header{margin-bottom:1rem}
-pre{background:#111;color:#eee;padding:.75rem;overflow:auto;max-height:16rem;white-space:pre-wrap;border-radius:4px}
-.item{border:1px solid #ccc;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#fff}
-.conflict{border:2px solid #b00020;background:#fff5f5}
-.columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.75rem}
-button{margin-right:.5rem;padding:.35rem .8rem}
-textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
+main,header,section,article,.item,.conflict,.compare-box,.columns>*,.draft-actions,.inline-confirm{min-width:0;max-width:100%}
+p,h2,h3,h4,label,code,.meta,.draft-badge,.state-confirmed,.state-rejected,.state-failed,.state-indeterminate{overflow-wrap:anywhere;word-break:break-word}
+.toolbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.75rem}
+.actor-field{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;max-width:100%;min-width:0;flex:1 1 12rem}
+.actor-field input{flex:1 1 8rem;min-width:0;max-width:100%;padding:.35rem .5rem;font:inherit;border:1px solid #595959;border-radius:4px;background:#fff;color:#1b1b1b}
+pre{background:#111;color:#f5f5f5;padding:.75rem;overflow:auto;max-width:100%;max-height:16rem;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;border-radius:4px;margin:.25rem 0 0}
+.item{border:1px solid #bbb;border-radius:6px;padding:1rem;margin-bottom:1rem;background:#fff}
+.conflict{border:2px solid #b00020;background:#fff5f5;padding:.75rem;border-radius:6px;margin:.75rem 0}
+.columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.75rem;margin:.5rem 0}
+.version-col{min-width:0;display:flex;flex-direction:column;gap:.25rem}
+.version-col h4{margin:0;font-size:.95rem;color:#1b1b1b}
+button{margin:0;padding:.4rem .8rem;max-width:100%;font:inherit;border:1px solid #595959;border-radius:4px;background:#f2f2f2;color:#1b1b1b;cursor:pointer;overflow-wrap:anywhere}
+button:hover{background:#e6e6e6}
+:focus-visible{outline:3px solid #0b57d0;outline-offset:2px}
+textarea{width:100%;max-width:100%;min-width:0;min-height:8rem;padding:.5rem;font-family:ui-monospace,monospace;font-size:.95rem;border:1px solid #595959;border-radius:4px;color:#1b1b1b;background:#fff;margin-top:.25rem}
+.draft-label{display:block;font-weight:600;margin-top:.75rem}
 .state-confirmed{color:#046a38;font-weight:600}
 .state-rejected,.state-failed,.state-indeterminate{color:#b00020;font-weight:600}
-.meta{font-size:.85rem;color:#555}
-.draft-badge{display:inline-block;margin:.25rem 0;padding:.15rem .45rem;font-size:.8rem;background:#fff8e1;border:1px solid #d49b00;color:#5d4000;border-radius:4px}
-.decision-bar{border:2px solid #d49b00;background:#fffdf2;border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem}
+.meta{font-size:.875rem;color:#4a4a4a}
+.draft-badge{display:inline-block;margin:.25rem 0;padding:.2rem .5rem;font-size:.85rem;background:#fff8e1;border:1px solid #9c6f00;color:#4d3500;border-radius:4px;max-width:100%}
+.draft-badge[hidden],button[hidden]{display:none}
+.decision-bar{border:2px solid #9c6f00;background:#fffdf2;border-radius:6px;padding:.75rem 1rem;margin-bottom:1rem}
 .decision-bar[hidden]{display:none}
-.compare-box{border:2px solid #b06000;background:#fff8ef;border-radius:6px;padding:.75rem;margin:.75rem 0}
+.compare-box{border:2px solid #9a4f00;background:#fff8ef;border-radius:6px;padding:.75rem;margin:.75rem 0}
 .draft-actions{margin-top:.5rem;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.inline-confirm{display:inline-flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.25rem .5rem;border:1px solid #b00020;background:#fff5f5;border-radius:4px;font-size:.85rem}
+.inline-confirm{display:inline-flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.35rem .5rem;border:1px solid #b00020;background:#fff5f5;border-radius:4px;font-size:.875rem;max-width:100%}
+#summary{margin-bottom:.75rem;padding:.5rem .75rem;border-radius:4px;background:#fff;border:1px solid #d4d4d4}
+@media (max-width:30rem){
+  body{margin:.5rem}
+  .item{padding:.75rem}
+  .conflict,.compare-box,.decision-bar{padding:.6rem}
+  .columns{grid-template-columns:1fr}
+  .toolbar{flex-direction:column;align-items:stretch}
+  .actor-field{flex:1 1 auto;width:100%}
+  .toolbar button,.draft-actions button{width:100%;text-align:center}
+}
 </style>
 </head>
 <body>
@@ -29,14 +52,16 @@ textarea{width:100%;min-height:8rem;font-family:ui-monospace,monospace}
 <header>
 <h1>Revisar y aplicar cambios propuestos</h1>
 <p class="meta">Capacidad Hodei <code>hodei-boards/change-proposal@1</code>. El lote del perfil Backlog conserva su contrato original. Un diff no concede permisos y no hay transacción distribuida: cada elemento reporta su propio recibo.</p>
-<label>Actor local: <input id="actor" data-testid="actor" value="local"></label>
+<div class="toolbar" role="toolbar" aria-label="Acciones de revisión">
+<span class="actor-field"><label for="actor">Actor local:</label><input id="actor" data-testid="actor" value="local"></span>
 <button id="reload" data-testid="reload" type="button">Releer</button>
 <button id="redo" data-testid="redo" type="button">Rehacer propuesta</button>
 <button id="apply" data-testid="apply" type="button">Aplicar</button>
+</div>
 </header>
-<section id="pending-decision" class="decision-bar" data-testid="pending-drafts-decision" role="alertdialog" aria-live="assertive" hidden></section>
-<section id="summary" data-testid="summary" aria-live="polite">Sin efectos aplicados.</section>
-<section id="items" data-testid="items"></section>
+<section id="pending-decision" class="decision-bar" data-testid="pending-drafts-decision" role="alertdialog" aria-label="Decisión sobre borradores locales pendientes" aria-live="assertive" hidden></section>
+<section id="summary" data-testid="summary" role="status" aria-live="polite" aria-atomic="true">Sin efectos aplicados.</section>
+<section id="items" data-testid="items" aria-label="Tareas propuestas para revisar"></section>
 </main>
 <script src="/hodei/changes.js"></script>
 </body>

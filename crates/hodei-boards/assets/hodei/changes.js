@@ -21,6 +21,12 @@
 
   var DRAFT_PREFIX = 'hodei-boards:change-draft:v1:';
   var FOCUS_PREFIX = 'hodei-boards:change-focus:v1:';
+  var domIdCounter = 0;
+
+  function nextId(prefix) {
+    domIdCounter += 1;
+    return 'hodei-' + prefix + '-' + domIdCounter;
+  }
 
   function storageGet(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
@@ -296,47 +302,70 @@
     keepBtn.focus();
   }
 
+  function renderVersionColumns(entries, taskId) {
+    var cols = el('div', 'columns');
+    cols.setAttribute('role', 'group');
+    cols.setAttribute('aria-label', 'Comparación de tres versiones para ' + taskId);
+    entries.forEach(function (entry) {
+      var col = el('section', 'version-col');
+      var headingId = nextId('ver-h');
+      var headingText = entry[2] ? (entry[0] + ' (' + entry[2] + ')') : entry[0];
+      var heading = el('h4', null, headingText);
+      heading.id = headingId;
+      col.setAttribute('aria-labelledby', headingId);
+      var pre = el('pre', null, entry[1] || '(sin cambios)');
+      pre.setAttribute('tabindex', '0');
+      pre.setAttribute('aria-labelledby', headingId);
+      col.appendChild(heading);
+      col.appendChild(pre);
+      cols.appendChild(col);
+    });
+    return cols;
+  }
+
   function renderConflict(item) {
     var conflict = item.conflict;
     if (!conflict) return null;
     var box = el('div', 'conflict');
-    box.appendChild(el('p', 'state-rejected', conflict.code + ': la tarea cambió tras la previsualización'));
-    var cols = el('div', 'columns');
-    [['Original', conflict.original], ['Propuesta', conflict.proposed], ['Vigente', conflict.current]].forEach(function (entry) {
-      var col = document.createElement('div');
-      col.appendChild(el('h4', null, entry[0]));
-      col.appendChild(el('pre', null, entry[1]));
-      cols.appendChild(col);
-    });
-    box.appendChild(cols);
-    box.appendChild(el('p', 'meta',
+    box.setAttribute('role', 'alert');
+    var headingId = nextId('conflict-h');
+    var heading = el('p', 'state-rejected', conflict.code + ': la tarea cambió tras la previsualización');
+    heading.id = headingId;
+    box.setAttribute('aria-labelledby', headingId);
+    box.appendChild(heading);
+    box.appendChild(renderVersionColumns([
+      ['Original', conflict.original, conflict.expectedRevision || ''],
+      ['Propuesta', conflict.proposed, ''],
+      ['Vigente', conflict.current, conflict.currentRevision || '']
+    ], item.taskId || conflict.taskId || 'tarea'));
+    var meta = el('p', 'meta',
       'revisión esperada ' + conflict.expectedRevision + ' · revisión vigente ' + conflict.currentRevision +
       ' · candidato preservado: ' + (conflict.preservedCandidate ? 'sí' : 'no') +
-      ' · se puede rehacer: ' + (conflict.canRedo ? 'sí' : 'no')));
+      ' · se puede rehacer: ' + (conflict.canRedo ? 'sí' : 'no'));
+    meta.id = nextId('conflict-meta');
+    box.setAttribute('aria-describedby', meta.id);
+    box.appendChild(meta);
     return box;
   }
 
   function renderRevisionCompare(item, draft, isCurrentMismatch, onUseDraft, onDiscardDraft) {
     var box = el('div', 'compare-box');
+    box.setAttribute('role', 'region');
     box.setAttribute('data-testid', 'draft-revision-compare');
     box.setAttribute('data-revision-mismatch', 'true');
     box.setAttribute('data-task-id', item.taskId);
-    var heading = isCurrentMismatch
+    var headingId = nextId('compare-h');
+    var heading = el('p', 'state-rejected', isCurrentMismatch
       ? 'Cambio de revisión detectado: compara tu borrador local (revisión ' + draft.baseRevision + ') con la vigente (' + item.currentRevision + ') antes de decidir.'
-      : 'Existe un borrador previo de otra revisión (' + draft.baseRevision + '). Compara antes de incorporarlo a la revisión esperada (' + item.expectedRevision + ').';
-    box.appendChild(el('p', 'state-rejected', heading));
-    var cols = el('div', 'columns');
-    [
-      ['Borrador local (' + draft.baseRevision + ')', draft.content],
-      ['Propuesta (' + item.expectedRevision + ')', baselineContent(item)],
-      ['Vigente (' + item.currentRevision + ')', item.current || '(sin cambios)']
-    ].forEach(function (entry) {
-      var col = document.createElement('div');
-      col.appendChild(el('h4', null, entry[0]));
-      col.appendChild(el('pre', null, entry[1]));
-      cols.appendChild(col);
-    });
-    box.appendChild(cols);
+      : 'Existe un borrador previo de otra revisión (' + draft.baseRevision + '). Compara antes de incorporarlo a la revisión esperada (' + item.expectedRevision + ').');
+    heading.id = headingId;
+    box.setAttribute('aria-labelledby', headingId);
+    box.appendChild(heading);
+    box.appendChild(renderVersionColumns([
+      ['Borrador local', draft.content, draft.baseRevision],
+      ['Propuesta', baselineContent(item), item.expectedRevision],
+      ['Vigente', item.current || '(sin cambios)', item.currentRevision]
+    ], item.taskId));
 
     var actions = el('div', 'draft-actions');
     if (!isCurrentMismatch && onUseDraft) {
@@ -396,23 +425,29 @@
 
     lastItems.forEach(function (item) {
       var section = el('article', 'item' + (item.conflict ? ' conflict' : ''));
+      var titleId = nextId('task-title');
+      var metaId = nextId('task-meta');
+      var badgeId = nextId('task-badge');
+      var editorId = nextId('task-editor');
       section.setAttribute('data-testid', 'change-item');
       section.setAttribute('data-task-id', item.taskId);
-      section.appendChild(el('h3', null, item.taskId));
-      section.appendChild(el('p', 'meta',
+      section.setAttribute('aria-labelledby', titleId);
+      var title = el('h3', null, item.taskId);
+      title.id = titleId;
+      section.appendChild(title);
+      var meta = el('p', 'meta',
         'esperada ' + item.expectedRevision + ' · vigente ' + item.currentRevision +
         ' · propuesta ' + (item.proposedRevision || '(sin cambios)') +
-        ' · campos: ' + (item.changedFields || []).join(', ')));
+        ' · campos: ' + (item.changedFields || []).join(', '));
+      meta.id = metaId;
+      section.appendChild(meta);
       var conflictBox = renderConflict(item);
       if (conflictBox) section.appendChild(conflictBox);
-      var cols = el('div', 'columns');
-      [['Original', item.original], ['Propuesta', item.proposed], ['Vigente', item.current]].forEach(function (entry) {
-        var col = document.createElement('div');
-        col.appendChild(el('h4', null, entry[0]));
-        col.appendChild(el('pre', null, entry[1] || '(sin cambios)'));
-        cols.appendChild(col);
-      });
-      section.appendChild(cols);
+      section.appendChild(renderVersionColumns([
+        ['Original', item.original, item.expectedRevision || 'sin revisión'],
+        ['Propuesta', item.proposed, item.proposedRevision || 'sin cambios'],
+        ['Vigente', item.current, item.currentRevision || 'sin revisión']
+      ], item.taskId));
 
       var base = baselineContent(item);
       var savedDraft = readDraft(currentBinding, item.taskId, item.expectedRevision);
@@ -421,6 +456,9 @@
       var otherDrafts = findOtherRevisionDrafts(currentBinding, item.taskId, item.expectedRevision);
 
       var badge = el('span', 'draft-badge');
+      badge.id = badgeId;
+      badge.setAttribute('role', 'status');
+      badge.setAttribute('aria-live', 'polite');
       badge.setAttribute('data-testid', 'change-item-draft-status');
       badge.hidden = !isDirty;
       if (isDirty) {
@@ -454,20 +492,26 @@
         }));
       });
 
+      var editorLabel = el('label', 'draft-label', 'Borrador propuesto local para ' + item.taskId);
+      editorLabel.htmlFor = editorId;
+      editorLabel.setAttribute('for', editorId);
+
       var editor = el('textarea');
-      editor.setAttribute('aria-label', 'Borrador propuesto local');
+      editor.id = editorId;
+      editor.setAttribute('aria-describedby', metaId + ' ' + badgeId);
       editor.setAttribute('data-testid', 'change-item-draft');
       editor.setAttribute('data-task-id', item.taskId);
       editor.setAttribute('data-base-revision', item.expectedRevision || '');
       editor.value = isDirty ? savedDraft.content : base;
 
-      section.appendChild(el('label', null, 'Borrador propuesto local'));
+      section.appendChild(editorLabel);
       section.appendChild(badge);
       section.appendChild(editor);
 
       var actions = el('div', 'draft-actions');
       var save = el('button', null, 'Guardar borrador');
       save.setAttribute('data-testid', 'change-item-save-draft');
+      save.setAttribute('aria-label', 'Guardar borrador de ' + item.taskId);
       save.type = 'button';
       save.addEventListener('click', function () {
         api('/api/tasks/changes/draft', 'POST', {
@@ -480,6 +524,7 @@
 
       var discard = el('button', null, 'Descartar borrador');
       discard.setAttribute('data-testid', 'change-item-discard-draft');
+      discard.setAttribute('aria-label', 'Descartar borrador de ' + item.taskId);
       discard.type = 'button';
       discard.hidden = !isDirty;
 
@@ -504,6 +549,9 @@
 
       editor.addEventListener('input', syncDraftState);
       editor.addEventListener('focus', function () {
+        saveFocus(currentBinding, item.taskId, editor);
+      });
+      editor.addEventListener('blur', function () {
         saveFocus(currentBinding, item.taskId, editor);
       });
 
@@ -550,42 +598,90 @@
     restoreLastFocus();
   }
 
+  var HEX_64_RE = /^[0-9a-f]{64}$/i;
+
   function receiptConfirmed(entry) {
-    return entry && entry.state === 'confirmed' &&
+    return Boolean(entry && entry.state === 'confirmed' &&
       typeof entry.receiptId === 'string' && entry.receiptId.indexOf('rcpt-') === 0 &&
-      typeof entry.resultingRevision === 'string' && entry.resultingRevision.length === 64;
+      typeof entry.resultingRevision === 'string' && HEX_64_RE.test(entry.resultingRevision));
+  }
+
+  function effectiveReceiptState(entry) {
+    if (receiptConfirmed(entry)) return 'confirmed';
+    if (!entry || !entry.state || entry.state === 'confirmed') return 'indeterminate';
+    return entry.state;
   }
 
   function renderReceipt(data) {
     itemsRoot.textContent = '';
     var receipt = data.receipt || { items: [] };
-    (receipt.items || []).forEach(function (entry) {
+    var receiptItems = receipt.items || [];
+    var confirmedCount = 0;
+    var rejectedCount = 0;
+    var failedCount = 0;
+    var indeterminateCount = 0;
+
+    receiptItems.forEach(function (entry) {
       var section = el('article', 'item');
+      var titleId = nextId('rcpt-title');
+      var statusId = nextId('rcpt-status');
+      var metaId = nextId('rcpt-meta');
       section.setAttribute('data-testid', 'change-item');
-      section.appendChild(el('h3', null, entry.taskId));
-      if (receiptConfirmed(entry)) {
+      section.setAttribute('data-task-id', entry.taskId || '');
+      section.setAttribute('aria-labelledby', titleId);
+      section.setAttribute('aria-describedby', statusId + ' ' + metaId);
+
+      var title = el('h3', null, entry.taskId);
+      title.id = titleId;
+      section.appendChild(title);
+
+      var state = effectiveReceiptState(entry);
+      var statusEl;
+      if (state === 'confirmed') {
+        confirmedCount += 1;
         // A confirmation is only announced with a pertinent receipt:
         // state, receipt identity and resulting revision.
-        section.appendChild(el('p', 'state-confirmed',
+        statusEl = el('p', 'state-confirmed',
           'Confirmado · recibo ' + entry.receiptId + ' · revisión resultante ' + entry.resultingRevision +
-          (entry.reconciled ? ' (reconciliado por identidad de operación)' : '')));
+          (entry.reconciled ? ' (reconciliado por identidad de operación)' : ''));
+        statusEl.setAttribute('role', 'status');
       } else {
-        section.appendChild(el('p', 'state-' + entry.state,
-          (entry.state || 'desconocido') + (entry.code ? ' · ' + entry.code : '') + (entry.message ? ' · ' + entry.message : '')));
+        if (state === 'rejected') rejectedCount += 1;
+        else if (state === 'failed') failedCount += 1;
+        else indeterminateCount += 1;
+
+        var degraded = entry && entry.state === 'confirmed';
+        var code = degraded ? (entry.code || 'MISSING_RECEIPT_EVIDENCE') : entry.code;
+        var message = degraded
+          ? (entry.message || 'confirmación sin recibo válido ni revisión resultante')
+          : entry.message;
+        statusEl = el('p', 'state-' + state,
+          state + (code ? ' · ' + code : '') + (message ? ' · ' + message : ''));
+        statusEl.setAttribute('role', 'alert');
       }
-      section.appendChild(el('p', 'meta', 'operación ' + entry.operationId + ' · esperada ' + (entry.expectedRevision || '-')));
+      statusEl.id = statusId;
+      section.appendChild(statusEl);
+
+      var meta = el('p', 'meta', 'operación ' + (entry.operationId || '-') + ' · esperada ' + (entry.expectedRevision || '-'));
+      meta.id = metaId;
+      section.appendChild(meta);
       itemsRoot.appendChild(section);
     });
     (data.conflicts || []).forEach(function (conflict) {
       var section = el('article', 'item conflict');
+      var titleId = nextId('rcpt-conflict-title');
       section.setAttribute('data-testid', 'change-item');
-      section.appendChild(el('h3', null, conflict.taskId));
+      section.setAttribute('data-task-id', conflict.taskId || '');
+      section.setAttribute('aria-labelledby', titleId);
+      var title = el('h3', null, conflict.taskId);
+      title.id = titleId;
+      section.appendChild(title);
       section.appendChild(renderConflict({ conflict: conflict }));
       itemsRoot.appendChild(section);
     });
-    var counts = 'confirmados ' + receipt.confirmed + ' · rechazados ' + receipt.rejected +
-      ' · fallidos ' + receipt.failed + ' · indeterminados ' + receipt.indeterminate;
-    var allConfirmed = (receipt.items || []).length > 0 && (receipt.items || []).every(receiptConfirmed);
+    var counts = 'confirmados ' + confirmedCount + ' · rechazados ' + rejectedCount +
+      ' · fallidos ' + failedCount + ' · indeterminados ' + indeterminateCount;
+    var allConfirmed = receiptItems.length > 0 && receiptItems.every(receiptConfirmed);
     var remaining = listScopeDrafts(currentBinding).length;
     var suffix = remaining > 0
       ? ' · ' + remaining + ' borrador(es) local(es) sin preparar no se incluyeron en esta aplicación.'
