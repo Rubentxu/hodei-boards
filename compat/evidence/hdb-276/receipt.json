@@ -1,0 +1,67 @@
+{
+  "task": "HDB-276",
+  "milestone": "KUBE-02",
+  "pin": {
+    "fabric_repo": "https://github.com/Rubentxu/pipelinek-fabric",
+    "fabric_revision": "7f9da6bf505add115a3eb386b913135f66fbea59",
+    "proto_path_in_fabric": "adapters/control-api/proto/src/main/proto/fabric_control.proto",
+    "proto_path_in_boards": "crates/hodei-boards/proto/fabric_control.proto",
+    "proto_sha256": "812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+    "fabric_spdx": "AGPL-3.0-or-later"
+  },
+  "versions": {
+    "python": "Python 3.15.3",
+    "cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "git": "git version 2.56.1"
+  },
+  "verify_proto": {
+    "ok": true,
+    "lines": [
+      "boards proto: crates/hodei-boards/proto/fabric_control.proto",
+      "boards sha256: 812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+      "pinned sha256: 812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+      "fabric sha256 at 7f9da6bf505a: 812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+      "fabric inventory row: adapters/control-api/proto\tAGPL-3.0-or-later\tLICENSE",
+      "OK proto bytes match the pin"
+    ]
+  },
+  "check_base": {
+    "ok": true,
+    "lines": [
+      "cargo package --list: 410 entries",
+      "cargo package: no proto, no generated stubs",
+      "tracked files: no *.pb.rs generated stubs",
+      "git archive HEAD: 3121 entries",
+      "automatic tarball: no proto, no generated stubs",
+      "OK base lot excludes proto and generated code"
+    ]
+  },
+  "check_connector_repo_record": {
+    "allowed": false,
+    "lines": [
+      "record: /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/worktrees/hdb-276/legal/fabric-concession.md",
+      "decision: pending",
+      "route: none-approved",
+      "proto_sha256 (vendored): 812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56",
+      "BLOCKED connector publication:",
+      "  - decision is 'pending', not 'granted' (no holder decision recorded)",
+      "  - holder is empty (decision not attributable)",
+      "  - route 'none-approved' is not an approved route ('permissive-additional', 'agpl-approved')"
+    ],
+    "expected_in_pending_state": "blocked"
+  },
+  "synthetic_positive": {
+    "allowed": true,
+    "reasons": []
+  },
+  "synthetic_wrong_sha": {
+    "allowed": false,
+    "reasons": [
+      "proto_sha256 '0000000000000000000000000000000000000000000000000000000000000000' does not match the vendored proto bytes '812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56'"
+    ]
+  },
+  "fabric_repo_arg": "/var/mnt/DiscoAgentic/Proyectos/20-kotlin/pipelinek-platform/PipelinekFabric",
+  "legal_decision_state": "pending-human (no grant recorded)",
+  "mechanism_ok": true
+}
