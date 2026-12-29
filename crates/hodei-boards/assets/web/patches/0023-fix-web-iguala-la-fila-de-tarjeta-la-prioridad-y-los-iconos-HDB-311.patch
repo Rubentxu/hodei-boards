@@ -1,0 +1,228 @@
+From 7e0a7935cb8ddf4698afe6fb7d8c507b2a88a606 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:46:44 +0100
+Subject: [PATCH] fix(web): iguala la fila de tarjeta, la prioridad y los
+ iconos Lucide (HDB-311)
+
+---
+ src/web/components/TaskCard.tsx   | 22 ++++++------
+ src/web/components/TaskColumn.tsx | 21 ++++++++----
+ src/web/components/TasksPage.tsx  | 56 ++++++++++++++++---------------
+ src/web/styles/studio-board.css   |  2 +-
+ 4 files changed, 56 insertions(+), 45 deletions(-)
+
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 4660ab4..ad8879a 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -60,18 +60,18 @@ const STUDIO_PEOPLE = ['Ilargia', 'Ane', 'Mikel', 'Ada', 'Unai'];
+ 
+ const ListChecksIcon = () => (
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-    <path d="M3 17l2 2 4-4" />
+-    <path d="M3 7l2 2 4-4" />
+-    <path d="M13 6h8" />
++    <path d="M13 5h8" />
+     <path d="M13 12h8" />
+-    <path d="M13 18h8" />
++    <path d="M13 19h8" />
++    <path d="m3 17 2 2 4-4" />
++    <path d="m3 7 2 2 4-4" />
+   </svg>
+ );
+ 
+ const BookOpenIcon = () => (
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-    <path d="M12 7v14" />
+-    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
++    <path d="M12 5v16" />
++    <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
+   </svg>
+ );
+ 
+@@ -291,8 +291,10 @@ const TaskCard: React.FC<TaskCardProps> = ({
+         ? 'Falta respuesta'
+         : null;
+     const pillText = task.labels?.[0] || task.priority || '';
+-    const isWarmPriority = Boolean(task.priority) && (priorities?.length ? task.priority === priorities[0] : task.priority === 'Alta');
+-    const isCoolPriority = Boolean(task.priority) && priorities !== undefined && priorities.length > 1 && task.priority === priorities[priorities.length - 1];
++    const priorityLower = task.priority?.toLowerCase();
++    const isWarmPriority = Boolean(priorityLower) && (priorities?.length ? priorityLower === priorities[0].toLowerCase() : priorityLower === 'alta');
++    const isCoolPriority = Boolean(priorityLower) && priorities !== undefined && priorities.length > 1 && priorityLower === priorities[priorities.length - 1].toLowerCase();
++    const priorityDisplay = task.priority ? task.priority.charAt(0).toUpperCase() + task.priority.slice(1) : task.priority;
+     const pillClass = `studio-pill${isWarmPriority ? ' studio-pill-warm' : isCoolPriority ? ' studio-pill-cool' : ''}`;
+     const acCounts = acceptanceCriteriaProgress ?? { checked: 0, total: 0 };
+     const assigneeName = task.assignee?.[0] ?? '';
+@@ -315,7 +317,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+           }
+         }}
+         className="studio-flat"
+-        style={{ padding: '3px 7px', fontSize: '11.5px' }}
++        style={{ padding: '0px 6px', fontSize: '11px' }}
+       >
+         Move
+       </button>
+@@ -415,7 +417,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+         {studioVariant === 'board' && (
+           <>
+             <span className="studio-push">
+-              <small>{task.priority}</small>
++              <small>{priorityDisplay}</small>
+             </span>
+             {moveButton}
+           </>
+diff --git a/src/web/components/TaskColumn.tsx b/src/web/components/TaskColumn.tsx
+index 219ad8e..2f74b51 100644
+--- a/src/web/components/TaskColumn.tsx
++++ b/src/web/components/TaskColumn.tsx
+@@ -59,22 +59,29 @@ interface TaskColumnProps {
+ }
+ 
+ const LaneDashedIcon = () => (
+-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+-    <circle cx="12" cy="12" r="9" strokeDasharray="3.5 3" />
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++    <path d="M10.1 2.182a10 10 0 0 1 3.8 0" />
++    <path d="M13.9 21.818a10 10 0 0 1-3.8 0" />
++    <path d="M17.609 3.721a10 10 0 0 1 2.69 2.7" />
++    <path d="M2.182 13.9a10 10 0 0 1 0-3.8" />
++    <path d="M20.279 17.609a10 10 0 0 1-2.7 2.69" />
++    <path d="M21.818 10.1a10 10 0 0 1 0 3.8" />
++    <path d="M3.721 6.391a10 10 0 0 1 2.7-2.69" />
++    <path d="M6.391 20.279a10 10 0 0 1-2.69-2.7" />
+   </svg>
+ );
+ 
+ const LaneDotIcon = () => (
+-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
+-    <circle cx="12" cy="12" r="9" />
+-    <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++    <circle cx="12" cy="12" r="1" />
++    <circle cx="12" cy="12" r="10" />
+   </svg>
+ );
+ 
+ const LaneCheckIcon = () => (
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-    <circle cx="12" cy="12" r="9" />
+-    <path d="M8 12.5l2.5 2.5L16 9.5" />
++    <circle cx="12" cy="12" r="10" />
++    <path d="m16 9-5.5 5.5L8 12" />
+   </svg>
+ );
+ 
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 891ce4a..2004e09 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -66,64 +66,66 @@ const StudioPlusIcon = () => (
+ );
+ 
+ const StudioColumnsIcon = () => (
+-	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
+-		<rect x="3" y="4" width="4.5" height="16" rx="1" />
+-		<rect x="9.75" y="4" width="4.5" height="16" rx="1" />
+-		<rect x="16.5" y="4" width="4.5" height="16" rx="1" />
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<rect width="18" height="18" x="3" y="3" rx="2" />
++		<path d="M9 3v18" />
++		<path d="M15 3v18" />
+ 	</svg>
+ );
+ 
+ const StudioListIcon = () => (
+-	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+-		<path d="M9 6h11M9 12h11M9 18h11" />
+-		<circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none" />
+-		<circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none" />
+-		<circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none" />
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M3 5h.01" />
++		<path d="M3 12h.01" />
++		<path d="M3 19h.01" />
++		<path d="M8 5h13" />
++		<path d="M8 12h13" />
++		<path d="M8 19h13" />
+ 	</svg>
+ );
+ 
+ const StudioFlowIcon = () => (
+-	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" focusable="false">
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+ 		<circle cx="12" cy="18" r="3" />
+ 		<circle cx="6" cy="6" r="3" />
+ 		<circle cx="18" cy="6" r="3" />
+-		<path d="M18 9v1a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9" />
++		<path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9" />
+ 		<path d="M12 12v3" />
+ 	</svg>
+ );
+ 
+ const StudioLayersIcon = () => (
+ 	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-		<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+-		<path d="m2 17 10 5 10-5" />
+-		<path d="m2 12 10 5 10-5" />
++		<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
++		<path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
++		<path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+ 	</svg>
+ );
+ 
+ const StudioCircleCheckIcon = () => (
+ 	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-		<circle cx="12" cy="12" r="9" />
+-		<path d="m8.5 12.5 2.5 2.5 4.5-5" />
++		<circle cx="12" cy="12" r="10" />
++		<path d="m16 9-5.5 5.5L8 12" />
+ 	</svg>
+ );
+ 
+ const StudioSlidersIcon = () => (
+-	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+-		<line x1="21" x2="14" y1="4" y2="4" />
+-		<line x1="10" x2="3" y1="4" y2="4" />
+-		<line x1="21" x2="12" y1="12" y2="12" />
+-		<line x1="8" x2="3" y1="12" y2="12" />
+-		<line x1="21" x2="16" y1="20" y2="20" />
+-		<line x1="12" x2="3" y1="20" y2="20" />
+-		<line x1="14" x2="14" y1="2" y2="6" />
+-		<line x1="8" x2="8" y1="10" y2="14" />
+-		<line x1="16" x2="16" y1="18" y2="22" />
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M10 5H3" />
++		<path d="M12 19H3" />
++		<path d="M14 3v4" />
++		<path d="M16 17v4" />
++		<path d="M21 12h-9" />
++		<path d="M21 19h-5" />
++		<path d="M21 5h-7" />
++		<path d="M8 10v4" />
++		<path d="M8 12H3" />
+ 	</svg>
+ );
+ 
+ const StudioBookmarkIcon = () => (
+ 	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+-		<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
++		<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />
+ 	</svg>
+ );
+ 
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index 91deb8e..8cdc2ec 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -282,7 +282,7 @@
+ 	box-shadow: 0 4px 12px #5042ce14;
+ }
+ 
+-.studio-board-card-head {
++.studio-card-head {
+ 	display: flex;
+ 	align-items: center;
+ 	gap: 8px;
+-- 
+2.56.1
+

@@ -1,0 +1,26 @@
+From 9e1b684547e12062cf6eb5f16d519c4eeb319664 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:05:39 +0100
+Subject: [PATCH] fix(web): importa TASK_LAYOUT_PATHS en las pestanas Studio
+ (HDB-311)
+
+---
+ src/web/components/TasksPage.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 2004e09..bc5c8fb 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -24,7 +24,7 @@ import {
+ import { taskRouteOf } from "../lib/task-links.ts";
+ import type { TaskNesting } from "../lib/task-nesting.ts";
+ import { readTaskDensity, writeTaskDensity, type TaskDensity } from "../lib/task-density.ts";
+-import { readLaneMode, rememberLaneMode, rememberTaskLayout, type TaskLayout } from "../lib/task-view.ts";
++import { readLaneMode, rememberLaneMode, rememberTaskLayout, TASK_LAYOUT_PATHS, type TaskLayout } from "../lib/task-view.ts";
+ import Board from "./Board";
+ import CleanupModal from "./CleanupModal";
+ import { PageHeader } from "./PageHeader";
+-- 
+2.56.1
+

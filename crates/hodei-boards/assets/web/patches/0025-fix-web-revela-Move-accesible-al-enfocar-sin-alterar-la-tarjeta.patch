@@ -1,0 +1,65 @@
+From 59ffe24010458155ebf9308fb86b385cb554df93 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:53:12 +0100
+Subject: [PATCH] fix(web): revela Move accesible al enfocar sin alterar la
+ tarjeta (HDB-311)
+
+---
+ src/web/components/TaskCard.tsx |  2 +-
+ src/web/styles/studio-board.css | 27 +++++++++++++++++++++++++++
+ 2 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index a600c4d..7fc0cc1 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -316,7 +316,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             setIsMoveOpen(true);
+           }
+         }}
+-        className="studio-flat"
++        className="studio-flat studio-board-move-button"
+         style={{ padding: '0px 5px', fontSize: '10.5px' }}
+       >
+         Move
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index 560165b..03aaf8a 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -371,6 +371,33 @@
+ 	display: flex;
+ 	align-items: center;
+ 	gap: 8px;
++	position: relative;
++}
++
++.studio-card-head {
++	position: relative;
++}
++
++/* The accessible Move trigger stays in the tab order and the accessibility
++   tree in both layouts, but rests out of flow over the tile edge: the
++   prototype surface has no persistent Move button, so it is revealed on
++   hover, keyboard focus, or while its panel is open. */
++.studio-board-root .studio-board-move-button {
++	position: absolute;
++	right: 2px;
++	top: 50%;
++	transform: translateY(-50%);
++	opacity: 0;
++}
++
++.studio-board-root .studio-listrow .studio-board-move-button {
++	right: 0;
++}
++
++.studio-board-root .studio-taskcard:hover .studio-board-move-button,
++.studio-board-root .studio-board-move-button:focus-visible,
++.studio-board-root .studio-board-move-button[aria-expanded="true"] {
++	opacity: 1;
+ }
+ 
+ .studio-board-move-panel {
+-- 
+2.56.1
+

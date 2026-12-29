@@ -1,0 +1,36 @@
+From d39132a44b65652f48c7dca24f0c78965cc9597b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:55:28 +0100
+Subject: [PATCH] fix(web): fija el interlineado de la fila de tarjeta a
+ 17.75px (HDB-311)
+
+---
+ src/web/styles/studio-board.css | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index 03aaf8a..c380009 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -361,10 +361,16 @@
+ }
+ 
+ /* The priority label's push wrapper carries the 12px size of its small
+-   text, so the head row keeps the prototype's 17.76px line height. */
++   text, so the head row keeps the prototype's 17.75px line height (the
++   generic 1.48 inheritance computes 17.76px and drifts every later card
++   baseline by a subpixel step). */
+ .studio-card-head .studio-push {
+ 	font-size: 12px;
+-	line-height: 17.76px;
++	line-height: 17.75px;
++}
++
++.studio-card-head small {
++	line-height: 17.75px;
+ }
+ 
+ .studio-board-list-state {
+-- 
+2.56.1
+

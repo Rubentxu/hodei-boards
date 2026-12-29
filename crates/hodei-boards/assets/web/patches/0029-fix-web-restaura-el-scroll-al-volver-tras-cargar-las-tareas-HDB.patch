@@ -1,0 +1,39 @@
+From 7d8d5939dd8a445416cef2b52f053a82d8944cb2 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 23:09:05 +0100
+Subject: [PATCH] fix(web): restaura el scroll al volver tras cargar las tareas
+ (HDB-311)
+
+---
+ src/web/components/TasksPage.tsx | 11 ++++++++---
+ 1 file changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index bc5c8fb..a0d63b4 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -210,13 +210,18 @@ export default function TasksPage({
+ 	useEffect(() => {
+ 		if (!studioEnabled) return;
+ 		const scroller = studioScrollRef.current;
+-		if (scroller) {
++		if (!scroller) return;
++		if (studioPreviousLayout.current !== layout) {
+ 			studioScrollByLayout.current[studioPreviousLayout.current] = scroller.scrollTop;
++			studioPreviousLayout.current = layout;
++		}
++		// Restore only once the tasks have loaded: setting scrollTop while
++		// the content is still short clamps it away and loses the position.
++		if (!isLoading) {
+ 			const target = studioScrollByLayout.current[layout] ?? 0;
+ 			if (Math.abs(scroller.scrollTop - target) > 1) scroller.scrollTop = target;
+ 		}
+-		studioPreviousLayout.current = layout;
+-	}, [layout, studioEnabled]);
++	}, [layout, studioEnabled, isLoading]);
+ 
+ 	// Writes only the filters a control changed, so an edit made before the configuration has loaded keeps the
+ 	// values that cannot be resolved yet.
+-- 
+2.56.1
+

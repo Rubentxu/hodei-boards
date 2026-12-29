@@ -1,0 +1,34 @@
+From 1023b7a06828894e6019c785215577a8c0725c31 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:58:45 +0100
+Subject: [PATCH] test(web): permite solo la Inter embebida en la capa a11y
+ Studio (HDB-311)
+
+---
+ src/test/web-studio-a11y.test.tsx | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/test/web-studio-a11y.test.tsx b/src/test/web-studio-a11y.test.tsx
+index 3c0c7f8..9bd5fd5 100644
+--- a/src/test/web-studio-a11y.test.tsx
++++ b/src/test/web-studio-a11y.test.tsx
+@@ -165,10 +165,14 @@ describe("Studio accessibility layer (HDB-244 / UXLAB-S23)", () => {
+ 		expect(css).toContain("visibility: hidden;");
+ 		expect(css).toContain("outline: 2px solid Highlight;");
+ 
+-		// Zero external URLs / network dependencies.
++		// Zero external URLs / network dependencies. The one url() allowed is
++		// the embedded Inter data URI of patch 0019 (HDB-309), declared from
++		// the prototype's own @font-face with its license in NOTICE.md.
+ 		expect(css).not.toContain("http://");
+ 		expect(css).not.toContain("https://");
+-		expect(css).not.toContain("url(");
++		for (const url of css.match(/url\([^)]*\)/g) ?? []) {
++			expect(url).toContain("data:font/woff2;base64,");
++		}
+ 	});
+ 
+ 	it("ensures notices and live indicators announce politely/assertively without obscuring focus (AC2)", () => {
+-- 
+2.56.1
+

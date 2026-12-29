@@ -1,0 +1,37 @@
+From e25dcf1ca5ede64a2d1784b82a8f1e01440efae9 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:42:52 +0100
+Subject: [PATCH] fix(web): importa useCallback en el tablero y alinea la
+ cabecera movil (HDB-311)
+
+---
+ src/web/components/Board.tsx    | 2 +-
+ src/web/styles/studio-board.css | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index f4b7ff8..778d7a9 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { type Milestone, type Task } from '../../types';
+ import { type ReorderTaskPayload } from '../lib/api';
+ import {
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index 8f4dd85..91deb8e 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -434,7 +434,7 @@
+ 	}
+ 
+ 	.studio-board-workspace {
+-		padding: 58px 14px 0;
++		padding: 65.85px 14px 0;
+ 	}
+ 
+ 	.studio-board-scroll-inner {
+-- 
+2.56.1
+
