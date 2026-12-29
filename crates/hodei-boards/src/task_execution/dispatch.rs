@@ -159,7 +159,11 @@ impl ExecutionService {
     /// the journal outbox, in enqueue order.
     ///
     /// Paginated (HDB-307): pages through the pending set with
-    /// `LIMIT`/`OFFSET` instead of materializing it whole.
+    /// `LIMIT`/`OFFSET` instead of materializing it whole. This
+    /// is best-effort under concurrent drains (HDB-307 F4): a
+    /// drain between pages shifts the OFFSET windows and may
+    /// skip (or repeat) rows, so callers needing the exact
+    /// pending set must reconcile with a later read.
     pub async fn pending_requests(&self) -> Result<Vec<String>, ExecutionServiceError> {
         let mut requests = Vec::new();
         let mut offset = 0;

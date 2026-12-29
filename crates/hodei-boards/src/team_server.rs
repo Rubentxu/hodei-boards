@@ -948,25 +948,32 @@ pub fn run(args: &[String]) -> ExitCode {
             public_server.await
         });
 
-        let admin_listener = tokio::net::TcpListener::bind((config.admin_host, config.admin_port))
+        // HDB-307 F2: a failed admin bind must not skip the
+        // watcher stop/join below, so it folds into `outcome`
+        // instead of propagating with `?`.
+        let outcome = match tokio::net::TcpListener::bind((config.admin_host, config.admin_port))
             .await
-            .map_err(|error| format!("cannot bind admin listener: {error}"))?;
-        let mut admin_watch = shutdown_rx;
-        let admin_server = axum::serve(admin_listener, composition.admin_router)
-            .with_graceful_shutdown(async move {
-                let _ = admin_watch.wait_for(|signalled| *signalled).await;
-            });
+        {
+            Err(error) => Err(format!("cannot bind admin listener: {error}")),
+            Ok(admin_listener) => {
+                let mut admin_watch = shutdown_rx;
+                let admin_server = axum::serve(admin_listener, composition.admin_router)
+                    .with_graceful_shutdown(async move {
+                        let _ = admin_watch.wait_for(|signalled| *signalled).await;
+                    });
 
-        let outcome = tokio::select! {
-            result = public_task => {
-                match result {
-                    Ok(Ok(())) => Ok(()),
-                    Ok(Err(error)) => Err(format!("team API stopped: {error}")),
-                    Err(error) => Err(format!("team API task failed: {error}")),
+                tokio::select! {
+                    result = public_task => {
+                        match result {
+                            Ok(Ok(())) => Ok(()),
+                            Ok(Err(error)) => Err(format!("team API stopped: {error}")),
+                            Err(error) => Err(format!("team API task failed: {error}")),
+                        }
+                    }
+                    result = admin_server => {
+                        result.map_err(|error| format!("admin listener stopped: {error}"))
+                    }
                 }
-            }
-            result = admin_server => {
-                result.map_err(|error| format!("admin listener stopped: {error}"))
             }
         };
         // HDB-307 AC4: stop and join the watcher before returning.

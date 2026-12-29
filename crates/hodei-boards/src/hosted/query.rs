@@ -340,7 +340,8 @@ impl HostedQueryCache {
     /// Stores a serialized hosted answer under its derived key.
     /// Bounded (HDB-307): overflow evicts least recently used
     /// entries; an entry estimated above the byte bound alone
-    /// is not stored.
+    /// is not stored and removes any previous value under the
+    /// same key (matching `ShellState::put`).
     pub fn put(&self, key: &str, principal_subject: &str, bundle_revision: &str, value: String) {
         let mut inner = self.inner.lock().expect("cache lock");
         inner.tick += 1;
@@ -352,6 +353,11 @@ impl HostedQueryCache {
         };
         let estimated = entry.estimated_bytes(key);
         if estimated > self.max_bytes {
+            if let Some(previous) = inner.entries.remove(key) {
+                inner.total_bytes = inner
+                    .total_bytes
+                    .saturating_sub(previous.estimated_bytes(key));
+            }
             return;
         }
         if let Some(previous) = inner
@@ -457,6 +463,14 @@ mod tests {
         let cache = HostedQueryCache::with_limits(3, 100);
         cache.put("big", "alice", "r", "x".repeat(101));
         assert!(cache.is_empty());
+        // HDB-307 F3: an oversized put removes the previous value
+        // under the same key (matching ShellState::put).
+        cache.put("a", "alice", "r", "v1".to_string());
+        assert_eq!(cache.get("a", "alice", "r"), Some("v1".to_string()));
+        cache.put("a", "alice", "r", "x".repeat(101));
+        assert_eq!(cache.get("a", "alice", "r"), None);
+        assert!(cache.is_empty());
+        assert_eq!(cache.total_bytes(), 0);
         cache.put("a", "alice", "r", "v1".to_string());
         cache.put("b", "alice", "r", "v2".to_string());
         cache.put("c", "alice", "r", "v3".to_string());

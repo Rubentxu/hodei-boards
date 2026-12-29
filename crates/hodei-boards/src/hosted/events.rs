@@ -206,21 +206,45 @@ impl EventLog {
         self.inner.lock().expect("event log lock").base_seq
     }
 
-    fn after(&self, seq: u64) -> Vec<HostedEvent> {
-        self.inner
-            .lock()
-            .expect("event log lock")
+    /// Atomic replay snapshot (HDB-307 F1): the expiry check, the
+    /// retained-range copy and the head sequence are taken under a
+    /// single lock guard, so a concurrent append (which may prune)
+    /// can never slip between them. Returns the events after `after`
+    /// plus the head the next cursor must name: on `Ok` the range is
+    /// contiguous and ends exactly at that head, or the replay fails
+    /// with [`HostedError::CursorExpired`] when a cursor (`has_cursor`)
+    /// sits behind `base_seq`. A cursor-less snapshot never expires.
+    fn snapshot_after(
+        &self,
+        after: u64,
+        has_cursor: bool,
+    ) -> Result<(Vec<HostedEvent>, u64), HostedError> {
+        let inner = self.inner.lock().expect("event log lock");
+        if has_cursor && after < inner.base_seq {
+            return Err(HostedError::CursorExpired);
+        }
+        let events: Vec<HostedEvent> = inner
             .events
             .iter()
-            .filter(|event| event.seq > seq)
+            .filter(|event| event.seq > after)
             .cloned()
-            .collect()
+            .collect();
+        let head = inner.base_seq + inner.events.len() as u64;
+        Ok((events, head))
     }
 }
 
 /// Replays events after the cursor, keeping only events this
 /// principal may currently read under the current effective revision.
 /// Withheld task events are skipped silently (AC1/AC3).
+///
+/// The expiry check, the event snapshot and the head named by the
+/// next cursor come from one atomic [`EventLog`] snapshot (HDB-307
+/// F1): a cursor behind the retained window fails closed with
+/// [`HostedError::CursorExpired`] (resync without a cursor), and a
+/// cursor-less replay returns the retained window. Authorization
+/// filtering runs over the already-consistent snapshot, so it can
+/// drop visible events but never move the issued head.
 pub fn replay_events(
     authorizer: &HostedAuthorizer,
     context: &VerifiedContext,
@@ -234,21 +258,15 @@ pub fn replay_events(
         Some(token) => validate_cursor(secret, context, &revision, token)?,
         None => 0,
     };
-    // HDB-307: a cursor behind the retained window missed pruned
-    // events. Fail closed with CursorExpired (resync without a
-    // cursor); a cursor-less replay returns the retained window.
-    if cursor.is_some() && after < log.base_seq() {
-        return Err(HostedError::CursorExpired);
-    }
-    let visible: Vec<HostedEvent> = log
-        .after(after)
+    let (snapshot, head) = log.snapshot_after(after, cursor.is_some())?;
+    let visible: Vec<HostedEvent> = snapshot
         .into_iter()
         .filter(|event| match &event.task_id {
             Some(task_id) => authorizer.can_read_task(context, scope, task_id),
             None => authorizer.can_read_source(context, scope),
         })
         .collect();
-    let next = issue_cursor(secret, context, &revision, log.len());
+    let next = issue_cursor(secret, context, &revision, head);
     Ok((visible, next))
 }
 
@@ -319,13 +337,96 @@ mod tests {
         assert_eq!(log.len(), 10);
         assert_eq!(log.retained_len(), 3);
         assert_eq!(log.base_seq(), 7);
-        let retained = log.after(0);
+        let (retained, _) = log.snapshot_after(0, false).expect("cursor-less snapshot");
         assert_eq!(
             retained.iter().map(|event| event.seq).collect::<Vec<_>>(),
             vec![8, 9, 10]
         );
         assert_eq!(log.append("task-updated", None), 11);
         assert_eq!(log.base_seq(), 8);
+    }
+
+    #[test]
+    fn replay_snapshot_is_atomic_under_append_churn() {
+        // HDB-307 F1: expiry check + snapshot + head under one
+        // guard. While a writer appends (and prunes) continuously,
+        // every cursor snapshot must either expire or return a
+        // contiguous range starting at after+1 and ending exactly
+        // at the returned head (no silent skip, no tail outside
+        // the snapshot but inside the issued cursor); every
+        // cursor-less snapshot must be contiguous and end at its
+        // head. Limit: churn alone cannot prove a race impossible;
+        // the single-guard construction is the proof and this test
+        // pins the invariant under contention.
+        use std::sync::Arc;
+        let log = Arc::new(EventLog::with_max_retained(64));
+        let writer = {
+            let log = Arc::clone(&log);
+            std::thread::spawn(move || {
+                for _ in 0..200_000 {
+                    log.append("task-updated", None);
+                }
+            })
+        };
+        let mut expired = 0usize;
+        let mut snapshots = 0usize;
+        for _ in 0..2_000 {
+            match log.snapshot_after(1, true) {
+                Ok((events, head)) => {
+                    snapshots += 1;
+                    if head > 1 {
+                        assert_eq!(
+                            events.first().map(|event| event.seq),
+                            Some(2),
+                            "cursor replay must not silently skip pruned events"
+                        );
+                        assert_eq!(
+                            events.last().map(|event| event.seq),
+                            Some(head),
+                            "snapshot must end exactly at the issued head"
+                        );
+                        assert!(
+                            events
+                                .windows(2)
+                                .all(|window| window[1].seq == window[0].seq + 1),
+                            "cursor replay must be contiguous"
+                        );
+                    } else {
+                        assert!(events.is_empty());
+                    }
+                }
+                Err(HostedError::CursorExpired) => expired += 1,
+                Err(other) => panic!("unexpected snapshot error: {other:?}"),
+            }
+            let (events, head) = log
+                .snapshot_after(0, false)
+                .expect("cursor-less snapshot never expires");
+            if !events.is_empty() {
+                assert_eq!(events.last().map(|event| event.seq), Some(head));
+                assert!(events
+                    .windows(2)
+                    .all(|window| window[1].seq == window[0].seq + 1));
+            }
+        }
+        writer.join().expect("writer thread");
+        assert!(
+            snapshots > 0 || expired > 0,
+            "reader must have observed snapshots under churn"
+        );
+        // Deterministic tail: the fixed cursor is long pruned, the
+        // retained window is contiguous and ends at the total head.
+        assert_eq!(
+            log.snapshot_after(1, true).err(),
+            Some(HostedError::CursorExpired)
+        );
+        let (events, head) = log.snapshot_after(0, false).expect("cursor-less snapshot");
+        assert_eq!(head, 200_000);
+        assert_eq!(events.len(), 64);
+        assert_eq!(events.first().map(|event| event.seq), Some(200_000 - 63));
+        assert_eq!(events.last().map(|event| event.seq), Some(200_000));
+        assert!(events
+            .windows(2)
+            .all(|window| window[1].seq == window[0].seq + 1));
     }
 
     #[test]
