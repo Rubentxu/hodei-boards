@@ -27,7 +27,7 @@ python3 compat/evidence/hdb-301/run_upgrade_exercise.py \
 ```
 
 El runner exige `MemAvailable >= 20 GiB` antes de crear el
-clúster (en esta pasada: 63 687 596 kB) y construye las imágenes
+clúster (en esta pasada: 70 794 376 kB) y construye las imágenes
 **en serie** con `--pull=never`. Nada sale de loopback/red kind:
 el registro es un `registry:2` local y todo se publica y se tira
 **por digest**.
@@ -61,9 +61,9 @@ queda declarada, no disimulada.
 
 | Build | Digest de manifiesto | Esquema de laboratorio |
 | --- | --- | --- |
-| N−1 | `sha256:0fb60d63d24f0ef9f785acf5ddcd3c9356f45b03df8ded49c89236832d1963ad` | 1, compatible |
-| N | `sha256:0d7aede0602f1f3c31fbc6d283824a25f54ac70eb1e09aab39362941054dfb9a` | 1, compatible |
-| Mala (fallo controlado) | `sha256:417b090b6979cd3a1a338994f0f33b2f9bfe87bbda0c54739c281248ccc1f139` | 2, incompatible (envoltorio de laboratorio, abajo) |
+| N−1 | `sha256:3e3a5441e836b27190bfb5dc90bd991f771a170ee8682ea876b801dd139eb28c` | 1, compatible |
+| N | `sha256:67e170122fca728b230a2de4e6bc1f33a37ba93ac526090fa2fabe21f7dc5464` | 1, compatible |
+| Mala (fallo controlado) | `sha256:c0daacf4eb3edd8fc03addaff26aa6699f9ccd8ef5f3b0c7ff23ac77fde26edb` | 2, incompatible (envoltorio de laboratorio, abajo) |
 | Mantenimiento (HDB-299) | `sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23` | — |
 
 ## Esquema: el mecanismo real del producto
@@ -107,17 +107,19 @@ para `hdb301-agent` (generación 1), `TASK-2` y demo de journal
 vía CLI en el pod (4 operaciones, 4 filas de auditoría). Snapshot
 de referencia: tarea 1, tarea 2, evidencia y elegibilidad por
 API; su SHA-256 canónico (sin la clave `claim` de la siembra) es
-`5783b614ea108e8b7f1950254187d5b7e486255adf5210bb6db28dd581f2152f`
+`e526cfdc5b322d17e6077eaa13d21f933cb8ccc802448cb59111d0accf7ecdab`
 en **todas** las fases posteriores (igualdad completa del
 snapshot, no solo de campos).
 
 1. **Instalación N−1**: chart privado con `bootstrap=true`; el
    PVC creado por el chart (`boards-hodei-boards-data`, UID
-   `31576d06-e7f9-4853-be3e-d107b87e6bfd`, volumen
-   `pvc-31576d06-…`) nace con la anotación
+   `f778def7-20ca-4c94-a324-e296f21e899a`, volumen
+   `pvc-f778def7-…`) nace con la anotación
    `helm.sh/resource-policy: keep` — la política *keep* del
    chart, verificada también por
-   `deploy/helm/validate_chart.py` (195/195) sin cambios.
+   `deploy/helm/validate_chart.py` (195/195, corrida registrada
+   en `receipt.json` en `chartValidation` y `host.chartValidation`
+   con comando, rc y passed/failed) sin cambios en el chart.
 2. **Upgrade N−1 → N sobre el mismo PVC** (`bootstrap=false`):
    rollout Ready, imagen = digest de N, y el PVC conserva UID y
    volumen (reenganche sin recrear). Relectura por túnel:
@@ -126,17 +128,17 @@ snapshot, no solo de campos).
 3. **Rollback compatible N → N−1**: `helm rollback boards 1
    --wait` (la revisión de instalación). Rollout Ready, la
    imagen del despliegue vuelve al **digest anterior de N−1**
-   (`sha256:0fb60d63…`), el mismo PVC (UID sin cambios) y la
+   (`sha256:3e3a5441…`), el mismo PVC (UID sin cambios) y la
    relectura es idéntica al snapshot previo al upgrade, SHA-256
    incluido. Se vuelve a subir a N antes de la fase de fallo.
 4. **Respaldo previo al fallo** (mecanismo HDB-299): escritor
    parado y verificado sin pods; Job de respaldo en solo lectura
-   → tar `63675a546c2086133615bde2a650087f25d3b0c2081dd7d692e4c8ef89c0eed7`
+   → tar `ae31cdbcb19bded77e314d857b005bd50728083e2cfc71e4a16ef5b7c8e0b852`
    (6 ficheros, manifiesto verificado en el host, integridad
-   SQLite `ok`) cifrado AES-256-GCM en el host (`777a81e0…`,
-   9276 bytes; clave efímera nunca enviada al clúster). La
+   SQLite `ok`) cifrado AES-256-GCM en el host (`d1aaadce…`,
+   9280 bytes; clave efímera nunca enviada al clúster). La
    inspección del PVC original (`inspect`) fija hashes de tarea
-   (`15189b8c…`) y evidencia (`47e34afe…`) y digests del journal.
+   (`876aa280…`) y evidencia (`a4701601…`) y digests del journal.
 5. **Fallo controlado** (abajo): el upgrade falla sin dejar
    servicio ambiguo y el PVC original queda intacto, probado por
    inspección posterior (tarea, evidencia y journal idénticos a
