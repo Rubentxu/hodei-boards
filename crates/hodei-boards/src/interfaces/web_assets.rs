@@ -5,8 +5,10 @@
 //! network or build step. Since HDB-58 the script is a rebuild of the
 //! pinned oracle source with the assignee fix, since HDB-59 also with
 //! the client operability fixes, since HDB-60 also with the trash
-//! (archived) view and the app-owned confirmation dialog, and since
-//! HDB-62 also with My work and saved queries; CSS and
+//! (archived) view and the app-owned confirmation dialog, since
+//! HDB-62 also with My work and saved queries, and since HDB-309 also
+//! with the complete Studio frame (flush night rail, project selector,
+//! 18 reference destinations and actor footer); CSS and
 //! favicon remain byte-identical to the pinned oracle (see
 //! `assets/web/NOTICE.md`). The license notices themselves (HDB-277)
 //! travel with the binary the same way: `NOTICE.md` (Backlog.md MIT,

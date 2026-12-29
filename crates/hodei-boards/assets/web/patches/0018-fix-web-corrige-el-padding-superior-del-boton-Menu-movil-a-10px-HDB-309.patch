@@ -1,0 +1,27 @@
+From a64c51c7354245a8fa5a808ff5e41863de156e81 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 21:58:26 +0100
+Subject: [PATCH] fix(web): corrige el padding superior del boton Menu movil a
+ 10px (HDB-309)
+
+La cabecera movil Studio usaba pt-2 (8px); el prototipo fija 10px de padding superior (#topbar). Se pasa a pt-2.5 (10px) sin tocar parches ya evidenciados.
+---
+ src/web/components/BrowserFrame.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/components/BrowserFrame.tsx b/src/web/components/BrowserFrame.tsx
+index 61de5aa..2baf531 100644
+--- a/src/web/components/BrowserFrame.tsx
++++ b/src/web/components/BrowserFrame.tsx
+@@ -79,7 +79,7 @@ export default function BrowserFrame({
+ 					>
+ 						{sidebar}
+ 					</dialog>
+-					<header className={studioFrame ? "flex shrink-0 items-center gap-1 px-2 pt-2 studio-frame-mobile-header" : "flex shrink-0 items-center gap-1"}>
++					<header className={studioFrame ? "flex shrink-0 items-center gap-1 px-2 pt-2.5 studio-frame-mobile-header" : "flex shrink-0 items-center gap-1"}>
+ 						<button
+ 							ref={openDrawerBtnRef}
+ 							type="button"
+-- 
+2.56.1
+

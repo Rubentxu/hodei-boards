@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7451839,
-      "built_name": "chunk-qcawtmk9.js",
-      "built_sha256": "32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68",
+      "built_bytes": 7470309,
+      "built_name": "chunk-ggfsejhr.js",
+      "built_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
       "byte_identical": true,
-      "embedded_bytes": 7451839,
-      "embedded_sha256": "32c4b5ce983547527b654c67ade054e3377a4411c3511920ed87e001a870fc68",
+      "embedded_bytes": 7470309,
+      "embedded_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 75584,
+      "oracle_ref_delta_bytes": 94054,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 360044,
-      "built_name": "chunk-5mmrq6zq.css",
-      "built_sha256": "123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6",
+      "built_bytes": 431735,
+      "built_name": "chunk-5r2wq7ba.css",
+      "built_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
       "byte_identical": true,
-      "embedded_bytes": 360044,
-      "embedded_sha256": "123a8a5230b91447b8ca42887891df224a702835fd2e5697c81dcc60a0f9e6f6",
+      "embedded_bytes": 431735,
+      "embedded_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1088,9 +1088,39 @@
       "bytes": 22568,
       "file": "0014-feat-web-acerca-de-con-licencias-HDB-277.patch",
       "sha256": "753a8118057f55c2f0f5debca33c5df11044454fbdc72f3aa5f2dc1d3845a3ab"
+    },
+    {
+      "bytes": 62455,
+      "file": "0015-feat-web-marco-studio-completo-HDB-309.patch",
+      "sha256": "34f5733844b1124f018ba39f7f412d356b9d2c6ad94f3c61584005fed519899f"
+    },
+    {
+      "bytes": 2605,
+      "file": "0016-fix-web-resaltado-destinos-y-pie-HDB-309.patch",
+      "sha256": "a946449a638b6f017e39ba9680f66b4ca696adbc7702846c94bf173d5b8d89c7"
+    },
+    {
+      "bytes": 2656,
+      "file": "0017-fix-web-raster-de-texto-del-marco-HDB-309.patch",
+      "sha256": "ff59b82eb885630476d18b342062a02bbeb0afffea0a895fe402416272474c82"
+    },
+    {
+      "bytes": 1163,
+      "file": "0018-fix-web-corrige-el-padding-superior-del-boton-Menu-movil-a-10px-HDB-309.patch",
+      "sha256": "5a71f9aeedd6d80520533cf4ddce39b799083f546e8ce99cc4edddc97b6fec90"
+    },
+    {
+      "bytes": 67180,
+      "file": "0019-fix-web-embebe-la-Inter-del-prototipo-en-el-marco-Studio-HDB-309.patch",
+      "sha256": "9ae133347bcac0da2e6dbabbf6a173c67e741e4c1aedb1c9f77a0d7f8aae7bbc"
+    },
+    {
+      "bytes": 2749,
+      "file": "0020-fix-web-iguala-el-boton-Menu-movil-y-el-pie-a-720-HDB-309.patch",
+      "sha256": "0048d4573d7cf137c97252c005e5b0118a63f5c1ff5610a2e49a95890371fff3"
     }
   ],
-  "patches_count": 14,
+  "patches_count": 20,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1,0 +1,65 @@
+From af2e25b1bd18146643ae7344f79504f32adf2ae4 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 22:16:42 +0100
+Subject: [PATCH] fix(web): iguala el boton Menu movil y el pie a 720 al
+ prototipo (HDB-309)
+
+El prototipo compone el boton Menu movil con padding 8px 11px, borde de 1px (transparente en .flat), line-height 1.45 y gap 8px dentro de #topbar con padding 10px 2vw; el candidato tenia cabecera con padding-left 12px y boton h-9 px-2 sin padding vertical. Se quita h-9 px-2 (alto automatico), padding-left pasa a 2vw y la clase del boton declara padding, borde e interlineado del prototipo. El pie usa padding-block 6px en el item solo en la banda 780-910px del prototipo (base 8px); antes el parche 0016 lo congelaba en 640-1000 y a 720 el pie quedaba 3px corto.
+---
+ src/web/components/BrowserFrame.tsx  |  2 +-
+ src/web/styles/studio-navigation.css | 13 +++++++++++--
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/components/BrowserFrame.tsx b/src/web/components/BrowserFrame.tsx
+index 2baf531..f3b7ae8 100644
+--- a/src/web/components/BrowserFrame.tsx
++++ b/src/web/components/BrowserFrame.tsx
+@@ -89,7 +89,7 @@ export default function BrowserFrame({
+ 							aria-controls="backlog-navigation"
+ 							data-testid={studioFrame ? "studio-menu-open" : undefined}
+ 							className={studioFrame
+-								? "flex h-9 shrink-0 items-center gap-2 px-2 rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring studio-frame-menu-button"
++								? "flex shrink-0 items-center gap-2 rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring studio-frame-menu-button"
+ 								: "flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring"}
+ 						>
+ 							{studioFrame ? (
+diff --git a/src/web/styles/studio-navigation.css b/src/web/styles/studio-navigation.css
+index 08fc9f6..f563050 100644
+--- a/src/web/styles/studio-navigation.css
++++ b/src/web/styles/studio-navigation.css
+@@ -239,14 +239,20 @@ main > div,
+ 	}
+ 
+ 	[data-studio-nav="true"] .studio-footer .studio-nav-item {
+-		padding-block: 6px;
++		padding-block: 8px;
+ 		margin-block: 2px;
+ 	}
+ }
+ 
++@media (min-height: 780px) and (max-height: 910px) {
++	[data-studio-nav="true"] .studio-footer .studio-nav-item {
++		padding-block: 6px;
++	}
++}
++
+ .studio-frame-mobile-header {
+ 	background: #ffffff;
+-	padding-left: 12px;
++	padding-left: 2vw;
+ }
+ 
+ @media (max-height: 850px) {
+@@ -355,6 +361,9 @@ main > div,
+ 	font-family: Inter, Arial, sans-serif;
+ 	font-size: 13px;
+ 	font-weight: 550;
++	line-height: 1.45;
++	padding: 8px 11px;
++	border: 1px solid transparent;
+ 	color: #172239;
+ 	-webkit-font-smoothing: auto;
+ 	font-feature-settings: normal;
+-- 
+2.56.1
+
