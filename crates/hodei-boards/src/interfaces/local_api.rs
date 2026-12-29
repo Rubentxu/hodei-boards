@@ -18,6 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::interfaces::editor;
+use crate::milestone_presentation::present_rename_outcome;
 use axum::body::Bytes;
 use axum::extract::{
     Extension, FromRequestParts, OriginalUri, Path as AxPath, Query, RawQuery, Request, State,
@@ -9797,44 +9798,6 @@ fn read_optional_json_object(body: &Bytes) -> Result<Map<String, Value>, Respons
     }
 }
 
-/// Formats the rename result text the same way the milestone handlers do.
-fn rename_milestone_message(outcome: &milestones::RenameOutcome) -> String {
-    if let Some(message) = &outcome.unchanged_message {
-        return message.clone();
-    }
-    let mut lines: Vec<String> = Vec::new();
-    if outcome.title_changed {
-        lines.push(format!(
-            "Renamed milestone \"{}\" ({}) → \"{}\" ({}).",
-            outcome.previous_title, outcome.id, outcome.title, outcome.id
-        ));
-    }
-    if outcome.due_date_changed {
-        match &outcome.due_date {
-            Some(due) => lines.push(format!("Due: {due}")),
-            None => lines.push("Cleared milestone due date.".to_string()),
-        }
-    }
-    if outcome.updated_tasks {
-        let count = outcome.updated_task_ids.len();
-        let plural = if count == 1 { "" } else { "s" };
-        lines.push(format!(
-            "Updated {count} local task{plural}: {}",
-            milestones::format_task_id_summary(&outcome.updated_task_ids)
-        ));
-    } else if outcome.title_changed {
-        lines.push("Skipped updating tasks (updateTasks=false).".to_string());
-    }
-    if outcome.source_path != outcome.target_path {
-        lines.push(format!(
-            "Renamed milestone file: {} -> {}",
-            outcome.source_path.display(),
-            outcome.target_path.display()
-        ));
-    }
-    lines.join("\n")
-}
-
 /// Formats the remove result text the same way the milestone handlers do.
 fn remove_milestone_message(outcome: &milestones::RemoveOutcome) -> String {
     let mut lines = vec![format!(
@@ -10009,7 +9972,11 @@ async fn put_milestone(
                 .find(|milestone| milestone.id == outcome.id)
                 .map(|milestone| milestone_json(&milestone))
                 .unwrap_or(Value::Null);
-            let message = rename_milestone_message(&outcome);
+            let message = present_rename_outcome(
+                &outcome,
+                outcome.due_date.clone(),
+                &milestones::format_task_id_summary(&outcome.updated_task_ids),
+            );
             let mut body = json!({
                 "success": true,
                 "milestone": milestone,
