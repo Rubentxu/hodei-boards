@@ -23,6 +23,11 @@
       "import": "./dist/recipe.js",
       "default": "./dist/recipe.js"
     },
+    "./remote": {
+      "types": "./dist/remote.d.ts",
+      "import": "./dist/remote.js",
+      "default": "./dist/remote.js"
+    },
     "./generated/boards": {
       "types": "./dist/generated/boards.d.ts",
       "import": "./dist/generated/boards.js",
@@ -35,6 +40,8 @@
     "dist/index.d.ts",
     "dist/client.js",
     "dist/client.d.ts",
+    "dist/remote.js",
+    "dist/remote.d.ts",
     "dist/recipe.js",
     "dist/recipe.d.ts",
     "dist/generated/boards.js",
@@ -48,7 +55,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json",
     "prepack": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test client.test.mjs console.test.mjs continuity.test.mjs recipe.test.mjs",
+    "test": "npm run build && node --test client.test.mjs console.test.mjs continuity.test.mjs recipe.test.mjs remote.test.mjs",
     "example": "npm run build && node dist/example.js",
     "pack:check": "python3 ../../../scripts/npm_pack_check.py"
   },

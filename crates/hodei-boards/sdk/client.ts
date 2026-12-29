@@ -26,21 +26,86 @@ import {
   SyncRunInput,
 } from "./generated/boards.js";
 
+/** Extra typed context carried by newer failures (remote
+ * transport, HDB-294) without disturbing the historical shape:
+ * HTTP status, the revision conflict pair, and whether the
+ * refused mutation must never be retried automatically. */
+export interface BoardsErrorDetails {
+  httpStatus?: number;
+  currentRevision?: string;
+  expectedRevision?: string;
+  taskId?: string;
+  /** True when the refused edit appends to state, so replaying
+   * it after re-reading would duplicate the mutation. */
+  nonIdempotent?: boolean;
+  /** False for conflicts the caller must resolve deliberately;
+   * the SDK never retries a mutation on its own. */
+  retriable?: boolean;
+}
+
 /** Typed SDK failure: stable machine `code`, human message and,
  * for an ambiguous destination, every refused candidate root. */
 export class BoardsError extends Error {
   readonly code: string;
   readonly candidates: ReadonlyArray<string>;
+  readonly httpStatus?: number;
+  readonly currentRevision?: string;
+  readonly expectedRevision?: string;
+  readonly taskId?: string;
+  readonly nonIdempotent?: boolean;
+  readonly retriable?: boolean;
 
   constructor(
     code: string,
     message: string,
     candidates: ReadonlyArray<string> = [],
+    details: BoardsErrorDetails = {},
   ) {
     super(message);
     this.name = "BoardsError";
     this.code = code;
     this.candidates = candidates;
+    this.httpStatus = details.httpStatus;
+    this.currentRevision = details.currentRevision;
+    this.expectedRevision = details.expectedRevision;
+    this.taskId = details.taskId;
+    this.nonIdempotent = details.nonIdempotent;
+    this.retriable = details.retriable;
+  }
+}
+
+/** Stable code for caller cancellation (HDB-294). Distinct from
+ * every server/CLI code so callers can tell "I stopped this"
+ * apart from "the server refused this". */
+export const BOARDS_CANCELLED_CODE = "CANCELLED";
+
+/** Structural AbortSignal: compatible with the platform signal
+ * without requiring the DOM lib, mirroring recipe.ts. */
+export interface BoardsAbortSignal {
+  readonly aborted: boolean;
+  readonly reason?: unknown;
+  addEventListener?(
+    type: "abort",
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void;
+  removeEventListener?(type: "abort", listener: () => void): void;
+}
+
+/** Per-call options accepted by client methods (HDB-294). */
+export interface BoardsCallOptions {
+  signal?: BoardsAbortSignal;
+}
+
+/** Throws the typed cancellation error when `signal` is already
+ * aborted. Checked before any transport work starts, so a
+ * pre-aborted call never reaches the CLI or the network. */
+export function throwIfAborted(signal?: BoardsAbortSignal): void {
+  if (signal?.aborted === true) {
+    throw new BoardsError(
+      BOARDS_CANCELLED_CODE,
+      "operation cancelled by the caller before it started",
+    );
   }
 }
 
@@ -50,9 +115,12 @@ export interface RunResult {
   stderr: string;
 }
 
-/** Executes one CLI invocation and reports its raw outcome. */
+/** Executes one CLI invocation and reports its raw outcome.
+ * The optional third argument carries the caller's cancellation
+ * signal (HDB-294); transports that cannot interrupt in-flight
+ * work still honour it before starting. */
 export interface BoardsTransport {
-  run(args: string[], cwd: string): RunResult;
+  run(args: string[], cwd: string, options?: BoardsCallOptions): RunResult;
 }
 
 /** Transport over the `hodei-boards` binary via child processes. */
@@ -63,7 +131,10 @@ export class CliTransport implements BoardsTransport {
     this.binary = binary;
   }
 
-  run(args: string[], cwd: string): RunResult {
+  run(args: string[], cwd: string, options?: BoardsCallOptions): RunResult {
+    // spawnSync cannot be interrupted once started, so the signal
+    // is honoured pre-flight: an already-aborted call never spawns.
+    throwIfAborted(options?.signal);
     const result = spawnSync(this.binary, args, { cwd, encoding: "utf8" });
     if (result.error !== undefined) {
       const spawnCode = result.error.code ?? "";
@@ -294,6 +365,9 @@ export interface DeclarativeOperationRequest {
   version?: number;
   confirmed?: boolean;
   httpStatus?: number;
+  /** Caller cancellation (HDB-294): an aborted signal rejects
+   * the operation with code CANCELLED before anything runs. */
+  signal?: BoardsAbortSignal;
 }
 
 export interface DeclarativeOperationResult<T = unknown> {
@@ -629,8 +703,13 @@ export class BoardsClient {
     this.projectRoot = projectRoot;
   }
 
-  private runJson<T extends object>(args: string[], cwd?: string): T {
-    const result = this.transport.run(args, cwd ?? this.projectRoot);
+  private runJson<T extends object>(
+    args: string[],
+    cwd?: string,
+    options?: BoardsCallOptions,
+  ): T {
+    throwIfAborted(options?.signal);
+    const result = this.transport.run(args, cwd ?? this.projectRoot, options);
     const parsed = parseJson(result.stdout.trim());
     if (result.status !== 0) {
       throw new BoardsError(
@@ -653,10 +732,15 @@ export class BoardsClient {
    * throws `AMBIGUOUS_DESTINATION` with every candidate root,
    * before any project is opened for writing.
    */
-  explainDestination(startDir: string): DestinationExplanation {
+  explainDestination(
+    startDir: string,
+    options?: BoardsCallOptions,
+  ): DestinationExplanation {
+    throwIfAborted(options?.signal);
     const result = this.transport.run(
       ["context", "explain", "--json", "--cwd", startDir],
       this.projectRoot,
+      options,
     );
     const parsed = parseJson(result.stdout.trim());
     if (!isJsonObject(parsed)) {
@@ -690,8 +774,11 @@ export class BoardsClient {
   }
 
   /** Destination gate applied before every writing method. */
-  requireUniqueDestination(startDir?: string): DestinationExplanation {
-    return this.explainDestination(startDir ?? this.projectRoot);
+  requireUniqueDestination(
+    startDir?: string,
+    options?: BoardsCallOptions,
+  ): DestinationExplanation {
+    return this.explainDestination(startDir ?? this.projectRoot, options);
   }
 
   /**
@@ -699,7 +786,11 @@ export class BoardsClient {
    * version other than the served one throws
    * `INCOMPATIBLE_VERSION`; there is no silent downgrade.
    */
-  discover(input: CapabilitiesDiscoverInput = {}): DiscoveryDocument {
+  discover(
+    input: CapabilitiesDiscoverInput = {},
+    options?: BoardsCallOptions,
+  ): DiscoveryDocument {
+    throwIfAborted(options?.signal);
     const requested = input.version ?? CATALOG_SCHEMA_VERSION;
     if (requested !== CATALOG_SCHEMA_VERSION) {
       throw new BoardsError(
@@ -712,7 +803,7 @@ export class BoardsClient {
     if (input.permission !== undefined) args.push("--permission", input.permission);
     if (input.surface !== undefined) args.push("--surface", input.surface);
     args.push("--version", String(requested));
-    const document = this.runJson<DiscoveryDocument>(args);
+    const document = this.runJson<DiscoveryDocument>(args, undefined, options);
     if (document.versionStatus === "unsupported") {
       throw new BoardsError(
         "INCOMPATIBLE_VERSION",
@@ -732,13 +823,15 @@ export class BoardsClient {
   describeCapability(
     id: string,
     input: CapabilitiesDescribeInput = { id },
+    options?: BoardsCallOptions,
   ): CapabilityDescriptionDocument {
+    throwIfAborted(options?.signal);
     const args = ["capabilities", "describe", id, "--json"];
     if (input.actor !== undefined) args.push("--actor", input.actor);
     if (input.permission !== undefined) args.push("--permission", input.permission);
     if (input.surface !== undefined) args.push("--surface", input.surface);
     args.push("--version", String(input.version ?? CATALOG_SCHEMA_VERSION));
-    const result = this.transport.run(args, this.projectRoot);
+    const result = this.transport.run(args, this.projectRoot, options);
     const parsed = parseJson(result.stdout.trim());
     if (!isJsonObject(parsed)) {
       const code =
@@ -754,8 +847,12 @@ export class BoardsClient {
   }
 
   /** Read-only next-work selection; reserves nothing. */
-  nextPreview(): NextPreviewDocument {
-    const document = this.runJson<Record<string, unknown>>(["task", "next", "--json"]);
+  nextPreview(options?: BoardsCallOptions): NextPreviewDocument {
+    const document = this.runJson<Record<string, unknown>>(
+      ["task", "next", "--json"],
+      undefined,
+      options,
+    );
     return validateNextPreview(document);
   }
 
@@ -763,20 +860,24 @@ export class BoardsClient {
    * coordinated selection and claim primitives. */
   nextClaim(
     actor: string,
-    options: { ttl?: number; budget?: number } = {},
+    options: { ttl?: number; budget?: number; signal?: BoardsAbortSignal } = {},
   ): NextClaimDocument {
-    this.requireUniqueDestination();
+    this.requireUniqueDestination(undefined, options);
     const args = ["task", "next", "--claim", "--actor", actor, "--json"];
     if (options.ttl !== undefined) args.push("--ttl", String(options.ttl));
     if (options.budget !== undefined) args.push("--budget", String(options.budget));
-    return this.runJson<NextClaimDocument>(args);
+    return this.runJson<NextClaimDocument>(args, undefined, options);
   }
 
   /** Builds the authorized context capsule of one task. */
-  contextCapsule(taskId: string, budget?: number): ContextCapsuleDocument {
+  contextCapsule(
+    taskId: string,
+    budget?: number,
+    options?: BoardsCallOptions,
+  ): ContextCapsuleDocument {
     const args = ["context", taskId, "--json"];
     if (budget !== undefined) args.push("--budget", String(budget));
-    return this.runJson<ContextCapsuleDocument>(args);
+    return this.runJson<ContextCapsuleDocument>(args, undefined, options);
   }
 
   /** Mints a preview token bound to the current revisions; the
@@ -784,26 +885,37 @@ export class BoardsClient {
   changePreview(
     actor: string,
     items: PreviewItemRequestInput[],
+    options?: BoardsCallOptions,
   ): ChangePreviewDocument {
-    this.requireUniqueDestination();
+    this.requireUniqueDestination(undefined, options);
     const dir = mkdtempSync(join(tmpdir(), "hodei-boards-sdk-"));
     try {
       const inputPath = join(dir, "preview-input.json");
       writeFileSync(inputPath, JSON.stringify({ items }));
-      return this.runJson<ChangePreviewDocument>([
-        "task", "change", "preview", "--actor", actor,
-        "--input", inputPath, "--json",
-      ]);
+      return this.runJson<ChangePreviewDocument>(
+        [
+          "task", "change", "preview", "--actor", actor,
+          "--input", inputPath, "--json",
+        ],
+        undefined,
+        options,
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
   /** Re-reads a preview against current state. */
-  changeView(actor: string, token: string): ChangePreviewDocument {
-    return this.runJson<ChangePreviewDocument>([
-      "task", "change", "view", "--actor", actor, "--token", token, "--json",
-    ]);
+  changeView(
+    actor: string,
+    token: string,
+    options?: BoardsCallOptions,
+  ): ChangePreviewDocument {
+    return this.runJson<ChangePreviewDocument>(
+      ["task", "change", "view", "--actor", actor, "--token", token, "--json"],
+      undefined,
+      options,
+    );
   }
 
   /**
@@ -816,16 +928,17 @@ export class BoardsClient {
     actor: string,
     token: string,
     batchId?: string,
+    options?: BoardsCallOptions,
   ): ChangeApplyDocument {
-    this.requireUniqueDestination();
+    this.requireUniqueDestination(undefined, options);
     const args = ["task", "change", "apply", "--actor", actor, "--token", token, "--json"];
     if (batchId !== undefined) args.push("--batch", batchId);
-    return this.runJson<ChangeApplyDocument>(args);
+    return this.runJson<ChangeApplyDocument>(args, undefined, options);
   }
 
   /** Runs one sync of a previewed change under its mode policy. */
-  syncRun(input: SyncRunInput): Record<string, unknown> {
-    this.requireUniqueDestination();
+  syncRun(input: SyncRunInput, options?: BoardsCallOptions): Record<string, unknown> {
+    this.requireUniqueDestination(undefined, options);
     const args = ["sync", "--actor", input.actor, "--token", input.token, "--json"];
     if (input.mode !== undefined) args.push("--mode", input.mode);
     if (input.allow !== undefined) {
@@ -845,7 +958,7 @@ export class BoardsClient {
       for (const pair of input.tokenFor) args.push("--token-for", pair);
     }
     if (input.workspaceFile !== undefined) args.push("--workspace-file", input.workspaceFile);
-    return this.runJson<Record<string, unknown>>(args);
+    return this.runJson<Record<string, unknown>>(args, undefined, options);
   }
 
   /**
@@ -860,6 +973,22 @@ export class BoardsClient {
     request: DeclarativeOperationRequest,
   ): DeclarativeOperationResult {
     const requestedVersion = request.version ?? CATALOG_SCHEMA_VERSION;
+    if (request.signal?.aborted === true) {
+      const validation = validateDeclarativeOperation(request.op, request.payload);
+      return {
+        status: "rejected",
+        op: request.op,
+        operationKind: validation.operationKind,
+        requiresConfirmation: validation.requiresConfirmation,
+        executed: false,
+        mutated: false,
+        code: BOARDS_CANCELLED_CODE,
+        message: "operation cancelled by the caller before it started",
+        missingFields: [],
+        httpStatus: request.httpStatus,
+        contract: validation.contract,
+      };
+    }
     const validation = validateDeclarativeOperation(request.op, request.payload);
     const contract = validation.contract;
 
@@ -976,46 +1105,63 @@ export class BoardsClient {
         data = this.changePreview(
           String(actor),
           payload.items as PreviewItemRequestInput[],
+          { signal: request.signal },
         );
       } else if (request.op === "change.view") {
-        data = this.changeView(String(actor), String(payload.token));
+        data = this.changeView(String(actor), String(payload.token), {
+          signal: request.signal,
+        });
       } else if (request.op === "change.apply") {
         data = this.changeApply(
           String(actor),
           String(payload.token),
           typeof payload.batchId === "string" ? payload.batchId : undefined,
+          { signal: request.signal },
         );
       } else if (request.op === "capabilities.discover") {
-        data = this.discover({
-          actor,
-          permission: request.profile,
-          surface: request.surface,
-          version: requestedVersion,
-        });
+        data = this.discover(
+          {
+            actor,
+            permission: request.profile,
+            surface: request.surface,
+            version: requestedVersion,
+          },
+          { signal: request.signal },
+        );
       } else if (request.op === "capabilities.describe") {
-        data = this.describeCapability(String(payload.id), {
-          id: String(payload.id),
-          actor,
-          permission: request.profile,
-          surface: request.surface,
-          version: requestedVersion,
-        });
+        data = this.describeCapability(
+          String(payload.id),
+          {
+            id: String(payload.id),
+            actor,
+            permission: request.profile,
+            surface: request.surface,
+            version: requestedVersion,
+          },
+          { signal: request.signal },
+        );
       } else if (request.op === "context.explain") {
         data = this.explainDestination(
           typeof payload.cwd === "string" ? payload.cwd : this.projectRoot,
+          { signal: request.signal },
         );
       } else if (request.op === "context.capsule") {
         data = this.contextCapsule(
           String(payload.id),
           typeof payload.budget === "number" ? payload.budget : undefined,
+          { signal: request.signal },
         );
       } else if (request.op === "task.next") {
         data =
           payload.claim === true && request.confirmed === true
-            ? this.nextClaim(String(actor ?? "agent-1"))
-            : this.nextPreview();
+            ? this.nextClaim(String(actor ?? "agent-1"), {
+                signal: request.signal,
+              })
+            : this.nextPreview({ signal: request.signal });
       } else if (request.op === "sync.run") {
-        data = this.syncRun(payload as SyncRunInput);
+        data = this.syncRun(payload as SyncRunInput, {
+          signal: request.signal,
+        });
       } else {
         const cliArgs = buildDeclarativeCliArgs(request.op, payload);
         if (cliArgs === null) {
@@ -1035,9 +1181,13 @@ export class BoardsClient {
           };
         }
         if (validation.mutatesState) {
-          this.requireUniqueDestination();
+          this.requireUniqueDestination(undefined, {
+            signal: request.signal,
+          });
         }
-        const raw = this.transport.run(cliArgs, this.projectRoot);
+        const raw = this.transport.run(cliArgs, this.projectRoot, {
+          signal: request.signal,
+        });
         exitStatus = raw.status;
         const parsed = parseJson(raw.stdout.trim());
         const responseHttpStatus = extractResponseHttpStatus(parsed);

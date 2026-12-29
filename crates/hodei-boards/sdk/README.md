@@ -23,6 +23,13 @@ mano: `generated/boards.ts` lo produce
 - `example.ts` — recorrido compilado: descubre el destino del
   proyecto, negocia la versión del catálogo, reserva el siguiente
   trabajo y obtiene su cápsula de contexto.
+- `remote.ts` — transporte de equipo (HDB-294 / KUBE-24):
+  cliente asíncrono contra `serve-team` para consumidores sin
+  binario local. Reutiliza los perfiles de usuario de HDB-287
+  (servidor + proyecto, solo-digest en fichero 0600, token en el
+  secret store del sistema o en la variable que el perfil nombra)
+  y los códigos tipados `REMOTE_*` del cliente Rust. El transporte
+  local de `client.ts` queda intacto.
 - `recipe.ts` — receta versionada (HDB-102 / DIST-RCP1): agrupa
   hallazgos ya autorizados en una propuesta revisable para un
   proyecto explícito. Exige versión de catálogo, proyecto, actor
@@ -42,6 +49,75 @@ mano: `generated/boards.ts` lo produce
   y el método `explainDestination` del cliente.
 - Una versión de catálogo no soportada se rechaza con
   `INCOMPATIBLE_VERSION`: nunca hay degradación silenciosa.
+
+## Transporte remoto de equipo (HDB-294)
+
+`RemoteBoardsClient` opera contra un `serve-team` sin ejecutar
+ningún binario local. Se construye desde el mismo fichero de
+perfiles que escribe `hodei-boards remote login` (ruta por
+`profilesPath` o `HODEI_BOARDS_REMOTE_PROFILES`), desde un perfil
+explícito, o desde coordenadas directas
+(`server`/`account`/`source`/`projectId`):
+
+```ts
+import { RemoteBoardsClient } from "hodei-boards-sdk/remote";
+
+const remote = new RemoteBoardsClient({ profilesPath });
+const task = await remote.viewTask("TASK-1"); // trae revision
+const updated = await remote.editTask(
+  "TASK-1",
+  { status: "In Progress" },
+  { expectedRevision: task.revision },
+);
+```
+
+- Credenciales: el SDK no lee el secret store del sistema
+  operativo (eso queda con el login de la CLI); un perfil `store` se
+  resuelve con el override en tiempo de ejecución
+  `HODEI_BOARDS_REMOTE_TOKEN`, uno `env` con la variable que el
+  perfil nombra, y cualquier consumidor puede inyectar
+  `token`/`tokenEnv`/`tokenProvider`. Sin credencial disponible:
+  `REMOTE_CREDENTIAL_REQUIRED` con el remedio, nunca un formato
+  paralelo. La verificación TLS está siempre activa; `caCert`
+  (PEM) fija el ancla para servidores loopback autofirmados.
+- Errores tipados: los mismos `REMOTE_*` del CLI
+  (`REMOTE_UNAUTHENTICATED`, `REMOTE_FORBIDDEN`,
+  `REMOTE_NOT_FOUND`, `REMOTE_CONFLICT`, `REMOTE_SERVER_ERROR`,
+  `REMOTE_NETWORK`, `REMOTE_TLS`,
+  `REMOTE_PROTOCOL_INCOMPATIBLE`, `REMOTE_NO_PROFILE`,
+  `REMOTE_INVALID_PROFILE`, `REMOTE_INVALID_INPUT`,
+  `REMOTE_CREDENTIAL_REQUIRED`), con `httpStatus` y el texto del
+  servidor redactado (el token nunca llega al mensaje).
+- Cancelación: cada operación acepta `{ signal }` (AbortSignal).
+  Antes de empezar o en vuelo, el fallo es `BoardsError` con
+  código `CANCELLED`, distinguible de cualquier rechazo del
+  servidor. En el transporte local síncrono la señal se honra
+  antes de lanzar el proceso (no puede interrumpir un
+  `spawnSync` ya en curso).
+- Conflictos: `editTask` exige `expectedRevision` y emite
+  exactamente un PUT. Si la revisión está obsoleta, el servidor
+  responde 409 `TASK_CHANGED`; el SDK relee el registro (solo
+  lectura) y lanza `REMOTE_CONFLICT` con `currentRevision`,
+  `expectedRevision` y `retriable: false`, sin reintentar jamás
+  la mutación. El reintento queda en el llamante: releer y
+  repetir con la revisión fresca. `retryEditTask` es la única
+  ayuda de reintento, exige opt-in explícito por llamada, relee
+  antes de cada intento y rechaza las ediciones no idempotentes
+  (apéndices de comentarios, evidencias o criterios:
+  `commentsAppend`, `addAcceptanceCriteria`, …) antes de enviar
+  nada, porque repetirlas duplicaría estado.
+
+Evidencia reproducible contra un `serve-team` real en loopback
+(lectura, cambio condicional, reintento comprobado, conflicto
+obsoleto con conteo de escrituras y corpus intacto, más los
+negativos de credencial falsificada, cancelación y servidor
+caído):
+
+```sh
+cargo build -p hodei-boards   # binario de serve-team
+npm run build                 # dist/ del SDK
+HODEI_BOARDS_BIN=/abs/target/debug/hodei-boards node remote.e2e.mjs
+```
 
 ## Confirmación vinculada
 
@@ -74,7 +150,7 @@ compilar sin `@types/node`.
 El paquete `hodei-boards-sdk` (propietario declarado: Rubentxu,
 licencia MIT) se distribuye como tarball npm generado desde la
 lista blanca `files` del manifiesto: solo `dist/` compilado
-(`index`, `client`, `recipe`, `generated/boards`, con sus
+(`index`, `client`, `recipe`, `remote`, `generated/boards`, con sus
 `.d.ts`), más `README.md`, `LICENSE` y `package.json`, que npm
 incluye siempre. Nunca viajan fuentes `.ts`, pruebas, fixtures,
 secretos ni rutas locales del desarrollador, y el manifiesto no
