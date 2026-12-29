@@ -7,4 +7,5 @@
 
 export * from "./client.js";
 export * from "./recipe.js";
+export * from "./remote.js";
 export * from "./generated/boards.js";
