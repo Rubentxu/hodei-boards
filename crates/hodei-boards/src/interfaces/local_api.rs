@@ -6229,6 +6229,35 @@ async fn get_work_dossier(
     if work_shell_scope_mismatch(&state, &scope).is_some() {
         return error_response(StatusCode::NOT_FOUND, "task not found");
     }
+    if params.get("view").map(String::as_str) == Some("tabs") {
+        let options = crate::task_dossier::DossierTabLoadOptions::from_query(
+            params.get("tab").map(String::as_str),
+            params.get("include").map(String::as_str),
+        );
+        return match crate::task_dossier::dossier_tabs_local(
+            &project,
+            &id,
+            params.get("actor").map(String::as_str),
+            options,
+        ) {
+            Ok(view) => json_response(
+                StatusCode::OK,
+                serde_json::to_value(&view).unwrap_or(Value::Null),
+            ),
+            Err(crate::task_dossier::DossierError::NotFound) => {
+                error_response(StatusCode::NOT_FOUND, "task not found")
+            }
+            Err(crate::task_dossier::DossierError::Io(message)) => {
+                error_response(StatusCode::INTERNAL_SERVER_ERROR, &message)
+            }
+            Err(crate::task_dossier::DossierError::CheckpointRejected(rejection)) => {
+                error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("CHECKPOINT_REJECTED: {}", rejection.reason),
+                )
+            }
+        };
+    }
     let request_ids: Vec<String> = params
         .get("request")
         .map(|raw| {
