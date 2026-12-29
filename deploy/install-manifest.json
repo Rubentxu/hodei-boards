@@ -40,7 +40,7 @@
         {
           "kind": "binary",
           "descriptor": "packaging/install.sh",
-          "sha256": "1c3cabf541254e51fb52da2307c5345c3f6ee3fc67763f5b68b91ba92b1fba7d"
+          "sha256": "3b4dfbc1b3cf1dcce67e098c45bc449b74c6abef23cabc2f5df266ef460eaff4"
         },
         {
           "kind": "completions",

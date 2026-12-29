@@ -1,0 +1,150 @@
+{
+  "builds": {
+    "v1": {
+      "artifactSha256": "fcd5150aa53a2b3b20d75873e03f37a9307d369741745c755d4dfa41a30aaef6",
+      "glibcBasis": "symbol-versions",
+      "glibcRequired": "2.39",
+      "packageFiles": 37,
+      "packageManifestSha256": "2b6a88914f32c26116effefba0a766cdb539002209fe0d7ce4284e1f98bd2257",
+      "sourceSha": "d42be5152e931eca8242633beaf1415a9cc201de",
+      "tarballSha256": "66acd78d9ee82c77624b74f65ea4fc564626e7ff21a8464fd933f35dce5535a4",
+      "versionLabel": "0.1.0-d42be5152e93",
+      "versionLine": "hodei-boards 0.1.0 (revision d42be5152e93, profile release)"
+    },
+    "v2": {
+      "artifactSha256": "08c55e339ab9063c3dffb2526ee2588d3bd9aa0422149f7ef7dfbea6a6caf2d4",
+      "packageManifestSha256": "dcf865ad74f279c01cea44bb0986d853b2a7fe7dffc83914079ed383878e22e9",
+      "sourceSha": "f47b1e5ac710bba2332f3f72715d416c8cf4451d",
+      "versionLabel": "0.1.0-f47b1e5ac710",
+      "versionLine": "hodei-boards 0.1.0 (revision f47b1e5ac710, profile release)"
+    }
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "HDB279 receipt written to /tmp/hdb283-exercise-run1/receipt-v1.json",
+      "id": "build_v1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "HDB283-PASS package version=0.1.0 revision=d42be5152e93 target=x86_64-unknown-linux-gnu glibc_required=2.39 files=37 manifest_sha256=2b6a88914f32c26116effefba0a766cdb539002209fe0d7ce4284e1f98bd2257\nHDB283 tarball sha256=66acd78d9ee82c77624b74f65ea4fc564626e7ff21a8464fd933f35dce5535a4 path=/tmp/hdb283-exercise-run1/pkg-v1.tar.gz",
+      "id": "package_v1",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 current=versions/0.1.0-d42be5152e93 version=hodei-boards 0.1.0 (revision d42be5152e93, profile release)",
+      "id": "install_v1_from_tarball_clean_prefix",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB283-FAIL reason=file-hash-mismatch detail=share/hodei-boards/completions/hodei-boards.bash",
+      "id": "tampered_byte_rejected_prefix_untouched",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB283-FAIL reason=platform-mismatch detail=package requires x86_64-unknown-linux-gnu host is aarch64-unknown-linux-gnu",
+      "id": "wrong_platform_rejected_prefix_untouched",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=HDB283-FAIL reason=glibc-too-old detail=package requires glibc >=2.39 host is 2.36",
+      "id": "old_glibc_rejected_prefix_untouched",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "Preparando \u00e1rbol de trabajo (HEAD desacoplado d42be51)",
+      "id": "v2_worktree",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "git-control: ALLOW (pol\u00edtica: valores integrados por defecto)\nDECISI\u00d3N: DENY (1 diagn\u00f3stico(s), 1 deniegan)\npol\u00edtica: valores integrados por defecto\n\nDENY GCTL-",
+      "id": "v2_marker_commit",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "HDB279 receipt written to /tmp/hdb283-exercise-run1/receipt-v2.json",
+      "id": "build_v2",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "HDB283-PASS package version=0.1.0 revision=f47b1e5ac710 target=x86_64-unknown-linux-gnu glibc_required=2.39 files=37 manifest_sha256=dcf865ad74f279c01cea44bb0986d853b2a7fe7dffc83914079ed383878e22e9",
+      "id": "package_v2",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 current=versions/0.1.0-f47b1e5ac710 version=hodei-boards 0.1.0 (revision f47b1e5ac710, profile release)",
+      "id": "install_v2_switches_current",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 current=versions/0.1.0-d42be5152e93 version=hodei-boards 0.1.0 (revision d42be5152e93, profile release)",
+      "id": "rollback_to_nminus1_without_reinstall",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=HDB283-PASS uninstall prefix=/tmp/hdb283-exercise-run1/prefix removed=yes preserved=keep-me.txt \nnota: lo conservado en el prefijo no lo gestiona el instalador; los proyectos del usuario, fuera del pr",
+      "id": "uninstall_removes_only_installer_owned",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "sentinel files=11 stray_survived=True",
+      "id": "uninstall_preserves_sentinel_project",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 rev-parse HEAD",
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 status --porcelain",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/scripts/build_once.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 --receipt /tmp/hdb283-exercise-run1/receipt-v1.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/make_package.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 --binary /tmp/hdb283-exercise-run1/cargo-target/x86_64-unknown-linux-gnu/release/hodei-boards --receipt /tmp/hdb283-exercise-run1/receipt-v1.json --out /tmp/hdb283-exercise-run1/pkg-v1 --tarball /tmp/hdb283-exercise-run1/pkg-v1.tar.gz",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/install.sh /tmp/hdb283-exercise-run1/pkg-v1.tar.gz /tmp/hdb283-exercise-run1/prefix",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/install.sh /tmp/hdb283-exercise-run1/pkg-bad /tmp/hdb283-exercise-run1/prefix",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/install.sh /tmp/hdb283-exercise-run1/pkg-v1 /tmp/hdb283-exercise-run1/prefix",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/install.sh /tmp/hdb283-exercise-run1/pkg-v1 /tmp/hdb283-exercise-run1/prefix",
+    "git -C /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 worktree add --detach /tmp/hdb283-exercise-run1/v2src HEAD",
+    "git -C /tmp/hdb283-exercise-run1/v2src add compat/evidence/hdb-283/.v2-marker",
+    "git -C /tmp/hdb283-exercise-run1/v2src -c user.name=HDB-283 exercise -c user.email=hdb283@example.invalid commit -qm chore(evidencia): marcador de segunda version (HDB-283)",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/scripts/build_once.py --repo /tmp/hdb283-exercise-run1/v2src --receipt /tmp/hdb283-exercise-run1/receipt-v2.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/make_package.py --repo /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283 --binary /tmp/hdb283-exercise-run1/cargo-target/x86_64-unknown-linux-gnu/release/hodei-boards --receipt /tmp/hdb283-exercise-run1/receipt-v2.json --out /tmp/hdb283-exercise-run1/pkg-v2",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/install.sh /tmp/hdb283-exercise-run1/pkg-v2 /tmp/hdb283-exercise-run1/prefix",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/rollback.sh /tmp/hdb283-exercise-run1/prefix 0.1.0-d42be5152e93",
+    "sh /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-283/packaging/uninstall.sh /tmp/hdb283-exercise-run1/prefix"
+  ],
+  "counts": {
+    "failed": 0,
+    "passed": 14,
+    "total": 14
+  },
+  "generatedAt": "2026-12-29T20:25:54Z",
+  "host": {
+    "glibc": "2.44",
+    "head": "d42be5152e931eca8242633beaf1415a9cc201de",
+    "kernel": "Linux bazzite-rubentxu 7.3.9-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Thu Dec 17 00:30:55 UTC 2026 x86_64 GNU/Linux",
+    "memAvailable": "76686136 kB",
+    "treeCleanAtStart": true
+  },
+  "notRun": [
+    "windows y macos: sin host; el instalador rechaza triples ajenos por el chequeo de plataforma",
+    "firma criptografica: inexistente en el repo (HDB-28); la integridad es manifiesto SHA-256 + recibo build-once embebido",
+    "instalacion en cluster real y publicacion: fuera de alcance (KUBE-13), sin secretos en la evidencia"
+  ],
+  "task": "HDB-283",
+  "verdicts": {
+    "AC1": "PASS",
+    "AC2": "PASS"
+  },
+  "workDir": "/tmp/hdb283-exercise-run1"
+}
