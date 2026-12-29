@@ -77,7 +77,7 @@ export const CAPABILITIES: ReadonlyArray<CapabilityManifestEntry> = [
   {"id":"task.search","permission":"read","effects":"read-only","offline":true,"idempotent":true,"handles":{"cli":"search [query] [options]","mcp":"task_search","webmcp":"search_tasks"},"required":[]},
   {"id":"task.semantic-explain","permission":"read","effects":"read-only","offline":true,"idempotent":true,"handles":{"cli":"task semantic-explain <id> [options]","mcp":"task_semantic_explain"},"required":["id"]},
   {"id":"task.view","permission":"read","effects":"read-only","offline":true,"idempotent":true,"handles":{"cli":"task view <id> [options]","mcp":"task_view"},"required":["id"]},
-  {"id":"task.why","permission":"read","effects":"read-only","offline":true,"idempotent":true,"handles":{"cli":"task why <id> [options]"},"required":[]},
+  {"id":"task.why","permission":"read","effects":"read-only","offline":true,"idempotent":true,"handles":{"cli":"task why <id> [options]"},"required":["id"]},
 ];
 
 export interface ChangeEditInput {
@@ -657,6 +657,7 @@ export interface TaskViewInput {
 
 export interface TaskWhyInput {
   actor?: string;
+  id: string;
   [key: string]: unknown;
 }
 

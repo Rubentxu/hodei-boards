@@ -57,10 +57,12 @@ use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 
 use hodei_boards::capabilities::{
-    coordination_announced_handlers, evaluate_webmcp_registration, missing_coordination_handlers,
-    missing_pilot_handlers, pilot_announced_handlers, validate_webmcp_create_title,
-    verify_webmcp_status_update, webmcp_announced_aliases, AnnouncedHandler, Surface,
-    WebMcpAvailability, WebMcpMutationOutcome,
+    coordination_announced_handlers, describe_with_registry, discover_with_registry,
+    evaluate_webmcp_registration, missing_coordination_handlers, missing_pilot_handlers,
+    pilot_announced_handlers, validate_webmcp_create_title, verify_webmcp_status_update,
+    webmcp_announced_aliases, AnnouncedHandler, DiscoveryCache, DiscoveryRequest,
+    HandlerRegistry, Permission, Profile, Surface, ToolAvailability, WebMcpAvailability,
+    WebMcpMutationOutcome, CATALOG_SCHEMA_VERSION,
 };
 use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
 use hodei_boards_backlog::claims::FileClaimStore;
@@ -1561,6 +1563,102 @@ async fn webmcp_registration_and_status_verification_hdb231() {
 
     let after_done = cli_list_map(&root, &["task", "list", "--json"]);
     assert_eq!(after_done["TASK-1"], "Done");
+
+    fs::remove_dir_all(&root).ok();
+}
+
+/// HDB-235 AC1 & AC2:
+/// - Every discovered operation exposes version, input fields and effect.
+/// - `task.why` declares required `id`, and running `task why` without it fails.
+/// - Removing a handler produces `unavailable` with reason `handler-unavailable`
+///   and omits it from discovery; removing permission produces `denied` with
+///   reason `permission-denied`, without announcing another actor's tools.
+/// - `DiscoveryCache` loads once per context and invalidates on actor/profile change.
+#[test]
+fn hdb235_catalog_reports_version_fields_effects_why_id_and_registry_verdicts() {
+    let root = temporary("hdb235");
+    write_project(&root);
+    write_task(&root, "TASK-1", "Alpha");
+
+    // AC1: CLI discovery document carries version, input fields, effect and gaps.
+    let discover_out = run_cli(&root, &["capabilities", "discover", "--json"]);
+    assert!(discover_out.status.success(), "{}", stderr(&discover_out));
+    let discovered: Value = serde_json::from_str(&stdout(&discover_out)).expect("discover json");
+    let caps = discovered["capabilities"]
+        .as_array()
+        .expect("capabilities array");
+    assert!(!caps.is_empty());
+    for entry in caps {
+        assert_eq!(entry["version"], json!(CATALOG_SCHEMA_VERSION), "{entry}");
+        assert!(entry["input"]["required"].is_array(), "{entry}");
+        assert!(entry["input"]["properties"].is_array(), "{entry}");
+        assert!(entry["effects"].is_string(), "{entry}");
+    }
+    assert_eq!(
+        discovered["uncataloguedGaps"]
+            .as_array()
+            .expect("uncataloguedGaps")
+            .len(),
+        4
+    );
+
+    // AC1: `task.why` reflects required `id` and CLI fails when omitted.
+    let describe_why = run_cli(&root, &["capabilities", "describe", "task.why", "--json"]);
+    assert!(describe_why.status.success(), "{}", stderr(&describe_why));
+    let why_doc: Value = serde_json::from_str(&stdout(&describe_why)).expect("why describe json");
+    assert_eq!(why_doc["capability"]["version"], json!(CATALOG_SCHEMA_VERSION));
+    assert_eq!(why_doc["capability"]["effects"], json!("read-only"));
+    assert_eq!(why_doc["capability"]["input"]["required"], json!(["id"]));
+
+    let missing_id = run_cli(&root, &["task", "why"]);
+    assert!(!missing_id.status.success(), "task why without id must fail");
+    let missing_err = stderr(&missing_id);
+    assert!(
+        missing_err.contains("taskId") || missing_err.contains("missing required argument"),
+        "unexpected error for missing task.why id: {missing_err}"
+    );
+
+    // AC2: removing handler produces unavailable with reason and omits from discover.
+    let mut registry = HandlerRegistry::from_catalog();
+    assert!(registry.remove(Surface::Cli, "task why <id> [options]"));
+    let mut reader = DiscoveryRequest::new(Profile::Local);
+    reader.actor = Some("bob".to_string());
+    reader.presented = Some(Permission::Read);
+    reader.surface = Some(Surface::Cli);
+
+    let after_removal = describe_with_registry("task.why", &reader, &registry);
+    assert_eq!(after_removal.status, ToolAvailability::Unavailable);
+    assert_eq!(after_removal.reason, "handler-unavailable");
+    assert!(after_removal.document["capability"].is_null());
+
+    let reader_discovery = discover_with_registry(&reader, &registry);
+    let reader_ids: Vec<&str> = reader_discovery["capabilities"]
+        .as_array()
+        .expect("capabilities")
+        .iter()
+        .filter_map(|e| e["id"].as_str())
+        .collect();
+    assert!(!reader_ids.contains(&"task.why"));
+    assert!(!reader_ids.contains(&"task.create"));
+
+    let denied_write = describe_with_registry("task.create", &reader, &registry);
+    assert_eq!(denied_write.status, ToolAvailability::Denied);
+    assert_eq!(denied_write.reason, "permission-denied");
+    assert_eq!(denied_write.document["actor"], json!("bob"));
+
+    // Cache loads once per context and invalidates when switching actor/profile.
+    let mut cache = DiscoveryCache::new();
+    let _ = cache.load_with_registry(&reader, &registry);
+    assert_eq!(cache.loads(), 1);
+    let _ = cache.load_with_registry(&reader, &registry);
+    assert_eq!(cache.loads(), 1);
+
+    let mut writer = reader.clone();
+    writer.actor = Some("alice".to_string());
+    writer.presented = Some(Permission::Write);
+    let writer_doc = cache.load_with_registry(&writer, &registry);
+    assert_eq!(writer_doc["actor"], json!("alice"));
+    assert_eq!(cache.loads(), 2);
 
     fs::remove_dir_all(&root).ok();
 }

@@ -125,6 +125,7 @@ fn cli_only_prop_type(capability_id: &str, property: &str) -> &'static str {
         ("task.next", "actor") => "string",
         ("task.next", "claim") => "boolean",
         ("task.why", "actor") => "string",
+        ("task.why", "id") => "string",
         ("sync.run", "actor" | "token" | "workspaceFile") => "string",
         (
             "sync.run",
