@@ -262,3 +262,67 @@ async fn ac3_cancellation_frees_permit_and_preserves_confirmed_write() {
     );
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn tenant_quota_hard_bound_purges_expired_and_evicts_idle() {
+    // HDB-307 AC6: tracked tenants stay bounded; expired idle
+    // tenants purge on the hot path; at the bound with no expired
+    // tenant the least recently seen idle tenant is evicted.
+    let limits = HostedLimits {
+        window: std::time::Duration::from_millis(1),
+        ..HostedLimits::for_tests()
+    };
+    let quota = Arc::new(TenantQuota::new(limits));
+    for index in 0..TENANT_QUOTA_MAX_TENANTS {
+        drop(
+            quota
+                .try_acquire(&format!("tenant-{index}"), None)
+                .expect("admit"),
+        );
+    }
+    assert_eq!(quota.tracked_tenants(), TENANT_QUOTA_MAX_TENANTS);
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    // Hot path: the next new tenant purges every expired idle one.
+    drop(quota.try_acquire("tenant-new", None).expect("admit after purge"));
+    assert_eq!(quota.tracked_tenants(), 1, "expired tenants purged");
+
+    // Hard bound without expiry: idle LRU eviction keeps the cap.
+    let quota = Arc::new(TenantQuota::new(HostedLimits::default()));
+    for index in 0..TENANT_QUOTA_MAX_TENANTS {
+        drop(
+            quota
+                .try_acquire(&format!("tenant-{index}"), None)
+                .expect("admit"),
+        );
+    }
+    assert_eq!(quota.tracked_tenants(), TENANT_QUOTA_MAX_TENANTS);
+    let newest_permit = quota.try_acquire("tenant-last", None).expect("admit newest");
+    assert_eq!(quota.tracked_tenants(), TENANT_QUOTA_MAX_TENANTS);
+    assert_eq!(quota.concurrent("tenant-last"), 1);
+    drop(newest_permit);
+    // tenant-0 was the least recently seen idle tenant: evicted,
+    // so its window restarts instead of reporting rate-limited.
+    drop(quota.try_acquire("tenant-0", None).expect("evicted re-admits"));
+    assert_eq!(quota.tracked_tenants(), TENANT_QUOTA_MAX_TENANTS);
+}
+
+#[test]
+fn tenant_quota_purge_never_drops_busy_tenant() {
+    // HDB-307 AC6: an expired but busy tenant survives the purge.
+    let limits = HostedLimits {
+        window: std::time::Duration::from_millis(1),
+        ..HostedLimits::for_tests()
+    };
+    let quota = Arc::new(TenantQuota::new(limits));
+    let _permit = quota.try_acquire("busy", None).expect("admit busy");
+    drop(quota.try_acquire("idle", None).expect("admit idle"));
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    assert_eq!(quota.purge_expired_tenants(), 1, "only the idle tenant");
+    assert_eq!(quota.tracked_tenants(), 1);
+    assert_eq!(quota.concurrent("busy"), 1);
+    assert_eq!(QuotaError::TenantCapacityExceeded.http_status(), 429);
+    assert_eq!(
+        QuotaError::TenantCapacityExceeded.audit_outcome(),
+        "quota_denied"
+    );
+}

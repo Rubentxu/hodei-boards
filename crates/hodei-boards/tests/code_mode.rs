@@ -31,7 +31,7 @@ use hodei_authz::{
 use hodei_boards::audit::InMemoryAuditSink;
 use hodei_boards::code_mode::{
     public_task_value, CodeModeError, PodmanExecutor, SandboxError, SandboxExecutor, SandboxLimits,
-    UnavailableExecutor, UNLOCKABLE_RECIPE,
+    SandboxRun, UnavailableExecutor, UNLOCKABLE_RECIPE,
 };
 use hodei_boards::hosted::{
     EffectiveBundle, HostedAuthorizer, HostedCorpus, HostedQueryService, InMemoryCorpusLoader,
@@ -973,4 +973,99 @@ async fn ac3_writes_never_leave_the_sandbox() {
         .collect();
     assert_eq!(before, after);
     let _ = std::fs::remove_dir_all(&probe_dir);
+}
+
+/// Blocking fake executor: signals entry, then waits for release
+/// (or cancellation), returning an empty JSON array result.
+struct BlockingExecutor {
+    started: Arc<std::sync::atomic::AtomicUsize>,
+    release: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl SandboxExecutor for BlockingExecutor {
+    fn name(&self) -> &'static str {
+        "blocking-test"
+    }
+
+    fn available(&self) -> bool {
+        true
+    }
+
+    fn run(
+        &self,
+        _program: &str,
+        _input: &[u8],
+        _limits: &SandboxLimits,
+        cancel: &CancellationFlag,
+    ) -> Result<SandboxRun, SandboxError> {
+        self.started
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        while !self.release.load(std::sync::atomic::Ordering::SeqCst) {
+            if cancel.is_cancelled() {
+                return Err(SandboxError::Cancelled);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(SandboxRun {
+            stdout: b"[]".to_vec(),
+            calls: 0,
+        })
+    }
+}
+
+#[tokio::test]
+async fn service_rejects_excess_code_mode_concurrency_with_typed_quota_error() {
+    // HDB-307 AC5: the bound is effective at the service seam —
+    // with both default slots occupied by blocked runs, a third
+    // run fails typed (QuotaExceeded) before reaching the executor.
+    let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let release = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let executor: Arc<dyn SandboxExecutor> = Arc::new(BlockingExecutor {
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+    });
+    let (service, alice, scope) = build_service(Some(executor)).await;
+    let mut handles = Vec::new();
+    for _ in 0..2 {
+        let service = Arc::clone(&service);
+        let alice = alice.clone();
+        let scope = scope.clone();
+        handles.push(std::thread::spawn(move || {
+            service.run_code_mode_recipe(
+                &alice,
+                &scope,
+                UNLOCKABLE_RECIPE,
+                &SandboxLimits::for_tests(),
+                &CancellationFlag::new(),
+            )
+        }));
+    }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while started.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+        assert!(Instant::now() < deadline, "blocked runs never started");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(service.code_mode_in_flight(), 2);
+    let excess = service.run_code_mode_recipe(
+        &alice,
+        &scope,
+        UNLOCKABLE_RECIPE,
+        &SandboxLimits::for_tests(),
+        &CancellationFlag::new(),
+    );
+    assert_eq!(
+        excess.unwrap_err(),
+        CodeModeError::Sandbox(SandboxError::QuotaExceeded),
+        "excess must be a typed quota rejection at the service seam"
+    );
+    assert_eq!(
+        started.load(std::sync::atomic::Ordering::SeqCst),
+        2,
+        "rejected run never reached the executor"
+    );
+    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    for handle in handles {
+        handle.join().expect("run thread").expect("blocked run");
+    }
+    assert_eq!(service.code_mode_in_flight(), 0, "slots released on drop");
 }

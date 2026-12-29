@@ -48,7 +48,10 @@ mod projection;
 use async_trait::async_trait;
 use sqlx::PgPool;
 
-use audit::{enqueue_audit_on, get_audit_on, pending_on as pending_audit_on};
+use audit::{
+    enqueue_audit_on, get_audit_on, pending_on as pending_audit_on,
+    pending_page_on as pending_audit_page_on,
+};
 use connection::{backend, parse_options, require_verified_tls};
 
 pub use cut::CommonCut;
@@ -805,6 +808,20 @@ impl OperationStore for PgOperationStore {
     async fn pending_audit(&self) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
         let mut conn = self.pool.acquire().await.map_err(backend)?;
         pending_audit_on(&mut conn).await
+    }
+
+    async fn pending_audit_page(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+        let mut conn = self.pool.acquire().await.map_err(backend)?;
+        pending_audit_page_on(
+            &mut conn,
+            i64::try_from(limit).unwrap_or(i64::MAX),
+            i64::try_from(offset).unwrap_or(i64::MAX),
+        )
+        .await
     }
 
     async fn audit_event(&self, event_id: &str) -> Result<Option<AuditOutboxRecord>, OpStoreError> {

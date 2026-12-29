@@ -56,12 +56,13 @@ pub use corpus::{
 };
 pub use events::{
     generate_cursor_secret, issue_cursor, replay_events, validate_cursor, EventLog, HostedEvent,
-    HostedSubscription,
+    HostedSubscription, EVENT_LOG_MAX_RETAINED,
 };
 pub use export::{hosted_export, ExportCoverage, HostedExport};
 pub use query::{
     hosted_counts, hosted_mode_requested, hosted_readiness, hosted_search, query_fingerprint,
     HostedCounts, HostedQueryCache, HostedReadiness, HostedSearchHit,
+    HOSTED_QUERY_CACHE_MAX_BYTES, HOSTED_QUERY_CACHE_MAX_ENTRIES,
 };
 
 use std::sync::Arc;
@@ -94,6 +95,10 @@ pub struct HostedQueryService {
     /// attached (the team composition), every run attempt records
     /// actor, source, outcome and the recipe digest here.
     code_mode_audit: Option<Arc<dyn crate::audit::AuditSink>>,
+    /// Service-level Code Mode concurrency bound (HDB-307 AC5):
+    /// runs beyond the limit fail with a typed quota error before
+    /// any corpus load or executor spawn.
+    code_mode_limiter: Arc<crate::code_mode::CodeModeRunLimiter>,
 }
 
 impl HostedQueryService {
@@ -115,6 +120,9 @@ impl HostedQueryService {
             claims: None,
             code_mode_executor: None,
             code_mode_audit: None,
+            code_mode_limiter: Arc::new(crate::code_mode::CodeModeRunLimiter::new(
+                crate::code_mode::MAX_CONCURRENT_CODE_MODE_RUNS,
+            )),
         }
     }
 
@@ -159,6 +167,23 @@ impl HostedQueryService {
     ) -> Self {
         self.code_mode_audit = Some(sink);
         self
+    }
+
+    /// Overrides the service-level Code Mode concurrency bound
+    /// (HDB-307 AC5; clamped to at least one run).
+    #[must_use]
+    pub fn with_code_mode_concurrency_limit(mut self, max_concurrent: usize) -> Self {
+        self.code_mode_limiter = Arc::new(crate::code_mode::CodeModeRunLimiter::new(
+            max_concurrent,
+        ));
+        self
+    }
+
+    /// Code Mode runs currently admitted by this service
+    /// (HDB-307 diagnostics/tests).
+    #[must_use]
+    pub fn code_mode_in_flight(&self) -> usize {
+        self.code_mode_limiter.in_flight()
     }
 
     /// Runs one Code Mode recipe over the authorized snapshot of
@@ -228,6 +253,15 @@ impl HostedQueryService {
         limits: &crate::code_mode::SandboxLimits,
         cancel: &crate::hosted_isolation::CancellationFlag,
     ) -> Result<crate::code_mode::CodeModeRun, crate::code_mode::CodeModeError> {
+        // HDB-307 AC5: the bound is enforced here, at the service
+        // seam, before any corpus load or executor spawn. Excess
+        // is a typed quota rejection, never an unbounded queue.
+        let _permit = self
+            .code_mode_limiter
+            .try_acquire()
+            .ok_or(crate::code_mode::CodeModeError::Sandbox(
+                crate::code_mode::SandboxError::QuotaExceeded,
+            ))?;
         let Some(executor) = self.code_mode_executor.as_deref() else {
             return Err(crate::code_mode::CodeModeError::ExecutorUnavailable);
         };

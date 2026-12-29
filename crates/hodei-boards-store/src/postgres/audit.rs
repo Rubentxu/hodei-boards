@@ -84,9 +84,31 @@ pub(super) async fn enqueue_audit_on(
 pub(super) async fn pending_on(
     conn: &mut PgConnection,
 ) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+    // Whole-set read (diagnostics/tests). Drains use
+    // pending_page_on instead (HDB-307). PostgreSQL rejects a
+    // negative LIMIT, so the unbounded read keeps its own query.
     let rows = sqlx::query(&format!(
         "SELECT {AUDIT_COLUMNS} FROM audit_outbox WHERE delivered = FALSE ORDER BY seq"
     ))
+    .fetch_all(conn)
+    .await
+    .map_err(backend)?;
+    Ok(rows.iter().map(row_to_audit).collect())
+}
+
+/// One bounded pending page (HDB-307): `LIMIT`/`OFFSET` pushed
+/// into SQL so only the page is materialized. Callers pass a
+/// non-negative limit (the trait slice bounds it).
+pub(super) async fn pending_page_on(
+    conn: &mut PgConnection,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+    let rows = sqlx::query(&format!(
+        "SELECT {AUDIT_COLUMNS} FROM audit_outbox WHERE delivered = FALSE ORDER BY seq LIMIT $1 OFFSET $2"
+    ))
+    .bind(limit)
+    .bind(offset)
     .fetch_all(conn)
     .await
     .map_err(backend)?;

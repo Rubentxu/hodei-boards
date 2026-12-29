@@ -198,13 +198,35 @@ pub fn hosted_readiness(
     }
 }
 
+/// Default entry bound of the hosted query cache (HDB-307).
+pub const HOSTED_QUERY_CACHE_MAX_ENTRIES: usize = 1024;
+
+/// Default estimated-byte bound of the hosted query cache
+/// (HDB-307). The estimate charges key, principal, revision and
+/// value bytes of every retained entry.
+pub const HOSTED_QUERY_CACHE_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Default)]
+struct CacheInner {
+    entries: BTreeMap<String, CacheEntry>,
+    total_bytes: usize,
+    tick: u64,
+}
+
 /// In-memory hosted query cache. Keys embed account, principal,
 /// source, bundle revision and query fingerprint (AC3), so no entry
 /// is ever shared across principals and a revision change makes every
 /// prior entry unreachable before the explicit purge runs.
-#[derive(Debug, Default)]
+///
+/// Bounded (HDB-307): at most `max_entries` entries and
+/// `max_bytes` estimated bytes are retained; overflow evicts the
+/// least recently used entry (reads refresh recency). An entry
+/// estimated above the byte bound alone is never stored.
+#[derive(Debug)]
 pub struct HostedQueryCache {
-    entries: Mutex<BTreeMap<String, CacheEntry>>,
+    inner: Mutex<CacheInner>,
+    max_entries: usize,
+    max_bytes: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -212,19 +234,65 @@ struct CacheEntry {
     principal: String,
     bundle_revision: String,
     value: String,
+    last_used: u64,
+}
+
+impl CacheEntry {
+    fn estimated_bytes(&self, key: &str) -> usize {
+        key.len() + self.principal.len() + self.bundle_revision.len() + self.value.len()
+    }
+}
+
+impl Default for HostedQueryCache {
+    fn default() -> Self {
+        Self::with_limits(
+            HOSTED_QUERY_CACHE_MAX_ENTRIES,
+            HOSTED_QUERY_CACHE_MAX_BYTES,
+        )
+    }
 }
 
 impl HostedQueryCache {
-    /// Builds an empty cache.
+    /// Builds an empty cache with the default bounds.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Builds an empty cache with explicit bounds (HDB-307).
+    /// A zero bound is clamped to one entry / one byte so the
+    /// cache stays usable in tests.
+    #[must_use]
+    pub fn with_limits(max_entries: usize, max_bytes: usize) -> Self {
+        Self {
+            inner: Mutex::new(CacheInner::default()),
+            max_entries: max_entries.max(1),
+            max_bytes: max_bytes.max(1),
+        }
+    }
+
+    /// Entry bound currently enforced.
+    #[must_use]
+    pub fn max_entries(&self) -> usize {
+        self.max_entries
+    }
+
+    /// Estimated-byte bound currently enforced.
+    #[must_use]
+    pub fn max_bytes(&self) -> usize {
+        self.max_bytes
+    }
+
+    /// Estimated bytes currently retained (diagnostics/tests).
+    #[must_use]
+    pub fn total_bytes(&self) -> usize {
+        self.inner.lock().expect("cache lock").total_bytes
+    }
+
     /// number of live entries (diagnostics/tests).
     #[must_use]
     pub fn len(&self) -> usize {
-        self.entries.lock().expect("cache lock").len()
+        self.inner.lock().expect("cache lock").entries.len()
     }
 
     /// Whether the cache holds no entries.
@@ -252,12 +320,16 @@ impl HostedQueryCache {
     }
 
     /// Reads an entry only when it was stored under the same revision
-    /// and principal the key was derived for.
+    /// and principal the key was derived for. A hit refreshes
+    /// recency for LRU eviction (HDB-307).
     #[must_use]
     pub fn get(&self, key: &str, principal_subject: &str, bundle_revision: &str) -> Option<String> {
-        let entries = self.entries.lock().expect("cache lock");
-        entries.get(key).and_then(|entry| {
+        let mut inner = self.inner.lock().expect("cache lock");
+        inner.tick += 1;
+        let tick = inner.tick;
+        inner.entries.get_mut(key).and_then(|entry| {
             if entry.principal == principal_subject && entry.bundle_revision == bundle_revision {
+                entry.last_used = tick;
                 Some(entry.value.clone())
             } else {
                 None
@@ -266,31 +338,82 @@ impl HostedQueryCache {
     }
 
     /// Stores a serialized hosted answer under its derived key.
+    /// Bounded (HDB-307): overflow evicts least recently used
+    /// entries; an entry estimated above the byte bound alone
+    /// is not stored and removes any previous value under the
+    /// same key (matching `ShellState::put`).
     pub fn put(&self, key: &str, principal_subject: &str, bundle_revision: &str, value: String) {
-        self.entries.lock().expect("cache lock").insert(
-            key.to_string(),
-            CacheEntry {
-                principal: principal_subject.to_string(),
-                bundle_revision: bundle_revision.to_string(),
-                value,
-            },
-        );
+        let mut inner = self.inner.lock().expect("cache lock");
+        inner.tick += 1;
+        let entry = CacheEntry {
+            principal: principal_subject.to_string(),
+            bundle_revision: bundle_revision.to_string(),
+            value,
+            last_used: inner.tick,
+        };
+        let estimated = entry.estimated_bytes(key);
+        if estimated > self.max_bytes {
+            if let Some(previous) = inner.entries.remove(key) {
+                inner.total_bytes = inner
+                    .total_bytes
+                    .saturating_sub(previous.estimated_bytes(key));
+            }
+            return;
+        }
+        if let Some(previous) = inner
+            .entries
+            .insert(key.to_string(), entry)
+        {
+            inner.total_bytes = inner
+                .total_bytes
+                .saturating_sub(previous.estimated_bytes(key));
+        }
+        inner.total_bytes += estimated;
+        while inner.entries.len() > self.max_entries || inner.total_bytes > self.max_bytes {
+            let Some(oldest_key) = inner
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(removed) = inner.entries.remove(&oldest_key) {
+                inner.total_bytes = inner
+                    .total_bytes
+                    .saturating_sub(removed.estimated_bytes(&oldest_key));
+            }
+        }
     }
 
     /// Drops every entry bound to another principal (revocation).
     pub fn purge_principal(&self, principal_subject: &str) -> usize {
-        let mut entries = self.entries.lock().expect("cache lock");
-        let before = entries.len();
-        entries.retain(|_, entry| entry.principal != principal_subject);
-        before - entries.len()
+        let mut inner = self.inner.lock().expect("cache lock");
+        let before = inner.entries.len();
+        inner
+            .entries
+            .retain(|_, entry| entry.principal != principal_subject);
+        inner.total_bytes = inner
+            .entries
+            .iter()
+            .map(|(key, entry)| entry.estimated_bytes(key))
+            .sum();
+        before - inner.entries.len()
     }
 
     /// Drops every entry not bound to `bundle_revision` (publication).
     pub fn purge_except_revision(&self, bundle_revision: &str) -> usize {
-        let mut entries = self.entries.lock().expect("cache lock");
-        let before = entries.len();
-        entries.retain(|_, entry| entry.bundle_revision == bundle_revision);
-        before - entries.len()
+        let mut inner = self.inner.lock().expect("cache lock");
+        let before = inner.entries.len();
+        inner
+            .entries
+            .retain(|_, entry| entry.bundle_revision == bundle_revision);
+        inner.total_bytes = inner
+            .entries
+            .iter()
+            .map(|(key, entry)| entry.estimated_bytes(key))
+            .sum();
+        before - inner.entries.len()
     }
 }
 
@@ -310,4 +433,55 @@ pub fn query_fingerprint(parts: &[&str]) -> String {
 pub fn hosted_mode_requested() -> bool {
     std::env::var_os("HODEI_BOARDS_HOSTED_MODE")
         .is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_stays_bounded_under_massive_inserts() {
+        // HDB-307 AC1: entry and byte bounds hold; LRU evicts.
+        let cache = HostedQueryCache::new();
+        for index in 0..(HOSTED_QUERY_CACHE_MAX_ENTRIES * 4) {
+            cache.put(&format!("key-{index}"), "alice", "rev-1", "value".to_string());
+        }
+        assert_eq!(cache.len(), HOSTED_QUERY_CACHE_MAX_ENTRIES);
+        assert!(cache.total_bytes() <= HOSTED_QUERY_CACHE_MAX_BYTES);
+        let newest = format!("key-{}", HOSTED_QUERY_CACHE_MAX_ENTRIES * 4 - 1);
+        assert_eq!(
+            cache.get(&newest, "alice", "rev-1"),
+            Some("value".to_string())
+        );
+        assert_eq!(cache.get("key-0", "alice", "rev-1"), None);
+    }
+
+    #[test]
+    fn cache_enforces_byte_bound_and_lru_refresh() {
+        // HDB-307 AC1: oversized single entry rejected; reads
+        // refresh recency; replacement keeps byte accounting exact.
+        let cache = HostedQueryCache::with_limits(3, 100);
+        cache.put("big", "alice", "r", "x".repeat(101));
+        assert!(cache.is_empty());
+        // HDB-307 F3: an oversized put removes the previous value
+        // under the same key (matching ShellState::put).
+        cache.put("a", "alice", "r", "v1".to_string());
+        assert_eq!(cache.get("a", "alice", "r"), Some("v1".to_string()));
+        cache.put("a", "alice", "r", "x".repeat(101));
+        assert_eq!(cache.get("a", "alice", "r"), None);
+        assert!(cache.is_empty());
+        assert_eq!(cache.total_bytes(), 0);
+        cache.put("a", "alice", "r", "v1".to_string());
+        cache.put("b", "alice", "r", "v2".to_string());
+        cache.put("c", "alice", "r", "v3".to_string());
+        assert_eq!(cache.get("a", "alice", "r"), Some("v1".to_string()));
+        cache.put("d", "alice", "r", "v4".to_string());
+        assert_eq!(cache.get("b", "alice", "r"), None, "LRU victim");
+        assert_eq!(cache.get("a", "alice", "r"), Some("v1".to_string()));
+        cache.put("a", "alice", "r", "v1-longer".to_string());
+        assert_eq!(cache.get("a", "alice", "r"), Some("v1-longer".to_string()));
+        assert!(cache.total_bytes() <= 100);
+        assert_eq!(cache.purge_principal("alice"), 3);
+        assert_eq!(cache.total_bytes(), 0);
+    }
 }

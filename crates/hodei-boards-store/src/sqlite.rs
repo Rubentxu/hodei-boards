@@ -34,7 +34,10 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use rusqlite::{params, Connection, Transaction};
 
-use audit::{enqueue_audit_on, get_audit_on, pending_on as pending_audit_on};
+use audit::{
+    enqueue_audit_on, get_audit_on, pending_on as pending_audit_on,
+    pending_page_on as pending_audit_page_on,
+};
 use connection::is_lock_error;
 use leases::{acquire_writer_once, check_writer, lease_on};
 use operations::{
@@ -636,6 +639,19 @@ impl OperationStore for SqliteOperationStore {
     async fn pending_audit(&self) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
         let conn = self.conn.lock().map_err(|_| poisoned())?;
         pending_audit_on(&conn)
+    }
+
+    async fn pending_audit_page(
+        &self,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+        let conn = self.conn.lock().map_err(|_| poisoned())?;
+        pending_audit_page_on(
+            &conn,
+            i64::try_from(limit).unwrap_or(i64::MAX),
+            i64::try_from(offset).unwrap_or(i64::MAX),
+        )
     }
 
     async fn audit_event(&self, event_id: &str) -> Result<Option<AuditOutboxRecord>, OpStoreError> {

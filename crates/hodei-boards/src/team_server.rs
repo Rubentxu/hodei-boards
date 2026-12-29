@@ -899,7 +899,10 @@ pub fn run(args: &[String]) -> ExitCode {
         .await
         .map_err(|error| format!("cannot load TLS material: {error}"))?;
         let composition = compose(&config, audit).await?;
-        spawn_watcher(composition.local_state.clone());
+        // HDB-307 AC4: keep the watcher handle; it is stopped and
+        // joined once serving ends, on every exit path below.
+        let watcher_state = composition.local_state.clone();
+        let watcher = spawn_watcher(composition.local_state.clone());
 
         let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
         tokio::spawn(async move {
@@ -945,27 +948,41 @@ pub fn run(args: &[String]) -> ExitCode {
             public_server.await
         });
 
-        let admin_listener = tokio::net::TcpListener::bind((config.admin_host, config.admin_port))
+        // HDB-307 F2: a failed admin bind must not skip the
+        // watcher stop/join below, so it folds into `outcome`
+        // instead of propagating with `?`.
+        let outcome = match tokio::net::TcpListener::bind((config.admin_host, config.admin_port))
             .await
-            .map_err(|error| format!("cannot bind admin listener: {error}"))?;
-        let mut admin_watch = shutdown_rx;
-        let admin_server = axum::serve(admin_listener, composition.admin_router)
-            .with_graceful_shutdown(async move {
-                let _ = admin_watch.wait_for(|signalled| *signalled).await;
-            });
+        {
+            Err(error) => Err(format!("cannot bind admin listener: {error}")),
+            Ok(admin_listener) => {
+                let mut admin_watch = shutdown_rx;
+                let admin_server = axum::serve(admin_listener, composition.admin_router)
+                    .with_graceful_shutdown(async move {
+                        let _ = admin_watch.wait_for(|signalled| *signalled).await;
+                    });
 
-        tokio::select! {
-            result = public_task => {
-                match result {
-                    Ok(Ok(())) => Ok(()),
-                    Ok(Err(error)) => Err(format!("team API stopped: {error}")),
-                    Err(error) => Err(format!("team API task failed: {error}")),
+                tokio::select! {
+                    result = public_task => {
+                        match result {
+                            Ok(Ok(())) => Ok(()),
+                            Ok(Err(error)) => Err(format!("team API stopped: {error}")),
+                            Err(error) => Err(format!("team API task failed: {error}")),
+                        }
+                    }
+                    result = admin_server => {
+                        result.map_err(|error| format!("admin listener stopped: {error}"))
+                    }
                 }
             }
-            result = admin_server => {
-                result.map_err(|error| format!("admin listener stopped: {error}"))
-            }
-        }
+        };
+        // HDB-307 AC4: stop and join the watcher before returning.
+        watcher_state.request_watcher_stop();
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = watcher.join();
+        })
+        .await;
+        outcome
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

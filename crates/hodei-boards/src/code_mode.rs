@@ -52,6 +52,74 @@ use crate::hosted_isolation::CancellationFlag;
 use hodei_authz::VerifiedContext;
 use hodei_boards_backlog::task::Task;
 
+/// Default simultaneous recipe runs admitted by the hosted
+/// service (HDB-307 AC5). Matches the team worker default so the
+/// service bound is the effective outer bound, not only the
+/// worker's inner one; excess runs fail with
+/// [`SandboxError::QuotaExceeded`] before any load or spawn.
+pub const MAX_CONCURRENT_CODE_MODE_RUNS: usize = 2;
+
+/// Counting semaphore for Code Mode runs at the service seam
+/// (HDB-307 AC5). [`CodeModeRunLimiter::try_acquire`] grants a
+/// permit while fewer than the limit runs are in flight; the
+/// permit releases its slot on drop, including cancellation.
+#[derive(Debug)]
+pub struct CodeModeRunLimiter {
+    in_flight: Mutex<usize>,
+    limit: usize,
+}
+
+/// One admitted Code Mode run slot (HDB-307 AC5).
+#[derive(Debug)]
+pub struct CodeModeRunPermit {
+    limiter: Arc<CodeModeRunLimiter>,
+}
+
+impl CodeModeRunLimiter {
+    /// Builds a limiter admitting at most `limit` simultaneous
+    /// runs (clamped to at least one).
+    #[must_use]
+    pub fn new(limit: usize) -> Self {
+        Self {
+            in_flight: Mutex::new(0),
+            limit: limit.max(1),
+        }
+    }
+
+    /// Simultaneous-run bound currently enforced.
+    #[must_use]
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+
+    /// Runs currently admitted.
+    #[must_use]
+    pub fn in_flight(&self) -> usize {
+        *self.in_flight.lock().expect("code mode limiter lock")
+    }
+
+    /// Takes one run slot, or `None` when the bound is reached.
+    /// Never blocks: excess is a typed rejection, not a queue.
+    pub fn try_acquire(self: &Arc<Self>) -> Option<CodeModeRunPermit> {
+        let mut in_flight = self.in_flight.lock().expect("code mode limiter lock");
+        if *in_flight >= self.limit {
+            return None;
+        }
+        *in_flight += 1;
+        Some(CodeModeRunPermit {
+            limiter: Arc::clone(self),
+        })
+    }
+}
+
+impl Drop for CodeModeRunPermit {
+    fn drop(&mut self) {
+        if let Ok(mut in_flight) = self.limiter.in_flight.lock() {
+            *in_flight = in_flight.saturating_sub(1);
+        }
+    }
+}
+
 /// Hard bounds of one sandboxed recipe run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxLimits {
@@ -1239,6 +1307,32 @@ mod tests {
         assert!(!inspect_digest_matches(&miss, pinned));
         assert!(!inspect_digest_matches(&json!([]), pinned));
         assert!(!inspect_digest_matches(&json!({}), pinned));
+    }
+
+    #[test]
+    fn run_limiter_bounds_concurrency_and_releases_on_drop() {
+        // HDB-307 AC5: the service semaphore admits at most the
+        // bound, rejects excess without queueing, and frees the
+        // slot when the permit drops.
+        let limiter = Arc::new(CodeModeRunLimiter::new(MAX_CONCURRENT_CODE_MODE_RUNS));
+        assert_eq!(limiter.limit(), MAX_CONCURRENT_CODE_MODE_RUNS);
+        let mut permits = Vec::new();
+        for _ in 0..MAX_CONCURRENT_CODE_MODE_RUNS {
+            permits.push(limiter.try_acquire().expect("slot within bound"));
+        }
+        assert_eq!(limiter.in_flight(), MAX_CONCURRENT_CODE_MODE_RUNS);
+        assert!(
+            limiter.try_acquire().is_none(),
+            "excess must be rejected, not queued"
+        );
+        drop(permits.pop());
+        assert_eq!(limiter.in_flight(), MAX_CONCURRENT_CODE_MODE_RUNS - 1);
+        assert!(limiter.try_acquire().is_some(), "slot reusable after drop");
+        // Zero clamps to one so a misconfigured bound never wedges.
+        let clamped = Arc::new(CodeModeRunLimiter::new(0));
+        assert_eq!(clamped.limit(), 1);
+        let _held = clamped.try_acquire().expect("clamped slot");
+        assert!(clamped.try_acquire().is_none());
     }
 
     #[test]

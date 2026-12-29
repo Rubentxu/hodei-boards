@@ -121,6 +121,14 @@ impl HostedLimits {
 
 /// Clean quota/cancellation rejection. Carries no payload, tenant
 /// content or credential material.
+/// Hard bound on tenants tracked by one [`TenantQuota`] (HDB-307).
+/// At the bound, expired idle tenants are purged first (hot path);
+/// if none expired, the least recently seen idle tenant is evicted
+/// (its accumulated indexing charge resets, as on a restart) and,
+/// when every tracked tenant is busy, new tenants are rejected
+/// with [`QuotaError::TenantCapacityExceeded`].
+pub const TENANT_QUOTA_MAX_TENANTS: usize = 10_000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuotaError {
     /// The tenant exhausted its per-window request budget.
@@ -133,6 +141,9 @@ pub enum QuotaError {
     IndexBudgetExceeded,
     /// The operation was cancelled by its owner.
     Cancelled,
+    /// The tracked-tenant bound is reached with no idle tenant to
+    /// evict (HDB-307).
+    TenantCapacityExceeded,
 }
 
 impl QuotaError {
@@ -140,9 +151,10 @@ impl QuotaError {
     #[must_use]
     pub const fn audit_outcome(self) -> &'static str {
         match self {
-            Self::RateLimited | Self::ConcurrencyLimit | Self::IndexBudgetExceeded => {
-                "quota_denied"
-            }
+            Self::RateLimited
+            | Self::ConcurrencyLimit
+            | Self::IndexBudgetExceeded
+            | Self::TenantCapacityExceeded => "quota_denied",
             Self::PayloadTooLarge => "payload_too_large",
             Self::Cancelled => "cancelled",
         }
@@ -153,7 +165,10 @@ impl QuotaError {
     pub const fn http_status(self) -> u16 {
         match self {
             Self::PayloadTooLarge => 413,
-            Self::RateLimited | Self::ConcurrencyLimit | Self::IndexBudgetExceeded => 429,
+            Self::RateLimited
+            | Self::ConcurrencyLimit
+            | Self::IndexBudgetExceeded
+            | Self::TenantCapacityExceeded => 429,
             Self::Cancelled => 499,
         }
     }
@@ -167,6 +182,7 @@ impl std::fmt::Display for QuotaError {
             Self::PayloadTooLarge => "request payload too large",
             Self::IndexBudgetExceeded => "tenant indexing quota exceeded",
             Self::Cancelled => "operation cancelled",
+            Self::TenantCapacityExceeded => "tenant tracking capacity exceeded",
         })
     }
 }
@@ -179,6 +195,20 @@ struct TenantState {
     requests_in_window: u64,
     concurrent: usize,
     indexed_bytes_accumulated: u64,
+    /// Last hot-path activity (HDB-307 purge/eviction recency).
+    last_seen: Option<Instant>,
+}
+
+impl TenantState {
+    fn window_expired(&self, limits: &HostedLimits, now: Instant) -> bool {
+        self.window_start
+            .is_none_or(|start| now.duration_since(start) >= limits.window)
+    }
+
+    /// Idle and expired: purgeable without dropping in-flight work.
+    fn purgeable(&self, limits: &HostedLimits, now: Instant) -> bool {
+        self.concurrent == 0 && self.window_expired(limits, now)
+    }
 }
 
 /// Per-tenant quota accounting shared by one hosted gate.
@@ -229,11 +259,11 @@ impl TenantQuota {
             }
         }
         let mut tenants = self.tenants.lock().expect("quota lock");
-        let state = tenants.entry(tenant.to_string()).or_default();
         let now = Instant::now();
-        let window_expired = state
-            .window_start
-            .is_none_or(|start| now.duration_since(start) >= self.limits.window);
+        self.make_room_for(&mut tenants, tenant, now)?;
+        let state = tenants.entry(tenant.to_string()).or_default();
+        state.last_seen = Some(now);
+        let window_expired = state.window_expired(&self.limits, now);
         if window_expired {
             state.window_start = Some(now);
             state.requests_in_window = 0;
@@ -266,7 +296,9 @@ impl TenantQuota {
             return Err(QuotaError::IndexBudgetExceeded);
         }
         let mut tenants = self.tenants.lock().expect("quota lock");
+        self.make_room_for(&mut tenants, tenant, Instant::now())?;
         let state = tenants.entry(tenant.to_string()).or_default();
+        state.last_seen = Some(Instant::now());
         let accumulated = state
             .indexed_bytes_accumulated
             .checked_add(bytes)
@@ -276,6 +308,62 @@ impl TenantQuota {
         }
         state.indexed_bytes_accumulated = accumulated;
         Ok(())
+    }
+
+    /// Tenants currently tracked (HDB-307 diagnostics/tests).
+    /// Never exceeds [`TENANT_QUOTA_MAX_TENANTS`] plus tenants
+    /// already being admitted when the bound was hit.
+    #[must_use]
+    pub fn tracked_tenants(&self) -> usize {
+        self.tenants.lock().expect("quota lock").len()
+    }
+
+    /// Hot-path room for a possibly-new tenant (HDB-307 AC6):
+    /// at the hard bound, purge expired idle tenants; failing
+    /// that, evict the least recently seen idle tenant; failing
+    /// that, reject the new tenant. Existing tenants never pay.
+    fn make_room_for(
+        &self,
+        tenants: &mut HashMap<String, TenantState>,
+        tenant: &str,
+        now: Instant,
+    ) -> Result<(), QuotaError> {
+        if tenants.contains_key(tenant) || tenants.len() < TENANT_QUOTA_MAX_TENANTS {
+            return Ok(());
+        }
+        self.purge_expired(tenants, now);
+        if tenants.len() < TENANT_QUOTA_MAX_TENANTS {
+            return Ok(());
+        }
+        let oldest_idle = tenants
+            .iter()
+            .filter(|(_, state)| state.concurrent == 0)
+            .min_by_key(|(_, state)| state.last_seen)
+            .map(|(key, _)| key.clone());
+        match oldest_idle {
+            Some(key) => {
+                tenants.remove(&key);
+                Ok(())
+            }
+            None => Err(QuotaError::TenantCapacityExceeded),
+        }
+    }
+
+    /// Drops every idle tenant whose rate window has expired
+    /// (HDB-307 AC6). Busy tenants are never purged. Returns the
+    /// number removed.
+    fn purge_expired(&self, tenants: &mut HashMap<String, TenantState>, now: Instant) -> usize {
+        let before = tenants.len();
+        tenants.retain(|_, state| !state.purgeable(&self.limits, now));
+        before - tenants.len()
+    }
+
+    /// Purges expired idle tenants now (HDB-307 AC6); also runs
+    /// opportunistically on the hot path at the tracked bound.
+    /// Returns the number removed.
+    pub fn purge_expired_tenants(&self) -> usize {
+        let mut tenants = self.tenants.lock().expect("quota lock");
+        self.purge_expired(&mut tenants, Instant::now())
     }
 
     /// Currently in-flight admitted requests of one tenant.

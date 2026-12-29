@@ -33,7 +33,9 @@ use hodei_boards::hosted::{
     FilesystemCorpusLoader, HostedAuthorizer, HostedGate, HostedQueryService, PolicyBundleDraft,
     TrustedScope,
 };
-use hodei_boards::hosted_isolation::{CancellationFlag, HostedLimits, QuotaError};
+use hodei_boards::hosted_isolation::{
+    CancellationFlag, HostedLimits, QuotaError, TenantQuota, TENANT_QUOTA_MAX_TENANTS,
+};
 use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
 use hodei_boards_backlog::project::ProjectContext;
 use tower::ServiceExt;

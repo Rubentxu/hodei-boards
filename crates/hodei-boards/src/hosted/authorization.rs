@@ -135,6 +135,10 @@ pub enum HostedError {
     InvalidCursor,
     /// A cursor or subscription predates the effective bundle revision.
     StaleRevision,
+    /// A cursor points behind the retained event window: events the
+    /// client has not seen were pruned (HDB-307). The client must
+    /// resync without a cursor instead of replaying.
+    CursorExpired,
     /// The trusted loader or registry could not supply the corpus.
     Storage,
 }
@@ -147,6 +151,7 @@ impl std::fmt::Display for HostedError {
             Self::InvalidBundle => f.write_str("invalid policy bundle"),
             Self::InvalidCursor => f.write_str("invalid cursor"),
             Self::StaleRevision => f.write_str("stale policy revision"),
+            Self::CursorExpired => f.write_str("cursor expired; resync required"),
             Self::Storage => f.write_str("hosted storage unavailable"),
         }
     }

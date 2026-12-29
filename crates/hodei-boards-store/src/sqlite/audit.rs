@@ -93,12 +93,27 @@ pub(super) fn enqueue_audit_on(
 }
 
 pub(super) fn pending_on(conn: &Connection) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
+    // Whole-set read (diagnostics/tests): LIMIT -1 is SQLite's
+    // "no limit". Drains use pending_page_on instead (HDB-307).
+    pending_page_on(conn, -1, 0)
+}
+
+/// One bounded pending page (HDB-307): `LIMIT`/`OFFSET` pushed
+/// into SQL so only the page is materialized. Negative limit
+/// means no bound (whole-set compatibility path above).
+pub(super) fn pending_page_on(
+    conn: &Connection,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<AuditOutboxRecord>, OpStoreError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {AUDIT_COLUMNS} FROM audit_outbox WHERE delivered = 0 ORDER BY seq"
+            "SELECT {AUDIT_COLUMNS} FROM audit_outbox WHERE delivered = 0 ORDER BY seq LIMIT ?1 OFFSET ?2"
         ))
         .map_err(backend)?;
-    let rows = stmt.query_map([], row_to_audit).map_err(backend)?;
+    let rows = stmt
+        .query_map(params![limit, offset], row_to_audit)
+        .map_err(backend)?;
     let mut out = Vec::new();
     for row in rows {
         out.push(row.map_err(backend)?);

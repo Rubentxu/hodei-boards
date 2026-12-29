@@ -113,3 +113,34 @@ async fn ac3_cursor_tamper_and_principal_binding() {
         Err(HostedError::InvalidCursor)
     );
 }
+
+#[tokio::test]
+async fn pruned_cursor_fails_closed_with_cursor_expired() {
+    // HDB-307 AC2: once pruning passes a live cursor, replay must
+    // fail closed (CursorExpired, resync) — never a partial replay.
+    let fixture = fixture().await;
+    let (alice, acme) = acme_scope(&fixture, "alice").await;
+    let log = fixture.service.events();
+    log.append("task-updated", Some("HDB-1".to_string()));
+    let (_, cursor) = fixture
+        .service
+        .replay(&alice, &acme, None)
+        .expect("initial replay");
+    for _ in 0..(EVENT_LOG_MAX_RETAINED + 2) {
+        log.append("task-updated", Some("HDB-1".to_string()));
+    }
+    assert!(log.base_seq() >= 1, "pruning must have advanced base_seq");
+    assert!(log.retained_len() <= EVENT_LOG_MAX_RETAINED);
+    assert_eq!(
+        fixture.service.replay(&alice, &acme, Some(&cursor)).err(),
+        Some(HostedError::CursorExpired),
+        "cursor behind the retained window must expire, not replay partially"
+    );
+    // Cursor-less resync returns the retained window.
+    let (replayed, _) = fixture
+        .service
+        .replay(&alice, &acme, None)
+        .expect("resync without cursor");
+    assert!(!replayed.is_empty());
+    assert!(replayed.len() <= EVENT_LOG_MAX_RETAINED);
+}

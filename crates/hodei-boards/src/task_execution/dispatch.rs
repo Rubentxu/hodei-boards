@@ -9,7 +9,7 @@
 use hodei_boards_core::{ExecutionRequest, VerifiedPrincipal};
 use hodei_boards_store::{
     ActorProvenance, AuditOutboxEvent, ConfirmOperation, OperationalReceiptInput, PrepareOperation,
-    SourceProfile,
+    SourceProfile, PENDING_AUDIT_PAGE_SIZE,
 };
 use hodei_hrn::Hrn;
 
@@ -157,18 +157,38 @@ impl ExecutionService {
 
     /// Request identities whose delivery row is still pending in
     /// the journal outbox, in enqueue order.
+    ///
+    /// Paginated (HDB-307): pages through the pending set with
+    /// `LIMIT`/`OFFSET` instead of materializing it whole. This
+    /// is best-effort under concurrent drains (HDB-307 F4): a
+    /// drain between pages shifts the OFFSET windows and may
+    /// skip (or repeat) rows, so callers needing the exact
+    /// pending set must reconcile with a later read.
     pub async fn pending_requests(&self) -> Result<Vec<String>, ExecutionServiceError> {
-        let pending = self.store.pending_audit().await?;
-        Ok(pending
-            .into_iter()
-            .filter(|record| record.event.action == EXECUTION_OUTBOX_ACTION)
-            .filter_map(|record| {
-                record
-                    .event
-                    .event_id
-                    .strip_prefix("exec-outbox:")
-                    .map(str::to_string)
-            })
-            .collect())
+        let mut requests = Vec::new();
+        let mut offset = 0;
+        loop {
+            let page = self
+                .store
+                .pending_audit_page(PENDING_AUDIT_PAGE_SIZE, offset)
+                .await?;
+            let page_len = page.len();
+            requests.extend(
+                page.into_iter()
+                    .filter(|record| record.event.action == EXECUTION_OUTBOX_ACTION)
+                    .filter_map(|record| {
+                        record
+                            .event
+                            .event_id
+                            .strip_prefix("exec-outbox:")
+                            .map(str::to_string)
+                    }),
+            );
+            if page_len < PENDING_AUDIT_PAGE_SIZE {
+                break;
+            }
+            offset += page_len;
+        }
+        Ok(requests)
     }
 }
