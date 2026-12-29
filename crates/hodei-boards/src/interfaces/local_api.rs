@@ -65,6 +65,7 @@ use tokio::sync::broadcast;
 mod read_coalescer;
 mod routes_tasks;
 mod task_read;
+mod webmcp;
 
 pub use read_coalescer::ReadCoalescerMetrics;
 
@@ -201,6 +202,10 @@ pub struct LocalApiState {
     /// HDB-233 in-flight GET request coalescer scoped by `(scope, session,
     /// revision, target)`.
     read_coalescer: read_coalescer::ReadCoalescer,
+    /// HDB-288 WebMCP tool sessions and consent permits. Bound to a
+    /// generation plus the served scope; a project/scope change or a
+    /// session close invalidates every prior tool authorization.
+    webmcp: Arc<webmcp::WebMcpSessions>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -260,6 +265,7 @@ impl LocalApiState {
             hosted: None,
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
+            webmcp: Arc::new(webmcp::WebMcpSessions::new()),
         }
     }
 
@@ -302,6 +308,7 @@ impl LocalApiState {
             hosted: None,
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
+            webmcp: Arc::new(webmcp::WebMcpSessions::new()),
         }
     }
 
@@ -354,6 +361,7 @@ impl LocalApiState {
             ..TaskMetadataState::default()
         };
         *self.shell.lock().expect("shell lock") = hodei_boards_core::ShellState::new(scope, "");
+        self.invalidate_webmcp_sessions();
         self.invalidate_read_flights();
         true
     }
@@ -555,6 +563,14 @@ impl LocalApiState {
     /// so subsequent reads never join pre-invalidation work.
     pub fn invalidate_read_flights(&self) {
         self.read_coalescer.invalidate();
+    }
+
+    /// Invalidates every WebMCP tool session and consent permit
+    /// (HDB-288, AC2): called when the served project or scope
+    /// changes, so a tool call presenting a pre-change authorization
+    /// fails closed server-side.
+    pub fn invalidate_webmcp_sessions(&self) {
+        self.webmcp.invalidate_all();
     }
 
     /// Snapshot of the read coalescer's runtime counters.
@@ -1170,6 +1186,10 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
             get(crate::interfaces::web_assets::app_js),
         )
         .route(
+            crate::interfaces::web_assets::WEBMCP_SHIM_PATH,
+            get(crate::interfaces::web_assets::webmcp_shim),
+        )
+        .route(
             crate::interfaces::web_assets::NOTICE_PATH,
             get(crate::interfaces::web_assets::legal_notice),
         )
@@ -1667,6 +1687,14 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/capabilities", get(get_capabilities))
         .route("/api/capabilities/discover", get(get_capabilities_discover))
         .route("/api/capabilities/describe", get(get_capabilities_describe))
+        .route("/api/webmcp/tools", get(webmcp::get_webmcp_tools))
+        .route("/api/webmcp/session", post(webmcp::post_webmcp_session))
+        .route(
+            "/api/webmcp/session/revoke",
+            post(webmcp::post_webmcp_session_revoke),
+        )
+        .route("/api/webmcp/consent", post(webmcp::post_webmcp_consent))
+        .route("/api/webmcp/execute", post(webmcp::post_webmcp_execute))
         .route("/api/workspace", get(get_workspace))
         .route("/api/statuses", get(get_statuses))
         .route("/api/status", get(get_status))
@@ -1855,6 +1883,10 @@ pub fn router(state: LocalApiState) -> Router {
             get(crate::interfaces::web_assets::app_js),
         )
         .route(
+            crate::interfaces::web_assets::WEBMCP_SHIM_PATH,
+            get(crate::interfaces::web_assets::webmcp_shim),
+        )
+        .route(
             crate::interfaces::web_assets::NOTICE_PATH,
             get(crate::interfaces::web_assets::legal_notice),
         )
@@ -1906,6 +1938,16 @@ fn hosted_route_target(
     };
     let read = matches!(*method, axum::http::Method::GET | axum::http::Method::HEAD);
     let source = scope.source_hrn().clone();
+    // HDB-288 WebMCP bridge: one web principal, no second channel.
+    // Every bridge route rides the source read decision at the
+    // guard, exactly like a GUI read; the execute handler re-checks
+    // the source write decision (and, for an existing record, the
+    // per-record write gate) before any mutating tool runs, so a
+    // read-only principal can search but can never mutate through
+    // the bridge.
+    if path.starts_with("/api/webmcp/") {
+        return Some((crate::authz::ACTION_READ_SOURCE, source));
+    }
     if asks_websocket || path == "/ws" {
         return Some((crate::authz::ACTION_READ_SOURCE, source));
     }
@@ -3130,6 +3172,7 @@ async fn init_project(
         Ok(opened) => {
             *project = opened;
             state.initialized.store(true, Ordering::SeqCst);
+            state.invalidate_webmcp_sessions();
         }
         Err(error) => return server_error(&error.to_string()),
     }
@@ -5946,6 +5989,9 @@ async fn post_work_scope(State(state): State<LocalApiState>, body: Bytes) -> Res
         let purged = shell.switch_scope(scope.clone());
         (purged, shell.principal().to_string())
     };
+    // HDB-288 (AC2): a scope change invalidates every WebMCP tool
+    // session and consent permit issued under the previous scope.
+    state.invalidate_webmcp_sessions();
     json_response(
         StatusCode::OK,
         json!({
