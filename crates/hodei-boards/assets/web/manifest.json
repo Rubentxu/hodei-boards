@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7423123,
-      "built_name": "chunk-agmfqr0g.js",
-      "built_sha256": "b5ffff3fe7e536d6d35d5a06d4070422e339266b80bb58d94896645287b2d747",
+      "built_bytes": 7425034,
+      "built_name": "chunk-ewfw18ss.js",
+      "built_sha256": "0da6e1ef4fdb6c5c388ab4a5d1f0363b277737c7b0a27a88f7c1d770a45a997c",
       "byte_identical": true,
-      "embedded_bytes": 7423123,
-      "embedded_sha256": "b5ffff3fe7e536d6d35d5a06d4070422e339266b80bb58d94896645287b2d747",
+      "embedded_bytes": 7425034,
+      "embedded_sha256": "0da6e1ef4fdb6c5c388ab4a5d1f0363b277737c7b0a27a88f7c1d770a45a997c",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 46868,
+      "oracle_ref_delta_bytes": 48779,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 346720,
-      "built_name": "chunk-er08dd44.css",
-      "built_sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1",
+      "built_bytes": 350590,
+      "built_name": "chunk-dh92bk1g.css",
+      "built_sha256": "1f559ab820d2043ca2a0f2024e937ddc53530714f4a0ea47fffc003c913747fd",
       "byte_identical": true,
-      "embedded_bytes": 346720,
-      "embedded_sha256": "05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1",
+      "embedded_bytes": 350590,
+      "embedded_sha256": "1f559ab820d2043ca2a0f2024e937ddc53530714f4a0ea47fffc003c913747fd",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -95,9 +95,14 @@
       "bytes": 10704,
       "file": "0010-feat-web-pestana-de-hitos-en-la-papelera-con-restaur.patch",
       "sha256": "3eae4d28295c7c87ee771e70c863852af59edc58978c76779a72dd22e096daff"
+    },
+    {
+      "bytes": 21126,
+      "file": "0011-feat-web-navegacion-studio-con-paisaje-original-HDB.patch",
+      "sha256": "2512ea51a0bb778a4330509c6eec4097f8f47f0a987575e8829bbf8ad9fd8a77"
     }
   ],
-  "patches_count": 10,
+  "patches_count": 11,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
