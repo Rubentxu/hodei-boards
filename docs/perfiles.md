@@ -1,0 +1,216 @@
+# Perfiles de instalación y soporte
+
+Esta página dice, por perfil, qué se instala, qué comando real lo
+instala, cómo se crea la primera tarea en menos de cinco minutos y
+cómo se vuelve a la versión anterior (N−1) o se desinstala.
+
+Los tres perfiles existen hoy en canal `candidate` o `dev`
+([manifiesto de instalación](../deploy/install-manifest.md)): ninguno
+es `stable` todavía, y esta página no lo disfraza. Los canales de
+publicación externa (descarga como Release y registro npm) están
+**pendientes de publicar**: no hay ningún enlace ni botón hacia
+ellos hasta que existan de verdad. La descarga local controlada es
+el paquete de `packaging/`; los punteros `rc`/`stable` de promoción
+viven en el registro de staging del operador (HDB-300) y no son una
+descarga pública.
+
+| Perfil | Qué instala | Canal | Red |
+| --- | --- | --- | --- |
+| Local privado | Paquete tarball en un prefijo sin root (`install.sh`) | `candidate` | Ninguna |
+| Kubernetes privado | Chart Helm `profile: private`, imagen OCI por digest, PVC retenido | `candidate` | Solo clúster (túnel) |
+| Equipo en Kubernetes | Chart Helm `profile: team`, proceso `serve-team` con TLS | `dev` | TLS pública (Gateway opcional) |
+
+Informe rápido de cualquier perfil:
+`hodei-boards doctor --support` imprime un paquete redactado
+(versiones, plataforma/glibc, rutas del proyecto y de la
+configuración, conteos y salud de canales) seguro para adjuntar a
+una incidencia: nunca incluye títulos ni cuerpos de tareas,
+nombres de fichero del corpus ni valores de secretos.
+
+## 1. Local privado (una persona, un proyecto)
+
+**Qué instala.** El paquete instalable (HDB-283): binario release,
+bundle web, completados, licencias y utilidades, con manifiesto
+SHA-256 por fichero y recibo build-once (HDB-279) embebidos.
+`packaging/install.sh` verifica integridad, recibo y plataforma
+(arquitectura y glibc) **antes** de tocar el prefijo, instala en
+`<prefijo>/versions/<versión>-<rev12>/` y repunta `current`
+atómicamente. Sin root y sin red. Requisitos declarados: Linux
+x86_64 (`x86_64-unknown-linux-gnu`), glibc ≥ la del recibo y
+`python3` para la verificación. No hay firma criptográfica: la
+integridad se fija con hashes, tal como declara el
+[`packaging/README.md`](../packaging/README.md).
+
+**Instalación copiable.** El tarball publicado está pendiente, así
+que hoy la ruta real es construir el paquete desde un checkout:
+
+```sh
+python3 scripts/build_once.py --expect-sha "$(git rev-parse HEAD)"
+python3 packaging/make_package.py \
+    --binary target/x86_64-unknown-linux-gnu/release/hodei-boards \
+    --receipt target/hdb279-receipt.json \
+    --out /tmp/hodei-boards-paquete \
+    --tarball /tmp/hodei-boards-paquete.tar.gz
+sh packaging/install.sh /tmp/hodei-boards-paquete.tar.gz "$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+hodei-boards --version
+```
+
+Si el paso de build-once falla con `lock-cache-mismatch`, el
+directorio de destino de Cargo compartido trae una marca de otra
+revisión: repite con un destino dedicado
+(`CARGO_TARGET_DIR="$PWD/target-propio"`). Si `make_package.py`
+rechaza el binario, casi siempre es porque el árbol no estaba
+limpio o el recibo no es el de ese binario.
+
+**Primera tarea en menos de cinco minutos.** La guía completa y
+ejercitada está en
+[el ejemplo reproducible de cinco minutos](ejemplo-cinco-minutos.md)
+(también como
+[`ejemplo-cinco-minutos.sh`](ejemplo-cinco-minutos.sh), que cronometra
+cada paso). En resumen:
+
+```sh
+mkdir demo && cd demo
+hodei-boards init "Demo" --defaults --no-git
+hodei-boards task create "Primera tarea de ejemplo" \
+    --ac "La tarea aparece en task list"
+hodei-boards task list
+```
+
+`--no-git` crea un proyecto solo de ficheros, sin exigir un
+repositorio Git; quítalo dentro de un repo si quieres commits
+automáticos después (la configuración por defecto no auto-commitea
+por sorpresa).
+
+**Agente por MCP stdio.** El servidor MCP se habla por stdio, no
+por URL: se genera su configuración por cliente con el comando real
+(HDB-290) y el cliente del agente la usa para lanzar el binario:
+
+```sh
+hodei-boards mcp config --client claude --cwd "$PWD" \
+    --output "$HOME/.config/hodei-boards-mcp.json"
+# Pega el contenido de ese fichero en la configuración MCP de tu
+# cliente (Claude, Cursor o VS Code; --client acepta generic,
+# claude, cursor, vscode). Borrar el fichero no borra datos.
+```
+
+**Volver (N−1) y desinstalar.**
+
+```sh
+ls "$HOME/.local/versions"
+sh packaging/rollback.sh "$HOME/.local" 0.1.0-<rev-anterior>
+sh packaging/uninstall.sh "$HOME/.local"
+```
+
+`rollback.sh` no reinstala nada: repunta `current` a la versión ya
+instalada tras comprobar su `--version`. `uninstall.sh` retira solo
+lo que el instalador posee; tus proyectos viven fuera del prefijo y
+no se tocan. La política completa está en
+[la política N−1](politica-n-1.md).
+
+## 2. Kubernetes privado (un escritor, acceso por túnel)
+
+**Qué instala.** El chart [`deploy/helm/hodei-boards`](../deploy/helm/hodei-boards/)
+con `profile: private`: una réplica (`Recreate`), imagen OCI fijada
+por digest, volumen `ReadWriteOncePod` retenido, servicio
+`ClusterIP` y `NetworkPolicy` sin reglas. El operador entra con
+`kubectl port-forward`. El procedimiento completo, con la
+construcción de la imagen y la validación local del chart, está en
+[`deploy/oci/README.md`](../deploy/oci/README.md).
+
+**Instalación copiable** (primera vez, sobre un volumen vacío; el
+arranque inicializa el proyecto solo porque se pide con
+`bootstrap=true`):
+
+```sh
+python3 deploy/helm/validate_chart.py
+REPOSITORY='<registro>/<ruta>'            # sin etiqueta ni esquema
+DIGEST='sha256:<64 hex del manifiesto>'   # digest verificado
+helm install hodei-boards deploy/helm/hodei-boards \
+  --namespace hodei-boards --create-namespace \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" \
+  --set bootstrap=true
+kubectl -n hodei-boards port-forward svc/hodei-boards 6420:6420
+curl -fsS http://127.0.0.1:6420/readyz
+```
+
+**Primera tarea.** Crea el proyecto y la primera tarea con el
+perfil local (abajo el respaldo) y restaura el proyecto en el
+volumen antes de instalar con `bootstrap=false` y
+`--set persistence.existingClaim=<claim>`, o arranca vacío con
+`bootstrap=true` y crea las tareas después contra la API local a
+través del túnel. En ambos casos los datos viven en
+`/var/lib/hodei-boards` del pod. Respaldo y recuperación:
+`packaging/backup.sh` / `packaging/restore.sh`.
+
+**Volver (N−1) y desinstalar.** `helm rollback` vuelve a la
+revisión anterior del release con su digest anterior; el PVC se
+conserva tras `helm uninstall` (anotación `helm.sh/resource-policy:
+keep`), así que desinstalar no borra los datos. Detalle y límites
+en [la política N−1](politica-n-1.md).
+
+## 3. Equipo en Kubernetes (servidor autorizado con TLS)
+
+**Qué instala.** El mismo chart con `profile: team`
+([`values-team.yaml`](../deploy/helm/hodei-boards/values-team.yaml),
+HDB-293): el proceso `serve-team` (API alojada y navegador con
+puerta de autorización) tras TLS en el puerto 6420, administración
+solo en loopback del pod (6421, sin Service), una réplica y un
+único Secret del operador referenciado por nombre (identidades,
+certificado TLS y política Cedar). La capa PostgreSQL externa está
+declarada pero aún no cableada en este proceso (`enabled: false`).
+
+**Instalación copiable.** Este perfil no tiene bootstrap: el
+operador restaura antes el checkout del proyecto en el volumen y
+crea el Secret; después instala:
+
+```sh
+kubectl -n hodei-boards create secret generic hodei-boards-team \
+  --from-file=identities=<fichero-de-digests> \
+  --from-file=tls.crt=<cadena-tls> --from-file=tls.key=<clave-tls> \
+  --from-file=policy.cedar=<politica.cedar>
+helm install hodei-boards deploy/helm/hodei-boards \
+  --namespace hodei-boards --create-namespace \
+  -f deploy/helm/hodei-boards/values-team.yaml \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" \
+  --set team.existingSecret=hodei-boards-team \
+  --set team.account=<cuenta> --set team.source=<fuente> \
+  --set team.projectId=<segmento> --set team.publicHost=<host-publico>
+```
+
+**Primera tarea.** Con el proyecto restaurado en el volumen, las
+tareas se crean contra la API autorizada (o con la CLI remota
+autenticada, `hodei-boards remote`, HDB-287). El `browser` local
+monousuario está rechazado en este perfil a propósito: el proceso
+`serve-team` es el único que sirve el navegador con puerta. Si un
+agente necesita MCP, en el perfil de equipo no hay MCP stdio en el
+pod; conecta el agente en local contra el proyecto (perfil 1) o
+contra la API del equipo según la superficie que tengas desplegada.
+
+**Volver (N−1) y desinstalar.** Igual que el perfil privado:
+`helm rollback` a la revisión anterior y `helm uninstall` conserva
+el volumen. Rotar credenciales no exige reinstalar: se sustituye el
+contenido del Secret y `kubectl rollout restart` reinicia el pod.
+
+## Soporte e incidencias
+
+- **Incidencias ordinarias:** se abren en las incidencias del
+  repositorio (el remoto admite issues públicos, comprobado al
+  escribir esta página). Usa la
+  [plantilla de incidencia](../.github/ISSUE_TEMPLATE/incidencia.md)
+  y adjunta la salida de `hodei-boards doctor --support`: trae
+  versión, plataforma/glibc, rutas, conteos y salud de canales ya
+  redactada.
+- **Nunca pegues** tokens, contraseñas, ficheros de credenciales ni
+  contenido de tareas (títulos, cuerpos o nombres de fichero) en
+  una incidencia. El paquete de soporte no los incluye por
+  construcción; si lo copias a mano desde otra salida, revísalo
+  antes.
+- **Vulnerabilidades:** no las publiques en una incidencia abierta.
+  Sigue [`SECURITY.md`](../SECURITY.md), que declara el canal
+  disponible hoy y el procedimiento preparado.
+- **Descarga pública (Release y npm): pendiente.** Hasta que esos
+  canales existan, la única descarga soportada es el paquete local
+  de esta página. Por eso aquí no hay botones de descarga externa:
+  aparecerán cuando el canal exista.

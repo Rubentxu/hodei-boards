@@ -49,6 +49,21 @@ workspace multiproyecto y los recorridos de mantenimiento quedan para
 PAR-17 y PAR-21: el programa de trabajo es el backlog `HDB-*`.
 No afirmes compatibilidad por la sola presencia de los crates.
 
+## Primera instalación y soporte
+
+La página por perfil (local privado, Kubernetes privado y equipo),
+con el comando de instalación real de cada uno, la primera tarea en
+menos de cinco minutos y la vuelta a N−1, está en
+[`docs/perfiles.md`](docs/perfiles.md). El ejemplo de cinco minutos
+ejercitable es [`docs/ejemplo-cinco-minutos.md`](docs/ejemplo-cinco-minutos.md),
+y la política de vuelta a la versión anterior está en
+[`docs/politica-n-1.md`](docs/politica-n-1.md). Para incidencias,
+adjunta la salida redactada de `hodei-boards doctor --support`
+(nunca secretos ni contenido de tareas); para vulnerabilidades,
+sigue [`SECURITY.md`](SECURITY.md). Los canales de descarga externa
+(Release y npm) están pendientes de publicar: esta documentación no
+enlaza a ellos hasta que existan.
+
 ## Identidad de build
 
 `build.rs` embebe en la compilación la revisión corta de Git (12
