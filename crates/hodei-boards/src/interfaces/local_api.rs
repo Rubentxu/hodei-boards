@@ -1226,9 +1226,18 @@ async fn guard_workspace_host(
     mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok());
+    // Same HTTP/2 :authority fallback as `guard_host` (HDB-281).
+    let host_owned;
+    let host = match headers.get(header::HOST).and_then(|value| value.to_str().ok()) {
+        Some(host) => Some(host),
+        None => {
+            host_owned = request
+                .uri()
+                .authority()
+                .map(|authority| authority.as_str().to_string());
+            host_owned.as_deref()
+        }
+    };
     let origin = headers
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok());
@@ -2053,9 +2062,20 @@ async fn guard_host(
     mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok());
+    // HTTP/2 carries the authority as :authority (the request URI
+    // authority) without a Host header; both name the same target
+    // authority the allowlist checks (HDB-281 team TLS listener).
+    let host_owned;
+    let host = match headers.get(header::HOST).and_then(|value| value.to_str().ok()) {
+        Some(host) => Some(host),
+        None => {
+            host_owned = request
+                .uri()
+                .authority()
+                .map(|authority| authority.as_str().to_string());
+            host_owned.as_deref()
+        }
+    };
     let origin = headers
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok());

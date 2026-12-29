@@ -24,7 +24,7 @@ const BROWSER_HELP: &str = "Usage: hodei-boards browser [options]\n\nServe the l
 
 /// Waits for SIGINT or SIGTERM so [`axum::serve`] drains in-flight
 /// requests before the process exits (ordered shutdown).
-async fn shutdown_signal() {
+pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
