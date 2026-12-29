@@ -1,0 +1,74 @@
+From ab82ccce247916336a3bad31fac1b137d587143d Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 21:15:35 +0100
+Subject: [PATCH] fix(web): corrige resaltado de destinos y pie del marco
+ (HDB-309)
+
+---
+ src/web/components/SideNavigation.tsx |  4 ++--
+ src/web/styles/studio-navigation.css  | 20 ++++++++++++++++++++
+ 2 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index e37b432..e4ac624 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -565,7 +565,7 @@ const SideNavigation = memo(function SideNavigation({
+ 						aria-label={dest.label}
+ 						title={dest.label}
+ 						aria-current={current ? 'page' : undefined}
+-						className={`studio-nav-item studio-nav-item-collapsed ${current ? 'on' : ''}`}
++						className={() => `studio-nav-item studio-nav-item-collapsed ${current ? 'on' : ''}`}
+ 						onClick={() => onCloseDrawer?.()}
+ 					>
+ 						<Icon className="studio-nav-icon" />
+@@ -594,7 +594,7 @@ const SideNavigation = memo(function SideNavigation({
+ 					data-testid={testId}
+ 					data-studio-destination={dest.key}
+ 					aria-current={current ? 'page' : undefined}
+-					className={`studio-nav-item ${current ? 'on' : ''}`}
++					className={() => `studio-nav-item ${current ? 'on' : ''}`}
+ 					onClick={() => onCloseDrawer?.()}
+ 				>
+ 					{inner}
+diff --git a/src/web/styles/studio-navigation.css b/src/web/styles/studio-navigation.css
+index 2b43219..65e51c4 100644
+--- a/src/web/styles/studio-navigation.css
++++ b/src/web/styles/studio-navigation.css
+@@ -226,6 +226,14 @@ main > div,
+ 	[data-studio-nav="true"] .studio-footer {
+ 		padding-block: 6px;
+ 	}
++
++	[data-studio-nav="true"] .studio-footer .studio-nav-item {
++		padding-block: 6px;
++	}
++}
++
++.studio-frame-mobile-header {
++	background: #ffffff;
+ }
+ 
+ @media (max-height: 850px) {
+@@ -455,6 +463,18 @@ main > div,
+ 	overflow-wrap: normal;
+ }
+ 
++/* React Router appends an `active` class to NavLinks; only the frame's own
++ * `on` marker (from aria-current) may light a destination (HDB-309 fix). */
++[data-studio-nav="true"] .studio-nav-item.active {
++	background: transparent;
++}
++
++[data-studio-nav="true"] .studio-footer .studio-nav-item.on,
++[data-studio-nav="true"] .studio-footer .studio-nav-item[aria-current="page"] {
++	background: #303a59;
++	box-shadow: inset 3px 0 #ada1ff;
++}
++
+ [data-studio-nav="true"] .studio-nav-item:hover,
+ [data-studio-nav="true"] .studio-nav-item.on,
+ [data-studio-nav="true"] .studio-nav-item[aria-current="page"] {
+-- 
+2.56.1
+
