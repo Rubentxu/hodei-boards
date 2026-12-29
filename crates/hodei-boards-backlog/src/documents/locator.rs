@@ -2,13 +2,15 @@
 
 use std::collections::VecDeque;
 use std::fs;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use super::parse::parse_document;
 use super::{
-    Document, DocumentError, DocumentKind, DocumentSelectorKind, DocumentStore,
+    Document, DocumentError, DocumentKind, DocumentSelectorKind, DocumentStore, DocumentSummary,
     ARCHIVED_DOCUMENT_NOTICE,
 };
+use crate::locks::sha256_hex;
 
 impl DocumentStore {
     /// Lists active documents under docs, skipping unreadable files.
@@ -20,6 +22,50 @@ impl DocumentStore {
             false,
             &mut unreadable,
         )
+    }
+
+    /// Lists active document metadata without retaining Markdown bodies.
+    ///
+    /// For managed documents carrying YAML frontmatter, reading stops at the
+    /// closing frontmatter delimiter so the body is only read when selected
+    /// or previewed via [`DocumentStore::get_document`] or [`DocumentStore::view_text`].
+    pub fn list_document_summaries(&self) -> Result<Vec<DocumentSummary>, DocumentError> {
+        let mut unreadable = Vec::new();
+        self.read_document_summaries_under(
+            &self.docs_dir(),
+            &self.archive_docs_dir(),
+            false,
+            &mut unreadable,
+        )
+    }
+
+    /// Computes the SHA-256 hex revision of the document bytes on disk.
+    #[must_use]
+    pub fn document_revision(&self, document: &Document) -> Option<String> {
+        let path = self.file_path(document);
+        let bytes = fs::read(path).ok()?;
+        Some(sha256_hex(&bytes))
+    }
+
+    /// Exports the exact stored bytes of a document without altering content.
+    pub fn export_document_bytes(&self, document: &Document) -> Result<Vec<u8>, DocumentError> {
+        let path = self.file_path(document);
+        fs::read(&path).map_err(|error| super::io_error(&path, error))
+    }
+
+    /// Writes the exact stored bytes of a document to `destination`.
+    pub fn export_document_to(
+        &self,
+        document: &Document,
+        destination: &Path,
+    ) -> Result<(), DocumentError> {
+        let bytes = self.export_document_bytes(document)?;
+        if let Some(parent) = destination.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).map_err(|error| super::io_error(parent, error))?;
+            }
+        }
+        fs::write(destination, bytes).map_err(|error| super::io_error(destination, error))
     }
 
     /// Lists archived documents, each marked archived.
@@ -166,6 +212,99 @@ impl DocumentStore {
         });
         Ok(documents)
     }
+
+    fn read_document_summaries_under(
+        &self,
+        directory: &Path,
+        other_directory: &Path,
+        archived: bool,
+        unreadable: &mut Vec<String>,
+    ) -> Result<Vec<DocumentSummary>, DocumentError> {
+        let relative_paths = discover_document_files(directory, other_directory, unreadable);
+        let mut summaries = Vec::new();
+        for relative_path in relative_paths {
+            if archived
+                && relative_path
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("readme.md"))
+            {
+                continue;
+            }
+            let absolute = join_relative(directory, &relative_path);
+            let source = match read_frontmatter_or_file(&absolute) {
+                Ok(text) => text,
+                Err(_) => {
+                    unreadable.push(relative_path);
+                    continue;
+                }
+            };
+            let parsed = if archived {
+                parse_document(&source, None).map(|mut document| {
+                    document.path = relative_path.clone();
+                    document.archived = true;
+                    document
+                })
+            } else {
+                parse_document(&source, Some(&relative_path))
+            };
+            match parsed {
+                Ok(document) => summaries.push(DocumentSummary::from(&document)),
+                Err(_) => unreadable.push(relative_path),
+            }
+        }
+        summaries.sort_by(|left, right| {
+            left.title
+                .to_lowercase()
+                .cmp(&right.title.to_lowercase())
+                .then_with(|| left.title.cmp(&right.title))
+                .then_with(|| left.path.to_lowercase().cmp(&right.path.to_lowercase()))
+                .then_with(|| left.path.cmp(&right.path))
+        });
+        Ok(summaries)
+    }
+}
+
+/// Reads only the YAML frontmatter header when present so summary listings
+/// avoid loading large managed document bodies into memory.
+fn read_frontmatter_or_file(path: &Path) -> std::io::Result<String> {
+    let file = fs::File::open(path)?;
+    let mut reader = BufReader::new(file);
+    let mut first_line = String::new();
+    let read = reader.read_line(&mut first_line)?;
+    if read == 0 {
+        return Ok(String::new());
+    }
+    let first_trimmed = first_line
+        .strip_prefix('\u{feff}')
+        .unwrap_or(&first_line)
+        .trim_end_matches(['\r', '\n']);
+    let starts_yaml = first_trimmed
+        .strip_prefix("---")
+        .is_some_and(|tail| !tail.starts_with('-'));
+    if !starts_yaml {
+        let mut content = first_line;
+        reader.read_to_string(&mut content)?;
+        return Ok(content);
+    }
+    let mut out = first_line;
+    let mut line = String::new();
+    while reader.read_line(&mut line)? > 0 {
+        let is_closing = line
+            .trim_end_matches(['\r', '\n'])
+            .trim_end_matches([' ', '\t'])
+            .strip_prefix("---")
+            .is_some_and(|tail| {
+                tail.is_empty()
+                    || (tail.starts_with([' ', '\t']) && tail.trim_start().starts_with('#'))
+            });
+        out.push_str(&line);
+        line.clear();
+        if is_closing {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 /// Normalizes a docs-relative subdirectory, rejecting absolute and traversal paths.
@@ -232,6 +371,7 @@ pub fn is_document_file_selector(selector: &str) -> bool {
     let lower = selector.to_lowercase();
     lower.ends_with(".md")
         && !selector.contains('\0')
+        && !selector.contains('\\')
         && selector
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")

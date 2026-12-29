@@ -7676,6 +7676,7 @@ fn doc_update(args: &[String]) -> ExitCode {
         doc_type,
         path,
         tags,
+        expected_revision: None,
     };
     let document = match store.update_document(input) {
         Ok(document) => document,

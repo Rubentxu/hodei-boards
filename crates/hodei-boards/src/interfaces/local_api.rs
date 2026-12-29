@@ -9786,6 +9786,7 @@ struct DocumentUpdatePayload {
     doc_type: Option<String>,
     path: Option<String>,
     tags: Option<Vec<String>>,
+    expected_revision: Option<String>,
 }
 
 /// Validates a document update payload like the oracle's document handler.
@@ -9822,6 +9823,19 @@ fn parse_document_update_payload(payload: &Value) -> Result<DocumentUpdatePayloa
     };
     let doc_type = parse_document_type_field(payload.get("type"))?;
     let tags = parse_document_tags_field(payload.get("tags"))?;
+    let expected_revision = match payload
+        .get("expectedRevision")
+        .or_else(|| payload.get("expected_revision"))
+    {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                "Document expectedRevision must be a string or null.",
+            ))
+        }
+    };
     let has_changes = content_value.is_some()
         || title.is_some()
         || path_present
@@ -9839,6 +9853,7 @@ fn parse_document_update_payload(payload: &Value) -> Result<DocumentUpdatePayloa
         doc_type,
         path,
         tags,
+        expected_revision,
     })
 }
 
@@ -9865,6 +9880,7 @@ async fn put_document(
         doc_type: fields.doc_type,
         path: fields.path,
         tags: fields.tags,
+        expected_revision: fields.expected_revision,
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
@@ -10159,6 +10175,7 @@ async fn put_document_files(
         doc_type: fields.doc_type,
         path: fields.path,
         tags: fields.tags,
+        expected_revision: fields.expected_revision,
     };
     let project = state.project.read().expect("project lock");
     let store = DocumentStore::from_project(&project);
@@ -12488,7 +12505,7 @@ impl CoreErrorResponse for DocumentError {
     fn http_response(&self) -> Response {
         let status = match self {
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
-            Self::Ambiguous { .. } | Self::Lock(_) => StatusCode::CONFLICT,
+            Self::Ambiguous { .. } | Self::Conflict { .. } | Self::Lock(_) => StatusCode::CONFLICT,
             Self::Archived { .. }
             | Self::NotArchived { .. }
             | Self::FileExists { .. }
@@ -13201,6 +13218,16 @@ mod tests {
             DocumentError::Ambiguous {
                 id: "doc-1".to_string(),
                 candidates: Vec::new(),
+            }
+            .http_response()
+            .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            DocumentError::Conflict {
+                id: "doc-1".to_string(),
+                expected_revision: "aaa".to_string(),
+                current_revision: "bbb".to_string(),
             }
             .http_response()
             .status(),
