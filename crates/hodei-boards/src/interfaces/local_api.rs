@@ -1170,6 +1170,14 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
             get(crate::interfaces::web_assets::app_js),
         )
         .route(
+            crate::interfaces::web_assets::NOTICE_PATH,
+            get(crate::interfaces::web_assets::legal_notice),
+        )
+        .route(
+            crate::interfaces::web_assets::GEIST_OFL_PATH,
+            get(crate::interfaces::web_assets::geist_ofl),
+        )
+        .route(
             crate::interfaces::web_assets::APP_CSS_PATH,
             get(crate::interfaces::web_assets::app_css),
         )
@@ -1836,6 +1844,14 @@ pub fn router(state: LocalApiState) -> Router {
         .route(
             crate::interfaces::web_assets::APP_JS_PATH,
             get(crate::interfaces::web_assets::app_js),
+        )
+        .route(
+            crate::interfaces::web_assets::NOTICE_PATH,
+            get(crate::interfaces::web_assets::legal_notice),
+        )
+        .route(
+            crate::interfaces::web_assets::GEIST_OFL_PATH,
+            get(crate::interfaces::web_assets::geist_ofl),
         )
         .route(
             crate::interfaces::web_assets::APP_CSS_PATH,

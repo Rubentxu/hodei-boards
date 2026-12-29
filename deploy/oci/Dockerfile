@@ -30,6 +30,9 @@ RUN groupadd --system --gid 10001 boards \
         > /usr/local/bin/hodei-boards-entrypoint \
     && chmod 0755 /usr/local/bin/hodei-boards-entrypoint
 COPY --from=builder /src/target/release/hodei-boards /usr/local/bin/hodei-boards
+COPY --from=builder /src/LICENSE /usr/local/share/hodei-boards/legal/LICENSE
+COPY --from=builder /src/crates/hodei-boards/assets/web/NOTICE.md /usr/local/share/hodei-boards/legal/NOTICE-web.md
+COPY --from=builder /src/crates/hodei-boards/assets/web/Geist-OFL.txt /usr/local/share/hodei-boards/legal/Geist-OFL.txt
 WORKDIR /var/lib/hodei-boards
 USER boards
 EXPOSE 6420

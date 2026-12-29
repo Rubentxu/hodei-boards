@@ -45,6 +45,15 @@ pipeline {
             sh("python3 scripts/test_debt_warn.py")
             sh("python3 scripts/debt_warn.py check")
         }
+        // HDB-277: the embedded web bundle must rebuild byte-for-byte
+        // from the pinned oracle plus the versioned patch series, and
+        // carry its license notices (Backlog.md MIT, full Geist OFL and
+        // the transitive JavaScript graph). The control exits non-zero
+        // on any hash drift or missing license text; it reads only the
+        // pinned local oracle checkout and never touches the network.
+        stage("web-bundle") {
+            sh("python3 scripts/rebuild_web_bundle.py --out-manifest - > /dev/null")
+        }
         stage("compat") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite compat)\" || decision=\"HDB141-GATE suite=compat decision=run-full reason=gate-command-failed\"; echo \"HDB141 compat: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=compat decision=omit-justified reason=\"*) echo \"OMITTED compat: accredited pilot evidence already covers this suite\";; *) python3 compat/runner/run_compat.py self-test;; esac")
         }
