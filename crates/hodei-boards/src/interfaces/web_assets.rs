@@ -23,6 +23,9 @@ const APP_JS: &[u8] = include_bytes!("../../assets/web/chunk-sv6qq5ky.js");
 const APP_CSS: &[u8] = include_bytes!("../../assets/web/chunk-t03whq8k.css");
 const FAVICON_PNG: &[u8] = include_bytes!("../../assets/web/favicon-nj6r3f8v.png");
 const NOTICE_MD: &[u8] = include_bytes!("../../assets/web/NOTICE.md");
+/// HDB-288 WebMCP bridge shim served alongside the bundle; inert in
+/// browsers without `navigator.modelContext`.
+const WEBMCP_SHIM_JS: &[u8] = include_bytes!("../../assets/web/webmcp-shim.js");
 const GEIST_OFL: &[u8] = include_bytes!("../../assets/web/Geist-OFL.txt");
 
 /// Route of the hashed script asset referenced by the shell.
@@ -31,6 +34,8 @@ pub const APP_JS_PATH: &str = "/chunk-sv6qq5ky.js";
 pub const APP_CSS_PATH: &str = "/chunk-t03whq8k.css";
 /// Route of the favicon asset referenced by the shell.
 pub const FAVICON_PATH: &str = "/favicon-nj6r3f8v.png";
+/// Route of the HDB-288 WebMCP bridge shim script.
+pub const WEBMCP_SHIM_PATH: &str = "/webmcp-shim.js";
 /// Route of the embedded license notices (Backlog.md MIT and transitive
 /// JavaScript notices; HDB-277).
 pub const NOTICE_PATH: &str = "/legal/NOTICE-web.md";
@@ -38,8 +43,20 @@ pub const NOTICE_PATH: &str = "/legal/NOTICE-web.md";
 pub const GEIST_OFL_PATH: &str = "/legal/Geist-OFL.txt";
 
 /// Answers the single-page shell with the headers of the oracle.
+///
+/// The HDB-288 bridge shim tag is injected at serve time (the pinned
+/// shell bytes stay untouched, and the static export keeps serving
+/// the raw shell without a server-backed bridge). The shim script
+/// loads before the deferred application module so its registration
+/// interception is installed before the bundle registers its tools.
 #[must_use]
 pub fn index_response() -> Response {
+    let mut html = String::from_utf8_lossy(INDEX_HTML).into_owned();
+    let tag = format!("<script src=\"{WEBMCP_SHIM_PATH}\"></script>");
+    match html.find("</head>") {
+        Some(index) => html.insert_str(index, &tag),
+        None => html.push_str(&tag),
+    }
     (
         StatusCode::OK,
         [
@@ -51,7 +68,7 @@ pub fn index_response() -> Response {
             (header::PRAGMA, "no-cache".to_string()),
             (header::EXPIRES, "0".to_string()),
         ],
-        INDEX_HTML,
+        html.into_bytes(),
     )
         .into_response()
 }
@@ -68,6 +85,11 @@ fn asset_response(body: &'static [u8], content_type: &str) -> Response {
 /// Serves the hashed script asset.
 pub async fn app_js() -> Response {
     asset_response(APP_JS, "text/javascript;charset=utf-8")
+}
+
+/// Serves the HDB-288 WebMCP bridge shim script.
+pub async fn webmcp_shim() -> Response {
+    asset_response(WEBMCP_SHIM_JS, "text/javascript;charset=utf-8")
 }
 
 /// Serves the hashed stylesheet asset.
@@ -152,7 +174,10 @@ pub(crate) fn render_export_page(snapshot_json: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::render_export_page;
-    use super::{GEIST_OFL, NOTICE_MD, export_files, geist_ofl, legal_notice};
+    use super::{
+        export_files, geist_ofl, index_response, legal_notice, webmcp_shim, GEIST_OFL, NOTICE_MD,
+        WEBMCP_SHIM_JS, WEBMCP_SHIM_PATH,
+    };
     use axum::body::to_bytes;
 
     #[test]
@@ -211,6 +236,66 @@ mod tests {
             .map(|(_, body)| *body)
             .expect("Geist-OFL.txt in export");
         assert_eq!(ofl, GEIST_OFL);
+    }
+
+    #[test]
+    fn served_shell_injects_the_webmcp_shim_tag() {
+        // The pinned shell bytes stay untouched; the tag exists only
+        // in the served response, before </head>.
+        assert!(!String::from_utf8_lossy(super::INDEX_HTML).contains(WEBMCP_SHIM_PATH));
+        let response = index_response();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn served_shell_body_loads_shim_before_head_close_without_credentials() {
+        let response = index_response();
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("shell body");
+        let html = String::from_utf8_lossy(&body);
+        let tag = format!("<script src=\"{WEBMCP_SHIM_PATH}\"></script>");
+        let tag_at = html.find(&tag).expect("shim tag served");
+        let head_at = html.find("</head>").expect("head close");
+        assert!(
+            tag_at < head_at,
+            "shim must load before the bundle module runs"
+        );
+        for needle in ["Bearer", "password", "api_key", "dapp"] {
+            assert!(
+                !html
+                    .to_ascii_lowercase()
+                    .contains(&needle.to_ascii_lowercase()),
+                "served shell must not embed credential material ({needle})"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn webmcp_shim_is_feature_detected_and_carries_no_credentials() {
+        let response = webmcp_shim().await;
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("shim body");
+        assert_eq!(body.as_ref(), WEBMCP_SHIM_JS);
+        let shim = String::from_utf8_lossy(WEBMCP_SHIM_JS);
+        // Feature detection, never assumed support.
+        assert!(shim.contains("navigator.modelContext"));
+        assert!(shim.contains("typeof mc.registerTool"));
+        // Consent gate and invalidation hooks are present.
+        assert!(shim.contains("/api/webmcp/consent"));
+        assert!(shim.contains("/api/webmcp/session/revoke"));
+        assert!(shim.contains("webmcp-consent-confirm"));
+        // No credential material embedded in the served script.
+        for needle in ["Bearer ", "password", "secret"] {
+            assert!(
+                !shim
+                    .to_ascii_lowercase()
+                    .contains(&needle.to_ascii_lowercase()),
+                "shim must not embed {needle}"
+            );
+        }
     }
 
     #[tokio::test]
