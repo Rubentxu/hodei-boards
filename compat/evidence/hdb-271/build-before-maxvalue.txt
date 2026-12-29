@@ -1,0 +1,5 @@
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+2576 |         (usize::max_value(), None)
+warning: use of deprecated associated function `core::num::<impl usize>::max_value`: replaced by the `MAX` associated constant on this type
+2782 |         (usize::max_value(), None)
+warning: `fallible-iterator` (lib) generated 2 warnings
