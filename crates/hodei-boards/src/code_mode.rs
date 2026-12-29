@@ -25,6 +25,18 @@
 //! only, and task changes keep flowing through the separate
 //! preview/apply proposal path of [`crate::task_changes`]. A
 //! cancelled run kills and reaps its container before returning.
+//!
+//! The default executor image is pinned by manifest digest
+//! (HDB-282 / KUBE-27), never by mutable tag alone, and the
+//! executor only reports availability when the local image
+//! digest verifies against the pin, the podman version meets
+//! [`MIN_PODMAN_VERSION`] and podman runs rootless. A missing
+//! runtime or an unverified image fails closed through
+//! [`PodmanExecutor::check_environment`]: the recipe is not run
+//! anywhere, least of all in the host process, and support is
+//! not announced. The distributable offline declaration of the
+//! same pins lives in `deploy/code-mode/manifest.json` and is
+//! cross-checked against these constants by tests.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -292,9 +304,204 @@ const MAX_PROGRAM_BYTES: usize = 1024 * 1024;
 /// Container label key identifying Code Mode sessions.
 pub const SESSION_LABEL_KEY: &str = "hdb91-session";
 
-/// Default recipe runtime image (must already exist locally; the
-/// executor never pulls).
-pub const DEFAULT_IMAGE: &str = "docker.io/library/python:3.12-slim";
+/// Manifest digest pinned for the recipe runtime image
+/// (HDB-282 / KUBE-27). This is the digest `podman images
+/// --digests` reports for `python:3.12-slim` (the manifest list
+/// digest, portable across architectures); the per-architecture
+/// manifest digest also appears in the local image RepoDigests
+/// and is accepted by verification. Rotating the pin means
+/// recording the new digest here and in
+/// `deploy/code-mode/manifest.json` together.
+pub const PINNED_IMAGE_DIGEST: &str =
+    "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14";
+
+/// CPython version observed inside the pinned image
+/// (`python3 --version` by digest). Recorded for the offline
+/// package inventory; the digest above is the identity, this
+/// is only its human-readable consequence.
+pub const PINNED_PYTHON_VERSION: &str = "3.12.16";
+
+/// Minimum podman version for Code Mode execution. The floor
+/// covers the flags and inspect fields the executor relies on
+/// (`--pull=never`, `--pids-limit`, `--security-opt`, image
+/// inspect `RepoDigests`); older runtimes fail closed.
+pub const MIN_PODMAN_VERSION: (u32, u32, u32) = (4, 0, 0);
+
+/// Default recipe runtime image, pinned by digest (must already
+/// exist locally with a matching digest; the executor never
+/// pulls). A tag-only reference is unverified by construction
+/// and reports [`SandboxError::ExecutorUnavailable`].
+pub const DEFAULT_IMAGE: &str =
+    "docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14";
+
+/// Stable reason codes reported by
+/// [`PodmanExecutor::check_environment`] when the environment is
+/// not ready. The offline checker in `deploy/code-mode/check.py`
+/// emits the same codes.
+pub mod environment_reasons {
+    /// The podman binary is not on PATH (or not at the configured path).
+    pub const PODMAN_MISSING: &str = "podman_missing";
+    /// `podman --version` output could not be parsed.
+    pub const PODMAN_VERSION_UNKNOWN: &str = "podman_version_unknown";
+    /// The podman version is below [`crate::code_mode::MIN_PODMAN_VERSION`].
+    pub const PODMAN_TOO_OLD: &str = "podman_too_old";
+    /// Podman reports a rootful daemon (`Security.Rootless` is false).
+    pub const NOT_ROOTLESS: &str = "not_rootless";
+    /// Rootless detection itself failed or was unparseable.
+    pub const ROOTLESS_UNKNOWN: &str = "rootless_unknown";
+    /// No local image matches the configured reference.
+    pub const IMAGE_MISSING: &str = "image_missing";
+    /// The configured reference carries no `sha256:` digest pin.
+    pub const IMAGE_UNPINNED: &str = "image_unpinned";
+    /// A local image exists but its digest does not match the pin.
+    pub const IMAGE_DIGEST_MISMATCH: &str = "image_digest_mismatch";
+}
+
+/// Outcome of the Code Mode environment check (HDB-282). The
+/// check only probes the runtime (version, rootless mode, image
+/// presence and digest); it never runs a recipe. `ready` is true
+/// only when every requirement holds, so an unverified
+/// environment is reported without announcing support.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeModeEnvironment {
+    /// Configured podman binary path or name.
+    pub podman: String,
+    /// Whether the podman binary is present.
+    pub binary_present: bool,
+    /// Parsed podman version, when detection succeeded.
+    pub podman_version: Option<(u32, u32, u32)>,
+    /// Whether podman reports rootless mode, when detected.
+    pub rootless: Option<bool>,
+    /// Configured image reference.
+    pub image: String,
+    /// Whether a local image matches the configured reference.
+    pub image_present: bool,
+    /// Whether the local image digest matches the pin.
+    pub image_verified: bool,
+    /// Whether every requirement holds.
+    pub ready: bool,
+    /// Stable reason codes explaining a not-ready environment.
+    pub reasons: Vec<String>,
+}
+
+impl CodeModeEnvironment {
+    /// Observable JSON form of the environment report (no recipe
+    /// output, no environment values, no secrets).
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "podman": self.podman,
+            "binaryPresent": self.binary_present,
+            "podmanVersion": self.podman_version.map(|(major, minor, patch)| {
+                format!("{major}.{minor}.{patch}")
+            }),
+            "minimumPodmanVersion": format!(
+                "{}.{}.{}",
+                MIN_PODMAN_VERSION.0, MIN_PODMAN_VERSION.1, MIN_PODMAN_VERSION.2
+            ),
+            "rootless": self.rootless,
+            "image": self.image,
+            "pinnedDigest": pinned_digest_of(&self.image).map(|hex| format!("sha256:{hex}")),
+            "imagePresent": self.image_present,
+            "imageVerified": self.image_verified,
+            "ready": self.ready,
+            "reasons": self.reasons,
+        })
+    }
+}
+
+/// Extracts the pinned `sha256:` hex digest (64 lowercase hex
+/// chars, without prefix) from an image reference, when present
+/// and well formed. Tag-only references and other algorithms
+/// return `None` (unpinned).
+#[must_use]
+pub fn pinned_digest_of(image: &str) -> Option<String> {
+    let (_, digest) = image.rsplit_once('@')?;
+    let hex = digest.strip_prefix("sha256:")?;
+    if hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Some(hex.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+/// Parses a podman version triple from `podman --version`
+/// output such as `podman version 6.2.1`. Missing minor/patch
+/// components pad to zero; unparseable output returns `None`.
+#[must_use]
+pub fn parse_podman_version(output: &str) -> Option<(u32, u32, u32)> {
+    for token in output.split_whitespace() {
+        let candidate = token.trim_matches(|c: char| c == '"' || c == ',');
+        let candidate = candidate.strip_prefix('v').unwrap_or(candidate);
+        if !candidate.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let mut parts: Vec<u32> = Vec::new();
+        let mut well_formed = true;
+        for part in candidate.split('.') {
+            let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+            if digits.is_empty() {
+                well_formed = false;
+                break;
+            }
+            match digits.parse::<u32>() {
+                Ok(value) => parts.push(value),
+                Err(_) => {
+                    well_formed = false;
+                    break;
+                }
+            }
+        }
+        if well_formed && !parts.is_empty() {
+            return Some((
+                parts.first().copied().unwrap_or(0),
+                parts.get(1).copied().unwrap_or(0),
+                parts.get(2).copied().unwrap_or(0),
+            ));
+        }
+    }
+    None
+}
+
+/// Whether a `podman image inspect` JSON document (array of one
+/// image object, as printed without `--format`) carries the
+/// pinned digest in its `RepoDigests` or `Digest` fields.
+#[must_use]
+pub fn inspect_digest_matches(inspect_json: &Value, pinned_hex: &str) -> bool {
+    fn digest_hex(value: &str) -> Option<String> {
+        value
+            .rsplit_once('@')
+            .map_or(
+                Some(value.strip_prefix("sha256:").unwrap_or(value)),
+                |(head, tail)| {
+                    let _ = head;
+                    Some(tail.strip_prefix("sha256:").unwrap_or(tail))
+                },
+            )
+            .map(|hex| hex.to_ascii_lowercase())
+    }
+    let objects: Vec<&Value> = match inspect_json {
+        Value::Array(items) => items.iter().collect(),
+        single => vec![single],
+    };
+    objects.iter().any(|object| {
+        let in_repodigests = object
+            .get("RepoDigests")
+            .and_then(Value::as_array)
+            .is_some_and(|entries| {
+                entries
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|entry| digest_hex(entry).is_some_and(|hex| hex == pinned_hex))
+            });
+        let in_digest = object
+            .get("Digest")
+            .and_then(Value::as_str)
+            .and_then(digest_hex)
+            .is_some_and(|hex| hex == pinned_hex);
+        in_repodigests || in_digest
+    })
+}
 
 /// Podman-backed [`SandboxExecutor`]: one ephemeral container per
 /// run, no network, read-only rootfs, dropped capabilities, nobody
@@ -338,7 +545,10 @@ impl PodmanExecutor {
     }
 
     /// Builds an executor for an explicit podman binary and image,
-    /// so detection failures stay testable.
+    /// so detection failures stay testable. The image reference
+    /// must carry a `sha256:` digest pin to ever become
+    /// available; a tag-only reference reports
+    /// [`environment_reasons::IMAGE_UNPINNED`] and fails closed.
     #[must_use]
     pub fn with_runtime(podman: impl Into<PathBuf>, image: impl Into<String>) -> Self {
         Self {
@@ -349,8 +559,10 @@ impl PodmanExecutor {
         }
     }
 
-    /// Detects the default executor: podman on PATH and the default
-    /// image present locally (never pulled).
+    /// Detects the default executor: podman on PATH, the pinned
+    /// default image present locally with a matching digest
+    /// (never pulled), a supported podman version and rootless
+    /// mode. See [`PodmanExecutor::check_environment`].
     #[must_use]
     pub fn detect() -> Self {
         Self::new()
@@ -380,6 +592,111 @@ impl PodmanExecutor {
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|status| status.success())
+    }
+
+    fn podman_version(&self) -> Option<(u32, u32, u32)> {
+        let output = Command::new(&self.podman)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        parse_podman_version(&String::from_utf8_lossy(&output.stdout))
+    }
+
+    fn rootless(&self) -> Option<bool> {
+        let output = Command::new(&self.podman)
+            .args(["info", "--format", "{{.Host.Security.Rootless}}"])
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        match String::from_utf8_lossy(&output.stdout).trim() {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn image_verified(&self) -> bool {
+        let Some(pinned_hex) = pinned_digest_of(&self.image) else {
+            return false;
+        };
+        let output = Command::new(&self.podman)
+            .args(["image", "inspect", &self.image])
+            .stdin(Stdio::null())
+            .output();
+        let Ok(output) = output else {
+            return false;
+        };
+        if !output.status.success() {
+            return false;
+        }
+        serde_json::from_slice::<Value>(&output.stdout)
+            .is_ok_and(|document| inspect_digest_matches(&document, &pinned_hex))
+    }
+
+    /// Probes the local environment without running any recipe:
+    /// podman presence, version floor, rootless mode, image
+    /// presence and digest verification against the configured
+    /// pin. The report is `ready` only when every requirement
+    /// holds; otherwise it carries stable reason codes so the
+    /// caller can report unavailability honestly instead of
+    /// announcing support or executing on the host.
+    #[must_use]
+    pub fn check_environment(&self) -> CodeModeEnvironment {
+        let binary_present = self.binary_present();
+        let mut reasons: Vec<String> = Vec::new();
+        let podman_version = if binary_present {
+            let version = self.podman_version();
+            match version {
+                Some(found) if found >= MIN_PODMAN_VERSION => {}
+                Some(_) => reasons.push(environment_reasons::PODMAN_TOO_OLD.to_string()),
+                None => reasons.push(environment_reasons::PODMAN_VERSION_UNKNOWN.to_string()),
+            }
+            version
+        } else {
+            reasons.push(environment_reasons::PODMAN_MISSING.to_string());
+            None
+        };
+        let rootless = if binary_present {
+            let detected = self.rootless();
+            match detected {
+                Some(true) => {}
+                Some(false) => reasons.push(environment_reasons::NOT_ROOTLESS.to_string()),
+                None => reasons.push(environment_reasons::ROOTLESS_UNKNOWN.to_string()),
+            }
+            detected
+        } else {
+            None
+        };
+        let pinned = pinned_digest_of(&self.image);
+        let image_present = binary_present && self.image_present();
+        let image_verified = binary_present && image_present && self.image_verified();
+        if binary_present {
+            if !image_present {
+                reasons.push(environment_reasons::IMAGE_MISSING.to_string());
+            } else if pinned.is_none() {
+                reasons.push(environment_reasons::IMAGE_UNPINNED.to_string());
+            } else if !image_verified {
+                reasons.push(environment_reasons::IMAGE_DIGEST_MISMATCH.to_string());
+            }
+        }
+        CodeModeEnvironment {
+            podman: self.podman.to_string_lossy().into_owned(),
+            binary_present,
+            podman_version,
+            rootless,
+            image: self.image.clone(),
+            image_present,
+            image_verified,
+            ready: reasons.is_empty(),
+            reasons,
+        }
     }
 
     fn next_label(&self) -> String {
@@ -446,7 +763,10 @@ impl SandboxExecutor for PodmanExecutor {
     }
 
     fn available(&self) -> bool {
-        self.binary_present() && self.image_present()
+        // Fail closed (HDB-282): availability requires the full
+        // environment check — podman present, version floor,
+        // rootless mode and a digest-verified local image.
+        self.check_environment().ready
     }
 
     fn run(
@@ -792,4 +1112,101 @@ pub fn run_recipe(
             context_saved_bytes: direct_bytes.saturating_sub(output_bytes),
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pinned_digest_requires_well_formed_sha256() {
+        assert_eq!(
+            pinned_digest_of(DEFAULT_IMAGE).as_deref(),
+            Some("d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14")
+        );
+        assert_eq!(
+            pinned_digest_of("docker.io/library/python:3.12-slim"),
+            None,
+            "tag-only references are unpinned"
+        );
+        assert_eq!(pinned_digest_of("img@sha256:abc"), None, "short digest");
+        assert_eq!(
+            pinned_digest_of(
+                "img@sha512:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14"
+            ),
+            None,
+            "only sha256 pins are accepted"
+        );
+        assert_eq!(
+            pinned_digest_of(
+                "img@sha256:D348349087E79CFC52B4A3EDA389C62FF9CEE8F71F01CAFB9E0F4E3E7EB70C14"
+            )
+            .as_deref(),
+            Some("d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14"),
+            "hex case is normalized"
+        );
+    }
+
+    #[test]
+    fn podman_version_parsing_pads_and_rejects_garbage() {
+        assert_eq!(
+            parse_podman_version("podman version 6.2.1"),
+            Some((6, 2, 1))
+        );
+        assert_eq!(parse_podman_version("podman version 4.0"), Some((4, 0, 0)));
+        assert_eq!(
+            parse_podman_version("podman version v5.1.2"),
+            Some((5, 1, 2))
+        );
+        assert_eq!(parse_podman_version("no numbers here"), None);
+        assert_eq!(parse_podman_version(""), None);
+        assert!(parse_podman_version("podman version 6.2.1") > Some(MIN_PODMAN_VERSION));
+        assert!(!(parse_podman_version("podman version 3.4.2") >= Some(MIN_PODMAN_VERSION)));
+    }
+
+    #[test]
+    fn inspect_digest_matches_repodigests_and_digest_fields() {
+        let pinned = "d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14";
+        let hit = json!([{
+            "RepoDigests": [
+                "docker.io/library/python@sha256:c0f2c86bffc717a7b42cb53ff6022ff5f51f25f355ef496fca4b06b316e78fcd",
+                format!("docker.io/library/python@sha256:{pinned}"),
+            ],
+            "Digest": "sha256:c0f2c86bffc717a7b42cb53ff6022ff5f51f25f355ef496fca4b06b316e78fcd",
+        }]);
+        assert!(inspect_digest_matches(&hit, pinned));
+        let digest_field_hit = json!([{
+            "RepoDigests": ["docker.io/library/python@sha256:0000000000000000000000000000000000000000000000000000000000000000"],
+            "Digest": format!("sha256:{pinned}"),
+        }]);
+        assert!(inspect_digest_matches(&digest_field_hit, pinned));
+        let miss = json!([{
+            "RepoDigests": ["docker.io/library/python@sha256:0000000000000000000000000000000000000000000000000000000000000000"],
+            "Digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        }]);
+        assert!(!inspect_digest_matches(&miss, pinned));
+        assert!(!inspect_digest_matches(&json!([]), pinned));
+        assert!(!inspect_digest_matches(&json!({}), pinned));
+    }
+
+    #[test]
+    fn missing_runtime_environment_fails_closed_without_probing() {
+        let executor = PodmanExecutor::with_runtime("/nonexistent-hdb282/podman", DEFAULT_IMAGE);
+        let report = executor.check_environment();
+        assert!(!report.ready);
+        assert!(!report.binary_present);
+        assert_eq!(report.reasons, vec!["podman_missing".to_string()]);
+        assert!(!executor.available());
+        assert_eq!(
+            executor
+                .run(
+                    UNLOCKABLE_RECIPE,
+                    b"{}",
+                    &SandboxLimits::for_tests(),
+                    &CancellationFlag::new(),
+                )
+                .unwrap_err(),
+            SandboxError::ExecutorUnavailable
+        );
+    }
 }

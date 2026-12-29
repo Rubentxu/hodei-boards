@@ -1,0 +1,68 @@
+{
+  "manifestVersion": 1,
+  "task": "HDB-282",
+  "component": "code-mode-executor",
+  "image": {
+    "reference": "docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+    "digest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+    "tag": "3.12-slim",
+    "repository": "docker.io/library/python",
+    "pythonVersion": "3.12.16",
+    "baseOs": "Debian GNU/Linux 13 (trixie), slim variant",
+    "pullPolicy": "never: the image must already exist locally with a matching digest"
+  },
+  "podman": {
+    "binary": "podman",
+    "minimumVersion": "4.0.0",
+    "rootless": true,
+    "networkRequired": false
+  },
+  "limits": {
+    "wallSeconds": 10,
+    "cpuMillicores": 500,
+    "memoryBytes": 268435456,
+    "maxOutputBytes": 1048576,
+    "maxInputBytes": 8388608
+  },
+  "licenses": [
+    {
+      "component": "CPython interpreter and standard library (in the pinned image)",
+      "version": "3.12.16",
+      "spdx": "PSF-2.0",
+      "textInImage": "/usr/local/lib/python3.12/LICENSE.txt"
+    },
+    {
+      "component": "Debian GNU/Linux 13 (trixie) base system (in the pinned image)",
+      "spdx": "LicenseRef-Debian-PerPackage",
+      "note": "No single license covers the base system. Each package ships its own license text at /usr/share/doc/<package>/copyright inside the image; those texts travel with the image layers and must not be stripped when redistributing an offline image tarball."
+    },
+    {
+      "component": "Hodei Boards code, prelude and recipes (this repository)",
+      "spdx": "MIT",
+      "note": "Repository LICENSE file."
+    }
+  ],
+  "offline": {
+    "networkRequired": false,
+    "imageTransfer": "On a connected machine: podman pull <image.reference>, then podman save --format oci-archive -o python-3.12-slim.tar <image.reference>. On the target machine: podman load -i python-3.12-slim.tar and verify with check.py (digest check) before any run. No registry pull happens at check or run time."
+  },
+  "synthetic": {
+    "recipe": "recipe.py",
+    "input": "input.synthetic.json",
+    "expectedReceipt": {
+      "outputSha256": "a9c77b23ef5adc6495a88ee5be8a583ff2ca9693604e4d6b2b0101d196842e29",
+      "output": "{\"count\":2,\"ids\":[\"SYN-2\",\"SYN-3\"]}",
+      "calls": 1
+    }
+  },
+  "environmentReasons": [
+    "podman_missing",
+    "podman_version_unknown",
+    "podman_too_old",
+    "not_rootless",
+    "rootless_unknown",
+    "image_missing",
+    "image_unpinned",
+    "image_digest_mismatch"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "tasks": [
+    {
+      "id": "SYN-1",
+      "title": "Synthetic blocked task",
+      "status": "To Do",
+      "priority": "high",
+      "description": "Synthetic record for the bounded receipt run (HDB-282).",
+      "dependencies": ["SYN-99"],
+      "assignee": null,
+      "readiness": {
+        "isReady": false,
+        "isBlocked": true,
+        "visibleBlocking": ["SYN-99"],
+        "hiddenOrMissingCount": 1,
+        "explanation": "synthetic"
+      }
+    },
+    {
+      "id": "SYN-2",
+      "title": "Synthetic ready task",
+      "status": "To Do",
+      "priority": "medium",
+      "description": "Synthetic record for the bounded receipt run (HDB-282).",
+      "dependencies": [],
+      "assignee": null,
+      "readiness": {
+        "isReady": true,
+        "isBlocked": false,
+        "visibleBlocking": [],
+        "hiddenOrMissingCount": 0,
+        "explanation": "synthetic"
+      }
+    },
+    {
+      "id": "SYN-3",
+      "title": "Synthetic second ready task",
+      "status": "To Do",
+      "priority": "low",
+      "description": "Synthetic record for the bounded receipt run (HDB-282).",
+      "dependencies": [],
+      "assignee": null,
+      "readiness": {
+        "isReady": true,
+        "isBlocked": false,
+        "visibleBlocking": [],
+        "hiddenOrMissingCount": 0,
+        "explanation": "synthetic"
+      }
+    }
+  ],
+  "config": {
+    "taskPrefix": "SYN",
+    "statuses": ["To Do", "Done"]
+  }
+}
