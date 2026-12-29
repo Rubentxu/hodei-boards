@@ -1,0 +1,20 @@
+{
+  "blocking": "any entry in cargo-audit vulnerabilities.list (any severity) without a current exception in vuln-exceptions.json",
+  "exception_current": "entry id equals the advisory id, justification is non-empty, and expires (YYYY-MM-DD, UTC) is today or later; an expired or malformed entry never covers a finding and a finding it names still blocks",
+  "non_blocking_reported": [
+    "warnings.unmaintained",
+    "warnings.unsound",
+    "warnings.yanked"
+  ],
+  "advisory_db_completeness": {
+    "mode": "strict by default",
+    "required": [
+      "advisory db directory exists with a non-empty crates/ subdirectory",
+      "advisory db is a git checkout with a resolvable HEAD",
+      "cargo-audit report database.advisory-count >= 1000"
+    ],
+    "degrade": "--allow-incomplete-advisories on scripts/sign_artifacts.py proceeds and declares advisory_db_complete=false with the reasons in the signed provenance; the PipelineK evidence lane never uses it"
+  },
+  "exceptions_file": "security/signing/vuln-exceptions.json",
+  "task": "HDB-291"
+}
