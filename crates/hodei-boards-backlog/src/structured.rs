@@ -57,9 +57,10 @@ pub(crate) struct TaskBodyAnalysis {
     pub(crate) comments: Vec<TaskComment>,
 }
 
-/// Analyzes one task body sharing the LF normalization, the managed
-/// section ranges and the sentinel tokens across sections, both
-/// checklists and comments. No state survives the invocation.
+/// Analyzes one task body sharing one LF normalization, the managed
+/// section ranges (sections extraction and comments protection) and
+/// one sentinel tokenization (both checklists) within this single
+/// invocation. No state survives the call.
 #[must_use]
 pub(crate) fn analyze_task_body(body: &str) -> TaskBodyAnalysis {
     let lf = lf_cow(body);
