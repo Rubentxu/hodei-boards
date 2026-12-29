@@ -1,0 +1,38 @@
+{
+  "built_at": "2026-12-29T18:47:24Z",
+  "checks": {
+    "ac2_incompatible_version": true,
+    "ac2_missing_cli": true,
+    "build": true,
+    "consumer_install_offline": true,
+    "consumer_strict_compile": true,
+    "preflight": true,
+    "tarball_whitelist_and_scan": true
+  },
+  "engines_node": ">=24.21.0 <25.0.0",
+  "node": "24.21.0",
+  "npm": "11.19.0",
+  "package": "hodei-boards-sdk@0.1.0",
+  "result": "PASS",
+  "tarball": {
+    "file": "hodei-boards-sdk-0.1.0.tgz",
+    "files": [
+      "LICENSE",
+      "README.md",
+      "dist/client.d.ts",
+      "dist/client.js",
+      "dist/generated/boards.d.ts",
+      "dist/generated/boards.js",
+      "dist/index.d.ts",
+      "dist/index.js",
+      "dist/recipe.d.ts",
+      "dist/recipe.js",
+      "package.json"
+    ],
+    "sha256": "4f9726fa338f40f553ed3e3e7cd3dffdaaa98962e2af184a167a4172225221fa",
+    "size_bytes": 29405
+  },
+  "task": "HDB-284",
+  "typescript": "7.0.2",
+  "typescript_pin": "7.0.2"
+}
