@@ -6,8 +6,8 @@
 
 use super::sections::{find_task_question_range, get_structured_section_ranges, LegacyMatch};
 use super::spans::{
-    collapse_blank_lines, is_index_within_ranges, line_end_of, lines_with_offsets, ranges_overlap,
-    TextRange,
+    collapse_blank_lines, is_index_within_ranges, lf_cow, line_end_of, lines_with_offsets,
+    ranges_overlap, TextRange,
 };
 
 /// One task comment parsed from the managed Comments section.
@@ -291,20 +291,11 @@ fn parse_delimited_comments(section_body: &str) -> Vec<TaskComment> {
     comments
 }
 
-/// Parses task comments from the managed Comments section.
+/// Parses task comments from an already LF-normalized body, reusing
+/// the protected ranges computed by the caller.
 #[must_use]
-pub fn parse_comments(content: &str) -> Vec<TaskComment> {
-    let src = content.replace("\r\n", "\n");
-    let questions = find_task_question_range(&src);
-    let ranges = get_structured_section_ranges(&src, questions);
-    let protected: Vec<TextRange> = ranges
-        .iter()
-        .map(|range| TextRange {
-            start: range.start,
-            end: range.end,
-        })
-        .collect();
-    let Some((_, _, section_body)) = find_comments_sentinel(&src, &protected) else {
+pub(super) fn parse_comments_lf(src: &str, protected: &[TextRange]) -> Vec<TaskComment> {
+    let Some((_, _, section_body)) = find_comments_sentinel(src, protected) else {
         return Vec::new();
     };
     if !section_body.contains(COMMENT_BEGIN_MARKER) {
@@ -343,6 +334,22 @@ pub fn parse_comments(content: &str) -> Vec<TaskComment> {
         })
         .collect()
 }
+/// Parses task comments from the managed Comments section.
+#[must_use]
+pub fn parse_comments(content: &str) -> Vec<TaskComment> {
+    let src = lf_cow(content);
+    let questions = find_task_question_range(&src);
+    let ranges = get_structured_section_ranges(&src, questions);
+    let protected: Vec<TextRange> = ranges
+        .iter()
+        .map(|range| TextRange {
+            start: range.start,
+            end: range.end,
+        })
+        .collect();
+    parse_comments_lf(&src, &protected)
+}
+
 fn format_comment_block(comment: &TaskComment) -> Result<String, String> {
     let body = comment.body.replace("\r\n", "\n").trim().to_string();
     if contains_comment_marker(&body) {

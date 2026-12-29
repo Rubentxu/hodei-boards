@@ -1,0 +1,118 @@
+{
+  "task": "HDB-274",
+  "title": "[Boards][SALUD-08] Compartir el analisis de secciones dentro de una lectura de tarea",
+  "round": 2,
+  "baseRevision": "acad3be",
+  "codeRevision": "653221f",
+  "probeRevision": "42c3037",
+  "machine": {
+    "os": "Linux x86_64",
+    "cpuModel": "Intel(R) Xeon(R) CPU E5-2682 v4 @ 2.50GHz",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "profile": "release"
+  },
+  "commands": [
+    "cargo run --offline --release -p hodei-boards-backlog --example hdb274_probe -- bench",
+    "cargo run --offline --release -p hodei-boards-backlog --example hdb274_probe -- equiv",
+    "cargo test --offline -p hodei-boards-backlog"
+  ],
+  "probe": {
+    "path": "crates/hodei-boards-backlog/examples/hdb274_probe.rs (committed in 42c3037; round 1 used an identical temporary copy that was removed before committing, which the independent review flagged as an AC2 traceability blocker — this round regenerates every figure from the committed probe)",
+    "existingSonda": "sondas/piloto.sh is the HDB-265 CLI-edit pilot (cargo test --no-run + direct exec of task_edit_command/task_content_edit/cli binaries); it does not measure parse_task. No parse probe existed in the repo, so this committed example is the included probe for AC2.",
+    "design": "Counting global allocator (alloc calls + bytes, reset per rep), Instant wall per rep, VmHWM peak RSS. Bench modes: small=20 tasks x 2 criteria per list, 50 rounds/rep, 7 reps; large=200 tasks x 80 criteria per list, 5 rounds/rep, 7 reps; large-crlf=200x80 CRLF input, 5 reps. Each rep parses 1000 tasks. Equiv mode dumps the Debug rendering of the full Task model for 12 fixed cases (631 lines). Synthetic corpus only; no private data.",
+    "checksumGuard": "Bench accumulates item counts and description lengths; checksums identical before/after in every run (small 1207500, large 27422150, large-crlf 19587250), so the timed work is the same parsing.",
+    "beforeMethod": "Base figures measured with the committed probe against acad3be sources (git checkout acad3be -- crates/hodei-boards-backlog/src), then candidate sources restored. A first base run under load average ~28 (sibling compilations) inflated large wall to a 567ms median while allocation counts stayed exact; it was discarded with cause and re-measured clean (beforeClean below). After figures measured on the candidate tree, including one full bench+equiv run after committing the probe (42c3037)."
+  },
+  "measurements": {
+    "unit": "wall per rep of 1000 parse_task calls; allocs/bytes per single pass over the corpus (deterministic, identical across reps, runs and rounds)",
+    "beforeClean": {
+      "small-20x2": { "wallMedianMs": 68.935, "wallMinMs": 68.670, "wallMaxMs": 69.827, "spreadPct": 1.7, "wallAllUs": [69826, 68943, 68773, 69028, 68934, 68669, 68901], "allocsPerPass": 20780, "allocBytesPerPass": 2290490, "vmhwmKb": 2652, "corpusBytes": 19020 },
+      "large-200x80": { "wallMedianMs": 345.077, "wallMinMs": 343.326, "wallMaxMs": 351.181, "spreadPct": 2.3, "wallAllUs": [344643, 343326, 345076, 348274, 351181, 346823, 344628], "allocsPerPass": 672800, "allocBytesPerPass": 117918810, "vmhwmKb": 4656, "corpusBytes": 1900560 },
+      "large-crlf-200x80": { "wallMedianMs": 348.044, "wallMinMs": 344.742, "wallMaxMs": 349.435, "spreadPct": 1.3, "allocsPerPass": 675000, "allocBytesPerPass": 119337650, "vmhwmKb": 5960, "corpusBytes": 1943160 }
+    },
+    "afterRun1": {
+      "small-20x2": { "wallMedianMs": 50.837, "wallMinMs": 49.618, "wallMaxMs": 50.988, "spreadPct": 2.7, "allocsPerPass": 14740, "allocBytesPerPass": 1572680, "vmhwmKb": 2840 },
+      "large-200x80": { "wallMedianMs": 229.864, "wallMinMs": 225.954, "wallMaxMs": 260.870, "spreadPct": 15.2, "note": "one outlier rep at 260.870; remaining reps 225.954-239.687", "allocsPerPass": 481600, "allocBytesPerPass": 80365140, "vmhwmKb": 4824 },
+      "large-crlf-200x80": { "wallMedianMs": 230.823, "wallMinMs": 230.202, "wallMaxMs": 232.264, "spreadPct": 0.9, "allocsPerPass": 483800, "allocBytesPerPass": 81783980, "vmhwmKb": 6148 }
+    },
+    "afterRun2": {
+      "small-20x2": { "wallMedianMs": 50.349, "wallMinMs": 49.413, "wallMaxMs": 62.019, "spreadPct": 25.0, "note": "two outlier reps at 59145/62019us; median unaffected", "allocsPerPass": 14740, "allocBytesPerPass": 1572680, "vmhwmKb": 2648 },
+      "large-200x80": { "wallMedianMs": 226.261, "wallMinMs": 224.284, "wallMaxMs": 273.978, "spreadPct": 22.0, "allocsPerPass": 481600, "allocBytesPerPass": 80365140, "vmhwmKb": 4632 },
+      "large-crlf-200x80": { "wallMedianMs": 239.610, "wallMinMs": 231.527, "wallMaxMs": 289.132, "spreadPct": 24.0, "allocsPerPass": 483800, "allocBytesPerPass": 81783980, "vmhwmKb": 5956 }
+    },
+    "afterCommittedProbe": {
+      "note": "Full bench run executed after committing probe+comment (42c3037), reproducing the measurement from the committed tree alone",
+      "small-20x2": { "wallMedianMs": 50.222, "wallMinMs": 49.429, "wallMaxMs": 50.395, "spreadPct": 1.9, "allocsPerPass": 14740, "allocBytesPerPass": 1572680, "vmhwmKb": 2716 },
+      "large-200x80": { "wallMedianMs": 225.696, "wallMinMs": 223.640, "wallMaxMs": 240.399, "spreadPct": 7.4, "allocsPerPass": 481600, "allocBytesPerPass": 80365140, "vmhwmKb": 4700 },
+      "large-crlf-200x80": { "wallMedianMs": 243.945, "wallMinMs": 233.893, "wallMaxMs": 274.652, "spreadPct": 16.7, "allocsPerPass": 483800, "allocBytesPerPass": 81783980, "vmhwmKb": 6024 }
+    },
+    "deltasBeforeCleanVsAfterRun1": {
+      "small-20x2": { "wallPct": -26.3, "allocsPct": -29.1, "allocBytesPct": -31.3, "perTaskUsBefore": 68.9, "perTaskUsAfter": 50.8 },
+      "large-200x80": { "wallPct": -33.4, "allocsPct": -28.4, "allocBytesPct": -31.8, "perTaskUsBefore": 345.1, "perTaskUsAfter": 229.9 },
+      "large-crlf-200x80": { "wallPct": -33.7, "allocBytesPct": -31.5 }
+    },
+    "round1Comparison": "Round-1 figures (temporary identical probe): before small 69.163ms / large 345.889ms; after small 49.965ms / large 228.108ms (run1) and 50.007 / 224.273 (run2). Round-2 regenerated walls agree within ~1-3% (small before 68.935, large before 345.077, small after 50.2-50.8, large after 225.7-229.9); allocation counts and bytes are exactly identical in both rounds and on both sides (20780->14740, 2290490->1572680; 672800->481600, 117918810->80365140)."
+  },
+  "equivalence": {
+    "method": "Committed probe equiv dumps (Debug of full Task) on acad3be and on candidate (including post-commit run on 42c3037): byte-identical in all runs (631 lines, diff empty). Committed tests pin the same properties.",
+    "cases": [
+      "lf-sentinel (description/AC/DoD/comments/questions with answer)",
+      "crlf-sentinel (same content, CRLF; model and raw_content equal to LF)",
+      "legacy-headings (plain ## sections, legacy date 01/02/2026, unknown frontmatter field)",
+      "legacy-headings-crlf",
+      "ambiguous-repeated-begin (negative control: AC empty, description intact)",
+      "ambiguous-unclosed-begin (negative control)",
+      "ambiguous-stray-end (negative control)",
+      "fenced-fake-questions (sentinel-looking lines inside a code fence ignored; real section parsed)",
+      "foreign-ac-inside-description (AC markers stay description text; no criteria)",
+      "comments-inside-description (protected ranges keep fake Comments section out)",
+      "no-frontmatter",
+      "empty"
+    ],
+    "committedTests": [
+      "structured::tests::shared_body_analysis_matches_individual_readers (LF and CRLF: analyze_task_body == composing get_structured_sections + parse_all_checklist_items x2 + parse_comments)",
+      "structured::tests::shared_body_analysis_keeps_ambiguous_and_foreign_sentinels_out",
+      "task::tests::parses_full_sentinel_task_identically_with_lf_and_crlf",
+      "task::tests::ambiguous_ac_sentinels_yield_no_criteria_through_parse_task"
+    ]
+  },
+  "negativeControl": "Ambiguous repeated AC BEGIN: acceptance_criteria_items empty and description preserved, before and after (probe case ambiguous-repeated-begin identical; committed tests above). CRLF full task: model and raw_content byte-equal to LF before and after.",
+  "decisionAC3": {
+    "decision": "ADOPT (re-verified in round 2 with the committed probe)",
+    "basis": "Large corpus median wall improves 345.1ms -> 229.9ms (-33.4%; other after runs 226.3ms and 225.7ms) with non-overlapping rep ranges (beforeClean 343.3-351.2ms vs after max 260.9ms across all after runs). Small corpus does not degrade: it improves 68.9ms -> 50.8ms (-26.3%; baseline spread 1.7%, after medians 50.2-50.8ms in three runs). Allocation counts are deterministic and bit-identical to round 1: large 672800 -> 481600 per pass (-28.4%), bytes 117.9MB -> 80.4MB (-31.8%); small -29.1% allocs, -31.3% bytes. VmHWM is footprint-dominated and moves inconsistently (large before 4656KB vs after 4632-4824KB), so alloc bytes remains the memory-cost evidence. AC3 gate (large improves, small not degraded beyond dispersion) holds on regenerated figures from the committed probe."
+  },
+  "change": {
+    "summary": "parse_task calls one private per-invocation analysis (structured::analyze_task_body): a single Cow LF body (borrowed when no CRLF), one sentinel tokenization shared by both checklists, and one managed-section range computation (plus questions range) shared by sections extraction and comments protected ranges. Public readers delegate to the same LF helpers. No global cache, no second parser, no API change. Round 2 additionally commits the measurement probe as a crate example and corrects the analyze_task_body doc comment to describe the real sharing; no reading behaviour changed in round 2.",
+    "files": [
+      "crates/hodei-boards-backlog/src/task/parse.rs",
+      "crates/hodei-boards-backlog/src/structured.rs",
+      "crates/hodei-boards-backlog/src/structured/spans.rs (lf_cow)",
+      "crates/hodei-boards-backlog/src/structured/sections.rs (structured_ranges_lf, get_structured_sections_lf)",
+      "crates/hodei-boards-backlog/src/structured/comments.rs (parse_comments_lf)",
+      "crates/hodei-boards-backlog/src/structured/criteria.rs (resolve from tokens, parse_all_checklist_items_lf)",
+      "crates/hodei-boards-backlog/src/structured/tests.rs",
+      "crates/hodei-boards-backlog/src/task/tests.rs",
+      "crates/hodei-boards-backlog/examples/hdb274_probe.rs (round 2)"
+    ]
+  },
+  "execution": {
+    "executed": [
+      "Round 2: committed probe bench on acad3be sources (beforeClean; one earlier noisier base run discarded with cause, load average ~28 during sibling compilations)",
+      "Round 2: committed probe bench x2 on candidate tree (afterRun1, afterRun2) plus full bench+equiv after committing the probe in 42c3037 (afterCommittedProbe)",
+      "Round 2: committed probe equiv on acad3be and candidate: dumps byte-identical (631 lines), including post-commit run",
+      "Round 1 (unchanged code 653221f): cargo test --offline -p hodei-boards-backlog all green; cargo test --offline --workspace all green except pre-existing decisions_questions failure verified on base",
+      "Round 2: cargo test --offline -p hodei-boards-backlog on the committed tree (42c3037): lib 185 passed, all integration suites passed, 0 failed"
+    ],
+    "blocked": [],
+    "omitted": [
+      "PipelineK stages from pipeline.kts (compat contracts, release-build, binary-identity, ops-chart, ops-image): NOT_RUN by worker; left to supervisor integration",
+      "sondas/piloto.sh: not used as parse probe (it measures the HDB-265 CLI pilot); the committed crate example is the AC2 probe, declared above",
+      "Independent review (DoD2): pending supervisor integration on task/hdb-274"
+    ]
+  },
+  "risks": [
+    "Remaining per-read cost is dominated by repeated lines_with_offsets scans inside section/checklist location (unchanged); this increment only removes duplicate normalization, duplicate range computation and duplicate tokenization, per task scope.",
+    "Writers (mutate/update paths) still use normalize_lf with an unconditional String copy; lf_cow is available there if a future task wants it.",
+    "Pre-existing workspace failure decisions_questions (round 1, verified on base) is unrelated to this change; flagged for the supervisor."
+  ]
+}

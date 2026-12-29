@@ -367,12 +367,22 @@ pub(super) fn get_structured_section_ranges(
     ranges
 }
 
-/// Extracts the managed structured sections from a task body.
+/// Computes the managed-section ranges and the questions range of an
+/// already LF-normalized body, for sharing within one read invocation.
+pub(super) fn structured_ranges_lf(content: &str) -> (Vec<SectionRange>, Option<TextRange>) {
+    let questions = find_task_question_range(content);
+    let ranges = get_structured_section_ranges(content, questions);
+    (ranges, questions)
+}
+
+/// Extracts the managed structured sections from an already
+/// LF-normalized body, reusing ranges computed by the caller.
 #[must_use]
-pub fn get_structured_sections(content: &str) -> StructuredSections {
-    let source = content.replace("\r\n", "\n");
-    let questions = find_task_question_range(&source);
-    let ranges = get_structured_section_ranges(&source, questions);
+pub(super) fn get_structured_sections_lf(
+    source: &str,
+    ranges: &[SectionRange],
+    questions: Option<TextRange>,
+) -> StructuredSections {
     let mut values = StructuredSections::default();
     for key in StructuredKey::ORDER {
         let others: Vec<TextRange> = ranges
@@ -383,7 +393,7 @@ pub fn get_structured_sections(content: &str) -> StructuredSections {
                 end: range.end,
             })
             .collect();
-        let block = find_sentinel_blocks(&source, key)
+        let block = find_sentinel_blocks(source, key)
             .into_iter()
             .find(|block| !is_index_within_ranges(block.start, &others));
         let body = if let Some(block) = block {
@@ -391,7 +401,7 @@ pub fn get_structured_sections(content: &str) -> StructuredSections {
         } else {
             let mut found = None;
             for title in key.legacy_titles() {
-                let matches = legacy_matches(&source, title, &others, questions);
+                let matches = legacy_matches(source, title, &others, questions);
                 if let Some(first) = matches.into_iter().next() {
                     found = Some(first.body);
                     break;
@@ -413,6 +423,14 @@ pub fn get_structured_sections(content: &str) -> StructuredSections {
         }
     }
     values
+}
+
+/// Extracts the managed structured sections from a task body.
+#[must_use]
+pub fn get_structured_sections(content: &str) -> StructuredSections {
+    let source = super::spans::lf_cow(content);
+    let (ranges, questions) = structured_ranges_lf(&source);
+    get_structured_sections_lf(&source, &ranges, questions)
 }
 fn find_heading_in_body(body: &str) -> Option<String> {
     let lines = lines_with_offsets(body);

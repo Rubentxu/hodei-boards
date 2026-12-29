@@ -7,8 +7,8 @@
 use crate::task::ChecklistItem;
 
 use super::spans::{
-    closes_fence, html_block_ends, is_index_within_ranges, lines_with_offsets, match_fence_opener,
-    match_html_block_start, ranges_overlap, resolve_known_sentinel_ranges,
+    closes_fence, html_block_ends, is_index_within_ranges, lf_cow, lines_with_offsets,
+    match_fence_opener, match_html_block_start, ranges_overlap, resolve_known_sentinel_ranges,
     tokenize_known_sentinels, update_list_containers, FenceSpec, HtmlBlockState, SentinelToken,
     TextRange,
 };
@@ -87,6 +87,15 @@ pub(super) fn resolve_checklist_sentinels(
     kind: ChecklistKind,
 ) -> ChecklistResolution {
     let tokens = tokenize_known_sentinels(content);
+    resolve_checklist_sentinels_from_tokens(&tokens, kind)
+}
+
+/// Resolves one checklist family from sentinel tokens already computed
+/// by the caller, so a single read can tokenize the body once.
+pub(super) fn resolve_checklist_sentinels_from_tokens(
+    tokens: &[SentinelToken],
+    kind: ChecklistKind,
+) -> ChecklistResolution {
     let foreign_tokens: Vec<SentinelToken> = tokens
         .iter()
         .filter(|token| token.family != kind.marker_id())
@@ -390,7 +399,7 @@ pub(super) fn find_checklist_section_ranges(
 /// Parses the primary acceptance criteria or Definition of Done checklist.
 #[must_use]
 pub fn parse_checklist(content: &str, kind: ChecklistKind) -> Vec<ChecklistItem> {
-    let src = content.replace("\r\n", "\n");
+    let src = lf_cow(content);
     let resolution = resolve_checklist_sentinels(&src, kind);
     if resolution.target_state == SentinelState::Ambiguous {
         return Vec::new();
@@ -441,17 +450,21 @@ pub fn parse_checklist(content: &str, kind: ChecklistKind) -> Vec<ChecklistItem>
     criteria
 }
 
-/// Parses every checklist range, preferring marked sections over legacy ones.
+/// Parses every checklist range from an already LF-normalized body,
+/// reusing sentinel tokens computed by the caller.
 #[must_use]
-pub fn parse_all_checklist_items(content: &str, kind: ChecklistKind) -> Vec<ChecklistItem> {
-    let src = content.replace("\r\n", "\n");
-    let resolution = resolve_checklist_sentinels(&src, kind);
+pub(super) fn parse_all_checklist_items_lf(
+    src: &str,
+    kind: ChecklistKind,
+    tokens: &[SentinelToken],
+) -> Vec<ChecklistItem> {
+    let resolution = resolve_checklist_sentinels_from_tokens(tokens, kind);
     if resolution.target_state == SentinelState::Ambiguous {
         return Vec::new();
     }
     let mut marked = Vec::new();
     let mut legacy = Vec::new();
-    for range in find_checklist_section_ranges(&src, kind, Some(resolution), false) {
+    for range in find_checklist_section_ranges(src, kind, Some(resolution), false) {
         let items = parse_checklist_body(&range.body, range.marked, &range.masked_ranges);
         let target = if range.marked {
             &mut marked
@@ -471,6 +484,14 @@ pub fn parse_all_checklist_items(content: &str, kind: ChecklistKind) -> Vec<Chec
     } else {
         marked
     }
+}
+
+/// Parses every checklist range, preferring marked sections over legacy ones.
+#[must_use]
+pub fn parse_all_checklist_items(content: &str, kind: ChecklistKind) -> Vec<ChecklistItem> {
+    let src = lf_cow(content);
+    let tokens = tokenize_known_sentinels(&src);
+    parse_all_checklist_items_lf(&src, kind, &tokens)
 }
 
 /// Rejects checklist lines that use a checkbox mark other than space or x.

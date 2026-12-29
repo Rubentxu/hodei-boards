@@ -31,17 +31,61 @@ pub use sections::{
 };
 pub use spans::collapse_blank_lines;
 
-use comments::{format_comments_section, strip_comments_section};
+use comments::{format_comments_section, parse_comments_lf, strip_comments_section};
 use criteria::{
     assert_unambiguous_checklist_sentinels, find_checklist_section_ranges,
-    format_checklist_section, resolve_checklist_sentinels, ChecklistSectionRange,
+    format_checklist_section, parse_all_checklist_items_lf, resolve_checklist_sentinels,
+    ChecklistSectionRange,
 };
 use patch::{append_block, insert_after_section, insert_at_start, insert_before_section};
 use sections::{
-    build_section_block, strip_section_instances, ACCEPTANCE_CRITERIA_TITLE, COMMENTS_TITLE,
-    DEFINITION_OF_DONE_TITLE,
+    build_section_block, get_structured_sections_lf, strip_section_instances, structured_ranges_lf,
+    ACCEPTANCE_CRITERIA_TITLE, COMMENTS_TITLE, DEFINITION_OF_DONE_TITLE,
 };
-use spans::{normalize_lf, restore_line_endings};
+use spans::{lf_cow, normalize_lf, restore_line_endings, tokenize_known_sentinels, TextRange};
+
+/// Sections, checklists and comments extracted from one task body
+/// within a single read invocation.
+pub(crate) struct TaskBodyAnalysis {
+    /// Managed structured sections.
+    pub(crate) sections: StructuredSections,
+    /// Acceptance criteria items.
+    pub(crate) acceptance_criteria_items: Vec<ChecklistItem>,
+    /// Definition of done items.
+    pub(crate) definition_of_done_items: Vec<ChecklistItem>,
+    /// Task comments.
+    pub(crate) comments: Vec<TaskComment>,
+}
+
+/// Analyzes one task body sharing one LF normalization, the managed
+/// section ranges (sections extraction and comments protection) and
+/// one sentinel tokenization (both checklists) within this single
+/// invocation. No state survives the call.
+#[must_use]
+pub(crate) fn analyze_task_body(body: &str) -> TaskBodyAnalysis {
+    let lf = lf_cow(body);
+    let tokens = tokenize_known_sentinels(&lf);
+    let (ranges, questions_range) = structured_ranges_lf(&lf);
+    let protected: Vec<TextRange> = ranges
+        .iter()
+        .map(|range| TextRange {
+            start: range.start,
+            end: range.end,
+        })
+        .collect();
+    let sections = get_structured_sections_lf(&lf, &ranges, questions_range);
+    let acceptance_criteria_items =
+        parse_all_checklist_items_lf(&lf, ChecklistKind::AcceptanceCriteria, &tokens);
+    let definition_of_done_items =
+        parse_all_checklist_items_lf(&lf, ChecklistKind::DefinitionOfDone, &tokens);
+    let comments = parse_comments_lf(&lf, &protected);
+    TaskBodyAnalysis {
+        sections,
+        acceptance_criteria_items,
+        definition_of_done_items,
+        comments,
+    }
+}
 
 /// Rewrites the four managed structured sections, preserving outside bytes.
 ///

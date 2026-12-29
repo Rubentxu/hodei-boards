@@ -536,3 +536,46 @@ fn sort_tasks_by_id_matches_compare_task_ids() {
     let actual: Vec<String> = tasks.iter().map(|task| task.id.clone()).collect();
     assert_eq!(actual, expected);
 }
+
+fn full_sentinel_task(crlf: bool) -> String {
+    let lf = "---\nid: HDB-2740\ntitle: Full\nstatus: To Do\ncreated_date: 2026-01-01\n---\n\n## Description\n<!-- SECTION:DESCRIPTION:BEGIN -->\nFull description.\n<!-- SECTION:DESCRIPTION:END -->\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 Criterion one\n<!-- AC:END -->\n\n## Definition of Done\n<!-- DOD:BEGIN -->\n- [x] #1 Done one\n<!-- DOD:END -->\n\n## Comments\n<!-- COMMENTS:BEGIN -->\nauthor: Ana\ncreated: 2026-01-01\n\n---\n\nA comment.\n\n---\n<!-- COMMENTS:END -->\n\n## Questions & answers\n<!-- SECTION:QUESTIONS:BEGIN -->\n### Q1\n\nAsked 2026-01-01 by Ana\n\n> Body?\n\nAnswered 2026-01-02 by Ben\n\n> Because.\n<!-- SECTION:QUESTIONS:END -->\n";
+    if crlf {
+        lf.replace('\n', "\r\n")
+    } else {
+        lf.to_string()
+    }
+}
+
+#[test]
+fn parses_full_sentinel_task_identically_with_lf_and_crlf() {
+    let lf_task = parse_task(&full_sentinel_task(false), None).expect("lf parse");
+    let crlf_task = parse_task(&full_sentinel_task(true), None).expect("crlf parse");
+    assert_eq!(lf_task.description, "Full description.");
+    assert_eq!(lf_task.acceptance_criteria_items.len(), 1);
+    assert_eq!(lf_task.definition_of_done_items.len(), 1);
+    assert_eq!(lf_task.comments.len(), 1);
+    assert_eq!(lf_task.questions.len(), 1);
+    assert!(lf_task.questions[0].answer.is_some());
+    assert_eq!(lf_task.raw_content, crlf_task.raw_content);
+    assert_eq!(lf_task.description, crlf_task.description);
+    assert_eq!(
+        lf_task.acceptance_criteria_items,
+        crlf_task.acceptance_criteria_items
+    );
+    assert_eq!(
+        lf_task.definition_of_done_items,
+        crlf_task.definition_of_done_items
+    );
+    assert_eq!(lf_task.comments, crlf_task.comments);
+    assert_eq!(lf_task.questions, crlf_task.questions);
+}
+
+#[test]
+fn ambiguous_ac_sentinels_yield_no_criteria_through_parse_task() {
+    // Negative control: the repeated begin stays ambiguous, so no
+    // criterion may appear and the description must survive intact.
+    let content = "---\nid: HDB-2741\ntitle: Ambiguous\nstatus: To Do\n---\n\n## Description\n<!-- SECTION:DESCRIPTION:BEGIN -->\nDesc.\n<!-- SECTION:DESCRIPTION:END -->\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 One\n<!-- AC:BEGIN -->\n- [ ] #2 Two\n<!-- AC:END -->\n";
+    let task = parse_task(content, None).expect("parse");
+    assert!(task.acceptance_criteria_items.is_empty());
+    assert_eq!(task.description, "Desc.");
+}
