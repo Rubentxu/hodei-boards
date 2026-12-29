@@ -231,12 +231,18 @@ class ImageCheck:
               f"labels(title={title} version={version} revision={revision} "
               f"licenses={licenses}) stopsig={stopsignal!r} "
               f"failed={failed}")
-        # Podman inspect does not surface Config.Healthcheck; the
-        # HEALTHCHECK instruction is still recorded in the history.
+        # Podman inspect does not surface Config.Healthcheck, and the
+        # Docker-compat inspect drops it too; the HEALTHCHECK
+        # instruction is still recorded in the image history, which
+        # both runners expose through `history --no-trunc`.
         history = image.get("History") or []
         has_healthcheck = bool(self.config.get("Healthcheck")) or any(
             "HEALTHCHECK" in str(entry.get("created_by", "")) for entry in history
         )
+        if not has_healthcheck:
+            code, out, _err = self.run(
+                "history", "--no-trunc", self.tag, timeout=120)
+            has_healthcheck = code == 0 and "HEALTHCHECK" in out
         probe(self.probes, "image_healthcheck_present", "AC1",
               has_healthcheck,
               f"healthcheck={'present' if has_healthcheck else 'absent'}")
