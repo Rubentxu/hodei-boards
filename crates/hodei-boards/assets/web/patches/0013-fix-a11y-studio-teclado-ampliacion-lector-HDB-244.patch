@@ -1,0 +1,849 @@
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 13:10:00 +0100
+Subject: [PATCH] fix(a11y): teclado, ampliacion 200%, lector y avisos en Studio (HDB-244)
+
+Apply accessible landmark naming, skip link, focus return on search/drawer/notices,
+scroll-padding so notices cannot obscure keyboard focus, live regions on toasts
+and alerts, RTL logical properties, 200% zoom reflow, reduced-motion handling,
+high-contrast focus ring and forced-colors hiding of decorative SVG artwork.
+---
+diff --git a/src/web/styles/studio-navigation.css b/src/web/styles/studio-navigation.css
+--- a/src/web/styles/studio-navigation.css
++++ b/src/web/styles/studio-navigation.css
+@@ -17,6 +17,57 @@
+ 	--studio-mountain-2: #383f71;
+ 	--studio-mountain-3: #232e50;
+ 	--studio-mountain-4: #161e34;
++	--studio-focus-ring: #b3adff;
++}
++
++/* Global scroll-padding so fixed top notices/toasts and bottom status chips
++ * never obscure a keyboard-focused control (HDB-244 / UXLAB-S23). */
++html {
++	scroll-padding-top: 5rem;
++	scroll-padding-bottom: 4rem;
++}
++
++main > div,
++[data-studio-nav="true"] > nav {
++	scroll-padding-top: 5rem;
++	scroll-padding-bottom: 4rem;
++}
++
++/* Skip link: visually hidden until keyboard focus reaches it. */
++.studio-skip-link {
++	position: fixed;
++	top: 0.75rem;
++	inset-inline-start: 0.75rem;
++	z-index: 80;
++	padding: 0.5rem 0.875rem;
++	border-radius: var(--radius-control);
++	border: 2px solid var(--studio-focus-ring);
++	background: var(--studio-rail-bg);
++	color: var(--studio-rail-ink);
++	font-size: 0.875rem;
++	font-weight: 600;
++	text-decoration: none;
++	transform: translateY(-200%);
++	opacity: 0;
++	pointer-events: none;
++}
++
++.studio-skip-link:focus,
++.studio-skip-link:focus-visible {
++	transform: translateY(0);
++	opacity: 1;
++	pointer-events: auto;
++	outline: 2px solid var(--studio-focus-ring);
++	outline-offset: 2px;
++}
++
++[data-studio-nav="true"] .focus-ring {
++	outline-color: var(--studio-focus-ring);
++}
++
++[data-studio-nav="true"] .focus-ring:focus-visible {
++	outline: 2px solid var(--studio-focus-ring);
++	outline-offset: 2px;
+ }
+ 
+ [data-studio-nav="true"] {
+@@ -193,8 +244,57 @@
+ 	}
+ }
+ 
++/* Allow nav items and footer controls to expand gracefully at 200% zoom. */
++[data-studio-nav="true"] > nav a,
++[data-studio-nav="true"] > nav button,
++[data-studio-nav="true"] .studio-footer a {
++	height: auto;
++	min-height: 2rem;
++	overflow-wrap: anywhere;
++}
++
++/* RTL adjustments for Studio navigation rail and borders. */
++[dir="rtl"] [data-studio-nav="true"] .studio-footer {
++	text-align: right;
++}
++
++[dir="rtl"] [data-studio-nav="true"] > nav a[aria-current="page"] {
++	box-shadow: inset 0 0 0 1px rgba(179, 173, 255, 0.36);
++}
++
++/* Reduced motion preference: disable transitions and animations across shell chrome. */
++@media (prefers-reduced-motion: reduce) {
++	.studio-skip-link,
++	[data-studio-nav="true"],
++	[data-studio-nav="true"] *,
++	.animate-slide-in-right,
++	.animate-indexing-sweep {
++		transition: none !important;
++		animation: none !important;
++	}
++}
++
++/* Forced colors / high contrast: hide decorative artwork and use system colors. */
+ @media (forced-colors: active) {
+-	[data-studio-nav="true"] .studio-nav-landscape {
++	[data-studio-nav="true"] {
++		border: 1px solid CanvasText;
++	}
++
++	[data-studio-nav="true"] .studio-nav-landscape,
++	[data-studio-nav="true"] .studio-nav-landscape-art {
+ 		display: none;
++		visibility: hidden;
++	}
++
++	[data-studio-nav="true"] > nav a[aria-current="page"],
++	[data-studio-nav="true"] .studio-footer a[aria-current="page"] {
++		outline: 2px solid Highlight;
++		outline-offset: -2px;
++	}
++
++	[data-studio-nav="true"] .focus-ring:focus-visible,
++	.studio-skip-link:focus-visible {
++		outline: 2px solid Highlight;
++		outline-offset: 2px;
+ 	}
+ }
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -1,6 +1,6 @@
+ import { useWorkspace } from '../contexts/WorkspaceContext';
+ import WorkspaceNavigation from './WorkspaceNavigation';
+-import { useState, useEffect, useCallback, memo, type ComponentType, type ReactNode } from 'react';
++import { useState, useEffect, useCallback, useRef, memo, type ComponentType, type ReactNode } from 'react';
+ import { createPortal } from 'react-dom';
+ import { NavLink, useLocation } from 'react-router-dom';
+ import { Tooltip } from 'react-tooltip';
+@@ -43,106 +43,106 @@
+ // Icon components for better semantics and performance
+ const Icons = {
+ 	Tasks: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+ 		</svg>
+ 	),
+ 	Feedback: () => <OpenQuestionsIcon className="w-4 h-4" />,
+ 	Draft: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+ 		</svg>
+ 	),
+ 	DocumentPage: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+ 		</svg>
+ 	),
+ 	DocumentCode: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+ 		</svg>
+ 	),
+ 	DocumentBook: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+ 		</svg>
+ 	),
+ 	DocumentChart: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+ 		</svg>
+ 	),
+ 	DocumentSettings: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+ 		</svg>
+ 	),
+ 	DocumentInfo: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+ 		</svg>
+ 	),
+ 	Decision: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+ 		</svg>
+ 	),
+ 	DecisionArchitecture: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+ 		</svg>
+ 	),
+ 	DecisionTech: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+ 		</svg>
+ 	),
+ 	DecisionProcess: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+ 		</svg>
+ 	),
+ 	DecisionBusiness: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2-2v2m8 0V6a2 2 0 012 2v6a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2V6" />
+ 		</svg>
+ 	),
+ 	Search: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+ 		</svg>
+ 	),
+ 	ChevronLeft: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+ 		</svg>
+ 	),
+ 	ChevronRight: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+ 		</svg>
+ 	),
+ 	Statistics: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+ 		</svg>
+ 	),
+ 	Milestone: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<circle cx="12" cy="12" r="9" strokeWidth={2} />
+ 			<circle cx="12" cy="12" r="5" strokeWidth={2} />
+ 			<circle cx="12" cy="12" r="1" strokeWidth={2} />
+ 		</svg>
+ 	),
+ 	MyWork: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+ 		</svg>
+ 	),
+ 	Trash: () => (
+-		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++		<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+ 		</svg>
+ 	),
+@@ -196,6 +196,7 @@
+ 	// The search dialog and its text, kept while the dialog is closed so search opens again on the last search.
+ 	const [searchOpen, setSearchOpen] = useState(false);
+ 	const [searchQuery, setSearchQuery] = useState('');
++	const searchTriggerRef = useRef<HTMLButtonElement>(null);
+ 	const [version, setVersion] = useState<string>('');
+ 	const location = useLocation();
+ 
+@@ -244,6 +245,13 @@
+ 		setSearchOpen(true);
+ 	}, [onCloseDrawer]);
+ 
++	const closeSearch = useCallback(() => {
++		setSearchOpen(false);
++		if (searchTriggerRef.current?.isConnected) {
++			searchTriggerRef.current.focus();
++		}
++	}, []);
++
+ 	// Ctrl or Cmd+K opens search, in a project and in the workspace view.
+ 	useEffect(() => {
+ 		if (!canSearch) return;
+@@ -317,7 +325,7 @@
+ 
+ 	const desktopSidebarSize = isCollapsed ? 'w-16' : 'w-56 shrink-0';
+ 	const sidebarHeight = onCloseDrawer || studioEnabled ? 'h-full min-h-0' : 'min-h-full';
+-	const sidebarSize = onCloseDrawer ? 'h-full min-h-0 w-full' : `${sidebarHeight} transition-all duration-300 ${desktopSidebarSize}`;
++	const sidebarSize = onCloseDrawer ? 'h-full min-h-0 w-full' : `${sidebarHeight} transition-all duration-300 motion-reduce:transition-none ${desktopSidebarSize}`;
+ 
+ 	return (
+ 		<ErrorBoundary>
+@@ -339,8 +347,9 @@
+ 					</button>
+ 				) : (
+ 					<button
++						type="button"
+ 						onClick={toggleCollapse}
+-						className="flex size-8 shrink-0 items-center justify-center rounded-control text-ink-3 hover:bg-hover hover:text-ink transition-colors duration-200 focus-ring"
++						className="flex size-8 shrink-0 items-center justify-center rounded-control text-ink-3 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring"
+ 						aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+ 						title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+ 					>
+@@ -354,10 +363,12 @@
+ 			{canSearch && (isCollapsed ? (
+ 				<div className="flex shrink-0 justify-center px-2 pb-2">
+ 					<button
++						ref={searchTriggerRef}
+ 						type="button"
+ 						onClick={openSearch}
+ 						aria-haspopup="dialog"
+-						className="flex items-center justify-center p-2 text-ink-2 hover:bg-hover hover:text-ink rounded-control transition-colors duration-200 focus-ring"
++						aria-label="Search"
++						className="flex items-center justify-center p-2 text-ink-2 hover:bg-hover hover:text-ink rounded-control transition-colors duration-200 motion-reduce:transition-none focus-ring"
+ 						title="Search (⌘K)"
+ 						data-testid="global-search-open"
+ 					>
+@@ -367,11 +378,12 @@
+ 			) : (
+ 				<div className="shrink-0 px-4 pb-3 lg:pl-1.5 lg:pr-0.5">
+ 					<button
++						ref={searchTriggerRef}
+ 						type="button"
+ 						onClick={openSearch}
+ 						aria-haspopup="dialog"
+ 						data-testid="global-search-open"
+-						className="flex h-11 w-full items-center gap-2 rounded-control border border-line bg-surface pl-3 pr-2 text-left text-sm text-ink-3 transition-colors duration-200 hover:border-ink-3 focus-ring lg:h-8 lg:text-[13px]"
++						className="flex h-11 w-full items-center gap-2 rounded-control border border-line bg-surface pl-3 pr-2 text-left text-sm text-ink-3 transition-colors duration-200 motion-reduce:transition-none hover:border-ink-3 focus-ring lg:h-8 lg:text-[13px]"
+ 					>
+ 						<SearchIcon />
+ 						<span className="min-w-0 flex-1 truncate">Search or jump to</span>
+@@ -387,7 +399,7 @@
+ 
+ 			{workspace ? <WorkspaceNavigation collapsed={isCollapsed} tasksPath={tasksPath}>
+ 				{pageItems}
+-			</WorkspaceNavigation> : <nav className="flex-1 overflow-y-auto">
++			</WorkspaceNavigation> : <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto">
+ 				{/* Error State */}
+ 				{error && isCollapsed && onRetry && (
+ 					<div className="px-2 py-3" role="alert">
+@@ -404,13 +416,14 @@
+ 					</div>
+ 				)}
+ 				{error && !isCollapsed && (
+-					<div className="px-4 py-4">
++					<div className="px-4 py-4" role="alert">
+ 						<div className="text-center p-4 bg-blocked-bg border border-blocked rounded-control">
+ 							<p className="text-sm text-blocked mb-2">Failed to load navigation</p>
+ 								{onRetry && (
+ 									<button
++										type="button"
+ 										onClick={onRetry}
+-										className="text-xs px-3 py-1 bg-ink text-on-ink rounded-control hover:opacity-90 transition-colors duration-200 focus-ring"
++										className="text-xs px-3 py-1 bg-ink text-on-ink rounded-control hover:opacity-90 transition-colors duration-200 motion-reduce:transition-none focus-ring"
+ 									>
+ 										Retry
+ 									</button>
+@@ -466,7 +479,7 @@
+ 							aria-pressed={studioEnabled}
+ 							aria-label={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
+ 							title={studioEnabled ? 'Disable Studio navigation' : 'Enable Studio navigation'}
+-							className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 focus-ring lg:size-8"
++							className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring lg:size-8"
+ 						>
+ 							<svg
+ 								className="size-4"
+@@ -502,7 +515,7 @@
+ 						onQueryChange={setSearchQuery}
+ 						statuses={statuses}
+ 						tasksPath={tasksPath}
+-						onClose={() => setSearchOpen(false)}
++						onClose={closeSearch}
+ 					/>,
+ 					document.body,
+ 				)}
+diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
+--- a/src/web/components/Layout.tsx
++++ b/src/web/components/Layout.tsx
+@@ -83,8 +83,11 @@
+ 			onRetry={onRefreshData}
+ 			{...drawer}
+ 		/>}>
++				<a href="#main-content" className="studio-skip-link">
++					Skip to main content
++				</a>
+ 				<DuplicateIdWarning plan={duplicateRepairPlan} onRepaired={onRefreshData} />
+-				<main tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col focus-ring">
++				<main id="main-content" tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col focus-ring">
+ 					<div ref={pageScroll} inert={Boolean(taskPage)} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+ 						<Outlet context={{ tasks, docs, decisions, isLoading, error, onRefreshData }} />
+ 					</div>
+diff --git a/src/web/components/BrowserFrame.tsx b/src/web/components/BrowserFrame.tsx
+--- a/src/web/components/BrowserFrame.tsx
++++ b/src/web/components/BrowserFrame.tsx
+@@ -19,6 +19,7 @@
+ 	// The address bar, not the page on screen: opening a task from the drawer, or another task from an open one, closes it.
+ 	const addressBarLocation = useAddressBarLocation();
+ 	const drawer = useRef<HTMLDialogElement>(null);
++	const openDrawerBtnRef = useRef<HTMLButtonElement>(null);
+ 	const [useDrawer, setUseDrawer] = useState(() => window.matchMedia?.(DRAWER_MEDIA_QUERY).matches ?? false);
+ 
+ 	const openDrawer = useCallback(() => {
+@@ -26,7 +27,14 @@
+ 		if (dialog && !dialog.open) dialog.showModal();
+ 	}, []);
+ 
+-	const closeDrawer = useCallback(() => drawer.current?.close(), []);
++	const closeDrawer = useCallback(() => {
++		const dialog = drawer.current;
++		const wasOpen = Boolean(dialog?.open);
++		dialog?.close();
++		if (wasOpen && openDrawerBtnRef.current?.isConnected) {
++			openDrawerBtnRef.current.focus();
++		}
++	}, []);
+ 
+ 	useEffect(() => {
+ 		const query = window.matchMedia?.(DRAWER_MEDIA_QUERY);
+@@ -54,7 +62,7 @@
+ 						ref={drawer}
+ 						id="backlog-navigation"
+ 						aria-label="Navigation menu"
+-						className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-80 max-w-full overflow-hidden border-r border-line bg-paper p-0 text-ink backdrop:bg-black/40"
++						className="fixed inset-y-0 start-0 end-auto m-0 h-dvh max-h-none w-80 max-w-full overflow-hidden border-e border-line bg-paper p-0 text-ink backdrop:bg-black/40"
+ 						onClick={(event) => {
+ 							if (event.target === event.currentTarget) closeDrawer();
+ 						}}
+@@ -63,6 +71,7 @@
+ 					</dialog>
+ 					<header className="flex shrink-0 items-center gap-1">
+ 						<button
++							ref={openDrawerBtnRef}
+ 							type="button"
+ 							onClick={openDrawer}
+ 							aria-label="Open navigation"
+@@ -70,7 +79,7 @@
+ 							aria-controls="backlog-navigation"
+ 							className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink focus-ring"
+ 						>
+-							<svg aria-hidden="true" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
++							<svg aria-hidden="true" focusable="false" className="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+ 								<path d="M3 6h18M3 12h18M3 18h18" strokeWidth="2" strokeLinecap="round" />
+ 							</svg>
+ 						</button>
+diff --git a/src/web/components/SuccessToast.tsx b/src/web/components/SuccessToast.tsx
+--- a/src/web/components/SuccessToast.tsx
++++ b/src/web/components/SuccessToast.tsx
+@@ -8,16 +8,23 @@
+ 
+ export function SuccessToast({ message, onDismiss, icon }: SuccessToastProps) {
+ 	return (
+-		<div className="fixed top-4 right-4 bg-ink text-on-ink px-6 py-4 rounded-control shadow-xl flex items-center gap-3 animate-slide-in-right z-50 border border-ink transition-colors duration-200">
+-			{icon || <div className="w-2 h-2 bg-on-ink rounded-circle" />}
++		<div
++			role="status"
++			aria-live="polite"
++			aria-atomic="true"
++			data-testid="success-toast"
++			className="fixed top-4 end-4 bg-ink text-on-ink max-w-[calc(100%-2rem)] px-6 py-4 rounded-control shadow-xl flex items-center gap-3 animate-slide-in-right motion-reduce:animate-none motion-reduce:transition-none z-50 border border-ink transition-colors duration-200"
++		>
++			{icon || <div className="w-2 h-2 shrink-0 bg-on-ink rounded-circle" aria-hidden="true" />}
+ 			{/* pre-line keeps a multi-line message, such as a cleanup result, on separate lines. */}
+-			<span className="font-medium whitespace-pre-line">{message}</span>
++			<span className="font-medium whitespace-pre-line break-words">{message}</span>
+ 				<button
++					type="button"
+ 					onClick={onDismiss}
+-					className="ml-2 text-on-ink hover:opacity-90 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-ink rounded-control p-1"
+-					aria-label="Dismiss"
++					className="ms-2 shrink-0 text-on-ink hover:opacity-90 transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-ink rounded-control p-1"
++					aria-label="Dismiss notification"
+ 				>
+-					<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++					<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+ 				</svg>
+ 			</button>
+diff --git a/src/web/components/TaskRouteNotice.tsx b/src/web/components/TaskRouteNotice.tsx
+--- a/src/web/components/TaskRouteNotice.tsx
++++ b/src/web/components/TaskRouteNotice.tsx
+@@ -3,15 +3,30 @@
+ /** A task link can fail on any originating page, including the workspace Overview. */
+ export default function TaskRouteNotice({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+ 	const alert = useRef<HTMLDivElement>(null);
+-	useEffect(() => { alert.current?.focus(); }, [message]);
++	const previousFocus = useRef<HTMLElement | null>(null);
++	useEffect(() => {
++		const active = document.activeElement as HTMLElement | null;
++		if (active && !alert.current?.contains(active)) {
++			previousFocus.current = active;
++		}
++		alert.current?.focus({ preventScroll: true });
++		return () => {
++			if (previousFocus.current?.isConnected) {
++				previousFocus.current.focus({ preventScroll: true });
++			}
++		};
++	}, [message]);
+ 	return (
+ 		<div
+ 			ref={alert}
+ 			role="alert"
++			aria-live="assertive"
++			aria-atomic="true"
++			data-testid="task-route-notice"
+ 			tabIndex={-1}
+-			className="fixed left-1/2 top-4 z-[70] flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-start justify-between gap-4 rounded-control border border-blocked bg-blocked-bg px-4 py-3 text-sm text-blocked shadow-lg focus-ring"
++			className="fixed left-1/2 top-4 z-[70] flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-start justify-between gap-4 rounded-control border border-blocked bg-blocked-bg px-4 py-3 text-sm text-blocked shadow-lg focus-ring motion-reduce:transition-none"
+ 		>
+-			<span>{message}</span>
++			<span className="min-w-0 break-words">{message}</span>
+ 			<button type="button" className="shrink-0 font-medium underline decoration-blocked underline-offset-2 hover:no-underline focus-ring" onClick={onDismiss}>
+ 				Dismiss
+ 			</button>
+diff --git a/src/web/components/BranchIndexingIndicator.tsx b/src/web/components/BranchIndexingIndicator.tsx
+--- a/src/web/components/BranchIndexingIndicator.tsx
++++ b/src/web/components/BranchIndexingIndicator.tsx
+@@ -50,7 +50,10 @@
+ 		<>
+ 			<div
+ 				role="status"
+-				className={`pointer-events-none absolute bottom-3 left-3 z-20 flex items-center gap-2 rounded-chip border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-accent-text shadow-sm transition-all duration-200 ${
++				aria-live="polite"
++				aria-atomic="true"
++				data-testid="branch-indexing-indicator"
++				className={`pointer-events-none absolute bottom-3 start-3 z-20 flex items-center gap-2 rounded-chip border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium text-accent-text shadow-sm transition-all duration-200 motion-reduce:transition-none ${
+ 					active ? "translate-y-0 opacity-100" : "translate-y-0.5 opacity-0"
+ 				}`}
+ 			>
+diff --git a/src/web/components/ThemeToggle.tsx b/src/web/components/ThemeToggle.tsx
+--- a/src/web/components/ThemeToggle.tsx
++++ b/src/web/components/ThemeToggle.tsx
+@@ -12,8 +12,9 @@
+ 	return (
+ 		<button
+ 			type="button"
++			data-testid="theme-toggle"
+ 			onClick={toggleTheme}
+-			className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 focus-ring lg:size-8"
++			className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-2 hover:bg-hover hover:text-ink transition-colors duration-200 motion-reduce:transition-none focus-ring lg:size-8"
+ 			aria-label={label}
+ 			title={label}
+ 		>
+@@ -26,6 +27,7 @@
+ 				strokeLinecap="round"
+ 				strokeLinejoin="round"
+ 				aria-hidden="true"
++				focusable="false"
+ 			>
+ 				{theme === 'light' ? (
+ 					// A moon, to switch to dark.
+diff --git a/src/web/components/OpenQuestionsMark.tsx b/src/web/components/OpenQuestionsMark.tsx
+--- a/src/web/components/OpenQuestionsMark.tsx
++++ b/src/web/components/OpenQuestionsMark.tsx
+@@ -13,7 +13,7 @@
+  */
+ export function OpenQuestionsIcon({ className }: { className: string }) {
+ 	return (
+-		<svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.33} aria-hidden="true">
++		<svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.33} aria-hidden="true" focusable="false">
+ 			<path
+ 				vectorEffect="non-scaling-stroke"
+ 				strokeLinecap="round"
+diff --git a/src/web/components/BrandMark.tsx b/src/web/components/BrandMark.tsx
+--- a/src/web/components/BrandMark.tsx
++++ b/src/web/components/BrandMark.tsx
+@@ -5,7 +5,7 @@
+ export default function BrandMark() {
+ 	return (
+ 		<div className="flex min-w-0 flex-1 items-center gap-2 text-[15px] font-semibold tracking-tight text-ink">
+-			<svg className="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
++			<svg className="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+ 				<path d="M5.5 3.5h8.6L18.5 8v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+ 				<path d="M13.8 3.8v4.5h4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+ 				<rect className="fill-accent" x="8.2" y="10.6" width="1.9" height="7" rx=".5" />
+diff --git a/src/web/components/SearchDialog.tsx b/src/web/components/SearchDialog.tsx
+--- a/src/web/components/SearchDialog.tsx
++++ b/src/web/components/SearchDialog.tsx
+@@ -117,6 +117,7 @@
+ 			stroke="currentColor"
+ 			strokeWidth="1.5"
+ 			aria-hidden="true"
++			focusable="false"
+ 		>
+ 			<circle cx="7" cy="7" r="4.25" />
+ 			<path d="m10.2 10.2 3.3 3.3" />
+diff --git a/src/test/web-studio-a11y.test.tsx b/src/test/web-studio-a11y.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/test/web-studio-a11y.test.tsx
+@@ -0,0 +1,252 @@
++import { describe, expect, it, beforeEach, spyOn } from "bun:test";
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++import { JSDOM } from "jsdom";
++import { renderToString } from "react-dom/server";
++import { MemoryRouter } from "react-router-dom";
++import SideNavigation from "../web/components/SideNavigation";
++import StudioLandscape from "../web/components/StudioLandscape";
++import { SuccessToast } from "../web/components/SuccessToast";
++import TaskRouteNotice from "../web/components/TaskRouteNotice";
++import ThemeToggle from "../web/components/ThemeToggle";
++import { ThemeProvider } from "../web/contexts/ThemeContext";
++import {
++	STUDIO_NAVIGATION_STORAGE_KEY,
++	readStudioNavigationEnabled,
++	writeStudioNavigationEnabled,
++} from "../web/lib/studio-navigation";
++import {
++	TASK_DENSITY_STORAGE_KEY,
++	readTaskDensity,
++	writeTaskDensity,
++} from "../web/lib/task-density";
++
++const storage = new Map<string, string>();
++globalThis.localStorage = {
++	getItem: (key) => storage.get(key) ?? null,
++	setItem: (key, value) => storage.set(key, value),
++	removeItem: (key) => storage.delete(key),
++	clear: () => storage.clear(),
++	key: (index) => [...storage.keys()][index] ?? null,
++	get length() {
++		return storage.size;
++	},
++} as Storage;
++
++const readSrc = (relPath: string): string =>
++	readFileSync(resolve(import.meta.dir, relPath), "utf8");
++
++function hexToRelativeLuminance(hex: string): number {
++	const normalized = hex.replace("#", "");
++	const channels = [0, 2, 4].map((offset) => {
++		const value = Number.parseInt(normalized.slice(offset, offset + 2), 16) / 255;
++		return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
++	});
++	return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
++}
++
++function contrastRatio(hexA: string, hexB: string): number {
++	const lumA = hexToRelativeLuminance(hexA);
++	const lumB = hexToRelativeLuminance(hexB);
++	const lighter = Math.max(lumA, lumB);
++	const darker = Math.min(lumA, lumB);
++	return (lighter + 0.05) / (darker + 0.05);
++}
++
++const renderSidebar = (path = "/board"): string =>
++	renderToString(
++		<ThemeProvider>
++			<MemoryRouter initialEntries={[path]}>
++				<SideNavigation
++					taskCount={10}
++					feedbackCount={2}
++					milestoneCount={3}
++					docs={[]}
++					decisions={[]}
++					isLoading={false}
++				/>
++			</MemoryRouter>
++		</ThemeProvider>,
++	);
++
++describe("Studio accessibility layer (HDB-244 / UXLAB-S23)", () => {
++	beforeEach(() => {
++		storage.clear();
++		storage.set("backlog-theme", "light");
++	});
++
++	it("names navigation landmarks, icons and interactive controls for keyboard and screen readers (AC1)", () => {
++		const expandedDom = new JSDOM(renderSidebar("/board"));
++		const expandedDoc = expandedDom.window.document;
++
++		const nav = expandedDoc.querySelector("nav");
++		expect(nav?.getAttribute("aria-label")).toBe("Primary navigation");
++
++		// Every SVG inside SideNavigation is decorative and excluded from the accessibility tree / focus order.
++		const svgs = Array.from(expandedDoc.querySelectorAll("svg"));
++		expect(svgs.length).toBeGreaterThan(5);
++		for (const svg of svgs) {
++			expect(svg.getAttribute("aria-hidden")).toBe("true");
++			expect(svg.getAttribute("focusable")).toBe("false");
++		}
++
++		// Every button exposes an explicit type="button" and an accessible name (text or aria-label).
++		const buttons = Array.from(expandedDoc.querySelectorAll("button"));
++		expect(buttons.length).toBeGreaterThanOrEqual(4);
++		for (const button of buttons) {
++			expect(button.getAttribute("type")).toBe("button");
++			const name = (button.getAttribute("aria-label") ?? button.textContent ?? "").trim();
++			expect(name.length).toBeGreaterThan(0);
++		}
++
++		// Every navigation link is keyboard-reachable and has an accessible destination name.
++		const links = Array.from(expandedDoc.querySelectorAll("a"));
++		expect(links.length).toBeGreaterThanOrEqual(6);
++		for (const link of links) {
++			expect(link.getAttribute("href")).toBeTruthy();
++			expect(link.getAttribute("tabindex")).not.toBe("-1");
++			const name = (link.getAttribute("aria-label") ?? link.textContent ?? "").trim();
++			expect(name.length).toBeGreaterThan(0);
++		}
++
++		// Collapsed mode still gives Search an explicit accessible name.
++		storage.set("sideNavCollapsed", "true");
++		const collapsedDom = new JSDOM(renderSidebar("/board"));
++		const collapsedSearch = collapsedDom.window.document.querySelector('[data-testid="global-search-open"]');
++		expect(collapsedSearch?.getAttribute("aria-label")).toBe("Search");
++	});
++
++	it("provides skip link, focus return and logical RTL drawer positioning in shell components (AC1)", () => {
++		const layoutSrc = readSrc("../web/components/Layout.tsx");
++		expect(layoutSrc).toContain('href="#main-content"');
++		expect(layoutSrc).toContain("studio-skip-link");
++		expect(layoutSrc).toContain('id="main-content"');
++
++		const frameSrc = readSrc("../web/components/BrowserFrame.tsx");
++		expect(frameSrc).toContain("start-0 end-auto");
++		expect(frameSrc).toContain("border-e");
++		expect(frameSrc).toContain("openDrawerBtnRef.current.focus()");
++
++		const sideNavSrc = readSrc("../web/components/SideNavigation.tsx");
++		expect(sideNavSrc).toContain("searchTriggerRef.current.focus()");
++	});
++
++	it("supports 200% zoom, RTL, reduced motion, contrast and forced-colors in studio-navigation.css (AC1/AC2)", () => {
++		const css = readSrc("../web/styles/studio-navigation.css");
++
++		// Notice cannot obscure keyboard focus (AC2).
++		expect(css).toContain("scroll-padding-top: 5rem;");
++		expect(css).toContain("scroll-padding-bottom: 4rem;");
++		expect(css).toContain(".studio-skip-link");
++
++		// High-contrast lavender focus ring against night-blue rail (WCAG >= 7:1).
++		expect(css).toContain("--studio-focus-ring: #b3adff;");
++		expect(contrastRatio("#b3adff", "#161e34")).toBeGreaterThanOrEqual(7);
++		expect(contrastRatio("#f1f3fa", "#161e34")).toBeGreaterThanOrEqual(12);
++		expect(contrastRatio("#c9cfe8", "#161e34")).toBeGreaterThanOrEqual(9);
++
++		// 200% text scaling / reflow without clipping.
++		expect(css).toContain("height: auto;");
++		expect(css).toContain("min-height: 2rem;");
++		expect(css).toContain("overflow-wrap: anywhere;");
++
++		// RTL and reduced motion rules.
++		expect(css).toContain('[dir="rtl"]');
++		expect(css).toContain("inset-inline-start");
++		expect(css).toContain("@media (prefers-reduced-motion: reduce)");
++		expect(css).toContain("transition: none !important;");
++		expect(css).toContain("animation: none !important;");
++
++		// Forced colors hides decorative SVG illustration and uses system highlight outlines.
++		expect(css).toContain("@media (forced-colors: active)");
++		expect(css).toContain(".studio-nav-landscape-art");
++		expect(css).toContain("visibility: hidden;");
++		expect(css).toContain("outline: 2px solid Highlight;");
++
++		// Zero external URLs / network dependencies.
++		expect(css).not.toContain("http://");
++		expect(css).not.toContain("https://");
++		expect(css).not.toContain("url(");
++	});
++
++	it("ensures notices and live indicators announce politely/assertively without obscuring focus (AC2)", () => {
++		const toastHtml = renderToString(
++			<SuccessToast message="Task saved successfully" onDismiss={() => {}} />,
++		);
++		const toastDom = new JSDOM(toastHtml);
++		const toast = toastDom.window.document.querySelector('[data-testid="success-toast"]');
++		expect(toast?.getAttribute("role")).toBe("status");
++		expect(toast?.getAttribute("aria-live")).toBe("polite");
++		expect(toast?.getAttribute("aria-atomic")).toBe("true");
++		expect(toast?.className).toContain("end-4");
++		expect(toast?.className).toContain("max-w-[calc(100%-2rem)]");
++		expect(toast?.className).toContain("motion-reduce:animate-none");
++
++		const dismissBtn = toast?.querySelector("button");
++		expect(dismissBtn?.getAttribute("type")).toBe("button");
++		expect(dismissBtn?.getAttribute("aria-label")).toBe("Dismiss notification");
++		const dismissSvg = dismissBtn?.querySelector("svg");
++		expect(dismissSvg?.getAttribute("aria-hidden")).toBe("true");
++		expect(dismissSvg?.getAttribute("focusable")).toBe("false");
++
++		const noticeHtml = renderToString(
++			<TaskRouteNotice message="Task not found" onDismiss={() => {}} />,
++		);
++		const noticeDom = new JSDOM(noticeHtml);
++		const notice = noticeDom.window.document.querySelector('[data-testid="task-route-notice"]');
++		expect(notice?.getAttribute("role")).toBe("alert");
++		expect(notice?.getAttribute("aria-live")).toBe("assertive");
++		expect(notice?.getAttribute("aria-atomic")).toBe("true");
++		expect(notice?.className).toContain("focus-ring");
++
++		const noticeSrc = readSrc("../web/components/TaskRouteNotice.tsx");
++		expect(noticeSrc).toContain("previousFocus.current.focus({ preventScroll: true })");
++
++		const indicatorSrc = readSrc("../web/components/BranchIndexingIndicator.tsx");
++		expect(indicatorSrc).toContain('role="status"');
++		expect(indicatorSrc).toContain('aria-live="polite"');
++		expect(indicatorSrc).toContain('aria-atomic="true"');
++		expect(indicatorSrc).toContain("start-3");
++		expect(indicatorSrc).toContain("motion-reduce:transition-none");
++	});
++
++	it("hides decorative Studio SVG from assistive tech and forced-colors mode (AC2)", () => {
++		const html = renderToString(<StudioLandscape />);
++		const dom = new JSDOM(html);
++		const container = dom.window.document.querySelector('[data-testid="studio-landscape"]');
++		const svg = container?.querySelector("svg");
++
++		expect(container?.getAttribute("aria-hidden")).toBe("true");
++		expect(svg?.getAttribute("aria-hidden")).toBe("true");
++		expect(svg?.getAttribute("focusable")).toBe("false");
++	});
++
++	it("keeps theme, Studio rail and density visual controls free of network or domain requests (AC2)", () => {
++		const fetchSpy = spyOn(globalThis, "fetch");
++
++		const themeHtml = renderToString(
++			<ThemeProvider>
++				<ThemeToggle />
++			</ThemeProvider>,
++		);
++		const themeDom = new JSDOM(themeHtml);
++		const themeBtn = themeDom.window.document.querySelector('[data-testid="theme-toggle"]');
++		expect(themeBtn?.getAttribute("type")).toBe("button");
++		expect(themeBtn?.getAttribute("aria-label")).toBe("Switch to dark mode");
++
++		writeStudioNavigationEnabled(false);
++		expect(storage.get(STUDIO_NAVIGATION_STORAGE_KEY)).toBe("false");
++		expect(readStudioNavigationEnabled()).toBe(false);
++		writeStudioNavigationEnabled(true);
++		expect(readStudioNavigationEnabled()).toBe(true);
++
++		writeTaskDensity("compact");
++		expect(storage.get(TASK_DENSITY_STORAGE_KEY)).toBe("compact");
++		expect(readTaskDensity()).toBe("compact");
++		writeTaskDensity("comfortable");
++		expect(readTaskDensity()).toBe("comfortable");
++
++		expect(fetchSpy).not.toHaveBeenCalled();
++		fetchSpy.mockRestore();
++	});
++});
