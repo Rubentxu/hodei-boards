@@ -29,8 +29,10 @@ declara sin quien lo valida o lo consume.
   etiquetarse estable; no forma parte de la versión y cambiar de canal
   no exige recompilar, pero sí pasar la puerta de estable.
 - **Hoy ningún perfil es `stable`, y es honesto que no lo sea:**
-  `local` y `private` son `candidate` porque faltan el tarball firmado
-  y la instalación en clúster real (KUBE-06, KUBE-13); `team` es `dev`
+  `local` y `private` son `candidate` porque el tarball local aún no
+  tiene firma criptográfica (HDB-283 lo entrega con manifiesto de
+  hashes y recibo build-once) y falta la instalación en clúster real
+  (KUBE-13); `team` es `dev`
   porque el servidor alojado no está compuesto todavía:
   `hostedHttpServer` y `hostedPostgresServer` se sirven en `false`
   (véase el estado del producto). Declararlos requeridos en `team` y
@@ -129,12 +131,18 @@ revisión falla el cruce.
   las cuatro superficies. El campo es aditivo en el JSON; ningún
   consumidor previo se rompe por ignorarlo.
 - Los digests cubren los **descriptores del lote presentes en el
-  repo** (script de instalación, completados, chart, receta OCI). Los
-  artefactos construidos —tarball, digest de imagen OCI, firmas—
-  aún no se producen (KUBE-05, KUBE-06, KUBE-09, KUBE-11); cuando
-  existan, el manifiesto deberá declarar su digest de artefacto y el
-  validador, cruzarlo. Esta tarea lo deja modelado por descriptor y
-  lo declara, en vez de inventar digests futuros.
+  repo** (script de instalación, completados, chart, receta OCI).
+  El paquete local instalable (tarball más directorio, manifiesto
+  SHA-256 por fichero y recibo build-once embebido, sin firma
+  criptográfica) lo produce `packaging/make_package.py` desde
+  HDB-283 (KUBE-06) y se instala con
+  `packaging/install.sh`; su digest de artefacto concreto depende
+  de cada build y no se fija aquí: el manifiesto de despliegue
+  declara el descriptor del instalador. Permanecen pendientes el
+  digest de imagen OCI publicado, la firma criptográfica y la
+  instalación en clúster real (KUBE-09, KUBE-11, KUBE-13); cuando
+  existan, el manifiesto deberá declarar su digest de artefacto y
+  el validador, cruzarlo.
 - No hay etapa de PipelineK para este validador todavía: la puerta
   ejecutable es el comando anterior y sus pruebas. Cablearla al
   carril local corresponde a la cadena de construcción (KUBE-05).
