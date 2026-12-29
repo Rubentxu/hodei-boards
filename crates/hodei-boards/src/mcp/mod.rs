@@ -17,6 +17,7 @@
 //! generator from their single declaration in `capabilities` (HDB-123,
 //! HDB-145).
 
+pub(crate) mod config;
 mod protocol;
 mod resources;
 pub(crate) mod schemas;
@@ -413,6 +414,9 @@ pub(crate) fn serve(server: &mut Server, transport: &mut Transport) -> ExitCode 
 
 /// Starts the MCP server for the launch directory.
 pub(crate) fn run(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) == Some("config") {
+        return config::run(&args[1..]);
+    }
     let mut cwd: Option<String> = None;
     let mut workspace_file_option: Option<String> = None;
     let mut workspace_project_option: Option<String> = None;
