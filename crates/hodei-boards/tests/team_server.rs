@@ -20,7 +20,9 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use hodei_boards::audit::InMemoryAuditSink;
-use hodei_boards::team_server::{compose, TeamConfig};
+use hodei_boards::code_mode::DEFAULT_IMAGE;
+use hodei_boards::code_mode_worker::WorkerSandboxExecutor;
+use hodei_boards::team_server::{compose, compose_with_code_mode_worker, TeamConfig};
 use hodei_boards_backlog::locks::sha256_hex;
 use tower::ServiceExt;
 
@@ -182,6 +184,7 @@ fn setup(label: &str) -> Setup {
         tls_cert: cert_path,
         tls_key: key_path,
         audit_file: None,
+        code_mode: false,
     };
     Setup {
         config,
@@ -747,4 +750,103 @@ async fn browser_guard_accepts_uri_authority_and_rejects_foreign() {
         !body.contains("Alpha"),
         "foreign authority leaks nothing: {body}"
     );
+}
+
+/// HDB-289 (AC2): with `--code-mode` requested but the worker
+/// environment unverifiable (no podman at the configured path),
+/// the team profile stays disabled, the server still composes,
+/// and the admin diagnostics say exactly why. Without the flag
+/// the profile reports `not_requested` and no worker is spawned.
+#[tokio::test]
+async fn code_mode_profile_stays_disabled_and_says_so_when_unverified() {
+    // Requested but unverifiable.
+    let mut disabled_setup = setup("hdb289-disabled");
+    disabled_setup.config.code_mode = true;
+    let audit_dyn: Arc<dyn hodei_boards::audit::AuditSink> = disabled_setup.audit.clone();
+    let worker = WorkerSandboxExecutor::with_runtime(
+        env!("CARGO_BIN_EXE_hodei-boards"),
+        "/nonexistent-hdb289/podman",
+        DEFAULT_IMAGE,
+    );
+    let composition = compose_with_code_mode_worker(&disabled_setup.config, audit_dyn, worker)
+        .await
+        .expect("composition still succeeds with the profile disabled");
+    assert!(!composition.code_mode_profile.enabled);
+    assert!(composition.code_mode_profile.requested);
+    assert_eq!(
+        composition.code_mode_profile.reasons,
+        vec!["podman_missing".to_string()]
+    );
+    let (status, body) = call(
+        composition.admin_router.clone(),
+        "GET",
+        Some(ADMIN_TOKEN),
+        "/admin/diagnostics",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("\"codeMode\""), "{body}");
+    assert!(body.contains("\"enabled\":false"), "{body}");
+    assert!(body.contains("podman_missing"), "{body}");
+    assert!(!body.contains(ALICE_TOKEN), "diagnostics leak: {body}");
+
+    // Not requested: disabled by construction, no worker spawned.
+    let setup = setup("hdb289-off");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition without code mode");
+    assert!(!composition.code_mode_profile.enabled);
+    assert!(!composition.code_mode_profile.requested);
+    assert_eq!(
+        composition.code_mode_profile.reasons,
+        vec!["not_requested".to_string()]
+    );
+    let (status, body) = call(
+        composition.admin_router.clone(),
+        "GET",
+        Some(ADMIN_TOKEN),
+        "/admin/diagnostics",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("not_requested"), "{body}");
+}
+
+/// HDB-289 (AC2 positive branch): when `--code-mode` is requested
+/// and the separate worker's environment verifies ready (real
+/// rootless Podman + pinned image on this host), the composed
+/// profile is enabled and the diagnostics say so with the quotas.
+/// Prints NOT_RUN and returns when no verified environment exists.
+#[tokio::test]
+async fn code_mode_profile_enabled_when_worker_verifies() {
+    let worker = WorkerSandboxExecutor::with_runtime(
+        env!("CARGO_BIN_EXE_hodei-boards"),
+        "podman",
+        DEFAULT_IMAGE,
+    );
+    if !worker.team_profile(true).enabled {
+        eprintln!("NOT_RUN: team worker environment unavailable locally");
+        return;
+    }
+    let mut enabled_setup = setup("hdb289-enabled");
+    enabled_setup.config.code_mode = true;
+    let audit_dyn: Arc<dyn hodei_boards::audit::AuditSink> = enabled_setup.audit.clone();
+    let composition = compose_with_code_mode_worker(&enabled_setup.config, audit_dyn, worker)
+        .await
+        .expect("composition with verified worker");
+    assert!(composition.code_mode_profile.enabled, "{:?}", composition.code_mode_profile);
+    assert!(composition.code_mode_profile.ready);
+    assert_eq!(composition.code_mode_profile.quotas.max_concurrent, 2);
+    let (status, body) = call(
+        composition.admin_router.clone(),
+        "GET",
+        Some(ADMIN_TOKEN),
+        "/admin/diagnostics",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("\"enabled\":true"), "{body}");
+    assert!(body.contains("\"maxConcurrent\":2"), "{body}");
+    assert!(!body.contains(ALICE_TOKEN), "diagnostics leak: {body}");
+    eprintln!("AC2-ENABLED profile=enabled maxConcurrent=2");
 }

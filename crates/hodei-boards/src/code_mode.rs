@@ -148,6 +148,9 @@ pub enum SandboxError {
     SpawnFailed,
     /// The recipe exited with a failure status.
     ExecutionFailed,
+    /// The requested limits exceed the executor's admitted quotas
+    /// (team worker profile, HDB-289); nothing was spawned.
+    QuotaExceeded,
 }
 
 impl std::fmt::Display for SandboxError {
@@ -161,6 +164,7 @@ impl std::fmt::Display for SandboxError {
             Self::Cancelled => "code mode run cancelled",
             Self::SpawnFailed => "sandbox executor spawn failed",
             Self::ExecutionFailed => "code mode execution failed",
+            Self::QuotaExceeded => "code mode quota exceeded",
         })
     }
 }
@@ -757,24 +761,37 @@ impl PodmanExecutor {
     }
 }
 
-impl SandboxExecutor for PodmanExecutor {
-    fn name(&self) -> &'static str {
-        "podman"
-    }
-
-    fn available(&self) -> bool {
-        // Fail closed (HDB-282): availability requires the full
-        // environment check — podman present, version floor,
-        // rootless mode and a digest-verified local image.
-        self.check_environment().ready
-    }
-
-    fn run(
+impl PodmanExecutor {
+    /// Runs one recipe under a caller-chosen session label
+    /// (HDB-289): the separate team worker assigns the label before
+    /// the run so the parent process can observe the container
+    /// (`podman ps --filter label=…`) and sweep it by label if the
+    /// worker dies mid-run. Labels must be non-empty, at most 128
+    /// characters and use `[A-Za-z0-9._-]`; anything else is
+    /// rejected as an invalid recipe before any spawn. The trait
+    /// [`SandboxExecutor::run`] delegates here with a generated
+    /// label, so both paths share exactly one hardened spawn.
+    pub fn run_with_session_label(
         &self,
         program: &str,
         input: &[u8],
         limits: &SandboxLimits,
         cancel: &CancellationFlag,
+        session_label: &str,
+    ) -> Result<SandboxRun, SandboxError> {
+        if !valid_session_label(session_label) {
+            return Err(SandboxError::InvalidRecipe);
+        }
+        self.run_labeled(program, input, limits, cancel, session_label)
+    }
+
+    fn run_labeled(
+        &self,
+        program: &str,
+        input: &[u8],
+        limits: &SandboxLimits,
+        cancel: &CancellationFlag,
+        label: &str,
     ) -> Result<SandboxRun, SandboxError> {
         if program.trim().is_empty() {
             return Err(SandboxError::InvalidRecipe);
@@ -792,7 +809,7 @@ impl SandboxExecutor for PodmanExecutor {
         if cancel.is_cancelled() {
             return Err(SandboxError::Cancelled);
         }
-        let label = self.next_label();
+        let label = label.to_string();
         if let Ok(mut slot) = self.last_label.lock() {
             *slot = Some(label.clone());
         }
@@ -930,6 +947,41 @@ impl SandboxExecutor for PodmanExecutor {
             calls: parse_call_count(&stderr_text),
         })
     }
+}
+
+impl SandboxExecutor for PodmanExecutor {
+    fn name(&self) -> &'static str {
+        "podman"
+    }
+
+    fn available(&self) -> bool {
+        // Fail closed (HDB-282): availability requires the full
+        // environment check — podman present, version floor,
+        // rootless mode and a digest-verified local image.
+        self.check_environment().ready
+    }
+
+    fn run(
+        &self,
+        program: &str,
+        input: &[u8],
+        limits: &SandboxLimits,
+        cancel: &CancellationFlag,
+    ) -> Result<SandboxRun, SandboxError> {
+        let label = self.next_label();
+        self.run_labeled(program, input, limits, cancel, &label)
+    }
+}
+
+/// Whether a caller-chosen session label is safe to embed in a
+/// podman `--label` argument and a `label=` filter (HDB-289).
+#[must_use]
+pub fn valid_session_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 128
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 /// Extracts the last `HDB91_CALLS=<n>` marker from captured stderr.
