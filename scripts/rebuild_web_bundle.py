@@ -11,6 +11,15 @@ Every run builds in a fresh temporary directory, normalizes `web/index.html`
 to the root asset paths declared in `src/interfaces/web_assets.rs`, and
 emits a deterministic JSON manifest comparing built bytes/SHA-256 against
 the embedded assets.
+
+HDB-277 adds a license gate on top of the hash comparison: from the patched
+sources it re-derives the exact JavaScript dependency graph (Bun metafile
+of `src/web/main.tsx`) and rejects the bundle (exit 1) when the Backlog.md
+MIT text, the full Geist OFL 1.1 text, or any transitive notice line is
+missing from `assets/web/NOTICE.md`, `assets/web/Geist-OFL.txt` or the
+built script's About section, or when a bundled package declares no
+license at all. A package that declares a license but ships no license
+text in the pinned artifact must say so explicitly in its notice line.
 """
 
 from __future__ import annotations
@@ -158,6 +167,215 @@ def normalize_index_html(
     return html.encode("utf-8")
 
 
+NO_TEXT_SUFFIX = (
+    " (declared in package.json; no license text shipped in the pinned package)"
+)
+
+
+def normalize_ws(text: str) -> str:
+    return " ".join(text.split())
+
+
+def license_expression(data: dict[str, Any]) -> str | None:
+    declared = data.get("license") or data.get("licenses")
+    if isinstance(declared, str) and declared.strip():
+        return " ".join(declared.split())
+    if isinstance(declared, list):
+        parts = [
+            item.get("type", "?") if isinstance(item, dict) else str(item)
+            for item in declared
+        ]
+        return " OR ".join(parts) if parts else None
+    if isinstance(declared, dict):
+        return declared.get("type")
+    return None
+
+
+def license_evidence_file(pkg_dir: Path) -> Path | None:
+    """First license-text evidence shipped by a package, if any."""
+    if not pkg_dir.is_dir():
+        return None
+    for cand in sorted(pkg_dir.iterdir()):
+        if cand.is_file() and re.match(r"(?i)^(licen[cs]e|copying)", cand.name):
+            return cand
+    dist = pkg_dir / "dist"
+    if dist.is_dir():
+        for cand in sorted(dist.iterdir()):
+            if cand.is_file() and "LICENSE" in cand.name.upper():
+                return cand
+    readme = pkg_dir / "README.md"
+    if readme.is_file() and re.search(
+        r"(?im)^#{1,6}\s+license", readme.read_text(errors="replace")
+    ):
+        return readme
+    return None
+
+
+def package_author(data: dict[str, Any], evidence: Path | None) -> str:
+    author = data.get("author")
+    if isinstance(author, str) and author.strip():
+        return " ".join(author.split())
+    if isinstance(author, dict) and author.get("name"):
+        return str(author["name"])
+    if evidence is not None:
+        for line in evidence.read_text(errors="replace").splitlines():
+            if "copyright" in line.lower():
+                return " ".join(line.split())
+    return "unknown"
+
+
+def notice_line(entry: dict[str, Any]) -> str:
+    line = (
+        f"- {entry['name']}@{entry['version']} \u2014 "
+        f"{entry['license']} \u2014 {entry['author']}"
+    )
+    if entry["license_text"] is None:
+        line += NO_TEXT_SUFFIX
+    return line
+
+
+def compute_js_graph(
+    src_dir: Path, tmp: Path, bun_bin: str
+) -> list[dict[str, Any]]:
+    """Exact bundled packages from the Bun metafile of the patched web entry."""
+    meta_out = tmp / "meta-out"
+    meta_path = tmp / "meta.json"
+    subprocess.run(
+        [
+            bun_bin,
+            "build",
+            "src/web/main.tsx",
+            "--target",
+            "browser",
+            "--minify",
+            f"--outdir={meta_out}",
+            f"--metafile={meta_path}",
+        ],
+        cwd=str(src_dir),
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    metafile = json.loads(meta_path.read_text(encoding="utf-8"))
+    # Key by concrete package directory: the same name may be bundled at
+    # several versions (top-level plus nested copies, e.g. unist-util-visit).
+    pkg_dirs: dict[tuple[str, str], Path] = {}
+    for input_path in metafile.get("inputs", {}):
+        marker = input_path.rfind("node_modules/")
+        if marker < 0:
+            continue
+        rest = input_path[marker + len("node_modules/") :]
+        parts = rest.split("/")
+        if rest.startswith("@"):
+            name = "/".join(parts[:2])
+            segments = 2
+        else:
+            name = parts[0]
+            segments = 1
+        pkg_rel = input_path[: marker + len("node_modules/")] + "/".join(
+            parts[:segments]
+        )
+        pkg_dirs[(name, pkg_rel)] = src_dir / pkg_rel
+    entries: list[dict[str, Any]] = []
+    for (name, _rel), pkg_dir in sorted(pkg_dirs.items()):
+        data = json.loads((pkg_dir / "package.json").read_text(errors="replace"))
+        evidence = license_evidence_file(pkg_dir)
+        entries.append(
+            {
+                "name": name,
+                "version": data.get("version"),
+                "license": license_expression(data),
+                "author": package_author(data, evidence),
+                "license_text": evidence.name if evidence else None,
+            }
+        )
+    by_name_version: dict[tuple[str, str], dict[str, Any]] = {}
+    for entry in entries:
+        by_name_version.setdefault((entry["name"], str(entry["version"])), entry)
+    return [by_name_version[key] for key in sorted(by_name_version)]
+
+
+def check_licenses(
+    src_dir: Path,
+    tmp: Path,
+    bun_bin: str,
+    assets_dir: Path,
+    built_js: bytes,
+    built_css: bytes,
+) -> dict[str, Any]:
+    """Reject missing or drifted license notices (HDB-277, AC2)."""
+    errors: list[str] = []
+    mit_oracle = (src_dir / "LICENSE").read_text(encoding="utf-8")
+    ofl_oracle = (src_dir / "src" / "web" / "fonts" / "OFL.txt").read_bytes()
+
+    notice_path = assets_dir / "NOTICE.md"
+    if notice_path.is_file():
+        notice_text = notice_path.read_text(encoding="utf-8")
+    else:
+        notice_text = ""
+        errors.append(f"missing license notice file: {notice_path}")
+    if normalize_ws(mit_oracle) not in normalize_ws(notice_text):
+        errors.append(
+            "NOTICE.md does not contain the full Backlog.md MIT text "
+            "(oracle LICENSE)"
+        )
+
+    ofl_path = assets_dir / "Geist-OFL.txt"
+    if not ofl_path.is_file():
+        errors.append(f"missing Geist OFL text file: {ofl_path}")
+    elif ofl_path.read_bytes() != ofl_oracle:
+        errors.append(
+            "Geist-OFL.txt differs byte-for-byte from the pinned oracle "
+            "src/web/fonts/OFL.txt"
+        )
+
+    css_text = built_css.decode("utf-8", errors="replace")
+    if ofl_oracle.decode("utf-8", errors="replace").strip() not in css_text:
+        errors.append("built CSS does not embed the full Geist OFL text")
+    if "/*! tailwindcss" not in css_text:
+        errors.append("built CSS lost the preserved tailwindcss license comment")
+
+    js_text = built_js.decode("utf-8", errors="replace")
+    for marker in (
+        "Copyright (c) 2025 Backlog.md",
+        "Permission is hereby granted",
+        "SIL OPEN FONT LICENSE Version 1.1",
+        "OTHER DEALINGS IN THE FONT SOFTWARE",
+    ):
+        if marker not in js_text:
+            errors.append(f"built JS About section missing marker: {marker}")
+
+    graph = compute_js_graph(src_dir, tmp, bun_bin)
+    for entry in graph:
+        if not entry["license"]:
+            errors.append(
+                f"bundled package declares no license: {entry['name']}"
+            )
+            continue
+        line = notice_line(entry)
+        if line not in notice_text:
+            errors.append(f"NOTICE.md missing transitive notice: {line}")
+        if line not in js_text:
+            errors.append(
+                f"built JS About section missing transitive notice: {line}"
+            )
+
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "backlog_mit_bytes": len(mit_oracle.encode("utf-8")),
+        "backlog_mit_sha256": sha256_bytes(mit_oracle.encode("utf-8")),
+        "geist_ofl_bytes": len(ofl_oracle),
+        "geist_ofl_sha256": sha256_bytes(ofl_oracle),
+        "js_packages": graph,
+        "js_packages_count": len(graph),
+        "js_packages_without_text": [
+            e["name"] for e in graph if e["license_text"] is None
+        ],
+    }
+
+
 def run_build(
     oracle_dir: Path,
     base_commit: str,
@@ -285,6 +503,12 @@ def run_build(
             ),
         ]
 
+        built_js_bytes = built_js_path.read_bytes()
+        built_css_bytes = built_css_path.read_bytes()
+        licenses = check_licenses(
+            src_dir, tmp, bun_bin, assets_dir, built_js_bytes, built_css_bytes
+        )
+
         assets_manifest: dict[str, dict[str, Any]] = {}
         all_match = True
         for served_name, built_name, built_data, route in built_map:
@@ -324,6 +548,7 @@ def run_build(
 
     return {
         "all_match": all_match,
+        "licenses": licenses,
         "assets": assets_manifest,
         "bun_version": detect_bun_version(bun_bin),
         "oracle_base_commit": base_commit,
@@ -424,6 +649,10 @@ def main() -> int:
         sys.stderr.write(
             "error: rebuilt web assets do not match embedded assets byte-for-byte\n"
         )
+        return 1
+    if not args.no_verify and not manifest["licenses"]["ok"]:
+        for error in manifest["licenses"]["errors"]:
+            sys.stderr.write(f"error: license gate: {error}\n")
         return 1
     return 0
 
