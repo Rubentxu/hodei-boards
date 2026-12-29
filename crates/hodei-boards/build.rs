@@ -33,7 +33,11 @@ fn main() {
 /// sha256
 /// `812949e01e66c2c3b444bc386b926eb74a8bd3aa5e41eda7d531055c6f587b56`)
 /// when the `fabric-wire` feature is on. Default builds never run
-/// protoc and never touch the network.
+/// protoc and never touch the network. Publishing a build that uses
+/// this feature is gated on a recorded holder decision
+/// (`legal/fabric-concession.md`, checked by
+/// `scripts/fabric_gate.py check-connector`); the base package lot
+/// excludes `proto/` (Cargo `exclude` in Cargo.toml, HDB-276 AC1).
 fn compile_fabric_proto(manifest_dir: &str) {
     if std::env::var_os("CARGO_FEATURE_FABRIC_WIRE").is_none() {
         return;

@@ -2,3 +2,7 @@
 target
 lab
 compat/evidence
+# HDB-276: base OCI builds ship the default binary only; the vendored
+# Fabric proto (AGPL-3.0-or-later upstream, no Boards grant recorded)
+# stays out of the build context. See legal/fabric-concession.md.
+crates/hodei-boards/proto
