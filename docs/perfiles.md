@@ -39,7 +39,11 @@ todas las formas: una palabra, espaciada, JSON, con `=` o con `:`)
 y enmascara hasta el fin de la línea tras una clave credencial,
 con dos puntos o sin separador: el texto legítimo posterior en esa
 misma línea de referencia se pierde antes que arriesgar el valor.
-Para adjuntar a una incidencia usa únicamente `doctor --support`.
+Los nombres sin stem credencial ni sufijo `auth` (por ejemplo
+`pwd=` o `session=`) no se reconocen: su valor pasa intacto al
+doctor clásico. Es una limitación declarada del clasificador,
+verificada con `pwd=SECRET`, no un cierre. Para adjuntar a una
+incidencia usa únicamente `doctor --support`.
 
 ## 1. Local privado (una persona, un proyecto)
 

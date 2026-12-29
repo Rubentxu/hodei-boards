@@ -432,6 +432,59 @@ fn doctor_redacts_stem_variant_credentials() {
 }
 
 #[test]
+fn doctor_redacts_attached_quoted_values_spanning_words() {
+    // Reviewer probe (HDB-302 re-review): an attached quoted value
+    // (`access_token="abc def"`) spans words in the one-word and
+    // pair branches too, not only in the spaced branch; no word of
+    // the value may survive. An unclosed quote masks to the end of
+    // the line, fail-closed.
+    assert_reference_lines_redacted(
+        "doctor-attached-quoted",
+        &[
+            (
+                "task-3",
+                "See task-1 access_token=\"SUPPORT-QUOTED-ACC-A SUPPORT-QUOTED-ACC-B\"",
+            ),
+            (
+                "task-4",
+                "See task-1 api.key=\"SUPPORT-QUOTED-DOT-A SUPPORT-QUOTED-DOT-B\"",
+            ),
+            (
+                "task-5",
+                "See task-1 api key=\"SUPPORT-QUOTED-PAIR-A SUPPORT-QUOTED-PAIR-B\"",
+            ),
+            (
+                "task-6",
+                "See task-1 access_token='SUPPORT-QUOTED-SQ-A SUPPORT-QUOTED-SQ-B'",
+            ),
+            (
+                "task-7",
+                "See task-1 api key='SUPPORT-QUOTED-PAIRSQ-A SUPPORT-QUOTED-PAIRSQ-B'",
+            ),
+            (
+                "task-8",
+                "See task-1 access_token=\"SUPPORT-UNCLOSED-A SUPPORT-UNCLOSED-B SUPPORT-UNCLOSED-TAIL",
+            ),
+        ],
+        &[
+            "SUPPORT-QUOTED-ACC-A",
+            "SUPPORT-QUOTED-ACC-B",
+            "SUPPORT-QUOTED-DOT-A",
+            "SUPPORT-QUOTED-DOT-B",
+            "SUPPORT-QUOTED-PAIR-A",
+            "SUPPORT-QUOTED-PAIR-B",
+            "SUPPORT-QUOTED-SQ-A",
+            "SUPPORT-QUOTED-SQ-B",
+            "SUPPORT-QUOTED-PAIRSQ-A",
+            "SUPPORT-QUOTED-PAIRSQ-B",
+            "SUPPORT-UNCLOSED-A",
+            "SUPPORT-UNCLOSED-B",
+            "SUPPORT-UNCLOSED-TAIL",
+        ],
+    );
+}
+
+#[test]
 fn support_without_project_redacts_stderr() {
     // `doctor --support` with no resolvable project: stderr goes
     // through the redactor with $HOME collapsed, never raw.

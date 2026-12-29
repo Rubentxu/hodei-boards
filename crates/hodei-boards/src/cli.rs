@@ -13488,12 +13488,17 @@ fn support_installed_channels() -> (Option<String>, Vec<String>) {
 /// (`password abc def`); legitimate text after a credential key on
 /// the same diagnostic line is sacrificed rather than risk leaking
 /// part of the value. An `=` form masks its single value (a quoted
-/// value may span words). URL userinfo passwords and PEM blocks are
+/// value may span words, attached or spaced; an unclosed quote
+/// masks to the end of the line). URL userinfo passwords and PEM blocks are
 /// also masked. Ordinary prose without a credential stem passes
 /// through unchanged, so the corpus doctor keeps its review output.
 /// When a form looks like a credential the redactor masks more;
 /// words that merely contain a stem (for example `secretary`) are
-/// over-masked as a consequence.
+/// over-masked as a consequence. Names without a credential stem
+/// and without the `auth` suffix are not recognized (`pwd=`,
+/// `session=`): a value under such a name passes through intact
+/// (verified with `pwd=SECRET`). That is a declared limit of the
+/// stem classifier, not a closure.
 fn support_redact(text: &str) -> String {
     let without_pem = redact_pem_blocks(text);
     let cleaned = redact_url_userinfo(&without_pem);
@@ -13635,6 +13640,15 @@ fn redact_support_line(line: &str) -> String {
                     out.push("<redacted>".to_string());
                     break;
                 }
+                // An attached quoted value may span words
+                // (`api key="abc def"`): consume its continuation
+                // to the closing quote, or to the end of the line
+                // when the quote never closes, fail-closed.
+                if separator == '=' {
+                    if let Some(quote) = support_open_quote(&second[value_start..]) {
+                        support_consume_quoted_continuation(&words, &mut index, quote);
+                    }
+                }
                 continue;
             }
             let mut had_colon = words[index..index + key_words]
@@ -13708,13 +13722,20 @@ fn redact_support_line(line: &str) -> String {
             continue;
         }
         // `key=value`, `key:value` and `Bearer:value` inside one word.
-        if let Some((masked, colon_form)) = redact_word_value(word) {
+        if let Some((masked, colon_form, open_quote)) = redact_word_value(word) {
             out.push(masked);
             index += 1;
             if colon_form && index < words.len() {
                 // Multi-word value after an in-word colon form.
                 out.push("<redacted>".to_string());
                 break;
+            }
+            // An attached quoted value may span words
+            // (`access_token="abc def"`): consume its continuation
+            // to the closing quote, or to the end of the line when
+            // the quote never closes, fail-closed.
+            if let Some(quote) = open_quote {
+                support_consume_quoted_continuation(&words, &mut index, quote);
             }
             continue;
         }
@@ -13724,14 +13745,43 @@ fn redact_support_line(line: &str) -> String {
     out.join(" ")
 }
 
+/// Opening quote of an attached value that does not close within
+/// the same word (`"abc` in `access_token="abc def"`), or `None`
+/// when the value does not open a quote or closes it in-word.
+fn support_open_quote(value: &str) -> Option<char> {
+    let mut chars = value.chars();
+    let quote = chars.next()?;
+    if (quote == '"' || quote == '\'') && !chars.any(|ch| ch == quote) {
+        Some(quote)
+    } else {
+        None
+    }
+}
+
+/// Consumes the words following an attached value whose quote did
+/// not close in its own word, up to and including the word ending
+/// with the closing quote. When no word closes it, consumes to
+/// the end of the line: after a credential key with an open
+/// quoted value, no word of the value survives (fail-closed).
+fn support_consume_quoted_continuation(words: &[&str], index: &mut usize, quote: char) {
+    while *index < words.len() {
+        let word = words[*index];
+        *index += 1;
+        if word.ends_with(quote) {
+            break;
+        }
+    }
+}
+
 /// Masks the value inside one word such as `token=abc`,
 /// `password:abc`, `api.key=abc` or `"token":"abc"`; returns the
-/// masked word and whether the separator was a colon. The key part
+/// masked word, whether the separator was a colon, and the value's
+/// opening quote when it does not close within the word. The key part
 /// before the separator goes through the same credential classifier
 /// as every other branch ([`support_is_credential_key`]); an
 /// optional JSON closing quote may sit between key and separator.
 /// `None` when no separator follows a credential key.
-fn redact_word_value(word: &str) -> Option<(String, bool)> {
+fn redact_word_value(word: &str) -> Option<(String, bool, Option<char>)> {
     for (pos, separator) in word.char_indices() {
         if separator != '=' && separator != ':' {
             continue;
@@ -13750,6 +13800,7 @@ fn redact_word_value(word: &str) -> Option<(String, bool)> {
                 support_value_suffix(word)
             ),
             separator == ':',
+            support_open_quote(&word[value_start..]),
         ));
     }
     None
