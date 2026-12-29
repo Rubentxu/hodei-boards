@@ -1,0 +1,6542 @@
+{
+  "task": "HDB-309",
+  "case": "R9-02",
+  "generated_at": "2026-12-29T20:40:44.800051+00:00",
+  "head": "0728e4c80231b5372c6897b8d3b41786998fb946",
+  "binary": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "966e67684a70eb12cb45ed5c31dd167ce4d85e25863db4eb91f345ac9aee3791",
+    "size_bytes": 36572376,
+    "version_line": "hodei-boards 0.1.0 (revision 0728e4c80231, profile release)",
+    "build_once_receipt": "NOT_FOUND"
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "1c72c1c80ec6e3bfe77f18ef137ae2abf20be4808a049daacfdff08c70ffb784",
+      "chunk-sv6qq5ky.js": "9c3e8b04011c0fd2abe7c5f45878eb8c67929905e07b222c910cd5b9d8a4b0c2",
+      "chunk-t03whq8k.css": "8acaf1e6d41abaa7113d831ed44eaa7218fdf0283024d77256a776dd27870f02",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "dca8e9443a75735e839e104ffebf748a581404784e79ea35790465bcc28c4b6f",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "kit": {
+    "kit_dir_name": "muse-r9-PeScm1",
+    "location": "external kit via --kit; references are read by hash and never packaged into the binary/bundle",
+    "sha256sums_sha256": "72b11fe8e0fc160ec960e17b9c51bac712e43f53312c158f85c2e3eb56dc16ed",
+    "sha256sums_entries": 179,
+    "visual_rows": 363,
+    "unique_references": 138,
+    "r9_02_rows": 9,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "204703e03b243b1a5dd1afcc1d47ef23fa92abccc0232cd4b1522bf6a97070e8"
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_expected": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "tasks": [
+      {
+        "seed_id": 1,
+        "seed_key": "HOD-101",
+        "seed_num": 101,
+        "project_prefix": "HOD",
+        "title": "Validar el destino de cada propuesta",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [
+          12
+        ],
+        "deps_rust": [],
+        "cross_project_deps": [
+          "ND-101"
+        ],
+        "allocated_id": "HOD-101",
+        "docs_rust": [
+          "doc-1",
+          "decision-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 2,
+        "seed_key": "HOD-102",
+        "seed_num": 102,
+        "project_prefix": "HOD",
+        "title": "Vincular la salida de pruebas al expediente",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [
+          10
+        ],
+        "deps_rust": [],
+        "cross_project_deps": [
+          "PK-101"
+        ],
+        "allocated_id": "HOD-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 3,
+        "seed_key": "HOD-103",
+        "seed_num": 103,
+        "project_prefix": "HOD",
+        "title": "Ajustar la navegación con teclado",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-103",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 4,
+        "seed_key": "HOD-104",
+        "seed_num": 104,
+        "project_prefix": "HOD",
+        "title": "Comparar cambios antes de confirmar",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [
+          "dossier evidence not imported (R9-11 scope)"
+        ],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-104",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 5,
+        "seed_key": "HOD-105",
+        "seed_num": 105,
+        "project_prefix": "HOD",
+        "title": "Recuperar el borrador al volver",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-105",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 6,
+        "seed_key": "HOD-106",
+        "seed_num": 106,
+        "project_prefix": "HOD",
+        "title": "Reintentar solo los elementos pendientes",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-106",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 7,
+        "seed_key": "HOD-107",
+        "seed_num": 107,
+        "project_prefix": "HOD",
+        "title": "Verificar tareas con el mismo nombre",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-107",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 8,
+        "seed_key": "HOD-108",
+        "seed_num": 108,
+        "project_prefix": "HOD",
+        "title": "Documentar el traspaso entre agentes",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-108",
+        "docs_rust": [
+          "doc-2"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 9,
+        "seed_key": "HOD-109",
+        "seed_num": 109,
+        "project_prefix": "HOD",
+        "title": "Mostrar el historial por revisión",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-109",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 14,
+        "seed_key": "HOD-114",
+        "seed_num": 114,
+        "project_prefix": "HOD",
+        "title": "Explorar una cola por equipo",
+        "archived_seed": false,
+        "draft_seed": true,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Draft",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "DRAFT-1",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 15,
+        "seed_key": "HOD-115",
+        "seed_num": 115,
+        "project_prefix": "HOD",
+        "title": "Importar la versión antigua",
+        "archived_seed": true,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-115",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 16,
+        "seed_key": "HOD-116",
+        "seed_num": 116,
+        "project_prefix": "HOD",
+        "title": "Comprobar el orden del diff",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": 4,
+        "parent_allocated": "HOD-104",
+        "deps_seed_ids": [
+          1
+        ],
+        "deps_rust": [
+          "HOD-101"
+        ],
+        "cross_project_deps": [],
+        "allocated_id": "HOD-104.1",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-hod"
+      },
+      {
+        "seed_id": 10,
+        "seed_key": "PK-101",
+        "seed_num": 101,
+        "project_prefix": "PK",
+        "title": "Emitir la salida de Maven en directo",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 1,
+        "status_rust": "En curso",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "PK-101",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-pk"
+      },
+      {
+        "seed_id": 11,
+        "seed_key": "PK-102",
+        "seed_num": 102,
+        "project_prefix": "PK",
+        "title": "Publicar resultados del pipeline",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "PK-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-pk"
+      },
+      {
+        "seed_id": 12,
+        "seed_key": "ND-101",
+        "seed_num": 101,
+        "project_prefix": "ND",
+        "title": "Conservar el orden de los fotogramas",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 0,
+        "status_rust": "Pendiente",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "ND-101",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-nd"
+      },
+      {
+        "seed_id": 13,
+        "seed_key": "ND-102",
+        "seed_num": 102,
+        "project_prefix": "ND",
+        "title": "Exportar una escena a SVG",
+        "archived_seed": false,
+        "draft_seed": false,
+        "import_notes": [],
+        "status_seed_index": 2,
+        "status_rust": "Terminada",
+        "parent_seed_id": null,
+        "parent_allocated": null,
+        "deps_seed_ids": [],
+        "deps_rust": [],
+        "cross_project_deps": [],
+        "allocated_id": "ND-102",
+        "docs_rust": [
+          "doc-1"
+        ],
+        "project_dir": "project-nd"
+      }
+    ],
+    "global_notes": [
+      "decision seed doc 4 body sections not imported (R9-14 scope)",
+      "proposal seed 1 for task seed 4 not imported (R9-20 scope)",
+      "seed task link [1, 2] recorded as relation only, not imported (R9-09 scope)",
+      "seed task link [1, 3] recorded as relation only, not imported (R9-09 scope)"
+    ],
+    "workspace_manifest": "backlog-workspace.yml with hod/pk/nd keys written in the throwaway seed root"
+  },
+  "context": {
+    "viewports": [
+      "1440x900",
+      "1280x720",
+      "390x844"
+    ],
+    "locale": "es-ES",
+    "timezone": "Europe/Madrid",
+    "color_scheme": "light",
+    "fixed_time_utc": "2026-12-29T12:00:00Z",
+    "serving_mode": "workspace (backlog-workspace.yml in throwaway seed root) for Visual.csv cases; single-project for legacy-route journey",
+    "chromium_version": "160.0.8195.19",
+    "chromium_version_run2": "160.0.8195.19",
+    "chromium_flags": [
+      "--disable-gpu",
+      "--disable-lcd-text"
+    ],
+    "chromium_flags_note": "--disable-lcd-text keeps grayscale antialiasing like the reference captures; geometry and colors are unaffected",
+    "dirty_excluding_evidence": []
+  },
+  "visual": {
+    "scope": "R9-02 rows (board+portfolio+guide at three sizes) compared only inside delivered frame regions; screen contents are owned by later R9 tasks",
+    "regions": {
+      "desktop": "rail crop x=[0,234) full height; tolerances edges<=4px, flat colors<=5 RGB, <=1% pixels maxRGB>32",
+      "mobile_390": "menu glyph box (closed topbar); edges<=6px, flats<=5, <=1% pixels; drawer rail is journey evidence (drawer-390.png)"
+    },
+    "run1": [
+      {
+        "state": "board",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/board-390.png",
+        "reference_sha256": "5213bc367cf04c1d10896cf87860308c8bec9309f7dbceb3a853f027f4e833b9",
+        "candidate": "captures/run1/board-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "9a70c558ffe065fb410eec55fc3909215da31d1322172957f6a6c7a70f309361",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "board",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/board-1280.png",
+        "reference_sha256": "29fa90ce58fe5ece6ebd7b6b2d060ce85747b5ff5e855870b4c4301cd46752b3",
+        "candidate": "captures/run1/board-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "294b9117292b55e35b7eade8cded7ae0da59511e081032c6b33b54516431aa5a",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 4.6569,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 217,
+            "candidate": 217,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 244,
+            "candidate": 244,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "board",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/board-1440.png",
+        "reference_sha256": "e2596e8f15d83e78de47bed8841f4221acdf449a414ad48bdae70397b4d0676a",
+        "candidate": "captures/run1/board-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "8ec136888ad21dc98b632ef7dadcdba87bb2c32cf715b3a7a7b56976e52c6a98",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.4948,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 217,
+            "candidate": 217,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 244,
+            "candidate": 244,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/guide-390.png",
+        "reference_sha256": "37a3b1c40f9a5ef7d56316f4fe567c342dec023e98538f47971ee258c8fc02d8",
+        "candidate": "captures/run1/guide-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "717f879a015afc0ff36d207965395024eedaeff45d4503ce02725c2b134bde1f",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/guide-1280.png",
+        "reference_sha256": "7062ec6b4448087c7203753fd2a784d36b4a572eb582313c23da10fc95d5bf5e",
+        "candidate": "captures/run1/guide-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "84d6996a3fd1eee36405f091053016cf6145e7f26001fe5d6d4c711c55cde4ed",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 5.0445,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 641,
+            "candidate": 644,
+            "delta": 3
+          },
+          "active_bottom": {
+            "reference": 675,
+            "candidate": 675,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/guide-1440.png",
+        "reference_sha256": "0b88162ac1fa03a8bb29903724936b325aca1d5cf63f9e36fb43b91e41a13c0a",
+        "candidate": "captures/run1/guide-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "2a4f1edb049cc86ef5e5a627db5709ed1f38798d0a9dffbbf5eb3846c559f3db",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.604,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 825,
+            "candidate": 824,
+            "delta": -1
+          },
+          "active_bottom": {
+            "reference": 855,
+            "candidate": 855,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/portfolio-390.png",
+        "reference_sha256": "269870936981a2c75cc26c254731c4598a4e7ba7d4bc92ef178210d97b7f459d",
+        "candidate": "captures/run1/portfolio-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "b2bb1a3e8186dc25651790881e9eafc120fa040153481331ca52fbe1a3afb90e",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/portfolio-1280.png",
+        "reference_sha256": "b3e3a3acfb14275aed6968a5f4c7371daf7e815c539e8988d702c2f2803681e9",
+        "candidate": "captures/run1/portfolio-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "6cce6964522441f90bb2aea299e2bc065adf160968002692e4651428987eae4f",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 4.6641,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 51,
+            "candidate": 51,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 78,
+            "candidate": 78,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/portfolio-1440.png",
+        "reference_sha256": "ae873972db0ae8d98becb6eee338cd596ad45871bd2a457fbdbd53891454e484",
+        "candidate": "captures/run1/portfolio-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "1545efaa6d641180e756ea184aea5de884d8414b428d8bc6065a496b0e3eddbf",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.5005,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 51,
+            "candidate": 51,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 78,
+            "candidate": 78,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      }
+    ],
+    "run2": [
+      {
+        "state": "board",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/board-390.png",
+        "reference_sha256": "5213bc367cf04c1d10896cf87860308c8bec9309f7dbceb3a853f027f4e833b9",
+        "candidate": "captures/run2/board-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "0e359e66cd46b65cff834185e186fae7b4e0d4d816c6ad81da4cbd17976af835",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "board",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/board-1280.png",
+        "reference_sha256": "29fa90ce58fe5ece6ebd7b6b2d060ce85747b5ff5e855870b4c4301cd46752b3",
+        "candidate": "captures/run2/board-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "294b9117292b55e35b7eade8cded7ae0da59511e081032c6b33b54516431aa5a",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 4.6569,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 217,
+            "candidate": 217,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 244,
+            "candidate": 244,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "board",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/board-1440.png",
+        "reference_sha256": "e2596e8f15d83e78de47bed8841f4221acdf449a414ad48bdae70397b4d0676a",
+        "candidate": "captures/run2/board-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "bc9766cf548676477d01a00e0671cfa9f458f36dd8a6ff8a649f9b4fe1e6a88f",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.4948,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 217,
+            "candidate": 217,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 244,
+            "candidate": 244,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/guide-390.png",
+        "reference_sha256": "37a3b1c40f9a5ef7d56316f4fe567c342dec023e98538f47971ee258c8fc02d8",
+        "candidate": "captures/run2/guide-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "717f879a015afc0ff36d207965395024eedaeff45d4503ce02725c2b134bde1f",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/guide-1280.png",
+        "reference_sha256": "7062ec6b4448087c7203753fd2a784d36b4a572eb582313c23da10fc95d5bf5e",
+        "candidate": "captures/run2/guide-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "84d6996a3fd1eee36405f091053016cf6145e7f26001fe5d6d4c711c55cde4ed",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 5.0445,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 641,
+            "candidate": 644,
+            "delta": 3
+          },
+          "active_bottom": {
+            "reference": 675,
+            "candidate": 675,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "guide",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/guide-1440.png",
+        "reference_sha256": "0b88162ac1fa03a8bb29903724936b325aca1d5cf63f9e36fb43b91e41a13c0a",
+        "candidate": "captures/run2/guide-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "2a4f1edb049cc86ef5e5a627db5709ed1f38798d0a9dffbbf5eb3846c559f3db",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.604,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 825,
+            "candidate": 824,
+            "delta": -1
+          },
+          "active_bottom": {
+            "reference": 855,
+            "candidate": 855,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/portfolio-390.png",
+        "reference_sha256": "269870936981a2c75cc26c254731c4598a4e7ba7d4bc92ef178210d97b7f459d",
+        "candidate": "captures/run2/portfolio-390.png",
+        "border_tolerance_px": 6,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "b2bb1a3e8186dc25651790881e9eafc120fa040153481331ca52fbe1a3afb90e",
+        "reference_size": [
+          390,
+          844
+        ],
+        "candidate_size": [
+          390,
+          844
+        ],
+        "region": "mobile menu glyph box",
+        "pct_over_threshold": 46.2865,
+        "edges": {
+          "left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          },
+          "top": {
+            "reference": 23,
+            "candidate": 21,
+            "delta": -2
+          },
+          "right": {
+            "reference": 79,
+            "candidate": 78,
+            "delta": -1
+          },
+          "bottom": {
+            "reference": 33,
+            "candidate": 31,
+            "delta": -2
+          }
+        },
+        "edge_max_delta": 2,
+        "edge_tolerance_px": 6,
+        "flats": {
+          "topbar_bg": {
+            "reference": [
+              255,
+              255,
+              255
+            ],
+            "candidate": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/portfolio-1280.png",
+        "reference_sha256": "b3e3a3acfb14275aed6968a5f4c7371daf7e815c539e8988d702c2f2803681e9",
+        "candidate": "captures/run2/portfolio-1280.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "6cce6964522441f90bb2aea299e2bc065adf160968002692e4651428987eae4f",
+        "reference_size": [
+          1280,
+          720
+        ],
+        "candidate_size": [
+          1280,
+          720
+        ],
+        "pct_over_threshold": 4.6641,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 51,
+            "candidate": 51,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 78,
+            "candidate": 78,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 632,
+            "candidate": 635,
+            "delta": 3
+          },
+          "sun_top": {
+            "reference": 546,
+            "candidate": 549,
+            "delta": 3
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 3,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      },
+      {
+        "state": "portfolio",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/portfolio-1440.png",
+        "reference_sha256": "ae873972db0ae8d98becb6eee338cd596ad45871bd2a457fbdbd53891454e484",
+        "candidate": "captures/run2/portfolio-1440.png",
+        "border_tolerance_px": 4,
+        "color_tolerance_rgb": 5,
+        "candidate_sha256": "999a3a48b759378a87a579b256a47bc9ba4e48010b609d0e088cca75c3ff0bba",
+        "reference_size": [
+          1440,
+          900
+        ],
+        "candidate_size": [
+          1440,
+          900
+        ],
+        "pct_over_threshold": 3.5005,
+        "edges": {
+          "rail_right": {
+            "reference": 234,
+            "candidate": 234,
+            "delta": 0
+          },
+          "active_top": {
+            "reference": 51,
+            "candidate": 51,
+            "delta": 0
+          },
+          "active_bottom": {
+            "reference": 78,
+            "candidate": 78,
+            "delta": 0
+          },
+          "selector_top": {
+            "reference": 177,
+            "candidate": 177,
+            "delta": 0
+          },
+          "footer_border": {
+            "reference": 816,
+            "candidate": 815,
+            "delta": -1
+          },
+          "sun_top": {
+            "reference": 693,
+            "candidate": 692,
+            "delta": -1
+          },
+          "cloud_left": {
+            "reference": 22,
+            "candidate": 22,
+            "delta": 0
+          }
+        },
+        "edge_max_delta": 1,
+        "edge_tolerance_px": 4,
+        "flats": {
+          "rail_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "active_bg": {
+            "reference": [
+              48,
+              58,
+              89
+            ],
+            "candidate": [
+              48,
+              58,
+              89
+            ],
+            "max_delta": 0
+          },
+          "selector_bg": {
+            "reference": [
+              38,
+              49,
+              78
+            ],
+            "candidate": [
+              38,
+              49,
+              78
+            ],
+            "max_delta": 0
+          },
+          "footer_bg": {
+            "reference": [
+              22,
+              30,
+              52
+            ],
+            "candidate": [
+              22,
+              30,
+              52
+            ],
+            "max_delta": 0
+          },
+          "sun": {
+            "reference": [
+              179,
+              173,
+              255
+            ],
+            "candidate": [
+              179,
+              173,
+              255
+            ],
+            "max_delta": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "pass_edges": true,
+        "pass_flat_colors": true,
+        "pass_pixels": false,
+        "verdict": "DIFERENCIA"
+      }
+    ],
+    "dom_run1": {
+      "board-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "portfolio-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "guide-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "board-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "portfolio-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "guide-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "board-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      },
+      "portfolio-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      },
+      "guide-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      }
+    },
+    "dom_run2": {
+      "board-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "portfolio-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "guide-1440": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 900
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 663,
+          "w": 234,
+          "h": 152
+        },
+        "footer": {
+          "x": 0,
+          "y": 815,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 613
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 613,
+          "clientHeight": 613
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "board-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "portfolio-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "guide-1280": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 234,
+          "h": 720
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 543,
+          "w": 234,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 635,
+          "w": 234,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 621.09375,
+          "w": 210,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 50,
+          "w": 234,
+          "h": 493
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 217.328125,
+          "w": 210,
+          "h": 27.84375
+        }
+      },
+      "board-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "board"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      },
+      "portfolio-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "0",
+          "feedback": "0",
+          "drafts": "1"
+        },
+        "current": [
+          "portfolio"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      },
+      "guide-390-drawer": {
+        "rail": {
+          "x": 0,
+          "y": 0,
+          "w": 208,
+          "h": 844
+        },
+        "order": [
+          "portfolio",
+          "library",
+          "mine",
+          "board",
+          "plan",
+          "feedback",
+          "drafts",
+          "docs",
+          "adr",
+          "agents",
+          "recipes",
+          "execution",
+          "review",
+          "sync",
+          "stats",
+          "archive",
+          "settings",
+          "guide"
+        ],
+        "projectSelect": {
+          "value": "hod",
+          "text": "Hodei Boards · HOD",
+          "disabled": false,
+          "options": [
+            "Hodei Boards · HOD",
+            "PipelineK · PK",
+            "NextDraw · ND"
+          ]
+        },
+        "actorSelect": {
+          "value": "Ilargia",
+          "options": [
+            "Ilargia",
+            "Ane",
+            "Mikel",
+            "Ada",
+            "Unai"
+          ]
+        },
+        "avatar": "IL",
+        "chips": {
+          "portfolio": "3",
+          "mine": "5",
+          "board": "10",
+          "feedback": "1",
+          "drafts": "1"
+        },
+        "current": [
+          "guide"
+        ],
+        "landscape": {
+          "x": 0,
+          "y": 667,
+          "w": 208,
+          "h": 92
+        },
+        "footer": {
+          "x": 0,
+          "y": 759,
+          "w": 208,
+          "h": 85
+        },
+        "settingsRect": {
+          "x": 12,
+          "y": 623.09375,
+          "w": 184,
+          "h": 27.84375
+        },
+        "navRect": {
+          "x": 0,
+          "y": 52,
+          "w": 208,
+          "h": 615
+        },
+        "navScroll": {
+          "scrollTop": 0,
+          "scrollHeight": 615,
+          "clientHeight": 615
+        },
+        "boardItem": {
+          "x": 12,
+          "y": 219.328125,
+          "w": 184,
+          "h": 27.84375
+        }
+      }
+    },
+    "deterministic": true,
+    "determinism_detail": [
+      "board-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
+      "board-1280: run1=DIFERENCIA/4.6569 run2=DIFERENCIA/4.6569 same=True",
+      "board-1440: run1=DIFERENCIA/3.4948 run2=DIFERENCIA/3.4948 same=True",
+      "guide-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
+      "guide-1280: run1=DIFERENCIA/5.0445 run2=DIFERENCIA/5.0445 same=True",
+      "guide-1440: run1=DIFERENCIA/3.604 run2=DIFERENCIA/3.604 same=True",
+      "portfolio-390: run1=DIFERENCIA/46.2865 run2=DIFERENCIA/46.2865 same=True",
+      "portfolio-1280: run1=DIFERENCIA/4.6641 run2=DIFERENCIA/4.6641 same=True",
+      "portfolio-1440: run1=DIFERENCIA/3.5005 run2=DIFERENCIA/3.5005 same=True"
+    ],
+    "same_rasterizer": {
+      "html": "/tmp/muse-r9-PeScm1/referencia/Hodei-Boards-Studio-Montanas.html",
+      "cases": {
+        "board": {
+          "pct_over_threshold": 3.4957,
+          "edge_max_delta": 1,
+          "flat_max_delta": 0,
+          "verdict": "DIFERENCIA",
+          "kit_vs_local_rail_pct": 0.0,
+          "local_render": "captures/reference-local/local-ref-board-1440.png"
+        },
+        "guide": {
+          "pct_over_threshold": 3.6049,
+          "edge_max_delta": 1,
+          "flat_max_delta": 0,
+          "verdict": "DIFERENCIA",
+          "kit_vs_local_rail_pct": 0.0,
+          "local_render": "captures/reference-local/local-ref-guide-1440.png"
+        }
+      },
+      "status": "PASS"
+    }
+  },
+  "frame_dom": {
+    "order_check": {
+      "detected": false,
+      "expected": [
+        "portfolio",
+        "library",
+        "mine",
+        "board",
+        "plan",
+        "feedback",
+        "drafts",
+        "docs",
+        "adr",
+        "agents",
+        "recipes",
+        "execution",
+        "review",
+        "sync",
+        "stats",
+        "archive",
+        "settings",
+        "guide"
+      ],
+      "actual": [
+        "portfolio",
+        "library",
+        "mine",
+        "board",
+        "plan",
+        "feedback",
+        "drafts",
+        "docs",
+        "adr",
+        "agents",
+        "recipes",
+        "execution",
+        "review",
+        "sync",
+        "stats",
+        "archive",
+        "settings",
+        "guide"
+      ]
+    },
+    "chips_expected": {
+      "portfolio": "3",
+      "mine": "5",
+      "board": "10",
+      "feedback": "1",
+      "drafts": "1"
+    },
+    "chips_board_1440": {
+      "portfolio": "3",
+      "mine": "5",
+      "board": "10",
+      "feedback": "1",
+      "drafts": "1"
+    },
+    "chips_ok": true,
+    "project_select_board_1440": {
+      "value": "hod",
+      "text": "Hodei Boards · HOD",
+      "disabled": false,
+      "options": [
+        "Hodei Boards · HOD",
+        "PipelineK · PK",
+        "NextDraw · ND"
+      ]
+    },
+    "actor_select_board_1440": {
+      "value": "Ilargia",
+      "options": [
+        "Ilargia",
+        "Ane",
+        "Mikel",
+        "Ada",
+        "Unai"
+      ]
+    },
+    "avatar_board_1440": "IL",
+    "current_board_1440": [
+      "board"
+    ]
+  },
+  "journeys": {
+    "keyboard_menu_720": {
+      "status": "PASS",
+      "tab_order": [
+        "portfolio",
+        "library",
+        "mine",
+        "board",
+        "plan",
+        "feedback",
+        "drafts",
+        "docs",
+        "adr",
+        "agents",
+        "recipes",
+        "execution",
+        "review",
+        "sync",
+        "stats",
+        "archive",
+        "settings",
+        "guide"
+      ],
+      "project_selector_after_mine": true,
+      "board_focus_outline": "3px",
+      "landscape_focused": false,
+      "settings_reachable": {
+        "focused_by_tab": true,
+        "rect": {
+          "navBottom": 543,
+          "itemTop": 514.09375,
+          "itemBottom": 541.9375,
+          "landscapeTop": 543,
+          "scrollTop": 107,
+          "scrollHeight": 600,
+          "clientHeight": 493
+        },
+        "inside_scrollport": true,
+        "no_overlap_landscape": true
+      }
+    },
+    "project_selector_keyboard": {
+      "status": "PASS",
+      "tab_from_mine_lands_on_selector": true,
+      "url_after_arrow": "http://127.0.0.1:36253/projects/pk/board",
+      "selector_text_after": "PipelineK · PK"
+    },
+    "back_navigation": {
+      "status": "PASS",
+      "url_after_back": "http://127.0.0.1:36253/projects/hod/board"
+    },
+    "activate_and_return": {
+      "status": "PASS",
+      "docs_url": "http://127.0.0.1:36253/projects/hod/board",
+      "docs_current": [
+        "docs"
+      ]
+    },
+    "actor_keyboard_and_reload": {
+      "status": "PASS",
+      "after_change": {
+        "stored": "Ane",
+        "value": "Ane",
+        "avatar": "AN",
+        "mineChip": "3"
+      },
+      "after_reload": {
+        "url": "http://127.0.0.1:36253/projects/hod/board",
+        "project": "Hodei Boards · HOD",
+        "actor": "Ane"
+      },
+      "first_tab_after_reload": {
+        "key": null,
+        "testid": "theme-toggle",
+        "label": "Switch to dark mode",
+        "tag": "button",
+        "outlineWidth": "2px",
+        "insideLandscape": false
+      }
+    },
+    "a11y_tree": {
+      "status": "NOT_RUN",
+      "detail": "Playwright accessibility snapshot is not a screen reader; real SR run is NOT_RUN in this environment.",
+      "landscape_in_snapshot": false,
+      "snapshot_present": false
+    },
+    "mobile_menu": {
+      "status": "PASS",
+      "button_text": "Menú",
+      "tab_lands_on_button": true,
+      "dialog_opened": true,
+      "focus_inside_drawer": true,
+      "dialog_closed_on_escape": true,
+      "focus_returned_to_button": true
+    },
+    "destinations_real_or_declared": {
+      "status": "PASS",
+      "checked": [
+        {
+          "key": "portfolio",
+          "href": "/projects/hod",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "library",
+          "href": "/projects/hod/library",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "mine",
+          "href": "/projects/hod/my-work",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "board",
+          "href": "/projects/hod/board",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "plan",
+          "href": "/projects/hod/milestones",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "feedback",
+          "href": "/projects/hod/board?needsFeedback=true",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "drafts",
+          "href": "/projects/hod/drafts",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "docs",
+          "href": "/projects/hod/documentation",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "adr",
+          "href": "/projects/hod/decisions",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "agents",
+          "href": "/projects/hod/agents",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "recipes",
+          "href": "/projects/hod/recipes",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "execution",
+          "href": "/projects/hod/execution",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "review",
+          "href": "/projects/hod/review",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "sync",
+          "href": "/projects/hod/sync",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "stats",
+          "href": "/projects/hod/statistics",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "archive",
+          "href": "/projects/hod/archived",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "settings",
+          "href": "/projects/hod/settings",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": false,
+          "declared_ok": true,
+          "ok": true
+        },
+        {
+          "key": "guide",
+          "href": "/projects/hod/guide",
+          "http_status": 200,
+          "route_not_found": false,
+          "declared_view": true,
+          "declared_ok": true,
+          "ok": true
+        }
+      ]
+    },
+    "legacy_routes_single": {
+      "status": "PASS",
+      "routes": [
+        {
+          "route": "/",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/board",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/tasks",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/milestones",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/documentation",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/decisions",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/statistics",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/settings",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/archived",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/my-work",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        },
+        {
+          "route": "/drafts",
+          "http_status": 200,
+          "route_not_found": false,
+          "ok": true
+        }
+      ],
+      "single_selector": {
+        "value": "__single__",
+        "text": "Hodei Boards · HOD",
+        "disabled": true,
+        "options": [
+          "Hodei Boards · HOD"
+        ]
+      }
+    },
+    "classic_fallback": {
+      "status": "PASS",
+      "classic_without_studio": true,
+      "studio_restored_by_toggle": true
+    }
+  },
+  "funcional": {
+    "cli_after_restart": {
+      "checked": 16,
+      "mismatches": [],
+      "tasks": [
+        {
+          "seed_key": "HOD-101",
+          "allocated_id": "HOD-101",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Validar el destino de cada propuesta",
+              "actual": "Validar el destino de cada propuesta",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Contratos"
+              ],
+              "actual": [
+                "Contratos"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "decision-1",
+                "doc-1"
+              ],
+              "actual": [
+                "decision-1",
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-102",
+          "allocated_id": "HOD-102",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Vincular la salida de pruebas al expediente",
+              "actual": "Vincular la salida de pruebas al expediente",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Integración"
+              ],
+              "actual": [
+                "Integración"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-103",
+          "allocated_id": "HOD-103",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Ajustar la navegación con teclado",
+              "actual": "Ajustar la navegación con teclado",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-104",
+          "allocated_id": "HOD-104",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Comparar cambios antes de confirmar",
+              "actual": "Comparar cambios antes de confirmar",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ada"
+              ],
+              "actual": [
+                "Ada"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Agentes"
+              ],
+              "actual": [
+                "Agentes"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-105",
+          "allocated_id": "HOD-105",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Recuperar el borrador al volver",
+              "actual": "Recuperar el borrador al volver",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-106",
+          "allocated_id": "HOD-106",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Reintentar solo los elementos pendientes",
+              "actual": "Reintentar solo los elementos pendientes",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Motor"
+              ],
+              "actual": [
+                "Motor"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-107",
+          "allocated_id": "HOD-107",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Verificar tareas con el mismo nombre",
+              "actual": "Verificar tareas con el mismo nombre",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Calidad"
+              ],
+              "actual": [
+                "Calidad"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-108",
+          "allocated_id": "HOD-108",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Documentar el traspaso entre agentes",
+              "actual": "Documentar el traspaso entre agentes",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Guía"
+              ],
+              "actual": [
+                "Guía"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-2"
+              ],
+              "actual": [
+                "doc-2"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-109",
+          "allocated_id": "HOD-109",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Mostrar el historial por revisión",
+              "actual": "Mostrar el historial por revisión",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Interfaz"
+              ],
+              "actual": [
+                "Interfaz"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-114",
+          "allocated_id": "DRAFT-1",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "draft_listing",
+              "expected": "DRAFT-1 Explorar una cola por equipo",
+              "actual": "found",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-115",
+          "allocated_id": "HOD-115",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Importar la versión antigua",
+              "actual": "Importar la versión antigua",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ane"
+              ],
+              "actual": [
+                "Ane"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Migración"
+              ],
+              "actual": [
+                "Migración"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": true,
+              "actual": true,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "HOD-116",
+          "allocated_id": "HOD-104.1",
+          "project_dir": "project-hod",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Comprobar el orden del diff",
+              "actual": "Comprobar el orden del diff",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Unai"
+              ],
+              "actual": [
+                "Unai"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Calidad"
+              ],
+              "actual": [
+                "Calidad"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": "HOD-104",
+              "actual": "HOD-104",
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [
+                "HOD-101"
+              ],
+              "actual": [
+                "HOD-101"
+              ],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "PK-101",
+          "allocated_id": "PK-101",
+          "project_dir": "project-pk",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Emitir la salida de Maven en directo",
+              "actual": "Emitir la salida de Maven en directo",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "En curso",
+              "actual": "En curso",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Mikel"
+              ],
+              "actual": [
+                "Mikel"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Consola"
+              ],
+              "actual": [
+                "Consola"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                false
+              ],
+              "actual": [
+                true,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "PK-102",
+          "allocated_id": "PK-102",
+          "project_dir": "project-pk",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Publicar resultados del pipeline",
+              "actual": "Publicar resultados del pipeline",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ada"
+              ],
+              "actual": [
+                "Ada"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Artefactos"
+              ],
+              "actual": [
+                "Artefactos"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "media",
+              "actual": "media",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "ND-101",
+          "allocated_id": "ND-101",
+          "project_dir": "project-nd",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Conservar el orden de los fotogramas",
+              "actual": "Conservar el orden de los fotogramas",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Pendiente",
+              "actual": "Pendiente",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Motion"
+              ],
+              "actual": [
+                "Motion"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "baja",
+              "actual": "baja",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                false,
+                false
+              ],
+              "actual": [
+                false,
+                false
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        },
+        {
+          "seed_key": "ND-102",
+          "allocated_id": "ND-102",
+          "project_dir": "project-nd",
+          "status": "PASS",
+          "fields": [
+            {
+              "field": "title",
+              "expected": "Exportar una escena a SVG",
+              "actual": "Exportar una escena a SVG",
+              "ok": true
+            },
+            {
+              "field": "status",
+              "expected": "Terminada",
+              "actual": "Terminada",
+              "ok": true
+            },
+            {
+              "field": "assignees",
+              "expected": [
+                "Ilargia"
+              ],
+              "actual": [
+                "Ilargia"
+              ],
+              "ok": true
+            },
+            {
+              "field": "labels",
+              "expected": [
+                "Dibujo"
+              ],
+              "actual": [
+                "Dibujo"
+              ],
+              "ok": true
+            },
+            {
+              "field": "prioridad",
+              "expected": "alta",
+              "actual": "alta",
+              "ok": true
+            },
+            {
+              "field": "parent",
+              "expected": null,
+              "actual": null,
+              "ok": true
+            },
+            {
+              "field": "dependencies",
+              "expected": [],
+              "actual": [],
+              "ok": true
+            },
+            {
+              "field": "documentation",
+              "expected": [
+                "doc-1"
+              ],
+              "actual": [
+                "doc-1"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_texts",
+              "expected": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "actual": [
+                "Confirmar el resultado al reabrir",
+                "Comprobar el caso de error"
+              ],
+              "ok": true
+            },
+            {
+              "field": "ac_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_texts",
+              "expected": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "actual": [
+                "Pruebas reproducibles",
+                "Revisión independiente"
+              ],
+              "ok": true
+            },
+            {
+              "field": "dod_checked",
+              "expected": [
+                true,
+                true
+              ],
+              "actual": [
+                true,
+                true
+              ],
+              "ok": true
+            },
+            {
+              "field": "archived",
+              "expected": false,
+              "actual": false,
+              "ok": true
+            }
+          ]
+        }
+      ]
+    },
+    "gui_opened_from_binary": true
+  },
+  "seguridad_regresion": {
+    "negative_forged_receipt": {
+      "detected": true,
+      "detail": "receipt_sha256 mismatch: stored=363d50ced7d3463b recomputed=c00e16d9496f7342"
+    },
+    "negative_substituted_reference": {
+      "detected": true,
+      "altered": [
+        "referencia/pantallas/board-1440.png: file sha 5ff6422a531f9952 != Visual.csv"
+      ]
+    },
+    "negative_destination_order": {
+      "same_order_detected": false,
+      "swapped_detected": true,
+      "detected": true
+    },
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "ok": true
+    }
+  },
+  "ux": {
+    "keyboard_journeys": {
+      "keyboard_menu_720": "PASS",
+      "project_selector_keyboard": "PASS",
+      "back_navigation": "PASS",
+      "activate_and_return": "PASS",
+      "actor_keyboard_and_reload": "PASS",
+      "a11y_tree": "NOT_RUN",
+      "mobile_menu": "PASS",
+      "destinations_real_or_declared": "PASS",
+      "legacy_routes_single": "PASS",
+      "classic_fallback": "PASS"
+    },
+    "screen_reader": "NOT_RUN",
+    "screen_reader_detail": "No real screen reader available in this environment; Playwright accessibility snapshot recorded under journeys.a11y_tree is not a SR pass."
+  },
+  "exceptions": [
+    "Revisiones count chip absent: no proposals API in the client yet (list endpoint arrives with R9-20); destination opens its declared view.",
+    "Desktop topbar (breadcrumb, search field, undo/redo, theme icon) is R9-03 scope and outside the delivered rail region; Ctrl+K search remains available in the frame.",
+    "Mobile closed topbar beyond the Menú button (Demo pill, search button, undo/redo/theme/settings icons) is R9-03 scope; delivered mobile region is the Menú glyph box plus the drawer journey.",
+    "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
+    "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
+    "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
+    "Pixel threshold vs immutable PNGs: the kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and candidate DOM rects match the prototype to the fraction, yet glyph-edge antialiasing coverage still differs between the candidate (React/Tailwind ancestors, grayscale AA after --disable-lcd-text, font-smoothing/features aligned) and the prototype DOM in the same browser, leaving 3.5-5.0% of rail pixels above the >32 threshold while edges stay <=3px and flat colors are exact. Declared rasterization exception for independent review (AC5)."
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "frame diverges from Studio or a journey failed; see visual cases, journeys and exceptions (harness integrity is separate)",
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "3457f521f6059b2387c92da5943f404f39a4f650dacdedfe0a61c3e216cf2e7b"
+}
