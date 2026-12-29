@@ -26,6 +26,25 @@ Retrocompatibility: candidate indexes published before HDB-303 carry
 no ``platforms`` snapshot. They are the linux/amd64 baseline and the
 guard lets them through (``legacy-no-platform-declaration``); every
 index published by the current lane declares its platforms.
+
+Trust boundary (HDB-303 review, F1): the guard enforces the policy
+stamped into the signed candidate index; it does not establish that
+the stamped declaration is true. The guard refuses ``stable`` for any
+platform whose stamped signed policy is not ``supported`` with a
+registered native test; the correctness of that stamped declaration
+is the signer's responsibility. Whoever holds the publisher signing
+root can stamp ``supported`` with a fabricated ``nativeTest`` claim
+and without any real proof, and the guard will accept it.
+``nativeTest`` is human-reviewable evidence, not a cryptographically
+verifiable runner attestation: the guard checks ``result == PASS``,
+a non-empty evidence reference and, when the caller supplies a repo
+root and the declared evidence is a repo-relative path, that the
+evidence file exists in the repo; it does not verify that the
+evidence came from a real native run on that platform. Evidence
+declared in a form that is not a repo-relative path (absolute path,
+URL, free text) is not existence-checked: that limit is declared
+here instead of forcing a check that cannot be resolved. Do not
+present the guard as a guarantee without this declaration.
 """
 
 import json
@@ -154,15 +173,44 @@ def snapshot_for(doc, platform_ids):
     return {"schema": PLATFORMS_SCHEMA, "entries": entries}
 
 
-def evaluate_stable_guard(snapshot):
+def _evidence_file_missing(evidence, repo_root):
+    """True only when repo-relative evidence is resolvable but absent.
+
+    Returns False (no objection) when no repo root is supplied or
+    when the evidence is not a repo-relative path: absolute paths,
+    URLs and free text cannot be resolved against a repo and are
+    not existence-checked (declared limit, see module docstring).
+    """
+    if repo_root is None:
+        return False
+    text = (evidence or "").strip()
+    if not text or "://" in text or any(ch.isspace() for ch in text):
+        return False
+    rel = Path(text)
+    if rel.is_absolute():
+        return False
+    root = Path(repo_root).resolve()
+    try:
+        candidate = (root / rel).resolve()
+        candidate.relative_to(root)
+    except (OSError, ValueError):
+        return True
+    return not candidate.is_file()
+
+
+def evaluate_stable_guard(snapshot, repo_root=None):
     """(allowed, reason, detail) for moving a candidate into ``stable``.
 
     A missing or empty snapshot is a pre-HDB-303 index (linux/amd64
     baseline) and passes. Otherwise every declared platform must be
     ``supported`` with a registered native test (``result == PASS``
-    and a non-empty evidence reference): experimental and
-    not-announced platforms, and supported platforms without that
-    proof, never reach stable (AC2).
+    and a non-empty evidence reference; when ``repo_root`` is given
+    and the evidence is a repo-relative path, the evidence file must
+    also exist in the repo). The guard refuses ``stable`` for any
+    platform whose stamped signed policy is not ``supported`` with a
+    registered native test (AC2); the correctness of that stamped
+    declaration is the signer's responsibility (see the trust
+    boundary in the module docstring).
     """
     if not snapshot or not snapshot.get("entries"):
         return True, REASON_LEGACY, "index carries no platform declaration (pre-HDB-303 baseline)"
@@ -171,7 +219,9 @@ def evaluate_stable_guard(snapshot):
         if entry.get("status") == "experimental":
             return False, REASON_EXPERIMENTAL, (
                 f"platform {entry.get('id')} is experimental (cross/no native "
-                "test): it may circulate in rc but never in stable"
+                "test): it may circulate in rc; the guard refuses it in "
+                "stable while its stamped signed policy is not supported "
+                "with a registered native test"
             )
     for entry in entries:
         if entry.get("status") == "not-announced":
@@ -190,6 +240,14 @@ def evaluate_stable_guard(snapshot):
             return False, REASON_NATIVE_TEST, (
                 f"platform {entry.get('id')} claims supported without a "
                 "registered green native test (result=PASS + evidence)"
+            )
+        if _evidence_file_missing(native_test.get("evidence"), repo_root):
+            return False, REASON_NATIVE_TEST, (
+                f"platform {entry.get('id')} claims supported but its "
+                f"registered evidence {native_test.get('evidence')!r} does "
+                "not exist in the repo; treating it as not supported "
+                "(stamped declaration correctness is the signer's "
+                "responsibility)"
             )
     declared = ",".join(e["id"] for e in entries)
     return True, "platforms-supported", f"all declared platforms supported with native test: {declared}"

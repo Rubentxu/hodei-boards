@@ -262,9 +262,13 @@ def check_stable_platform_guard(index):
 
     Evaluates the platform snapshot stamped into the signed index at
     publish time (HDB-303). Legacy indexes without a snapshot are
-    the linux/amd64 baseline and pass (see platform_guard).
+    the linux/amd64 baseline and pass (see platform_guard). The repo
+    root is supplied so declared repo-relative native-test evidence
+    must exist in this checkout before ``supported`` is accepted.
     """
-    allowed, reason, detail = evaluate_stable_guard(index.get("platforms"))
+    repo_root = Path(__file__).resolve().parent.parent
+    allowed, reason, detail = evaluate_stable_guard(
+        index.get("platforms"), repo_root=repo_root)
     if not allowed:
         raise ChannelError(reason, detail)
     return reason

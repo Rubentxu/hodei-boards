@@ -424,7 +424,7 @@ def main():
               proc.returncode == 0 and field(proc.stdout, "movement") == "revoke",
               (proc.stdout + proc.stderr).strip()[:350])
 
-        # --- HDB-303 platform guard: experimental never reaches stable ---
+        # --- HDB-303 platform guard: experimental refused in stable ---
         # seq 8: linux/arm64 experimental candidate may enter rc...
         digest_exp = publish_candidate(
             ctx, "0.4.0", publish_extra=["--platform-id", "linux/arm64"])

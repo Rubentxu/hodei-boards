@@ -89,22 +89,24 @@ def main():
             check(f"{pid}-no-native-test", e.get("nativeTest") is None)
 
         # --- Guard evaluation over stamped snapshots ---------------------
-        allowed, reason, _ = evaluate_stable_guard(snapshot_for(doc, ["linux/amd64"]))
+        allowed, reason, _ = evaluate_stable_guard(
+            snapshot_for(doc, ["linux/amd64"]), repo_root=REPO)
         check("guard-amd64-supported-passes", allowed, reason)
 
         allowed, reason, detail = evaluate_stable_guard(
-            snapshot_for(doc, ["linux/arm64"]))
+            snapshot_for(doc, ["linux/arm64"]), repo_root=REPO)
         check("guard-arm64-experimental-refused", not allowed
               and reason == "experimental-platform-stable-forbidden",
               f"{reason} {detail[:80]}")
 
         allowed, reason, _ = evaluate_stable_guard(
-            snapshot_for(doc, ["linux/amd64", "linux/arm64"]))
+            snapshot_for(doc, ["linux/amd64", "linux/arm64"]), repo_root=REPO)
         check("guard-mixed-experimental-refused", not allowed
               and reason == "experimental-platform-stable-forbidden", reason)
 
         for pid in ("macos/arm64", "windows/amd64"):
-            allowed, reason, _ = evaluate_stable_guard(snapshot_for(doc, [pid]))
+            allowed, reason, _ = evaluate_stable_guard(
+                snapshot_for(doc, [pid]), repo_root=REPO)
             check(f"guard-{pid}-refused", not allowed
                   and reason == "platform-not-announced-stable-forbidden", reason)
 
@@ -112,17 +114,42 @@ def main():
         flipped = copy.deepcopy(doc)
         arm = platform_by_id(flipped, "linux/arm64")
         arm["status"] = "supported"
-        allowed, reason, _ = evaluate_stable_guard(snapshot_for(flipped, ["linux/arm64"]))
+        allowed, reason, _ = evaluate_stable_guard(
+            snapshot_for(flipped, ["linux/arm64"]), repo_root=REPO)
         check("guard-supported-without-native-test-refused", not allowed
               and reason == "platform-native-test-missing", reason)
 
-        # Supported WITH a registered native test passes (simulated runner).
+        # Supported WITH a registered native test passes (simulated runner;
+        # the evidence file exists in the repo).
         arm["nativeTest"] = {
             "result": "PASS",
             "evidence": "compat/evidence/hdb-303/receipt.json",
         }
-        allowed, reason, _ = evaluate_stable_guard(snapshot_for(flipped, ["linux/arm64"]))
+        allowed, reason, _ = evaluate_stable_guard(
+            snapshot_for(flipped, ["linux/arm64"]), repo_root=REPO)
         check("guard-arm64-supported-with-native-test-passes", allowed, reason)
+
+        # Supported whose declared repo-relative evidence file is absent
+        # from the repo is treated as not supported (HDB-303 F3).
+        arm["nativeTest"] = {
+            "result": "PASS",
+            "evidence": "compat/evidence/hdb-303/does-not-exist.json",
+        }
+        allowed, reason, _ = evaluate_stable_guard(
+            snapshot_for(flipped, ["linux/arm64"]), repo_root=REPO)
+        check("guard-supported-missing-evidence-file-refused", not allowed
+              and reason == "platform-native-test-missing", reason)
+
+        # Documented limit: evidence that is not a resolvable repo path
+        # (free text here) is not existence-checked, only required
+        # non-empty; see the trust boundary in platform_guard.
+        arm["nativeTest"] = {
+            "result": "PASS",
+            "evidence": "external runner note (not a repo path)",
+        }
+        allowed, reason, _ = evaluate_stable_guard(
+            snapshot_for(flipped, ["linux/arm64"]), repo_root=REPO)
+        check("guard-nonrepo-evidence-not-existence-checked", allowed, reason)
 
         # Legacy indexes (pre-HDB-303, no snapshot) keep passing.
         for legacy in (None, {}, {"schema": "hdb303-platforms/1", "entries": []}):

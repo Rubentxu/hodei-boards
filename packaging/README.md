@@ -129,10 +129,29 @@ firmado de candidata (HDB-296). Decisiones de esta tarea:
   `scripts/promote_channel.py`, y la verificación de consumo en
   `scripts/verify_channel.py`) exige que las plataformas declaradas
   por la candidata sean todas `supported` con prueba nativa
-  registrada. Una plataforma `experimental` (o no anunciada, o
-  `supported` sin prueba) aborta antes de mover ninguna etiqueta;
-  en `rc` sí puede circular. Los índices anteriores a HDB-303 (sin
-  snapshot) son la baseline linux/amd64 y siguen pasando.
+  registrada. La guarda rechaza en stable toda plataforma cuya
+  política estampada firmada no sea `supported` con prueba
+  registrada (`experimental`, no anunciada o `supported` sin
+  prueba) y aborta antes de mover ninguna etiqueta; en `rc` sí
+  puede circular. Los índices anteriores a HDB-303 (sin snapshot)
+  son la baseline linux/amd64 y siguen pasando.
+- **Límite de confianza de la guarda:** la guarda aplica la política
+  estampada y firmada en el índice de candidata; rechaza en stable
+  toda plataforma cuya política estampada firmada no sea `supported`
+  con prueba registrada; la corrección de esa declaración es
+  responsabilidad del firmante. Quien posea la raíz de firma del
+  publicador puede declarar `supported` sin prueba real y la guarda
+  lo aceptará. `nativeTest` es evidencia revisable por humanos, no
+  una attestation de runner verificable criptográficamente: la
+  guarda comprueba `result == PASS`, una referencia de evidencia no
+  vacía y, si la ruta declarada es relativa al repo y el repo está
+  disponible, que el fichero de evidencia existe en el repo; no
+  comprueba que esa evidencia proceda de una ejecución nativa real
+  en esa plataforma. Si la evidencia declarada no es una ruta
+  relativa al repo (ruta absoluta, URL o texto libre), no se
+  comprueba su existencia: ese límite se declara aquí en vez de
+  forzar un chequeo no resoluble. Sin esta declaración, la guarda
+  no debe presentarse como garantía.
 - **Firma por plataforma:** no hay firma de producción para ninguna
   plataforma. En `linux/amd64` existe el carril efímero de ejercicio
   HDB-291/296/300 (cosign; clave fuera del repo, destruida tras el

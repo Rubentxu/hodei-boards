@@ -215,7 +215,8 @@ def check_stable_platforms(client, prefix, digest):
         raise VerifyChannelError("candidate-invalid", "candidate index has no layers")
     index_bytes = client.download_blob(index_repo, layers[0]["digest"])
     index = json.loads(index_bytes.decode("utf-8"))
-    allowed, reason, detail = evaluate_stable_guard(index.get("platforms"))
+    allowed, reason, detail = evaluate_stable_guard(
+        index.get("platforms"), repo_root=repo_root())
     if not allowed:
         raise VerifyChannelError(reason, detail)
     return reason

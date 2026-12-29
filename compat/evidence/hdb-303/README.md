@@ -18,3 +18,22 @@ La política por plataforma vive en
 [`packaging/platforms.json`](../../packaging/platforms.json); el
 manifiesto de imagen multi-arquitectura, en
 [`deploy/oci/multiarch.json`](../../deploy/oci/multiarch.json).
+
+## Límites heredados y de confianza (declarados)
+
+- **Confianza de la guarda (F1):** la guarda aplica la política
+  estampada y firmada en el índice de candidata; quien posea la
+  raíz de firma del publicador puede declarar `supported` sin
+  prueba real. `nativeTest` es evidencia revisable por humanos, no
+  una attestation de runner verificable criptográficamente. Texto
+  completo en «Límite de confianza de la guarda» de
+  [`packaging/README.md`](../../packaging/README.md) y en el
+  docstring de `scripts/platform_guard.py`.
+- **F2 (heredado de HDB-300, no corregido aquí):**
+  `scripts/promote_channel.py` no verifica la firma cosign del
+  índice de candidata antes de aplicar la guarda (solo exige que
+  exista la capa de firma y que los blobs referenciados estén en
+  el registro); la verificación criptográfica del índice la hace
+  el consumidor en `scripts/verify_channel.py` (vía
+  `scripts/verify_staging.py`). Corregirlo exige cablear la
+  clave/`pin` de staging en la CLI de promoción.

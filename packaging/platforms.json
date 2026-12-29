@@ -1,7 +1,7 @@
 {
   "schema": "hdb303-platforms/1",
   "task": "HDB-303",
-  "announcedDefinition": "Una plataforma solo se anuncia (status=supported) cuando tiene runner nativo y una prueba de instalacion, MCP, SDK y retirada en verde registrada en nativeTest. Un build cruzado o una ejecucion bajo QEMU nunca cuentan como prueba nativa: quedan en experimental y fuera de stable.",
+  "announcedDefinition": "Una plataforma solo se anuncia (status=supported) cuando tiene runner nativo y una prueba de instalacion, MCP, SDK y retirada en verde registrada en nativeTest. Un build cruzado o una ejecucion bajo QEMU nunca cuentan como prueba nativa: quedan en experimental; la guarda rechaza en stable toda plataforma cuya politica estampada firmada no sea supported con prueba registrada (la correccion de esa declaracion es responsabilidad del firmante).",
   "expansionPriority": [
     "linux/arm64",
     "macos/arm64",

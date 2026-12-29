@@ -131,11 +131,11 @@
     }
   ],
   "platformsManifest": "packaging/platforms.json",
-  "platformsManifestNote": "HDB-303: la política por plataforma (paquete, triple/glibc, estado soportada/experimental/no anunciada, requisito de firma y prueba nativa) vive en packaging/platforms.json y se estampa en el manifiesto de cada paquete y en el índice de candidata firmado (HDB-296/300). Una plataforma experimental nunca llega a stable (guarda en scripts/promote_channel.py y scripts/verify_channel.py).",
+  "platformsManifestNote": "HDB-303: la política por plataforma (paquete, triple/glibc, estado soportada/experimental/no anunciada, requisito de firma y prueba nativa) vive en packaging/platforms.json y se estampa en el manifiesto de cada paquete y en el índice de candidata firmado (HDB-296/300). La guarda rechaza en stable toda plataforma cuya política estampada firmada no sea supported con prueba registrada; la corrección de esa declaración es responsabilidad del firmante (guarda en scripts/promote_channel.py y scripts/verify_channel.py; límite de confianza en packaging/README.md).",
   "platformsNotOperated": [
     "kubernetes: solo helm lint/template en la evidencia HDB-36; helm install en un clúster real queda NOT_RUN con los comandos del operador en deploy/oci/README.md",
     "windows y macos: no ejecutados; sin afirmación de soporte",
-    "linux/arm64: experimental (HDB-303); sin runner nativo ni binario cruzado viable en el host de evidencia; fuera de stable"
+    "linux/arm64: experimental (HDB-303); sin runner nativo ni binario cruzado viable en el host de evidencia; la guarda rechaza en stable mientras su política estampada firmada no sea supported con prueba registrada"
   ],
   "publication": "Sin destino de registry/marketplace autorizado: publicación NOT_RUN; pasos documentados en deploy/oci/README.md"
 }
