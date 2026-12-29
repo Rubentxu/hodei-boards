@@ -57,8 +57,10 @@ use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 
 use hodei_boards::capabilities::{
-    coordination_announced_handlers, missing_coordination_handlers, missing_pilot_handlers,
-    pilot_announced_handlers, AnnouncedHandler, Surface,
+    coordination_announced_handlers, evaluate_webmcp_registration, missing_coordination_handlers,
+    missing_pilot_handlers, pilot_announced_handlers, validate_webmcp_create_title,
+    verify_webmcp_status_update, webmcp_announced_aliases, AnnouncedHandler, Surface,
+    WebMcpAvailability, WebMcpMutationOutcome,
 };
 use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
 use hodei_boards_backlog::claims::FileClaimStore;
@@ -1449,4 +1451,116 @@ fn coordination_unknown_tool_and_workspace_scope_stay_preserved() {
 
     fs::remove_dir_all(&root_a).ok();
     fs::remove_dir_all(&root_b).ok();
+}
+
+/// HDB-231 AC1 + AC2:
+/// - Three rejected WebMCP registrations yield zero availability and an
+///   accessible diagnostic; one partial rejection preserves two aliases
+///   and redacts sensitive tokens.
+/// - Blank `create_task` title fails without writing (verified by
+///   independent CLI read).
+/// - HTTP 200 returning the previous status does not confirm and never
+///   recommends an automatic retry.
+/// - A real status mutation over the local API that returns the new
+///   status confirms and agrees with an independent CLI read.
+#[tokio::test(flavor = "multi_thread")]
+async fn webmcp_registration_and_status_verification_hdb231() {
+    // AC1: 3 rejections -> availability 0 + accessible diagnostic.
+    let aliases = webmcp_announced_aliases();
+    assert_eq!(
+        aliases,
+        ["create_task", "search_tasks", "update_task_status"]
+    );
+    let all_rejected = evaluate_webmcp_registration(
+        &aliases,
+        &[
+            ("create_task", Err("refused")),
+            ("search_tasks", Err("refused")),
+            ("update_task_status", Err("refused")),
+        ],
+    );
+    assert_eq!(all_rejected.availability, WebMcpAvailability::Unavailable);
+    assert_eq!(all_rejected.available_count, 0);
+    assert!(all_rejected.registered.is_empty());
+    assert!(all_rejected
+        .diagnostic
+        .as_deref()
+        .is_some_and(|d| d.contains("0 of 3")));
+
+    // AC1: partial rejection preserves two aliases without leaking secrets.
+    let partial = evaluate_webmcp_registration(
+        &aliases,
+        &[
+            ("create_task", Err("Authorization: Bearer secret-xyz-123")),
+            ("search_tasks", Ok(())),
+            ("update_task_status", Ok(())),
+        ],
+    );
+    assert_eq!(partial.availability, WebMcpAvailability::Partial);
+    assert_eq!(partial.available_count, 2);
+    assert_eq!(partial.registered, ["search_tasks", "update_task_status"]);
+    let partial_diag = partial.diagnostic.expect("partial diagnostic");
+    assert!(!partial_diag.contains("secret-xyz-123"), "{partial_diag}");
+    assert!(partial_diag.contains("[redacted]"), "{partial_diag}");
+
+    // Real fixture + local API + independent CLI verification.
+    let root = temporary("hdb231");
+    write_project(&root);
+    let destination = write_task(&root, "TASK-1", "Alpha");
+    let before_rev = sha256_hex(&fs::read(&destination).expect("read destination"));
+    let address = start_server(&root).await;
+
+    let initial = cli_list_map(&root, &["task", "list", "--json"]);
+    assert_eq!(initial.len(), 1);
+    assert_eq!(initial["TASK-1"], "To Do");
+
+    // AC2a: blank create fails validation and does not write.
+    assert_eq!(
+        validate_webmcp_create_title(" "),
+        Err("Tool input requires a non-empty \"title\" string.")
+    );
+    let after_blank = cli_list_map(&root, &["task", "list", "--json"]);
+    assert_eq!(after_blank, initial);
+
+    // AC2b: HTTP 200 with previous status does not confirm or auto-retry.
+    let stale = verify_webmcp_status_update(
+        "TASK-1",
+        "Done",
+        Some("To Do"),
+        200,
+        Some("To Do"),
+        Some(&before_rev),
+        Some(&before_rev),
+    );
+    assert!(!stale.confirmed);
+    assert_eq!(stale.outcome, WebMcpMutationOutcome::UnconfirmedStaleState);
+    assert!(!stale.retry_recommended);
+
+    // AC2c: real mutation returning "Done" confirms and matches CLI read.
+    let (status, body) = http(
+        address,
+        "PUT",
+        "/api/tasks/TASK-1",
+        Some(r#"{"status":"Done"}"#),
+    );
+    assert_eq!(status, 200, "{body}");
+    let payload: Value = serde_json::from_str(&body).expect("update json");
+    let returned_status = payload["status"].as_str();
+    let confirmed = verify_webmcp_status_update(
+        "TASK-1",
+        "Done",
+        Some("To Do"),
+        status,
+        returned_status,
+        None,
+        None,
+    );
+    assert!(confirmed.confirmed, "{confirmed:?}");
+    assert_eq!(confirmed.outcome, WebMcpMutationOutcome::Confirmed);
+    assert!(!confirmed.retry_recommended);
+
+    let after_done = cli_list_map(&root, &["task", "list", "--json"]);
+    assert_eq!(after_done["TASK-1"], "Done");
+
+    fs::remove_dir_all(&root).ok();
 }

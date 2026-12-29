@@ -624,6 +624,429 @@ pub fn missing_coordination_handlers(
         .collect()
 }
 
+/// Maximum length of a sanitized WebMCP diagnostic error snippet.
+const WEBMCP_MAX_ERROR_LEN: usize = 160;
+
+/// Every WebMCP tool alias announced by the live catalog, sorted
+/// deterministically (HDB-231).
+#[must_use]
+pub fn webmcp_announced_aliases() -> Vec<&'static str> {
+    let mut aliases: Vec<&'static str> = catalog()
+        .iter()
+        .filter_map(|capability| capability.webmcp_tool)
+        .collect();
+    aliases.sort_unstable();
+    aliases.dedup();
+    aliases
+}
+
+/// Aggregate availability of WebMCP tools after registration (HDB-231).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebMcpAvailability {
+    /// Every attempted alias registered successfully.
+    Available,
+    /// At least one alias registered and at least one was rejected.
+    Partial,
+    /// Zero aliases registered (all rejected or none attempted).
+    Unavailable,
+}
+
+impl WebMcpAvailability {
+    /// Stable availability name used in diagnostic documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Available => "available",
+            Self::Partial => "partial",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// One rejected WebMCP tool registration, with a sanitized message
+/// that never exposes secrets, tokens, or credentials (HDB-231).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebMcpRegistrationFailure {
+    /// Tool alias whose registration failed.
+    pub alias: String,
+    /// Stable machine-readable rejection code.
+    pub code: String,
+    /// Sanitized diagnostic text without sensitive content.
+    pub message: String,
+}
+
+/// Structured outcome of attempting to register WebMCP tools (HDB-231).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebMcpRegistrationReport {
+    /// Tool aliases attempted, in attempt order.
+    pub attempted: Vec<String>,
+    /// Tool aliases actually registered and available to call.
+    pub registered: Vec<String>,
+    /// Rejected tool aliases and sanitized reasons.
+    pub rejected: Vec<WebMcpRegistrationFailure>,
+    /// Aggregate availability (`available`, `partial`, or `unavailable`).
+    pub availability: WebMcpAvailability,
+    /// Number of registered (available) aliases.
+    pub available_count: usize,
+    /// Accessible plain-text diagnostic when any registration failed or
+    /// availability is zero; `None` when every attempted alias succeeded.
+    pub diagnostic: Option<String>,
+}
+
+impl WebMcpRegistrationReport {
+    /// Whether at least one WebMCP tool alias is available.
+    #[must_use]
+    pub const fn is_available(&self) -> bool {
+        self.available_count > 0
+    }
+
+    /// Serializes this registration report as a versioned JSON document.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "schemaVersion": CATALOG_SCHEMA_VERSION,
+            "kind": "webmcp-registration-report",
+            "availability": self.availability.as_str(),
+            "availableCount": self.available_count,
+            "attempted": self.attempted,
+            "registered": self.registered,
+            "rejected": self.rejected.iter().map(|failure| json!({
+                "alias": failure.alias,
+                "code": failure.code,
+                "message": failure.message,
+            })).collect::<Vec<_>>(),
+            "diagnostic": self.diagnostic,
+        })
+    }
+}
+
+/// Sanitizes a WebMCP registration error message so diagnostics never
+/// leak tokens, passwords, API keys, cookies, or control characters.
+#[must_use]
+pub fn sanitize_webmcp_error(raw: &str) -> String {
+    let single_line: String = raw
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let trimmed = single_line.trim();
+    if trimmed.is_empty() {
+        return "registration rejected".to_string();
+    }
+
+    let mut sanitized_tokens = Vec::new();
+    let mut redact_next = false;
+    for token in trimmed.split_whitespace() {
+        if redact_next {
+            sanitized_tokens.push("[redacted]".to_string());
+            redact_next = false;
+            continue;
+        }
+        let lower = token.to_ascii_lowercase();
+        if lower == "bearer" || lower == "basic" {
+            sanitized_tokens.push(token.to_string());
+            redact_next = true;
+            continue;
+        }
+        if let Some((key, _)) = token.split_once('=') {
+            let key_lower = key.to_ascii_lowercase();
+            if is_sensitive_key(&key_lower) {
+                sanitized_tokens.push(format!("{key}=[redacted]"));
+                continue;
+            }
+        }
+        if let Some((key, _)) = token.split_once(':') {
+            let key_lower = key.to_ascii_lowercase();
+            if is_sensitive_key(&key_lower) {
+                sanitized_tokens.push(format!("{key}:[redacted]"));
+                continue;
+            }
+        }
+        if lower.starts_with("sk-") && token.len() > 8 {
+            sanitized_tokens.push("[redacted]".to_string());
+            continue;
+        }
+        sanitized_tokens.push(token.to_string());
+    }
+
+    let joined = sanitized_tokens.join(" ");
+    if joined.chars().count() <= WEBMCP_MAX_ERROR_LEN {
+        joined
+    } else {
+        let mut truncated: String = joined.chars().take(WEBMCP_MAX_ERROR_LEN - 3).collect();
+        truncated.push_str("...");
+        truncated
+    }
+}
+
+fn is_sensitive_key(key_lower: &str) -> bool {
+    matches!(
+        key_lower,
+        "token"
+            | "access_token"
+            | "refresh_token"
+            | "api_key"
+            | "apikey"
+            | "authorization"
+            | "password"
+            | "passwd"
+            | "secret"
+            | "cookie"
+            | "set-cookie"
+            | "x-api-key"
+    )
+}
+
+/// Evaluates WebMCP tool registration outcomes and produces an explicit
+/// availability report with an accessible diagnostic on any rejection.
+///
+/// Missing outcomes for attempted aliases are treated as rejections
+/// (`no-registration-outcome`) so silent skips never report availability.
+#[must_use]
+pub fn evaluate_webmcp_registration(
+    attempted: &[&str],
+    outcomes: &[(&str, Result<(), &str>)],
+) -> WebMcpRegistrationReport {
+    let mut seen = std::collections::HashSet::new();
+    let mut attempted_list = Vec::new();
+    let mut registered = Vec::new();
+    let mut rejected = Vec::new();
+
+    let outcome_map: std::collections::HashMap<&str, Result<(), &str>> =
+        outcomes.iter().copied().collect();
+
+    for &alias in attempted {
+        if !seen.insert(alias) {
+            continue;
+        }
+        attempted_list.push(alias.to_string());
+        match outcome_map.get(alias).copied() {
+            Some(Ok(())) => registered.push(alias.to_string()),
+            Some(Err(reason)) => rejected.push(WebMcpRegistrationFailure {
+                alias: alias.to_string(),
+                code: "registration-rejected".to_string(),
+                message: sanitize_webmcp_error(reason),
+            }),
+            None => rejected.push(WebMcpRegistrationFailure {
+                alias: alias.to_string(),
+                code: "no-registration-outcome".to_string(),
+                message: "no registration outcome recorded".to_string(),
+            }),
+        }
+    }
+
+    let available_count = registered.len();
+    let availability = if available_count == 0 {
+        WebMcpAvailability::Unavailable
+    } else if !rejected.is_empty() {
+        WebMcpAvailability::Partial
+    } else {
+        WebMcpAvailability::Available
+    };
+
+    let diagnostic = if attempted_list.is_empty() {
+        Some("WebMCP unavailable (0 of 0 tools registered).".to_string())
+    } else if rejected.is_empty() {
+        None
+    } else {
+        let rejected_summary = rejected
+            .iter()
+            .map(|failure| format!("{} ({}: {})", failure.alias, failure.code, failure.message))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if available_count == 0 {
+            Some(format!(
+                "WebMCP unavailable (0 of {} tools registered). Rejected: {}.",
+                attempted_list.len(),
+                rejected_summary
+            ))
+        } else {
+            Some(format!(
+                "WebMCP partially available ({} of {} tools registered). Available: {}. Rejected: {}.",
+                available_count,
+                attempted_list.len(),
+                registered.join(", "),
+                rejected_summary
+            ))
+        }
+    };
+
+    WebMcpRegistrationReport {
+        attempted: attempted_list,
+        registered,
+        rejected,
+        availability,
+        available_count,
+        diagnostic,
+    }
+}
+
+/// Validates the `title` field for WebMCP `create_task` before issuing
+/// any write request. Blank or whitespace-only titles fail without
+/// writing (HDB-231).
+pub fn validate_webmcp_create_title(title: &str) -> Result<String, &'static str> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err("Tool input requires a non-empty \"title\" string.");
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Verification verdict for a WebMCP `update_task_status` call (HDB-231).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebMcpMutationOutcome {
+    /// HTTP 2xx returned the requested status (and matching revision
+    /// when an expected revision was supplied).
+    Confirmed,
+    /// HTTP 2xx returned a status other than the requested one (for
+    /// example the previous status). Must never be reported as confirmed.
+    UnconfirmedStaleState,
+    /// HTTP 2xx returned the requested status, but the revision did not
+    /// match the expected revision.
+    UnconfirmedRevisionMismatch,
+    /// Server rejected the request with a non-2xx HTTP status.
+    Rejected,
+}
+
+impl WebMcpMutationOutcome {
+    /// Stable outcome name used in diagnostic documents.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Confirmed => "confirmed",
+            Self::UnconfirmedStaleState => "unconfirmed-stale-state",
+            Self::UnconfirmedRevisionMismatch => "unconfirmed-revision-mismatch",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+/// Verification result for a WebMCP `update_task_status` response.
+///
+/// Mutations are never retried automatically (`retry_recommended` is
+/// always `false`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebMcpStatusVerification {
+    /// Identifier of the task being updated.
+    pub task_id: String,
+    /// Status requested by the caller.
+    pub requested_status: String,
+    /// Status known before the call, when supplied.
+    pub previous_status: Option<String>,
+    /// Status returned by the HTTP response, when present.
+    pub returned_status: Option<String>,
+    /// HTTP status code returned by the transport.
+    pub http_status: u16,
+    /// Revision expected after the call, when supplied.
+    pub expected_revision: Option<String>,
+    /// Revision returned by the server, when present.
+    pub returned_revision: Option<String>,
+    /// Verification verdict.
+    pub outcome: WebMcpMutationOutcome,
+    /// Whether the requested status change is confirmed.
+    pub confirmed: bool,
+    /// Always `false`: mutating calls are never auto-retried.
+    pub retry_recommended: bool,
+    /// Accessible diagnostic explaining the verdict.
+    pub diagnostic: String,
+}
+
+impl WebMcpStatusVerification {
+    /// Serializes this verification result as a JSON document.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "schemaVersion": CATALOG_SCHEMA_VERSION,
+            "kind": "webmcp-status-verification",
+            "taskId": self.task_id,
+            "requestedStatus": self.requested_status,
+            "previousStatus": self.previous_status,
+            "returnedStatus": self.returned_status,
+            "httpStatus": self.http_status,
+            "expectedRevision": self.expected_revision,
+            "returnedRevision": self.returned_revision,
+            "outcome": self.outcome.as_str(),
+            "confirmed": self.confirmed,
+            "retryRecommended": self.retry_recommended,
+            "diagnostic": self.diagnostic,
+        })
+    }
+}
+
+/// Verifies a WebMCP `update_task_status` HTTP response against the
+/// requested status and optional expected revision (HDB-231).
+///
+/// An HTTP 200 response that still returns the previous (or mismatched)
+/// status never confirms the mutation and never schedules an automatic
+/// retry.
+#[must_use]
+pub fn verify_webmcp_status_update(
+    task_id: &str,
+    requested_status: &str,
+    previous_status: Option<&str>,
+    http_status: u16,
+    returned_status: Option<&str>,
+    expected_revision: Option<&str>,
+    returned_revision: Option<&str>,
+) -> WebMcpStatusVerification {
+    let (outcome, confirmed, diagnostic) = if !(200..300).contains(&http_status) {
+        (
+            WebMcpMutationOutcome::Rejected,
+            false,
+            format!(
+                "Status update for {task_id} was rejected (HTTP {http_status}); requested \"{requested_status}\". Not retried automatically."
+            ),
+        )
+    } else if returned_status != Some(requested_status) {
+        let seen = returned_status.unwrap_or("<missing>");
+        (
+            WebMcpMutationOutcome::UnconfirmedStaleState,
+            false,
+            format!(
+                "Status update for {task_id} is unconfirmed: HTTP {http_status} returned status \"{seen}\" instead of \"{requested_status}\". Verify independently; not retried automatically."
+            ),
+        )
+    } else if let Some(expected) = expected_revision {
+        if returned_revision != Some(expected) {
+            let seen = returned_revision.unwrap_or("<missing>");
+            (
+                WebMcpMutationOutcome::UnconfirmedRevisionMismatch,
+                false,
+                format!(
+                    "Status update for {task_id} is unconfirmed: revision mismatch (expected {expected}, got {seen}). Verify independently; not retried automatically."
+                ),
+            )
+        } else {
+            (
+                WebMcpMutationOutcome::Confirmed,
+                true,
+                format!(
+                    "Status update for {task_id} confirmed as \"{requested_status}\" at revision {expected}."
+                ),
+            )
+        }
+    } else {
+        (
+            WebMcpMutationOutcome::Confirmed,
+            true,
+            format!("Status update for {task_id} confirmed as \"{requested_status}\"."),
+        )
+    };
+
+    WebMcpStatusVerification {
+        task_id: task_id.to_string(),
+        requested_status: requested_status.to_string(),
+        previous_status: previous_status.map(str::to_string),
+        returned_status: returned_status.map(str::to_string),
+        http_status,
+        expected_revision: expected_revision.map(str::to_string),
+        returned_revision: returned_revision.map(str::to_string),
+        outcome,
+        confirmed,
+        retry_recommended: false,
+        diagnostic,
+    }
+}
+
 /// Every MCP tool of the pinned catalog, mapped to its capability.
 /// Declared tools (the pilots `task_list`/`task_edit` in
 /// [`PILOT_CAPABILITIES`] and the coordination tools in
@@ -2251,5 +2674,145 @@ mod tests {
             "{}",
             missing[0].label()
         );
+    }
+
+    #[test]
+    fn webmcp_all_three_rejected_yields_zero_availability_and_accessible_diagnostic() {
+        let aliases = webmcp_announced_aliases();
+        assert_eq!(
+            aliases,
+            ["create_task", "search_tasks", "update_task_status"]
+        );
+        let outcomes = [
+            ("create_task", Err("modelContext denied")),
+            ("search_tasks", Err("modelContext denied")),
+            ("update_task_status", Err("modelContext denied")),
+        ];
+        let report = evaluate_webmcp_registration(&aliases, &outcomes);
+        assert_eq!(report.availability, WebMcpAvailability::Unavailable);
+        assert_eq!(report.available_count, 0);
+        assert!(!report.is_available());
+        assert!(report.registered.is_empty());
+        assert_eq!(report.rejected.len(), 3);
+        let diagnostic = report
+            .diagnostic
+            .as_deref()
+            .expect("accessible diagnostic required");
+        assert!(diagnostic.contains("0 of 3"), "{diagnostic}");
+        for alias in aliases {
+            assert!(diagnostic.contains(alias), "{alias} missing in {diagnostic}");
+        }
+        let json = report.to_json();
+        assert_eq!(json["availability"], json!("unavailable"));
+        assert_eq!(json["availableCount"], json!(0));
+    }
+
+    #[test]
+    fn webmcp_partial_rejection_preserves_two_aliases_and_redacts_secrets() {
+        let aliases = webmcp_announced_aliases();
+        let outcomes = [
+            (
+                "create_task",
+                Err("Authorization: Bearer super-secret-token-999 api_key=abc123\nfailed"),
+            ),
+            ("search_tasks", Ok(())),
+            ("update_task_status", Ok(())),
+        ];
+        let report = evaluate_webmcp_registration(&aliases, &outcomes);
+        assert_eq!(report.availability, WebMcpAvailability::Partial);
+        assert_eq!(report.available_count, 2);
+        assert!(report.is_available());
+        assert_eq!(report.registered, ["search_tasks", "update_task_status"]);
+        assert_eq!(report.rejected.len(), 1);
+        assert_eq!(report.rejected[0].alias, "create_task");
+        let diagnostic = report.diagnostic.expect("partial diagnostic required");
+        assert!(diagnostic.contains("2 of 3"), "{diagnostic}");
+        assert!(diagnostic.contains("search_tasks"), "{diagnostic}");
+        assert!(diagnostic.contains("update_task_status"), "{diagnostic}");
+        assert!(!diagnostic.contains("super-secret-token-999"), "{diagnostic}");
+        assert!(!diagnostic.contains("abc123"), "{diagnostic}");
+        assert!(diagnostic.contains("[redacted]"), "{diagnostic}");
+    }
+
+    #[test]
+    fn webmcp_unreported_alias_counts_as_rejected() {
+        let aliases = ["create_task", "search_tasks", "update_task_status"];
+        let outcomes = [("search_tasks", Ok(())), ("update_task_status", Ok(()))];
+        let report = evaluate_webmcp_registration(&aliases, &outcomes);
+        assert_eq!(report.availability, WebMcpAvailability::Partial);
+        assert_eq!(report.available_count, 2);
+        assert_eq!(report.rejected.len(), 1);
+        assert_eq!(report.rejected[0].alias, "create_task");
+        assert_eq!(report.rejected[0].code, "no-registration-outcome");
+    }
+
+    #[test]
+    fn webmcp_http_200_with_previous_status_does_not_confirm_or_retry() {
+        let verification = verify_webmcp_status_update(
+            "QA-1",
+            "Done",
+            Some("To Do"),
+            200,
+            Some("To Do"),
+            None,
+            None,
+        );
+        assert!(!verification.confirmed);
+        assert_eq!(
+            verification.outcome,
+            WebMcpMutationOutcome::UnconfirmedStaleState
+        );
+        assert!(!verification.retry_recommended);
+        assert!(verification.diagnostic.contains("QA-1"));
+        assert!(verification.diagnostic.contains("To Do"));
+        assert!(verification.diagnostic.contains("Done"));
+        assert_eq!(verification.to_json()["confirmed"], json!(false));
+        assert_eq!(verification.to_json()["retryRecommended"], json!(false));
+    }
+
+    #[test]
+    fn webmcp_http_200_with_matching_status_and_revision_confirms() {
+        let verification = verify_webmcp_status_update(
+            "QA-1",
+            "Done",
+            Some("To Do"),
+            200,
+            Some("Done"),
+            Some("rev-2"),
+            Some("rev-2"),
+        );
+        assert!(verification.confirmed);
+        assert_eq!(verification.outcome, WebMcpMutationOutcome::Confirmed);
+        assert!(!verification.retry_recommended);
+    }
+
+    #[test]
+    fn webmcp_http_200_with_revision_mismatch_does_not_confirm() {
+        let verification = verify_webmcp_status_update(
+            "QA-1",
+            "Done",
+            Some("To Do"),
+            200,
+            Some("Done"),
+            Some("rev-2"),
+            Some("rev-1"),
+        );
+        assert!(!verification.confirmed);
+        assert_eq!(
+            verification.outcome,
+            WebMcpMutationOutcome::UnconfirmedRevisionMismatch
+        );
+        assert!(!verification.retry_recommended);
+    }
+
+    #[test]
+    fn webmcp_blank_title_is_rejected_without_writing() {
+        for blank in ["", " ", "   ", "\t\n"] {
+            assert_eq!(
+                validate_webmcp_create_title(blank),
+                Err("Tool input requires a non-empty \"title\" string.")
+            );
+        }
+        assert_eq!(validate_webmcp_create_title("  QA  "), Ok("QA".to_string()));
     }
 }
