@@ -1,0 +1,72 @@
+{
+  "calls": 1,
+  "checks": {
+    "callsMatch": true,
+    "exitSuccess": true,
+    "noLeftoverContainers": true,
+    "outputMatches": true,
+    "outputSha256Matches": true,
+    "outputWithinLimit": true,
+    "pythonVersionMatches": true
+  },
+  "cleanup": {
+    "leftoverContainers": 0,
+    "leftoverIds": []
+  },
+  "component": "code-mode-executor",
+  "environment": {
+    "binaryPresent": true,
+    "image": "docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+    "imagePresent": true,
+    "imageVerified": true,
+    "minimumPodmanVersion": "4.0.0",
+    "pinnedDigest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+    "podman": "podman",
+    "podmanVersion": "6.2.1",
+    "ready": true,
+    "reasons": [],
+    "rootless": true
+  },
+  "exitCode": 0,
+  "image": "docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+  "inputBytes": 1435,
+  "limits": {
+    "cpuMillicores": 500,
+    "maxInputBytes": 8388608,
+    "maxOutputBytes": 1048576,
+    "memoryBytes": 268435456,
+    "wallSeconds": 10
+  },
+  "negativeProbes": [
+    {
+      "probe": "runtime_missing",
+      "ready": false,
+      "reasons": [
+        "podman_missing"
+      ]
+    },
+    {
+      "probe": "wrong_digest",
+      "ready": false,
+      "reasons": [
+        "image_missing"
+      ]
+    }
+  ],
+  "output": {
+    "count": 2,
+    "ids": [
+      "SYN-2",
+      "SYN-3"
+    ]
+  },
+  "outputBytes": 36,
+  "outputSha256": "a9c77b23ef5adc6495a88ee5be8a583ff2ca9693604e4d6b2b0101d196842e29",
+  "pinnedDigest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+  "pythonVersionInImage": "3.12.16",
+  "runPerformed": true,
+  "schemaVersion": 1,
+  "sessionLabel": "hdb282-fd4aa017a4cf",
+  "task": "HDB-282",
+  "verdict": "PASS"
+}
