@@ -10575,7 +10575,12 @@ async fn get_decision(
         {
             let mut body = decision_full_json(&decision);
             if let Some(map) = body.as_object_mut() {
-                if let Ok(chain) = store.supersession_chain(&decision) {
+                if let Ok(chain) = store.supersession_chain_where(&decision, |candidate| {
+                    state.hosted_can_read_decision(&context, candidate)
+                        && hosted_canonical_decision_allows(
+                            &state, &context, &project, candidate, false,
+                        )
+                }) {
                     let encoded: Vec<Value> = chain
                         .into_iter()
                         .map(|link| {

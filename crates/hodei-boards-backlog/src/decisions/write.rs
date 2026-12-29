@@ -355,10 +355,27 @@ impl DecisionStore {
         &self,
         decision: &Decision,
     ) -> Result<Vec<DecisionChainLink>, DecisionError> {
+        self.supersession_chain_where(decision, |_| true)
+    }
+
+    /// Walks the forward supersession chain starting at `decision`, stopping
+    /// at the first link rejected by `allow` so unauthorized records never
+    /// leak their metadata into the chain.
+    pub fn supersession_chain_where<F>(
+        &self,
+        decision: &Decision,
+        mut allow: F,
+    ) -> Result<Vec<DecisionChainLink>, DecisionError>
+    where
+        F: FnMut(&Decision) -> bool,
+    {
         let mut chain = Vec::new();
         let mut visited = std::collections::HashSet::new();
         let mut current = decision.clone();
         loop {
+            if !allow(&current) {
+                break;
+            }
             let key = decision_id_key(&current.id).unwrap_or_else(|| current.id.to_lowercase());
             if !visited.insert(key) {
                 break;

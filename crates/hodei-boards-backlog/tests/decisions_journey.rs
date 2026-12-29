@@ -596,6 +596,14 @@ fn accept_reject_and_supersede_preserve_chain_and_reason() {
     assert_eq!(chain[1].id, "decision-3");
     assert_eq!(chain[1].status, "accepted");
 
+    // Authorization filter stops the chain at the first inaccessible link
+    // without leaking its id, title, status, resolution_reason, or archived flag.
+    let filtered_chain = store
+        .supersession_chain_where(&superseded, |candidate| candidate.id != "decision-3")
+        .expect("resolve filtered supersession chain");
+    assert_eq!(filtered_chain.len(), 1);
+    assert_eq!(filtered_chain[0].id, "decision-1");
+
     let statuses = store.configured_statuses();
     let json_view = hodei_boards_backlog::decisions::render_decision_view_json_with_chain(
         &superseded,
