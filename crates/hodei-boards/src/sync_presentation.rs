@@ -174,6 +174,7 @@
 //! assert_eq!(presentation.headline_state().as_str(), "confirmed_by_receipt");
 //! ```
 
+use hodei_boards_core::{ItemReceipt, PushPublication, PushRefState};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -630,6 +631,533 @@ pub fn enrich_apply_value(value: &Value) -> Value {
         );
     }
     enriched
+}
+
+/// Policy summary extracted honestly from a `sync_changes` report
+/// (HDB-249 / S17).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPolicyView {
+    /// Mode name (`manual`, `assisted`, `automatic`, `offline`, etc.).
+    pub mode: String,
+    /// Invocation kind when reported (`explicit`, `automatic`, etc.).
+    pub invocation: Option<String>,
+    /// Whether this run was a dry run (no writes).
+    pub dry_run: bool,
+    /// Whether outcomes are provisional (for example offline mode).
+    pub provisional: bool,
+    /// Whether the source policy allowed publishing.
+    pub source_allows_publish: bool,
+    /// Explicit allow-list entries for assisted mode.
+    pub allow_list: Vec<String>,
+    /// Whether accepting criteria was explicitly authorized.
+    pub accept_criteria_authorized: bool,
+    /// Whether deleting tasks was explicitly authorized.
+    pub delete_authorized: bool,
+    /// Whether changing acceptance criteria was explicitly authorized.
+    pub change_criteria_authorized: bool,
+}
+
+impl SyncPolicyView {
+    /// Derives the policy view from a `sync_changes` report JSON value.
+    #[must_use]
+    pub fn from_report(report: &Value) -> Self {
+        let mode = report
+            .get("mode")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string();
+        let invocation = report
+            .get("invocation")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        let dry_run = report
+            .get("dryRun")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let provisional = report
+            .get("provisional")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let source_allows_publish = report
+            .get("sourceAllowsPublish")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let allow_list = report
+            .get("allowList")
+            .and_then(Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let decisions = report.get("decisions");
+        let decision_flag = |key: &str| {
+            decisions
+                .and_then(|d| d.get(key))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        };
+        Self {
+            mode,
+            invocation,
+            dry_run,
+            provisional,
+            source_allows_publish,
+            allow_list,
+            accept_criteria_authorized: decision_flag("acceptCriteria"),
+            delete_authorized: decision_flag("delete"),
+            change_criteria_authorized: decision_flag("changeCriteria"),
+        }
+    }
+
+    /// Whether the policy permits automatic local publication.
+    ///
+    /// Even when this returns `true`, a local write never confirms
+    /// remotely without an explicit remote receipt.
+    #[must_use]
+    pub fn allows_automatic_confirmation(&self) -> bool {
+        !self.dry_run
+            && !self.provisional
+            && self.source_allows_publish
+            && !matches!(self.mode.as_str(), "offline" | "manual" | "unknown")
+    }
+}
+
+/// Per-field conflict detail preserving both local and remote
+/// versions alongside the common base (HDB-249 / S17).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldConflictView {
+    /// Conflicting field name.
+    pub field: String,
+    /// Conflict classification (`value-diverged`, etc.).
+    pub kind: String,
+    /// Common base value, if present.
+    pub base: Option<Value>,
+    /// Local candidate value preserved during conflict.
+    pub local: Option<Value>,
+    /// Remote/current value preserved during conflict.
+    pub remote: Option<Value>,
+}
+
+/// Real queue entry for one task combining presentation state,
+/// revision, local/remote receipt evidence, and per-field conflicts
+/// (HDB-249 / S17).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncQueueEntry {
+    /// Task identifier.
+    pub task_id: String,
+    /// Honest four-state presentation state.
+    pub state: SyncItemState,
+    /// Use-case outcome (`applied`, `converged`, `conflicted`, etc.).
+    pub outcome: Option<String>,
+    /// Sync disposition (`publish`, `conflict-retained`, etc.).
+    pub disposition: Option<String>,
+    /// Human/machine reason reported by the use case.
+    pub reason: Option<String>,
+    /// Current revision reported for the task, when known.
+    pub current_revision: Option<String>,
+    /// Staged sequence number from the replica, when known.
+    pub staged_sequence: Option<u64>,
+    /// Confirming local receipt identifier, if any.
+    pub local_receipt_id: Option<String>,
+    /// Resulting revision from the confirming local receipt, if any.
+    pub local_resulting_revision: Option<String>,
+    /// Confirming remote receipt identifier, if any.
+    pub remote_receipt_id: Option<String>,
+    /// Resulting revision from the confirming remote receipt, if any.
+    pub remote_resulting_revision: Option<String>,
+    /// Whether the conflicting candidate was preserved in the sidecar store.
+    pub preserved_candidate: bool,
+    /// Specific grants missing for this item.
+    pub missing_authority: Vec<String>,
+    /// Sensitive decisions detected in this item.
+    pub sensitive_decisions: Vec<String>,
+    /// Per-field conflicts retaining both versions.
+    pub conflicts: Vec<FieldConflictView>,
+    /// Whether remote confirmation is still pending.
+    pub remote_pending: bool,
+}
+
+/// Read-only view of one Git push ref publication (HDB-249 / S17),
+/// distinguishing `requested`, `confirmed`, `integrated`, `rejected`,
+/// and `unknown` without ever promoting one state to another.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPushRefView {
+    /// Stable push publication identifier.
+    pub publication_id: String,
+    /// Optional task associated with this push.
+    pub task_id: Option<String>,
+    /// Git remote name, when known.
+    pub remote_name: Option<String>,
+    /// Remote ref name (for example `refs/heads/main`).
+    pub remote_ref: String,
+    /// Expected commit SHA for the ref update.
+    pub expected_commit: String,
+    /// Exact ref state recorded by the Git push tracker.
+    pub state: PushRefState,
+    /// Principal or mechanism that confirmed the push, if confirmed.
+    pub confirmed_by: Option<String>,
+    /// Diagnostics attached to the ref or publication.
+    pub diagnostics: Vec<String>,
+}
+
+impl GitPushRefView {
+    /// Returns `true` only when the ref reached `integrated`.
+    #[must_use]
+    pub const fn is_integrated(&self) -> bool {
+        matches!(self.state, PushRefState::Integrated)
+    }
+
+    /// Returns `true` when the push is confirmed on the remote but not
+    /// yet integrated.
+    #[must_use]
+    pub const fn is_confirmed_not_integrated(&self) -> bool {
+        matches!(self.state, PushRefState::Confirmed)
+    }
+}
+
+/// Summary of recorded Git push publications deduplicated by
+/// `(publication_id, remote_ref)` so retries never duplicate entries
+/// (HDB-249 / S17).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPushSummary {
+    /// Deduplicated per-ref push entries.
+    pub refs: Vec<GitPushRefView>,
+    /// Refs in state `requested`.
+    pub requested: usize,
+    /// Refs in state `confirmed`.
+    pub confirmed: usize,
+    /// Refs in state `integrated`.
+    pub integrated: usize,
+    /// Refs in state `rejected`.
+    pub rejected: usize,
+    /// Refs in state `unknown`.
+    pub unknown: usize,
+}
+
+impl GitPushSummary {
+    /// Whether any recorded push ref is not yet integrated.
+    #[must_use]
+    pub const fn has_unintegrated_pushes(&self) -> bool {
+        self.requested > 0 || self.confirmed > 0 || self.rejected > 0 || self.unknown > 0
+    }
+}
+
+/// Call and retry budget metrics for sync presentation surfaces
+/// (HDB-249 / S17): disables idle polling while an event stream is
+/// active and counts read-without-sync calls separately from sync
+/// runs and retries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReadMetrics {
+    /// Read-only calls performed without running sync.
+    pub read_calls: u64,
+    /// Explicit sync invocations executed.
+    pub sync_calls: u64,
+    /// Retry attempts observed.
+    pub retries: u64,
+    /// Whether an active event subscription is currently delivering updates.
+    pub event_stream_active: bool,
+}
+
+impl SyncReadMetrics {
+    /// Creates metrics with the given event-stream activity flag.
+    #[must_use]
+    pub const fn new(event_stream_active: bool) -> Self {
+        Self {
+            read_calls: 0,
+            sync_calls: 0,
+            retries: 0,
+            event_stream_active,
+        }
+    }
+
+    /// Idle polling is disabled whenever live events are active.
+    #[must_use]
+    pub const fn should_poll_idle(&self) -> bool {
+        !self.event_stream_active
+    }
+
+    /// Records a read-only query that does not execute sync.
+    pub fn record_read(&mut self) {
+        self.read_calls = self.read_calls.saturating_add(1);
+    }
+
+    /// Records a sync invocation.
+    pub fn record_sync(&mut self) {
+        self.sync_calls = self.sync_calls.saturating_add(1);
+    }
+
+    /// Records a retry attempt.
+    pub fn record_retry(&mut self) {
+        self.retries = self.retries.saturating_add(1);
+    }
+}
+
+/// Combined honest snapshot for CLI and GUI sync views (HDB-249 / S17),
+/// separating local work, sync queue/policy/revisions/conflicts, Git
+/// push states, and call/retry metrics.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncWorkspaceSnapshot {
+    /// Core four-state report presentation.
+    pub presentation: SyncReportPresentation,
+    /// Policy under which the sync report was produced.
+    pub policy: SyncPolicyView,
+    /// Real queue entries with revisions, receipts, and conflicts.
+    pub queue: Vec<SyncQueueEntry>,
+    /// Deduplicated Git push states (`requested`, `confirmed`, `integrated`, etc.).
+    pub git_pushes: GitPushSummary,
+    /// Call, retry, and idle-polling metrics.
+    pub metrics: SyncReadMetrics,
+}
+
+impl SyncWorkspaceSnapshot {
+    /// Whether any queue item currently carries a conflict.
+    #[must_use]
+    pub fn has_local_conflicts(&self) -> bool {
+        self.queue
+            .iter()
+            .any(|entry| !entry.conflicts.is_empty() || entry.disposition.as_deref() == Some("conflict-retained"))
+    }
+
+    /// Whether any queue item is still awaiting remote confirmation.
+    #[must_use]
+    pub const fn has_pending_remote_items(&self) -> bool {
+        self.presentation.awaiting_remote_confirmation > 0
+    }
+
+    /// Whether local items, remote receipts, and recorded Git pushes
+    /// are all reconciled with zero conflicts and zero pending items.
+    #[must_use]
+    pub fn is_fully_reconciled(&self) -> bool {
+        !self.has_local_conflicts()
+            && !self.has_pending_remote_items()
+            && !self.git_pushes.has_unintegrated_pushes()
+    }
+
+    /// Serializes the snapshot as JSON for CLI `--json` and GUI views,
+    /// preserving the core `presentation` wire format verbatim.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({
+            "presentation": self.presentation.to_json(),
+            "policy": self.policy,
+            "queue": self.queue,
+            "gitPushes": self.git_pushes,
+            "metrics": {
+                "readCalls": self.metrics.read_calls,
+                "syncCalls": self.metrics.sync_calls,
+                "retries": self.metrics.retries,
+                "eventStreamActive": self.metrics.event_stream_active,
+                "shouldPollIdle": self.metrics.should_poll_idle(),
+            },
+            "hasLocalConflicts": self.has_local_conflicts(),
+            "hasPendingRemoteItems": self.has_pending_remote_items(),
+            "isFullyReconciled": self.is_fully_reconciled(),
+        })
+    }
+}
+
+fn confirmed_receipt_map(receipt: &Value) -> std::collections::BTreeMap<String, ItemReceipt> {
+    let mut confirmed = std::collections::BTreeMap::new();
+    let items = receipt
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for item in items {
+        if let Ok(parsed) = serde_json::from_value::<ItemReceipt>(item) {
+            if parsed.is_confirmed_with_receipt() {
+                confirmed.insert(parsed.task_id.clone(), parsed);
+            }
+        }
+    }
+    confirmed
+}
+
+fn parse_field_conflicts(entry: &Value) -> Vec<FieldConflictView> {
+    let Some(conflicts) = entry.get("conflicts").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    conflicts
+        .iter()
+        .map(|conflict| FieldConflictView {
+            field: conflict
+                .get("field")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            kind: conflict
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+                .to_string(),
+            base: conflict.get("base").cloned(),
+            local: conflict.get("local").cloned(),
+            remote: conflict.get("remote").cloned(),
+        })
+        .collect()
+}
+
+fn parse_string_list(entry: &Value, key: &str) -> Vec<String> {
+    entry
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Derives a deduplicated [`GitPushSummary`] from recorded
+/// [`PushPublication`] values (HDB-249 / S17).
+///
+/// Repeated entries for the same `(publication_id, remote_ref)` are
+/// merged without duplicating counts and without promoting a
+/// `requested` push to `confirmed` or `integrated`.
+#[must_use]
+pub fn present_git_pushes(pushes: &[PushPublication]) -> GitPushSummary {
+    let mut by_key: std::collections::BTreeMap<(String, String), GitPushRefView> =
+        std::collections::BTreeMap::new();
+    for push in pushes {
+        for record in &push.refs {
+            let mut diagnostics = record.diagnostics.clone();
+            for diag in &push.diagnostics {
+                if !diagnostics.contains(diag) {
+                    diagnostics.push(diag.clone());
+                }
+            }
+            let key = (push.id.clone(), record.remote_ref.clone());
+            match by_key.get_mut(&key) {
+                Some(existing) => {
+                    for diag in diagnostics {
+                        if !existing.diagnostics.contains(&diag) {
+                            existing.diagnostics.push(diag);
+                        }
+                    }
+                    if existing.task_id.is_none() {
+                        existing.task_id.clone_from(&push.task_id);
+                    }
+                    if existing.confirmed_by.is_none() {
+                        existing.confirmed_by.clone_from(&record.confirmed_by);
+                    }
+                }
+                None => {
+                    by_key.insert(
+                        key,
+                        GitPushRefView {
+                            publication_id: push.id.clone(),
+                            task_id: push.task_id.clone(),
+                            remote_name: push.remote_name.clone(),
+                            remote_ref: record.remote_ref.clone(),
+                            expected_commit: record.expected_commit.clone(),
+                            state: record.state,
+                            confirmed_by: record.confirmed_by.clone(),
+                            diagnostics,
+                        },
+                    );
+                }
+            }
+        }
+    }
+    let refs: Vec<GitPushRefView> = by_key.into_values().collect();
+    let mut requested = 0;
+    let mut confirmed = 0;
+    let mut integrated = 0;
+    let mut rejected = 0;
+    let mut unknown = 0;
+    for r in &refs {
+        match r.state {
+            PushRefState::Requested => requested += 1,
+            PushRefState::Confirmed => confirmed += 1,
+            PushRefState::Integrated => integrated += 1,
+            PushRefState::Rejected => rejected += 1,
+            PushRefState::Unknown => unknown += 1,
+        }
+    }
+    GitPushSummary {
+        refs,
+        requested,
+        confirmed,
+        integrated,
+        rejected,
+        unknown,
+    }
+}
+
+/// Builds the combined honest [`SyncWorkspaceSnapshot`] for CLI and
+/// GUI consumers (HDB-249 / S17).
+#[must_use]
+pub fn build_sync_workspace_snapshot(
+    report: &Value,
+    pushes: &[PushPublication],
+    metrics: SyncReadMetrics,
+) -> SyncWorkspaceSnapshot {
+    let presentation = present_sync_report(report);
+    let policy = SyncPolicyView::from_report(report);
+    let local_receipts = confirmed_receipt_map(report.get("published").unwrap_or(&Value::Null));
+    let remote_receipts =
+        confirmed_receipt_map(report.get("remoteReceipt").unwrap_or(&Value::Null));
+    let entries = report
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut queue = Vec::with_capacity(entries.len());
+    for (entry, item_presentation) in entries.iter().zip(presentation.items.iter()) {
+        let local_receipt = local_receipts.get(&item_presentation.task_id);
+        let remote_receipt = remote_receipts.get(&item_presentation.task_id);
+        queue.push(SyncQueueEntry {
+            task_id: item_presentation.task_id.clone(),
+            state: item_presentation.state,
+            outcome: entry
+                .get("outcome")
+                .and_then(Value::as_str)
+                .map(ToString::to_string),
+            disposition: item_presentation.disposition.clone(),
+            reason: entry
+                .get("reason")
+                .and_then(Value::as_str)
+                .map(ToString::to_string),
+            current_revision: entry
+                .get("currentRevision")
+                .and_then(Value::as_str)
+                .map(ToString::to_string),
+            staged_sequence: entry.get("stagedSequence").and_then(Value::as_u64),
+            local_receipt_id: local_receipt.and_then(|r| r.receipt_id.clone()),
+            local_resulting_revision: local_receipt.and_then(|r| r.resulting_revision.clone()),
+            remote_receipt_id: remote_receipt.and_then(|r| r.receipt_id.clone()),
+            remote_resulting_revision: remote_receipt.and_then(|r| r.resulting_revision.clone()),
+            preserved_candidate: entry
+                .get("preservedCandidate")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            missing_authority: parse_string_list(entry, "missingAuthority"),
+            sensitive_decisions: parse_string_list(entry, "sensitiveDecisions"),
+            conflicts: parse_field_conflicts(entry),
+            remote_pending: item_presentation.remote_pending(),
+        });
+    }
+    SyncWorkspaceSnapshot {
+        presentation,
+        policy,
+        queue,
+        git_pushes: present_git_pushes(pushes),
+        metrics,
+    }
 }
 
 #[cfg(test)]
