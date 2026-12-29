@@ -173,7 +173,8 @@ pub use proposal::{
     reconcile_pending, reuse_confirmed, validate_preview_token, BatchReceipt, ClaimSnapshot,
     ConflictView, EffectState, ItemReceipt, ObservedEffect, PreviewTargetBinding, ProposalBinding,
     ProposalError, Reconciliation, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
-    CODE_TASK_CHANGED, CODE_TOKEN_INVALID, CODE_TOKEN_NOT_TRANSFERABLE, PREVIEW_TOKEN_PREFIX,
+    CODE_RECEIPT_MISSING_EVIDENCE, CODE_TASK_CHANGED, CODE_TOKEN_INVALID,
+    CODE_TOKEN_NOT_TRANSFERABLE, PREVIEW_TOKEN_PREFIX,
 };
 pub use registry::{
     attach_to_bindings, binding_matches_remotes, canonical_repository_identity, clone_url,

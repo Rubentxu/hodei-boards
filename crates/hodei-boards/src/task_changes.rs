@@ -1036,7 +1036,9 @@ pub fn recipe_receipts(request: &RecipeReceiptsRequest) -> Result<Value, RecipeE
             .map_err(|error| RecipeError::Change(store_error(error)))?;
         let found = operation.is_some();
         let state = operation.as_ref().map(|record| record.state.clone());
-        let receipt = operation.as_ref().and_then(|record| record.receipt.clone());
+        let receipt = operation
+            .as_ref()
+            .and_then(|record| record.receipt.clone().map(ItemReceipt::into_projected));
         if !found || receipt.is_none() {
             complete = false;
         }

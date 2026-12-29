@@ -265,3 +265,141 @@ async fn ac4_lost_response_is_reconciled_by_operation_identity_before_repeating(
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hdb227_mixed_batch_projects_unrevised_as_indeterminate_and_empty_batch_fails() {
+    use hodei_boards::task_changes::{recipe_receipts, RecipeReceiptsRequest};
+    use hodei_boards_core::CODE_RECEIPT_MISSING_EVIDENCE;
+
+    let root = unique_project("hdb227");
+    let _ = write_task(&root, "TASK-1", "Valid One");
+    let _ = write_task(&root, "TASK-2", "Unrevised Two");
+    let app = local_router(state_for(&root));
+
+    // Empty batch must never credit success.
+    let (empty_status, empty_body) = call(
+        &app,
+        "POST",
+        "/api/tasks/changes/preview",
+        Some(preview_body("alice", json!([]))),
+    )
+    .await;
+    assert_eq!(empty_status, StatusCode::BAD_REQUEST, "{empty_body}");
+
+    // Mixed batch preview and apply.
+    let (status, preview) = call(
+        &app,
+        "POST",
+        "/api/tasks/changes/preview",
+        Some(preview_body(
+            "alice",
+            json!([
+                { "taskId": "TASK-1", "edit": { "title": "Updated One", "commentsAppend": ["once-note"] } },
+                { "taskId": "TASK-2", "edit": { "title": "Updated Two" } }
+            ]),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let token = preview["token"].as_str().expect("token").to_string();
+
+    let (status, applied) = call(
+        &app,
+        "POST",
+        "/api/tasks/changes/apply",
+        Some(json!({ "actor": "alice", "token": token, "batchId": "batch-hdb227" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["receipt"]["confirmed"], json!(2), "{applied}");
+
+    // Reread document after apply: exact single effect.
+    let task1_after = read_task_text(&root, "TASK-1");
+    assert!(task1_after.contains("title: Updated One"), "{task1_after}");
+    assert_eq!(task1_after.matches("once-note").count(), 1, "{task1_after}");
+
+    // Repeating the same batchId does not duplicate the effect.
+    let (status, retried) = call(
+        &app,
+        "POST",
+        "/api/tasks/changes/apply",
+        Some(json!({ "actor": "alice", "token": token, "batchId": "batch-hdb227" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(read_task_text(&root, "TASK-1"), task1_after);
+
+    // Corrupt TASK-2's persisted receipt to simulate a confirmed entry
+    // lacking resultingRevision. Agent reads must project it as
+    // indeterminate in both items and batchReceipt totals, while TASK-1
+    // remains confirmed.
+    let store = FileProposalStore::for_project(&project(&root));
+    let stored = store
+        .load_preview(&token)
+        .expect("load preview")
+        .expect("preview present");
+    let item2 = &stored.items[1];
+    let op2 = item_operation_id("batch-hdb227", "TASK-2", &item2.expected_revision);
+    let mut loaded_op2 = store
+        .load_operation(&op2)
+        .expect("load op2")
+        .expect("op2 present");
+    loaded_op2
+        .receipt
+        .as_mut()
+        .expect("op2 receipt")
+        .resulting_revision = None;
+    store.save_operation(&loaded_op2).expect("save corrupted op2");
+
+    let agent_view = recipe_receipts(&RecipeReceiptsRequest {
+        project_root: root.clone(),
+        actor: "alice".to_string(),
+        token: token.clone(),
+        batch_id: Some("batch-hdb227".to_string()),
+        catalog_version: 1,
+        now_unix: 100,
+    })
+    .expect("recipe_receipts");
+
+    assert_eq!(agent_view["complete"], json!(true), "{agent_view}");
+    assert_eq!(
+        agent_view["items"][0]["receipt"]["state"],
+        json!("confirmed"),
+        "{agent_view}"
+    );
+    assert_eq!(
+        agent_view["items"][1]["receipt"]["state"],
+        json!("indeterminate"),
+        "{agent_view}"
+    );
+    assert_eq!(
+        agent_view["items"][1]["receipt"]["code"],
+        json!(CODE_RECEIPT_MISSING_EVIDENCE),
+        "{agent_view}"
+    );
+    assert!(agent_view["items"][1]["receipt"]["receiptId"].is_null());
+    assert!(agent_view["items"][1]["receipt"]["resultingRevision"].is_null());
+
+    let batch_receipt = &agent_view["batchReceipt"];
+    assert_eq!(batch_receipt["confirmed"], json!(1), "{batch_receipt}");
+    assert_eq!(batch_receipt["rejected"], json!(0), "{batch_receipt}");
+    assert_eq!(batch_receipt["failed"], json!(0), "{batch_receipt}");
+    assert_eq!(batch_receipt["indeterminate"], json!(1), "{batch_receipt}");
+    assert_eq!(
+        batch_receipt["items"][0]["state"],
+        json!("confirmed"),
+        "{batch_receipt}"
+    );
+    assert_eq!(
+        batch_receipt["items"][1]["state"],
+        json!("indeterminate"),
+        "{batch_receipt}"
+    );
+    assert_eq!(
+        batch_receipt["items"][1]["code"],
+        json!(CODE_RECEIPT_MISSING_EVIDENCE),
+        "{batch_receipt}"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
