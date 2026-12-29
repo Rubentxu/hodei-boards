@@ -81,6 +81,7 @@ fn decision(source_task: &str, promotion_id: Option<&str>, archived: bool) -> De
         status: "accepted".to_string(),
         updated_date: None,
         superseded_by: None,
+        resolution_reason: None,
         context: String::new(),
         decision: String::new(),
         consequences: String::new(),
@@ -486,5 +487,308 @@ fn reissued_decision_id_does_not_relink_the_old_answer() {
         validated_question_decision_links("TASK-1", &task.questions, &all_decisions(&store))
             .is_empty()
     );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn accept_reject_and_supersede_preserve_chain_and_reason() {
+    let root = unique_root("ac1-chain-reason");
+    let project = ProjectContext::open(&root).expect("open project");
+    let store = DecisionStore::from_project(&project);
+
+    let d1 = store
+        .create_decision(DecisionCreateInput {
+            title: "Use SQLite".to_string(),
+            context: Some("Local-first storage".to_string()),
+            decision: Some("Store index in SQLite".to_string()),
+            ..Default::default()
+        })
+        .expect("create d1");
+    let d2 = store
+        .create_decision(DecisionCreateInput {
+            title: "Use XML".to_string(),
+            ..Default::default()
+        })
+        .expect("create d2");
+    let d3 = store
+        .create_decision(DecisionCreateInput {
+            title: "Use Flat Markdown".to_string(),
+            status: Some("accepted".to_string()),
+            ..Default::default()
+        })
+        .expect("create d3");
+
+    // Invalid status is refused.
+    let invalid = store.update_decision(DecisionUpdateInput {
+        id: d1.id.clone(),
+        status: Some("invented".to_string()),
+        ..Default::default()
+    });
+    assert!(invalid.is_err(), "invalid status must be refused");
+
+    // Accept d1 with a resolution reason.
+    let accepted = store
+        .update_decision(DecisionUpdateInput {
+            id: d1.id.clone(),
+            status: Some("accepted".to_string()),
+            resolution_reason: Some("Approved after benchmark".to_string()),
+            ..Default::default()
+        })
+        .expect("accept d1");
+    assert_eq!(accepted.status, "accepted");
+    assert_eq!(
+        accepted.resolution_reason.as_deref(),
+        Some("Approved after benchmark")
+    );
+
+    // Reject d2 with a resolution reason.
+    let rejected = store
+        .update_decision(DecisionUpdateInput {
+            id: d2.id.clone(),
+            status: Some("rejected".to_string()),
+            resolution_reason: Some("High maintenance cost".to_string()),
+            ..Default::default()
+        })
+        .expect("reject d2");
+    assert_eq!(rejected.status, "rejected");
+    assert_eq!(
+        rejected.resolution_reason.as_deref(),
+        Some("High maintenance cost")
+    );
+
+    // Supersede d1 with d3 and record why.
+    let superseded = store
+        .update_decision(DecisionUpdateInput {
+            id: d1.id.clone(),
+            status: Some("superseded".to_string()),
+            superseded_by: Some(d3.id.clone()),
+            resolution_reason: Some("Replaced by flat markdown source".to_string()),
+            ..Default::default()
+        })
+        .expect("supersede d1");
+    assert_eq!(superseded.status, "superseded");
+    assert_eq!(superseded.superseded_by.as_deref(), Some("decision-3"));
+    assert_eq!(
+        superseded.resolution_reason.as_deref(),
+        Some("Replaced by flat markdown source")
+    );
+
+    // Round-trip preserves resolution_reason and superseded_by.
+    let raw = fs::read_to_string(store.file_path(&superseded)).expect("read d1 file");
+    let reparsed = parse_decision(&raw).expect("reparse d1");
+    assert_eq!(
+        reparsed.resolution_reason.as_deref(),
+        Some("Replaced by flat markdown source")
+    );
+    assert_eq!(reparsed.superseded_by.as_deref(), Some("decision-3"));
+
+    // Both JSON (agent/MCP) and plain text (client/CLI) render the same chain and reason.
+    let chain = store
+        .supersession_chain(&superseded)
+        .expect("resolve supersession chain");
+    assert_eq!(chain.len(), 2);
+    assert_eq!(chain[0].id, "decision-1");
+    assert_eq!(chain[0].status, "superseded");
+    assert_eq!(
+        chain[0].resolution_reason.as_deref(),
+        Some("Replaced by flat markdown source")
+    );
+    assert_eq!(chain[1].id, "decision-3");
+    assert_eq!(chain[1].status, "accepted");
+
+    // Authorization filter stops the chain at the first inaccessible link
+    // without leaking its id, title, status, resolution_reason, or archived flag.
+    let filtered_chain = store
+        .supersession_chain_where(&superseded, |candidate| candidate.id != "decision-3")
+        .expect("resolve filtered supersession chain");
+    assert_eq!(filtered_chain.len(), 1);
+    assert_eq!(filtered_chain[0].id, "decision-1");
+
+    let statuses = store.configured_statuses();
+    let json_view = hodei_boards_backlog::decisions::render_decision_view_json_with_chain(
+        &superseded,
+        &chain,
+        &statuses,
+    );
+    let parsed_json: serde_json::Value =
+        serde_json::from_str(&json_view).expect("parse decision view json");
+    assert_eq!(
+        parsed_json["decision"]["resolutionReason"],
+        "Replaced by flat markdown source"
+    );
+    assert_eq!(parsed_json["decision"]["supersededBy"], "decision-3");
+    assert_eq!(
+        parsed_json["decision"]["supersessionChain"][0]["id"],
+        "decision-1"
+    );
+    assert_eq!(
+        parsed_json["decision"]["supersessionChain"][1]["id"],
+        "decision-3"
+    );
+    assert_eq!(
+        parsed_json["decision"]["availableStatuses"],
+        serde_json::json!(statuses)
+    );
+
+    let plain_view =
+        hodei_boards_backlog::decisions::format_decision_plain_text_with_chain(&superseded, &chain);
+    assert!(plain_view.contains("Resolution reason: Replaced by flat markdown source"));
+    assert!(plain_view.contains("Superseded by: decision-3"));
+    assert!(
+        plain_view.contains("Supersession chain: decision-1 (superseded) -> decision-3 (accepted)")
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn rejects_cycles_archived_replacement_and_resets_stale_approval() {
+    let root = unique_root("ac2-guards");
+    let project = ProjectContext::open(&root).expect("open project");
+    let store = DecisionStore::from_project(&project);
+
+    let a = store
+        .create_decision(DecisionCreateInput {
+            title: "Decision A".to_string(),
+            status: Some("accepted".to_string()),
+            decision: Some("Original decision body".to_string()),
+            ..Default::default()
+        })
+        .expect("create a");
+    let b = store
+        .create_decision(DecisionCreateInput {
+            title: "Decision B".to_string(),
+            ..Default::default()
+        })
+        .expect("create b");
+    let c = store
+        .create_decision(DecisionCreateInput {
+            title: "Decision C".to_string(),
+            ..Default::default()
+        })
+        .expect("create c");
+    let d_archived = store
+        .create_decision(DecisionCreateInput {
+            title: "Archived replacement".to_string(),
+            ..Default::default()
+        })
+        .expect("create archived candidate");
+    store
+        .archive_decision(&d_archived.id)
+        .expect("archive candidate");
+
+    // Self-supersession rejected.
+    let self_err = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            superseded_by: Some(a.id.clone()),
+            ..Default::default()
+        })
+        .expect_err("self-supersession must fail");
+    assert!(self_err.to_string().contains("cannot supersede itself"));
+
+    // Nonexistent replacement rejected.
+    let missing_err = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            superseded_by: Some("decision-999".to_string()),
+            ..Default::default()
+        })
+        .expect_err("missing replacement must fail");
+    assert!(missing_err.to_string().contains("not found"));
+
+    // Archived (inaccessible) replacement rejected.
+    let archived_err = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            superseded_by: Some(d_archived.id.clone()),
+            ..Default::default()
+        })
+        .expect_err("archived replacement must fail");
+    assert!(archived_err.to_string().contains("archived"));
+
+    // Indirect cycle A -> B -> C -> A rejected.
+    store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            superseded_by: Some(b.id.clone()),
+            ..Default::default()
+        })
+        .expect("a -> b");
+    store
+        .update_decision(DecisionUpdateInput {
+            id: b.id.clone(),
+            superseded_by: Some(c.id.clone()),
+            ..Default::default()
+        })
+        .expect("b -> c");
+    let cycle_err = store
+        .update_decision(DecisionUpdateInput {
+            id: c.id.clone(),
+            superseded_by: Some(a.id.clone()),
+            ..Default::default()
+        })
+        .expect_err("c -> a must be rejected as a cycle");
+    assert!(
+        cycle_err.to_string().contains("cycle"),
+        "expected cycle error, got: {cycle_err}"
+    );
+
+    // Clear supersession on A and verify stale approval behavior.
+    let a_active = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            superseded_by: Some(String::new()),
+            status: Some("accepted".to_string()),
+            ..Default::default()
+        })
+        .expect("restore accepted a");
+    assert_eq!(a_active.status, "accepted");
+
+    // Non-substantive metadata edit keeps accepted.
+    let a_meta = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            resolution_reason: Some("Initial sign-off".to_string()),
+            ..Default::default()
+        })
+        .expect("metadata edit");
+    assert_eq!(a_meta.status, "accepted");
+
+    // Substantive content edit WITHOUT explicit status or preserve_approval resets to proposed.
+    let a_edited = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            decision: Some("Changed decision body after approval".to_string()),
+            ..Default::default()
+        })
+        .expect("content edit resets approval");
+    assert_eq!(
+        a_edited.status, "proposed",
+        "editing accepted decision content must not keep a stale approval without explicit policy"
+    );
+
+    // Re-accept with explicit status on content edit.
+    let a_reaccepted = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            decision: Some("Re-approved body".to_string()),
+            status: Some("accepted".to_string()),
+            ..Default::default()
+        })
+        .expect("reaccept with explicit status");
+    assert_eq!(a_reaccepted.status, "accepted");
+
+    // Content edit WITH explicit preserve_approval keeps accepted.
+    let a_preserved = store
+        .update_decision(DecisionUpdateInput {
+            id: a.id.clone(),
+            decision: Some("Clarified typo".to_string()),
+            preserve_approval: true,
+            ..Default::default()
+        })
+        .expect("edit with preserve_approval");
+    assert_eq!(a_preserved.status, "accepted");
+
     let _ = fs::remove_dir_all(&root);
 }

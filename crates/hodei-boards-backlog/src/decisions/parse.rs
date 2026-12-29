@@ -19,6 +19,7 @@ pub fn parse_decision(source: &str) -> Result<Decision, DecisionError> {
     let mut status = String::from("proposed");
     let mut updated_date = None;
     let mut superseded_by = None;
+    let mut resolution_reason = None;
     let mut source_question = None;
     let mut source_project = None;
     let mut source_decision_id = None;
@@ -35,6 +36,7 @@ pub fn parse_decision(source: &str) -> Result<Decision, DecisionError> {
             }
             "updated_date" => updated_date = value.filter(|text| !text.is_empty()),
             "superseded_by" => superseded_by = value.filter(|text| !text.is_empty()),
+            "resolution_reason" => resolution_reason = value.filter(|text| !text.is_empty()),
             "source_question" => {
                 source_question = value.as_deref().and_then(parse_source_question);
             }
@@ -52,6 +54,7 @@ pub fn parse_decision(source: &str) -> Result<Decision, DecisionError> {
         status,
         updated_date,
         superseded_by,
+        resolution_reason,
         context: String::new(),
         decision: String::new(),
         consequences: String::new(),
@@ -272,6 +275,7 @@ fn unparsable_decision(source: &str) -> Decision {
         status: "proposed".to_string(),
         updated_date: None,
         superseded_by: None,
+        resolution_reason: None,
         context: String::new(),
         decision: String::new(),
         consequences: String::new(),

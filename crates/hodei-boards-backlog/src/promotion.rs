@@ -230,6 +230,7 @@ where
                 status,
                 updated_date: None,
                 superseded_by: None,
+                resolution_reason: None,
                 context: String::new(),
                 decision: text,
                 consequences: String::new(),

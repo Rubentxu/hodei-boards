@@ -374,6 +374,7 @@ mod tests {
             status: "proposed".to_string(),
             updated_date: None,
             superseded_by: None,
+            resolution_reason: None,
             context: context.to_string(),
             decision: decision.to_string(),
             consequences: String::new(),
