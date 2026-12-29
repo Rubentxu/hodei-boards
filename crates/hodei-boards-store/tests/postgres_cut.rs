@@ -30,8 +30,8 @@
 #![cfg(feature = "hosted-postgres")]
 
 use hodei_boards_store::{
-    ActorProvenance, AuditOutboxEvent, ConfirmOperation, OpStoreError, OperationalReceiptInput,
-    OperationState, OperationStore, PgOperationStore, PrepareOperation, Readiness,
+    ActorProvenance, AuditOutboxEvent, ConfirmOperation, OpStoreError, OperationState,
+    OperationStore, OperationalReceiptInput, PgOperationStore, PrepareOperation, Readiness,
     SourceProfile, CURRENT_SCHEMA_VERSION,
 };
 
@@ -113,7 +113,10 @@ async fn exec(pool: &sqlx::PgPool, sql: &str) {
 }
 
 async fn scalar_i64(pool: &sqlx::PgPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.expect("scalar")
+    sqlx::query_scalar(sql)
+        .fetch_one(pool)
+        .await
+        .expect("scalar")
 }
 
 async fn reset(admin: &sqlx::PgPool) {
@@ -157,7 +160,11 @@ async fn provision_roles(admin: &sqlx::PgPool) {
         &format!("GRANT CONNECT ON DATABASE \"{database}\" TO hodei_migrator, hodei_runtime"),
     )
     .await;
-    exec(admin, "GRANT USAGE, CREATE ON SCHEMA public TO hodei_migrator").await;
+    exec(
+        admin,
+        "GRANT USAGE, CREATE ON SCHEMA public TO hodei_migrator",
+    )
+    .await;
     exec(admin, "GRANT USAGE ON SCHEMA public TO hodei_runtime").await;
     exec(admin, "REVOKE CREATE ON SCHEMA public FROM PUBLIC").await;
 }
@@ -301,8 +308,14 @@ async fn phase_before(admin_raw: &str) {
         .capture_common_cut(SRC, REF)
         .await
         .expect("capture common cut");
-    assert_eq!(captured.project_commit.as_deref(), Some(cut_commit().as_str()));
-    assert_eq!(captured.project_ref_value.as_deref(), Some(cut_ref().as_str()));
+    assert_eq!(
+        captured.project_commit.as_deref(),
+        Some(cut_commit().as_str())
+    );
+    assert_eq!(
+        captured.project_ref_value.as_deref(),
+        Some(cut_ref().as_str())
+    );
     assert_eq!(captured.schema_version, CURRENT_SCHEMA_VERSION);
     assert_eq!(captured.schema_checksums.len(), 2);
     let lsn = captured.wal_lsn.clone().expect("capture names a WAL point");
@@ -336,7 +349,12 @@ async fn phase_before(admin_raw: &str) {
     let write = refused_store
         .prepare_and_enqueue_audit(
             prepare("op-discordant-pre", b"payload-discordant", Some(cut_ref())),
-            Some(audit("audit-discordant-pre", "op-discordant-pre", &post_commit(), &post_ref())),
+            Some(audit(
+                "audit-discordant-pre",
+                "op-discordant-pre",
+                &post_commit(),
+                &post_ref(),
+            )),
         )
         .await;
     assert!(
@@ -372,7 +390,10 @@ async fn phase_before(admin_raw: &str) {
     assert!(
         matches!(
             schema_write,
-            Err(OpStoreError::SchemaNotReady { found_version: 2, expected_version: 1 })
+            Err(OpStoreError::SchemaNotReady {
+                found_version: 2,
+                expected_version: 1
+            })
         ),
         "schema-discordant write must refuse SchemaNotReady: {schema_write:?}"
     );
@@ -391,7 +412,10 @@ async fn phase_before(admin_raw: &str) {
     let bound = PgOperationStore::connect_runtime_with_expected_cut(&runtime_url, captured)
         .await
         .expect("bound runtime opens");
-    bound.verify_expected_cut().await.expect("bound cut verifies");
+    bound
+        .verify_expected_cut()
+        .await
+        .expect("bound cut verifies");
     seed_confirmed(
         &bound,
         "op-bound-ok",
@@ -434,8 +458,14 @@ async fn phase_verify_restored(admin_raw: &str) {
         .capture_common_cut(SRC, REF)
         .await
         .expect("capture on restored journal");
-    assert_eq!(captured.project_commit.as_deref(), Some(cut_commit().as_str()));
-    assert_eq!(captured.project_ref_value.as_deref(), Some(cut_ref().as_str()));
+    assert_eq!(
+        captured.project_commit.as_deref(),
+        Some(cut_commit().as_str())
+    );
+    assert_eq!(
+        captured.project_ref_value.as_deref(),
+        Some(cut_ref().as_str())
+    );
     assert_eq!(captured.schema_version, CURRENT_SCHEMA_VERSION);
     assert_eq!(captured.schema_checksums.len(), 2);
 
@@ -452,9 +482,20 @@ async fn phase_verify_restored(admin_raw: &str) {
     }
     assert!(runtime.get("op-after-cut").await.expect("read").is_none());
     for event in ["audit-before-cut", "audit-cut", "audit-bound-ok"] {
-        assert!(runtime.audit_event(event).await.expect("read audit").is_some(), "{event}");
+        assert!(
+            runtime
+                .audit_event(event)
+                .await
+                .expect("read audit")
+                .is_some(),
+            "{event}"
+        );
     }
-    assert!(runtime.audit_event("audit-after-cut").await.expect("read audit").is_none());
+    assert!(runtime
+        .audit_event("audit-after-cut")
+        .await
+        .expect("read audit")
+        .is_none());
     let claim = runtime
         .operational_receipt("claim-cut")
         .await
@@ -496,7 +537,11 @@ async fn phase_verify_restored(admin_raw: &str) {
         .expect("runtime opens on restored journal");
     let write = refused
         .prepare_and_enqueue_audit(
-            prepare("op-discordant-restored", b"payload-discordant", Some(cut_ref())),
+            prepare(
+                "op-discordant-restored",
+                b"payload-discordant",
+                Some(cut_ref()),
+            ),
             None,
         )
         .await;

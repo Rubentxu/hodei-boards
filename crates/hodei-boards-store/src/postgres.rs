@@ -51,8 +51,8 @@ use sqlx::PgPool;
 use audit::{enqueue_audit_on, get_audit_on, pending_on as pending_audit_on};
 use connection::{backend, parse_options, require_verified_tls};
 
-use leases::{acquire_writer_on, check_writer, lease_on};
 pub use cut::CommonCut;
+use leases::{acquire_writer_on, check_writer, lease_on};
 pub use migrate::{Readiness, CURRENT_SCHEMA_VERSION, MIGRATION_ADVISORY_LOCK_KEY};
 use operations::{
     get_op_on, get_operational_on, not_found, pending_queue_on, publication_after_confirm,

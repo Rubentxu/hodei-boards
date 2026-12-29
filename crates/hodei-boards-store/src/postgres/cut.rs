@@ -103,11 +103,10 @@ pub(crate) async fn capture(
     .map_err(backend)?;
     let schema_checksums = applied_rows_opt(&mut conn).await?;
     let schema_version = schema_checksums.last().map_or(0, |(v, _)| *v);
-    let wal_lsn: String =
-        sqlx::query_scalar("SELECT pg_current_wal_lsn()::text")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(backend)?;
+    let wal_lsn: String = sqlx::query_scalar("SELECT pg_current_wal_lsn()::text")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(backend)?;
     Ok(CommonCut {
         source_key: source_key.to_string(),
         ref_name: ref_name.to_string(),
@@ -120,11 +119,10 @@ pub(crate) async fn capture(
 }
 
 async fn applied_rows_opt(conn: &mut PgConnection) -> Result<Vec<(i32, String)>, OpStoreError> {
-    let has_table: bool =
-        sqlx::query_scalar("SELECT to_regclass('schema_migrations') IS NOT NULL")
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(backend)?;
+    let has_table: bool = sqlx::query_scalar("SELECT to_regclass('schema_migrations') IS NOT NULL")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(backend)?;
     if !has_table {
         return Ok(Vec::new());
     }
@@ -196,8 +194,7 @@ mod tests {
 
     #[test]
     fn discordant_revision_is_typed() {
-        let error =
-            discordance(&cut(Some("c2"), Some("v2")), Some("c1"), Some("v1")).unwrap_err();
+        let error = discordance(&cut(Some("c2"), Some("v2")), Some("c1"), Some("v1")).unwrap_err();
         assert_eq!(
             error,
             OpStoreError::RevisionDiscordant {
