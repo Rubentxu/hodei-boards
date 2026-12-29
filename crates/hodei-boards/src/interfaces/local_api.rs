@@ -1678,6 +1678,10 @@ pub fn router(state: LocalApiState) -> Router {
             get(get_task_evidence).post(post_task_evidence),
         )
         .route(
+            "/api/tasks/{id}/evidence/accept",
+            post(post_task_evidence_accept),
+        )
+        .route(
             "/api/tasks/{id}/context",
             get(get_task_context).post(post_task_context),
         )
@@ -4356,6 +4360,7 @@ async fn get_task_evidence(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
     AxPath(id): AxPath<String>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> Response {
     let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
         Ok(loaded) => loaded,
@@ -4406,7 +4411,24 @@ async fn get_task_evidence(
             return error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string());
         }
     };
-    let report = crate::task_evidence::view_with_records(&task, &records, &project.root);
+    let current_code_revision = params
+        .get("currentCodeRevision")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let require_freshness = params
+        .get("requireFreshness")
+        .is_some_and(|value| matches!(value.as_str(), "true" | "1" | "yes"));
+    let report = if current_code_revision.is_some() || require_freshness {
+        crate::task_evidence::view_with_records_and_freshness(
+            &task,
+            &records,
+            &project.root,
+            current_code_revision,
+            require_freshness,
+        )
+    } else {
+        crate::task_evidence::view_with_records(&task, &records, &project.root)
+    };
     json_response(
         StatusCode::OK,
         serde_json::to_value(&report).unwrap_or(Value::Null),
@@ -6323,6 +6345,15 @@ async fn post_task_evidence(
         Ok(value) => value,
         Err(response) => return response,
     };
+    let expected_task_revision = body_value
+        .get("expectedTaskRevision")
+        .and_then(Value::as_str);
+    if crate::task_evidence::check_expected_task_revision(&task, expected_task_revision).is_err() {
+        return error_response(
+            StatusCode::CONFLICT,
+            "stale task revision: reload task before recording evidence",
+        );
+    }
     let selector = if let Some(hash) = body_value.get("criterionHash").and_then(Value::as_str) {
         if !hodei_boards_core::is_sha256_hex(hash) {
             return error_response(
@@ -6399,6 +6430,122 @@ async fn post_task_evidence(
         recorded_at: crate::task_claims::claim_now(),
     };
     match crate::task_evidence::add_support(&project, &task, input) {
+        Ok(record) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&record).unwrap_or(Value::Null),
+        ),
+        Err(error) => error_response(StatusCode::BAD_REQUEST, &error.to_string()),
+    }
+}
+
+/// Explicit criterion acceptance write (HDB-31 / HDB-256), local
+/// profile only: the hosted gate composes no evidence provider, so
+/// writes there fail closed. Binds the acceptance to the explicit
+/// local actor, criterion identity and observed task revision; when
+/// `expectedTaskRevision` is supplied and no longer matches, it
+/// refuses with HTTP 409 without recording. Never changes task
+/// status on any profile.
+async fn post_task_evidence_accept(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if state.hosted.is_some() {
+        state.hosted_audit(&context, "task.evidence.accept", "callback_denied");
+        return error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "hosted evidence provider is not composed for this scope",
+        );
+    }
+    let body_value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let expected_task_revision = body_value
+        .get("expectedTaskRevision")
+        .and_then(Value::as_str);
+    if crate::task_evidence::check_expected_task_revision(&task, expected_task_revision).is_err() {
+        return error_response(
+            StatusCode::CONFLICT,
+            "stale task revision: reload task before accepting evidence",
+        );
+    }
+    let selector = if let Some(hash) = body_value.get("criterionHash").and_then(Value::as_str) {
+        if !hodei_boards_core::is_sha256_hex(hash) {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "criterionHash must be 64 lowercase hex chars",
+            );
+        }
+        crate::task_evidence::CriterionSelector::Hash(hash.to_string())
+    } else if let Some(index) = body_value.get("criterionIndex").and_then(Value::as_u64) {
+        crate::task_evidence::CriterionSelector::Index(index as u32)
+    } else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "criterionIndex or criterionHash is required",
+        );
+    };
+    let Some(accept_by) = body_value
+        .get("acceptBy")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "acceptBy is required; assignee, session and claim references do not substitute the acceptor",
+        );
+    };
+    let method = body_value
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("acceptance");
+    let supports: Vec<String> = body_value
+        .get("supports")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    match crate::task_evidence::accept(
+        &project,
+        &task,
+        &selector,
+        accept_by,
+        method,
+        body_value
+            .get("scope")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        body_value
+            .get("policy")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        body_value
+            .get("targetStatus")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        supports,
+        body_value
+            .get("receipt")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        body_value
+            .get("note")
+            .and_then(Value::as_str)
+            .map(ToString::to_string),
+        crate::task_claims::claim_now(),
+    ) {
         Ok(record) => json_response(
             StatusCode::OK,
             serde_json::to_value(&record).unwrap_or(Value::Null),

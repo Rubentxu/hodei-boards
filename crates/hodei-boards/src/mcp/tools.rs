@@ -575,14 +575,33 @@ fn evidence_tool_error(error: &hodei_boards_backlog::evidence::EvidenceStoreErro
     error_result("VALIDATION_ERROR", &error.to_string(), None)
 }
 
-/// Criterion evidence view (HDB-31): same shared use case as CLI/API.
+/// Criterion evidence view (HDB-31 / HDB-256): same shared use case
+/// as CLI/API. Optional `currentCodeRevision` and `requireFreshness`
+/// expose or enforce revision freshness against the task observed now.
 fn task_evidence_list(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
     let task = match claim_task_target(project, &requested) {
         Ok(task) => task,
         Err(error) => return error,
     };
-    match crate::task_evidence::view(project, &task) {
+    let current_code_revision = str_arg(args, "currentCodeRevision")
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let require_freshness = args
+        .get("requireFreshness")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let report = if current_code_revision.is_some() || require_freshness {
+        crate::task_evidence::view_with_freshness(
+            project,
+            &task,
+            current_code_revision,
+            require_freshness,
+        )
+    } else {
+        crate::task_evidence::view(project, &task)
+    };
+    match report {
         Ok(report) => {
             let text = hodei_boards_backlog::evidence::render_report_plain(&report);
             let value = serde_json::to_value(&report).unwrap_or(Value::Null);
@@ -602,6 +621,13 @@ fn task_evidence_add(project: &ProjectContext, args: &Map<String, Value>) -> Val
         Ok(task) => task,
         Err(error) => return error,
     };
+    let expected_task_revision = str_arg(args, "expectedTaskRevision");
+    if let Err(error) = crate::task_evidence::check_expected_task_revision(
+        &task,
+        expected_task_revision.as_deref(),
+    ) {
+        return evidence_tool_error(&error);
+    }
     let selector = match evidence_selector(args) {
         Ok(selector) => selector,
         Err(error) => return error,
@@ -657,6 +683,13 @@ fn task_evidence_accept(project: &ProjectContext, args: &Map<String, Value>) -> 
         Ok(task) => task,
         Err(error) => return error,
     };
+    let expected_task_revision = str_arg(args, "expectedTaskRevision");
+    if let Err(error) = crate::task_evidence::check_expected_task_revision(
+        &task,
+        expected_task_revision.as_deref(),
+    ) {
+        return evidence_tool_error(&error);
+    }
     let selector = match evidence_selector(args) {
         Ok(selector) => selector,
         Err(error) => return error,

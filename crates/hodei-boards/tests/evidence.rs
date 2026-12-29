@@ -935,3 +935,244 @@ async fn same_evidence_across_cli_mcp_and_api() {
         2
     );
 }
+
+#[tokio::test]
+async fn s13_criterion_revision_acceptance_and_stale_rejection() {
+    let root = unique_project("s13");
+    let criterion_one = "Evidence binds exact criterion and revision";
+    let criterion_two = "Acceptance never marks Done automatically";
+    let path = write_task(&root, "To Do", &[criterion_one, criterion_two]);
+
+    // AC1: agent registers observed passing support via CLI bound to criterion & code revision.
+    let added = run(
+        &root,
+        &[
+            "task",
+            "evidence",
+            "add",
+            "TASK-1",
+            "--criterion",
+            "1",
+            "--producer",
+            "agent-s13",
+            "--method",
+            "cmd:true",
+            "--run",
+            "true",
+            "--code-revision",
+            "code-a",
+            "--json",
+        ],
+    );
+    assert!(added.status.success(), "{}", stderr(&added));
+    let support = parse_json(&added);
+    let support_id = support["id"].as_str().expect("support id").to_string();
+    let criterion_hash = support["criterionHash"]
+        .as_str()
+        .expect("criterion hash")
+        .to_string();
+    let task_rev_v1 = support["taskRevision"]
+        .as_str()
+        .expect("task revision")
+        .to_string();
+    assert_eq!(support["codeRevision"], json!("code-a"));
+    assert_eq!(support["knowledgeClass"], json!("observed"));
+
+    // GUI/Local API reviews evidence and records explicit acceptance bound to exact revision & hash.
+    let project = ProjectContext::open(&root).expect("open project");
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]));
+    let app = local_router(state);
+
+    let (status, api_before) =
+        api_call(app.clone(), "GET", "/api/tasks/TASK-1/evidence", None).await;
+    assert_eq!(status, StatusCode::OK, "{api_before}");
+    assert_eq!(api_before["taskStatus"], json!("To Do"));
+    assert_eq!(api_before["taskRevision"], json!(task_rev_v1));
+    assert_eq!(
+        api_before["criteria"][0]["criterionHash"],
+        json!(criterion_hash)
+    );
+    assert_eq!(
+        api_before["criteria"][0]["fulfilledByVerifiedSupport"],
+        json!(true)
+    );
+
+    // Explicit acceptor is required.
+    let (status, missing_actor) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence/accept",
+        Some(json!({
+            "criterionHash": criterion_hash,
+            "expectedTaskRevision": task_rev_v1,
+            "supports": [support_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{missing_actor}");
+
+    let (status, accepted) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence/accept",
+        Some(json!({
+            "criterionHash": criterion_hash,
+            "expectedTaskRevision": task_rev_v1,
+            "acceptBy": "reviewer-gui",
+            "method": "gui-review",
+            "supports": [support_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["kind"], json!("acceptance"));
+    assert_eq!(accepted["criterionHash"], json!(criterion_hash));
+    assert_eq!(accepted["taskRevision"], json!(task_rev_v1));
+    assert_eq!(accepted["acceptor"]["subject"], json!("reviewer-gui"));
+
+    // Re-read via another channel (MCP stdio) and verify exact criterion, revision and acceptance.
+    let mut session = Session::start(&root);
+    let listed = session.call_tool("task_evidence_list", json!({"id": "TASK-1"}));
+    assert_ne!(listed["result"]["isError"], json!(true), "{listed}");
+    let structured = &listed["result"]["structuredContent"];
+    assert_eq!(structured["taskStatus"], json!("To Do"));
+    assert_eq!(structured["taskRevision"], json!(task_rev_v1));
+    let group = &structured["criteria"][0];
+    assert_eq!(group["criterionHash"], json!(criterion_hash));
+    assert_eq!(group["supports"][0]["record"]["codeRevision"], json!("code-a"));
+    assert_eq!(
+        group["acceptances"][0]["record"]["acceptor"]["subject"],
+        json!("reviewer-gui")
+    );
+    assert_eq!(
+        group["acceptances"][0]["confirmation"],
+        json!("recorded-pending")
+    );
+
+    // AC2: after changing task revision (body edit), stale writes are rejected.
+    let updated_content = fs::read_to_string(&path)
+        .expect("read task")
+        .replace("Body.", "Body updated for revision two.");
+    fs::write(&path, updated_content).expect("update task");
+
+    let (status, stale_post) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence",
+        Some(json!({
+            "criterionHash": criterion_hash,
+            "expectedTaskRevision": task_rev_v1,
+            "producer": "stale-bot",
+            "method": "manual",
+            "result": "pass",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale_post}");
+
+    let (status, stale_accept) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence/accept",
+        Some(json!({
+            "criterionHash": criterion_hash,
+            "expectedTaskRevision": task_rev_v1,
+            "acceptBy": "reviewer-gui",
+            "supports": [support_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale_accept}");
+
+    // Read with freshness required over HTTP rejects stale evidence from fulfilling.
+    let (status, stale_report) = api_call(
+        app.clone(),
+        "GET",
+        "/api/tasks/TASK-1/evidence?requireFreshness=true&currentCodeRevision=code-b",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{stale_report}");
+    assert_eq!(
+        stale_report["criteria"][0]["fulfilledByVerifiedSupport"],
+        json!(false)
+    );
+    assert_eq!(
+        stale_report["criteria"][0]["supports"][0]["derivedState"],
+        json!("stale-revision")
+    );
+
+    // Read with freshness required over MCP agrees with HTTP.
+    let mcp_stale = session.call_tool(
+        "task_evidence_list",
+        json!({
+            "id": "TASK-1",
+            "requireFreshness": true,
+            "currentCodeRevision": "code-b"
+        }),
+    );
+    assert_ne!(mcp_stale["result"]["isError"], json!(true), "{mcp_stale}");
+    let mcp_stale_structured = &mcp_stale["result"]["structuredContent"];
+    assert_eq!(
+        mcp_stale_structured["criteria"][0]["fulfilledByVerifiedSupport"],
+        json!(false)
+    );
+    assert_eq!(
+        mcp_stale_structured["criteria"][0]["supports"][0]["derivedState"],
+        json!("stale-revision")
+    );
+    // Stale expectedTaskRevision write over MCP is rejected too.
+    let mcp_stale_write = session.call_tool(
+        "task_evidence_add",
+        json!({
+            "id": "TASK-1",
+            "criterionHash": criterion_hash,
+            "expectedTaskRevision": task_rev_v1,
+            "producer": "mcp-stale",
+            "method": "manual",
+            "result": "pass"
+        }),
+    );
+    assert_eq!(mcp_stale_write["result"]["isError"], json!(true), "{mcp_stale_write}");
+    drop(session);
+
+    // AC2: after changing criterion text, old criterion hash is rejected on accept
+    // and old evidence moves to historical (stale) accrediting nothing current.
+    write_task(
+        &root,
+        "To Do",
+        &[
+            "Evidence binds exact criterion and revision (edited)",
+            criterion_two,
+        ],
+    );
+    let (status, stale_hash_accept) = api_call(
+        app.clone(),
+        "POST",
+        "/api/tasks/TASK-1/evidence/accept",
+        Some(json!({
+            "criterionHash": criterion_hash,
+            "acceptBy": "reviewer-gui",
+            "supports": [support_id],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{stale_hash_accept}");
+
+    let (status, after_edit) =
+        api_call(app, "GET", "/api/tasks/TASK-1/evidence", None).await;
+    assert_eq!(status, StatusCode::OK, "{after_edit}");
+    assert_eq!(after_edit["taskStatus"], json!("To Do"));
+    assert_eq!(
+        after_edit["criteria"][0]["fulfilledByVerifiedSupport"],
+        json!(false)
+    );
+    let historical = group_by_hash(
+        after_edit["historical"].as_array().expect("historical"),
+        &criterion_hash,
+    );
+    assert_eq!(historical["supports"][0]["derivedState"], json!("stale"));
+    assert_eq!(historical["fulfilledByVerifiedSupport"], json!(false));
+
+    let _ = fs::remove_dir_all(&root);
+}
