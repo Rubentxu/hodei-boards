@@ -165,7 +165,10 @@
 
   function scopeId(binding) {
     var b = bindingOf(binding);
-    return encodeURIComponent(b.tenant) + '::' + encodeURIComponent(b.scope);
+    var currentActor = actor() || 'local';
+    return encodeURIComponent(b.tenant) + '::' +
+      encodeURIComponent(b.scope) + '::' +
+      encodeURIComponent(currentActor);
   }
 
   function draftKey(binding, taskId, revision) {
@@ -521,12 +524,123 @@
     }
   }
 
+  var DOSSIER_TABS = [
+    { id: 'detail', label: 'Detalle' },
+    { id: 'execution', label: 'Ejecución' },
+    { id: 'relations', label: 'Relaciones' },
+    { id: 'conversation', label: 'Conversación' },
+    { id: 'dossier', label: 'Expediente' }
+  ];
+
+  function renderDossierTabBody(host, item, tabId, data, dossierState) {
+    host.textContent = '';
+    if (tabId === 'detail') {
+      var detail = (dossierState && dossierState.detail) || {};
+      var criteria = detail.acceptanceCriteria || [];
+      var dod = detail.definitionOfDone || [];
+      var unknownKeys = detail.unknownFieldKeys || [];
+      host.appendChild(el('p', 'meta',
+        'Detalle · AC: ' + criteria.length + ' · DoD: ' + dod.length +
+        ' · campos desconocidos preservados: ' + (unknownKeys.length ? unknownKeys.join(', ') : 'ninguno')));
+      return;
+    }
+    if (tabId === 'execution') {
+      var elig = (data && data.eligibility) || {};
+      var eligMeta = elig.meta || {};
+      var eligBody = elig.section || {};
+      host.appendChild(el('p', 'meta',
+        'Ejecución · estado: ' + (eligMeta.status || 'unknown') +
+        ' · veredicto: ' + (eligBody.verdict || '-') +
+        ' · revisión esperada: ' + (item.expectedRevision || '-')));
+      return;
+    }
+    if (tabId === 'relations') {
+      var rel = (dossierState && dossierState.relations) || {};
+      var subtasks = rel.subtasks || [];
+      var deps = rel.dependencies || [];
+      host.appendChild(el('p', 'meta',
+        'Relaciones · subtareas: ' + subtasks.length +
+        ' · dependencias: ' + deps.length +
+        ' · padre: ' + (rel.parentTaskId || 'ninguno')));
+      return;
+    }
+    if (tabId === 'conversation') {
+      var conv = (dossierState && dossierState.conversation) || {};
+      var comments = conv.comments || [];
+      var questions = conv.questions || [];
+      host.appendChild(el('p', 'meta',
+        'Conversación · comentarios: ' + comments.length +
+        ' · preguntas: ' + questions.length));
+      return;
+    }
+    var dossier = (dossierState && dossierState.dossier) || {};
+    if (!dossier.loaded) {
+      host.appendChild(el('p', 'meta', 'Expediente y adjuntos diferidos hasta abrir esta pestaña.'));
+      return;
+    }
+    host.appendChild(el('p', 'meta',
+      'Expediente cargado · estado: ' + (dossier.status || 'complete') +
+      ' · evidencia: ' + (dossier.evidenceCount !== undefined ? dossier.evidenceCount : '-') +
+      ' · adjuntos: ' + (dossier.attachmentsCount !== undefined ? dossier.attachmentsCount : '-') +
+      ' · revisión: ' + (dossier.dossierRevision || '-')));
+  }
+
   function renderInspectorContent(panel, item, data) {
     panel.textContent = '';
     var header = el('p', 'meta',
       'Inspector cargado bajo demanda · revisión esperada: ' + (item.expectedRevision || '-') +
-      ' · revisión vigente: ' + (item.currentRevision || '-'));
+      ' · revisión vigente: ' + (item.currentRevision || '-') +
+      ' · Esc conserva la edición en esta pestaña');
     panel.appendChild(header);
+
+    var tablist = el('div', 'inspector-tabs');
+    tablist.setAttribute('role', 'tablist');
+    tablist.setAttribute('aria-label', 'Secciones del expediente de ' + item.taskId);
+    var tabpanel = el('div', 'inspector-tabpanel');
+    tabpanel.setAttribute('role', 'tabpanel');
+    tabpanel.setAttribute('data-testid', 'inspector-tabpanel');
+    var cacheKey = item.taskId + '::' + (item.currentRevision || item.expectedRevision || 'none');
+    var tabButtons = [];
+
+    function selectTab(tabId) {
+      tabButtons.forEach(function (entry) {
+        var active = entry.id === tabId;
+        entry.button.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      tabpanel.setAttribute('data-active-tab', tabId);
+      if (tabId === 'dossier' && !inspectorCache['dossier::' + cacheKey]) {
+        tabpanel.textContent = '';
+        tabpanel.appendChild(el('p', 'meta', 'Cargando expediente y adjuntos de ' + item.taskId + '...'));
+        api(
+          '/api/work/tasks/' + encodeURIComponent(item.taskId) + '/dossier?view=tabs&tab=dossier&include=dossier,attachments',
+          'GET'
+        ).then(function (dossierData) {
+          inspectorCache['dossier::' + cacheKey] = dossierData;
+          renderDossierTabBody(tabpanel, item, tabId, data, dossierData);
+        }).catch(function (error) {
+          tabpanel.textContent = '';
+          tabpanel.appendChild(el('p', 'state-failed', 'No se pudo cargar el expediente: ' + error.message));
+        });
+        return;
+      }
+      renderDossierTabBody(tabpanel, item, tabId, data, inspectorCache['dossier::' + cacheKey]);
+    }
+
+    DOSSIER_TABS.forEach(function (tab, index) {
+      var btn = el('button', 'inspector-tab', tab.label);
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('data-testid', 'inspector-tab-' + tab.id);
+      btn.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
+      btn.addEventListener('click', function () { selectTab(tab.id); });
+      tablist.appendChild(btn);
+      tabButtons.push({ id: tab.id, button: btn });
+    });
+
+    panel.appendChild(tablist);
+    panel.appendChild(tabpanel);
+    renderDossierTabBody(tabpanel, item, 'detail', data, inspectorCache['dossier::' + cacheKey]);
+
     var grid = el('div', 'inspector-grid');
 
     var elig = (data && data.eligibility) || {};
@@ -751,6 +865,17 @@
       }
 
       editor.addEventListener('input', syncDraftState);
+      editor.addEventListener('keydown', function (event) {
+        if (!event || event.key !== 'Escape') return;
+        if (editor.value !== base) {
+          writeDraft(currentBinding, item, editor.value);
+          badge.textContent = 'Borrador conservado con Esc para ' + (actor() || 'local') + ' · no incluido al aplicar por token';
+          badge.hidden = false;
+          discard.hidden = false;
+        }
+        saveFocus(currentBinding, item.taskId, editor);
+        showSummary('Esc conserva el borrador para ' + (actor() || 'local') + ' en esta pestaña.', '');
+      });
       editor.addEventListener('focus', function () {
         saveFocus(currentBinding, item.taskId, editor);
       });

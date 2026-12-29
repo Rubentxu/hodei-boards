@@ -49,6 +49,7 @@ mod compose;
 mod load;
 mod render;
 mod resume;
+mod tabs;
 
 pub use compose::{
     assemble_dossier, dossier_local, dossier_local_async, dossier_local_async_with_checkpoint,
@@ -63,6 +64,11 @@ pub use render::{
     render_operational_cost_plain, render_plain, render_resume_plain, render_transfer_plain,
 };
 pub use resume::{handoff_local, handoff_local_async, resume_local, resume_local_async};
+pub use tabs::{
+    check_dossier_revision_guard, dossier_tabs_local, ConversationTabView, DetailTabView,
+    DossierEditView, DossierTab, DossierTabLoadOptions, DossierTabView, ExecutionTabView,
+    RelationsTabView, TabChecklistItem, TabCommentItem, TabQuestionItem,
+};
 
 /// Typed failure of a dossier request at the application seam.
 #[derive(Debug, Clone, PartialEq, Eq)]

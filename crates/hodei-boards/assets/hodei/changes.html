@@ -40,6 +40,10 @@ textarea{width:100%;max-width:100%;min-width:0;min-height:8rem;padding:.5rem;fon
 .inspector-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem;margin-top:.5rem}
 .inspector-section{padding:.5rem;border:1px solid #d4d4d4;border-radius:4px;background:#fff;min-width:0}
 .inspector-section h4{margin:0 0 .25rem;font-size:.9rem;color:#1b1b1b}
+.inspector-tabs{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0;border-bottom:1px solid #d4d4d4;padding-bottom:.35rem}
+.inspector-tab{padding:.25rem .6rem;font-size:.875rem;border:1px solid #b8b8b8;border-radius:4px;background:#fff;color:#1b1b1b}
+.inspector-tab[aria-selected="true"]{border-color:#0b57d0;background:#eef4ff;font-weight:600}
+.inspector-tabpanel[hidden]{display:none}
 .origin-context{margin:.5rem 0;padding:.4rem .65rem;border-left:4px solid #0b57d0;background:#eef4ff;color:#1b1b1b;font-size:.9rem;border-radius:0 4px 4px 0}
 .origin-context[hidden]{display:none}
 button[disabled]{opacity:.6;cursor:not-allowed}
