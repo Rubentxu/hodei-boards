@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7470318,
-      "built_name": "chunk-zsn8yq7a.js",
-      "built_sha256": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
+      "built_bytes": 7470309,
+      "built_name": "chunk-ggfsejhr.js",
+      "built_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
       "byte_identical": true,
-      "embedded_bytes": 7470318,
-      "embedded_sha256": "f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2",
+      "embedded_bytes": 7470309,
+      "embedded_sha256": "ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 94063,
+      "oracle_ref_delta_bytes": 94054,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 431569,
-      "built_name": "chunk-bh8960rj.css",
-      "built_sha256": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
+      "built_bytes": 431735,
+      "built_name": "chunk-5r2wq7ba.css",
+      "built_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
       "byte_identical": true,
-      "embedded_bytes": 431569,
-      "embedded_sha256": "10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115",
+      "embedded_bytes": 431735,
+      "embedded_sha256": "9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1113,9 +1113,14 @@
       "bytes": 67180,
       "file": "0019-fix-web-embebe-la-Inter-del-prototipo-en-el-marco-Studio-HDB-309.patch",
       "sha256": "9ae133347bcac0da2e6dbabbf6a173c67e741e4c1aedb1c9f77a0d7f8aae7bbc"
+    },
+    {
+      "bytes": 2749,
+      "file": "0020-fix-web-iguala-el-boton-Menu-movil-y-el-pie-a-720-HDB-309.patch",
+      "sha256": "0048d4573d7cf137c97252c005e5b0118a63f5c1ff5610a2e49a95890371fff3"
     }
   ],
-  "patches_count": 19,
+  "patches_count": 20,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

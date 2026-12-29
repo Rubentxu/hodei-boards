@@ -329,7 +329,7 @@ recibo `hdb-20` registra la divergencia con el oráculo.
 Para que el cliente modificado no dependa de una rama externa ni de editar
 código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 `compat/oracle.lock` (`236629be15381f6c3694026854d6e53441b2280c`, versión
-`1.57.4`) se conservan como 19 parches ordenados en
+`1.57.4`) se conservan como 20 parches ordenados en
 [`patches/`](patches/), generados con `git format-patch` desde la cadena
 `hdb-wave-a` (`1c5a39cef456687db6bad428ab5312da5b43b7d8`, árbol idéntico a
 `hdb-66-papelera` `406eadb8`):
@@ -355,6 +355,7 @@ código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 | 0017 | HDB-309 | — | `0017-fix-web-raster-de-texto-del-marco-HDB-309.patch` | Igualación del raster de texto del marco al prototipo (mismo Chromium): smoothing y ligaduras por defecto del prototipo, `aria-current` falso explícito para que el router no tiña el destino Preguntas, interlineados de marca/grupos y sangría del botón Menú móvil. |
 | 0018 | HDB-309 | — | `0018-fix-web-corrige-el-padding-superior-del-boton-Menu-movil-a-10px-HDB-309.patch` | Corrección móvil R9-02: la cabecera móvil Studio pasa de `pt-2` (8 px) a `pt-2.5` (10 px), el padding superior del prototipo (`#topbar`), sin tocar parches ya evidenciados. |
 | 0019 | HDB-309 | — | `0019-fix-web-embebe-la-Inter-del-prototipo-en-el-marco-Studio-HDB-309.patch` | Embebe en el CSS del marco la misma Inter woff2 (DATA URI) que el `@font-face` del prototipo del kit R9, con la misma declaración (sin rango de peso): el candidato resolvía Inter desde la fuente del sistema y el raster de glifos del marco divergía del prototipo en el mismo Chromium. Procedencia OFL en la sección «Fuente Inter» de este aviso. |
+| 0020 | HDB-309 | — | `0020-fix-web-iguala-el-boton-Menu-movil-y-el-pie-a-720-HDB-309.patch` | Igualación exacta móvil y pie a 720 (R9-02): la cabecera móvil Studio pasa de `padding-left: 12px` a `2vw` (el `padding: 10px 2vw` de `#topbar`), el botón Menú pierde `h-9 px-2` (alto automático) y su clase declara el `padding: 8px 11px`, el borde de 1 px transparente (`.flat`) y el `line-height: 1.45` del prototipo, y el `padding-block: 6px` del ítem del pie baja de la banda 640–1000 a solo 780–910 px (base 8 px), como en el prototipo. |
 
 
 ## Marco Studio completo (HDB-309 / R9-02)
@@ -392,7 +393,7 @@ el mismo rail como drawer con botón «Menú» y devuelve el foco al cerrarlo.
 
 El script [`scripts/rebuild_web_bundle.py`](../../../../scripts/rebuild_web_bundle.py)
 extrae `compat/oracle.lock` en un directorio temporal limpio (sin modificar el
-checkout del oráculo), aplica los parches `0001..0019` en orden, ejecuta
+checkout del oráculo), aplica los parches `0001..0020` en orden, ejecuta
 `bun scripts/build.ts` offline con el `node_modules` del oráculo, normaliza
 `web/index.html` a las rutas declaradas en `src/interfaces/web_assets.rs` y
 verifica byte a byte contra los ficheros embebidos:
@@ -407,15 +408,15 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 318 | `f358d531c6f9196225b5c2a62259b01b3d985bf6310230fa3e69cc6f72e6a6c2` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 431 569 | `10a9566ca27d639f262ae8c590b8a710b335557c64dd6285e3d148d0ebcd3115` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 309 | `ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 431 735 | `9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 ### Diferencias justificadas respecto al oráculo sin modificar
 
-- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +94 063 bytes
-  (7 470 318 frente a 7 376 255). Corresponde íntegramente a los parches
-  `0001..0019` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo, About de licencias, marco completo de HDB-309 y sus correcciones de resaltado, raster, padding móvil y fuente Inter embebida),
+- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +94 054 bytes
+  (7 470 309 frente a 7 376 255). Corresponde íntegramente a los parches
+  `0001..0020` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo, About de licencias, marco completo de HDB-309 y sus correcciones de resaltado, raster, padding móvil, fuente Inter embebida e igualación exacta móvil/pie),
   más el plegado de `process.platform === "win32"` por Bun al compilar en
   Linux y el sufijo hash del chunk asignado por Bun.
 - **`index.html`:** Bun emite rutas relativas `../` y el sufijo hash de cada
@@ -428,7 +429,9 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
   destinos del frame; +5 193 bytes sobre el CSS servido de la serie
   `0001..0014`), en la regla `pt-2.5` del parche `0018` (+46 bytes) y en la
   Inter embebida como DATA URI del parche `0019` (+65 556 bytes sobre el CSS
-  de la serie `0001..0018`; véase «Fuente Inter»). El favicon coincide byte a
+  de la serie `0001..0018`; véase «Fuente Inter») y la igualación móvil/pie
+  del parche `0020` (+166 bytes netos sobre el CSS de la serie `0001..0019`).
+  El favicon coincide byte a
   byte con el oráculo fijado.
 - **Páginas auxiliares de Hodei (`assets/hodei/`):** `changes.html` (6 870 B),
   `changes.js` (43 221 B), `projects.html` (3 983 B) y `projects.js` (19 648 B)
