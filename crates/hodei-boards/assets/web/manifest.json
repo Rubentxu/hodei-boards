@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7425034,
-      "built_name": "chunk-ewfw18ss.js",
-      "built_sha256": "0da6e1ef4fdb6c5c388ab4a5d1f0363b277737c7b0a27a88f7c1d770a45a997c",
+      "built_bytes": 7430518,
+      "built_name": "chunk-5838cfdw.js",
+      "built_sha256": "c47e7bfd4d8b584e9db470434164aad1a9a9fd735da1e87b6f194009f66318f0",
       "byte_identical": true,
-      "embedded_bytes": 7425034,
-      "embedded_sha256": "0da6e1ef4fdb6c5c388ab4a5d1f0363b277737c7b0a27a88f7c1d770a45a997c",
+      "embedded_bytes": 7430518,
+      "embedded_sha256": "c47e7bfd4d8b584e9db470434164aad1a9a9fd735da1e87b6f194009f66318f0",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 48779,
+      "oracle_ref_delta_bytes": 54263,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 350590,
-      "built_name": "chunk-dh92bk1g.css",
-      "built_sha256": "1f559ab820d2043ca2a0f2024e937ddc53530714f4a0ea47fffc003c913747fd",
+      "built_bytes": 350820,
+      "built_name": "chunk-kgm8f1w4.css",
+      "built_sha256": "7b8e145ea84634ec4f95f6c4a78a50fc90563eac38020d9251a8440e1a3986ed",
       "byte_identical": true,
-      "embedded_bytes": 350590,
-      "embedded_sha256": "1f559ab820d2043ca2a0f2024e937ddc53530714f4a0ea47fffc003c913747fd",
+      "embedded_bytes": 350820,
+      "embedded_sha256": "7b8e145ea84634ec4f95f6c4a78a50fc90563eac38020d9251a8440e1a3986ed",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -100,30 +100,35 @@
       "bytes": 21126,
       "file": "0011-feat-web-navegacion-studio-con-paisaje-original-HDB.patch",
       "sha256": "2512ea51a0bb778a4330509c6eec4097f8f47f0a987575e8829bbf8ad9fd8a77"
+    },
+    {
+      "bytes": 26646,
+      "file": "0012-feat-web-densidad-movimiento-teclado-y-dependencias-HDB.patch",
+      "sha256": "a1435ba5aad22b1bf35ecd22dd213425ff42514613fbd6c9670193e4f3b9d98a"
     }
   ],
-  "patches_count": 11,
+  "patches_count": 12,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
-      "bytes": 1921,
+      "bytes": 5073,
       "served_by": "src/interfaces/local_api.rs",
-      "sha256": "04bf1bdf2ad4e27ab4146336a8e63c908880cafdf14addff014e5b187f689a39"
+      "sha256": "6ab5812e30f475266776a9bff3b23463fdfbd94cef11ae264757b94f2218f508"
     },
     "changes.js": {
-      "bytes": 8260,
+      "bytes": 29164,
       "served_by": "src/interfaces/local_api.rs",
-      "sha256": "d4ffc35f40f0cca1d1f068b64fa96038f6806fac32966ca1809cb11ec8eb84d5"
+      "sha256": "7220c786f1131bec0c95e4dd64765d38b94651b17d2a76c63cf9617c1345d85d"
     },
     "projects.html": {
-      "bytes": 2702,
+      "bytes": 3983,
       "served_by": "src/interfaces/local_api.rs",
-      "sha256": "cd25cf743d9a4f43fdd8d1baae7a63281272fa644d82e61b9a698126e5730b10"
+      "sha256": "45cbbd7a26c03da435a71c7c4c7937ee4b50c10f55d933232d22bd4dbcbbcedc"
     },
     "projects.js": {
-      "bytes": 10599,
+      "bytes": 19648,
       "served_by": "src/interfaces/local_api.rs",
-      "sha256": "aaa97dcb3d10a6ef99adabe54ba30f2f6d392f86beb80deaa0bf52d62b661752"
+      "sha256": "88fa517dd26cfee04cdfc1ed46b65b2d694656723e1b69d9b38bdf256a16247c"
     }
   },
   "served_routes": {

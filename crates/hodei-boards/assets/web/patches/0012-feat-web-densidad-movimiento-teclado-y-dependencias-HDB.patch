@@ -1,0 +1,603 @@
+From 9f09a7cc7654c118d3131615b723e960efc32aad Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 29 Dec 2026 12:59:36 +0100
+Subject: [PATCH] feat(web): densidad, movimiento por teclado y badge de
+ dependencias (HDB-237)
+
+---
+ src/web/components/Board.tsx       |  33 ++++++
+ src/web/components/TaskCard.tsx    | 176 +++++++++++++++++++++++++++--
+ src/web/components/TaskColumn.tsx  |  48 +++++++-
+ src/web/components/TaskList.tsx    |   5 +-
+ src/web/components/TaskToolbar.tsx |  17 +++
+ src/web/components/TasksPage.tsx   |  11 ++
+ src/web/lib/task-density.ts        |  26 +++++
+ 7 files changed, 304 insertions(+), 12 deletions(-)
+ create mode 100644 src/web/lib/task-density.ts
+
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 1c4eeca..8c175f4 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -14,6 +14,7 @@ import { createStatusResolver, getTerminalStatus } from '../../utils/terminal-st
+ import { resolveTaskById } from '../../utils/task-id';
+ import { useBrowserAccess } from '../contexts/BrowserAccessContext';
+ import { type TaskNesting, useSubtaskLevels } from '../lib/task-nesting';
++import type { TaskDensity } from '../lib/task-density';
+ import MilestoneProgress from './MilestoneProgress';
+ import TaskColumn from './TaskColumn';
+ import { BoardLoadingSkeleton } from './BoardLoadingSkeleton';
+@@ -23,6 +24,7 @@ interface BoardProps {
+   tasks: Task[];
+   /** The tasks the filters of the page keep. Columns and lane counts show these. */
+   visibleTasks: Task[];
++  density?: TaskDensity;
+   /** Which tasks are subtasks of which, for the parent links and the subtask bars of the cards. */
+   nesting: TaskNesting;
+   onOpenTask: (task: Task) => void;
+@@ -51,6 +53,7 @@ const SELECTION_CONTROL_CLASS =
+ const Board: React.FC<BoardProps> = ({
+   tasks,
+   visibleTasks,
++  density = 'comfortable',
+   nesting,
+   onOpenTask,
+   onRefreshData,
+@@ -335,8 +338,37 @@ const Board: React.FC<BoardProps> = ({
+     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
+   }, [canWrite, visibleTasks, laneMode, lanes, visibleTasksByLane, collapsedLanes]);
+ 
++  const handleQuickMove = async (task: Task, targetStatus: string, targetMilestone?: string | null) => {
++    if (!targetStatus) return;
++    if (
++      resolveStatus(task.status) === targetStatus &&
++      (targetMilestone === undefined || laneMilestone(task.milestone) === laneMilestone(targetMilestone))
++    ) {
++      return;
++    }
++    try {
++      const result = await apiClient.moveTasks({
++        taskIds: [task.id],
++        targetStatus,
++        ...(targetMilestone !== undefined ? { targetMilestone } : {}),
++      });
++      setUpdateError(
++        result.failures.length > 0
++          ? `Could not move ${task.id}. ${result.failures.map((failure) => failure.reason).join(' ')}`
++          : null
++      );
++      const movedTasks = result.changedTasks ?? result.tasks;
++      if (onTasksUpdated && movedTasks.length > 0) {
++        onTasksUpdated(movedTasks, task);
++      } else if (onRefreshData) await onRefreshData();
++    } catch (err) {
++      setUpdateError(err instanceof Error ? err.message : 'Failed to move task');
++    }
++  };
++
+   const columnActions = canWrite ? {
+     onTaskReorder: handleTaskReorder,
++    onQuickMove: handleQuickMove,
+     dragSourceStatus,
+     dragSourceLane,
+     onDragStart: handleColumnDragStart,
+@@ -356,6 +388,7 @@ const Board: React.FC<BoardProps> = ({
+         <TaskColumn
+           key={status}
+           title={status}
++          density={density}
+           statuses={statuses}
+           tasks={getTasksForLane(laneKey, status)}
+           onOpenTask={onOpenTask}
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 59965fe..008adf4 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -2,6 +2,7 @@ import React from 'react';
+ import { type Task } from '../../types';
+ import { unansweredQuestions } from '../../utils/task-questions';
+ import { readSubtaskLevel, type SubtaskLevels, type TaskNesting } from '../lib/task-nesting';
++import type { TaskDensity } from '../lib/task-density';
+ import AcceptanceCriteriaProgress, { getAcceptanceCriteriaProgressCounts } from './AcceptanceCriteriaProgress';
+ import OpenQuestionsMark, { describeOpenQuestions } from './OpenQuestionsMark';
+ import PriorityBars from './PriorityBars';
+@@ -37,6 +38,11 @@ interface TaskCardProps {
+   onSelect?: (event: { shiftKey: boolean }) => void;
+   isSelectionDragging?: boolean;
+   onSelectionDragChange?: (active: boolean) => void;
++  density?: TaskDensity;
++  onQuickMove?: (task: Task, targetStatus: string) => void;
++  onKeyboardReorder?: (task: Task, direction: 'up' | 'down') => void;
++  canMoveUp?: boolean;
++  canMoveDown?: boolean;
+ }
+ 
+ // Dragging a selected card moves the whole selection, so the drag image has to show it. Stacking
+@@ -92,10 +98,45 @@ const TaskCard: React.FC<TaskCardProps> = ({
+   onSelect,
+   isSelectionDragging = false,
+   onSelectionDragChange,
++  density = 'comfortable',
++  onQuickMove,
++  onKeyboardReorder,
++  canMoveUp = false,
++  canMoveDown = false,
+ }) => {
+   const [isDragging, setIsDragging] = React.useState(false);
+   const [showBranchTooltip, setShowBranchTooltip] = React.useState(false);
++  const [isMoveOpen, setIsMoveOpen] = React.useState(false);
++  const [moveTargetStatus, setMoveTargetStatus] = React.useState(status ?? task.status);
++  const moveTriggerRef = React.useRef<HTMLButtonElement>(null);
++  const movePanelId = React.useId();
++  const moveSelectId = React.useId();
+   const subtasksId = React.useId();
++  const isCompact = density === 'compact';
++  const currentStatus = status ?? task.status;
++
++  const closeMovePanel = React.useCallback((restoreFocus = true) => {
++    setIsMoveOpen(false);
++    setMoveTargetStatus(currentStatus);
++    if (restoreFocus) {
++      moveTriggerRef.current?.focus();
++    }
++  }, [currentStatus]);
++
++  const handleMoveConfirm = () => {
++    if (!onQuickMove) return;
++    if (moveTargetStatus && moveTargetStatus !== currentStatus) {
++      onQuickMove(task, moveTargetStatus);
++    }
++    closeMovePanel(true);
++  };
++
++  const dependencyCount = task.dependencies?.length ?? 0;
++  const dependencyLabel = dependencyCount > 1
++    ? `Depends on ${task.dependencies[0]} +${dependencyCount - 1}`
++    : dependencyCount === 1
++      ? `Depends on ${task.dependencies[0]}`
++      : null;
+   const { progress: subtaskProgress, isOpen: areSubtasksOpen } = readSubtaskLevel(task, task.id, nesting, subtaskLevels, statuses);
+ 
+   // Check if task is from another branch (read-only)
+@@ -210,10 +251,11 @@ const TaskCard: React.FC<TaskCardProps> = ({
+           the subtask bar and the subtask rows stop their clicks, so none of those opens the card as well.
+           The 10px corner radius is also in SubtaskBar, which rounds its fill 9px: this radius minus the 1px border. */}
+       <div
+-        className={`rounded-[10px] border bg-surface transition-all duration-200 ${
++        data-density={density}
++        className={`rounded-[10px] border bg-surface transition-all duration-200 motion-reduce:transition-none motion-reduce:transform-none ${
+           isFromOtherBranch ? 'cursor-not-allowed border-dashed border-line' : 'cursor-pointer border-line hover:border-ink-3'
+         } ${
+-          isDragging || (isSelected && isSelectionDragging) ? 'opacity-50 transform rotate-2 scale-105' : ''
++          isDragging || (isSelected && isSelectionDragging) ? 'opacity-50 transform rotate-2 scale-105 motion-reduce:transform-none' : ''
+         } ${isSelected ? 'border-accent-strong ring-2 ring-accent-strong' : ''}`}
+         aria-selected={isSelected}
+         {...dragEvents}
+@@ -222,7 +264,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+           if (isTaskOpeningClick(event)) onOpenTask(task);
+         }}
+       >
+-        <div className="p-3">
++        <div className={isCompact ? 'p-2' : 'p-3'}>
+           {/* Header row: the same priority and ID as a row of the list, then the open-questions mark and the
+               acceptance-criteria ring. A subtask's card names its parent before its ID; in a narrow card the ID then
+               moves to a line of its own. */}
+@@ -235,10 +277,113 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             <span className="ml-auto flex shrink-0 items-center gap-2">
+               <OpenQuestionsMark task={task} />
+               <AcceptanceCriteriaProgress task={task} density="card" />
++              {onQuickMove && !isFromOtherBranch && (
++                <button
++                  ref={moveTriggerRef}
++                  type="button"
++                  data-testid="task-move-trigger"
++                  aria-label={`Move ${task.id}`}
++                  aria-expanded={isMoveOpen}
++                  aria-controls={movePanelId}
++                  onClick={(event) => {
++                    event.stopPropagation();
++                    if (isMoveOpen) {
++                      closeMovePanel(true);
++                    } else {
++                      setMoveTargetStatus(currentStatus);
++                      setIsMoveOpen(true);
++                    }
++                  }}
++                  className="inline-flex h-5 items-center rounded-[4px] border border-line bg-surface-2 px-1.5 text-[11px] font-medium text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring motion-reduce:transition-none"
++                >
++                  Move
++                </button>
++              )}
+             </span>
+           </div>
+ 
+-          <h3 className="mt-1.5 text-sm font-medium leading-snug text-ink">
++          {isMoveOpen && onQuickMove && !isFromOtherBranch && (
++            <div
++              id={movePanelId}
++              role="dialog"
++              aria-label={`Move ${task.id}`}
++              data-testid="task-move-panel"
++              className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5"
++              onClick={(event) => event.stopPropagation()}
++              onKeyDown={(event) => {
++                if (event.key === 'Escape') {
++                  event.preventDefault();
++                  event.stopPropagation();
++                  closeMovePanel(true);
++                }
++              }}
++            >
++              <label className="sr-only" htmlFor={moveSelectId}>
++                Move {task.id} to status
++              </label>
++              <select
++                id={moveSelectId}
++                data-testid="task-move-select"
++                value={moveTargetStatus}
++                onChange={(event) => setMoveTargetStatus(event.target.value)}
++                className="h-7 min-w-0 flex-1 rounded-control border border-line bg-surface px-1.5 text-xs text-ink focus-ring"
++              >
++                {statuses.map((candidate) => (
++                  <option key={candidate} value={candidate}>
++                    {candidate}
++                  </option>
++                ))}
++              </select>
++              <button
++                type="button"
++                data-testid="task-move-confirm"
++                onClick={handleMoveConfirm}
++                className="h-7 rounded-control border border-line bg-surface px-2 text-xs font-medium text-ink hover:bg-hover focus-ring"
++              >
++                Apply
++              </button>
++              {onKeyboardReorder && (
++                <>
++                  <button
++                    type="button"
++                    data-testid="task-move-up"
++                    disabled={!canMoveUp}
++                    aria-label={`Move ${task.id} up`}
++                    onClick={() => {
++                      onKeyboardReorder(task, 'up');
++                      closeMovePanel(true);
++                    }}
++                    className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
++                  >
++                    Up
++                  </button>
++                  <button
++                    type="button"
++                    data-testid="task-move-down"
++                    disabled={!canMoveDown}
++                    aria-label={`Move ${task.id} down`}
++                    onClick={() => {
++                      onKeyboardReorder(task, 'down');
++                      closeMovePanel(true);
++                    }}
++                    className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
++                  >
++                    Down
++                  </button>
++                </>
++              )}
++              <button
++                type="button"
++                data-testid="task-move-cancel"
++                onClick={() => closeMovePanel(true)}
++                className="h-7 rounded-control px-2 text-xs text-ink-2 hover:bg-hover hover:text-ink focus-ring"
++              >
++                Cancel
++              </button>
++            </div>
++          )}
++
++          <h3 className={`${isCompact ? 'mt-1' : 'mt-1.5'} text-sm font-medium leading-snug text-ink`}>
+             {/* A link, not a <button>: Firefox does not start a drag that begins on a button inside a draggable element
+                 (Mozilla bug 568313), and a card must also drag by its title. draggable={false}, because a link is
+                 draggable by itself and would start a drag of its address instead of the card. A block, not an
+@@ -255,16 +400,27 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             </TaskLink>
+           </h3>
+ 
+-          <div className="mt-2 flex flex-wrap gap-1 empty:hidden">
++          <div className={`${isCompact ? 'mt-1.5' : 'mt-2'} flex flex-wrap gap-1 empty:hidden`}>
+             <TaskTags task={task} projects={availableProjects} />
++            {dependencyLabel && (
++              <span
++                data-testid="task-dependency-badge"
++                className="inline-flex items-center rounded-[5px] border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2"
++                title={task.dependencies.join(', ')}
++              >
++                {dependencyLabel}
++              </span>
++            )}
+           </div>
+ 
+           {/* Footer with dates, branch and assignee */}
+-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft pt-1.5 text-[11px] text-ink-3">
+-            <span>
+-              <TaskLastChange task={task} dateFormat={dateFormat} />
+-            </span>
+-            {task.dueDate && <span>Due: <StoredDate value={task.dueDate} dateFormat={dateFormat} /></span>}
++          <div className={`${isCompact ? 'mt-1.5 pt-1' : 'mt-2 pt-1.5'} flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft text-[11px] text-ink-3`}>
++            {!isCompact && (
++              <span>
++                <TaskLastChange task={task} dateFormat={dateFormat} />
++              </span>
++            )}
++            {!isCompact && task.dueDate && <span>Due: <StoredDate value={task.dueDate} dateFormat={dateFormat} /></span>}
+             {task.branch && <TaskBranch branch={task.branch} />}
+             {task.assignee.length > 0 && (
+               <span className="ml-auto max-w-[7rem] truncate font-mono text-ink-2" title={task.assignee.join(', ')}>
+diff --git a/src/web/components/TaskColumn.tsx b/src/web/components/TaskColumn.tsx
+index 356d47b..3a7996c 100644
+--- a/src/web/components/TaskColumn.tsx
++++ b/src/web/components/TaskColumn.tsx
+@@ -3,6 +3,7 @@ import { type Task } from '../../types';
+ import { compareTaskIds, sortByPriority } from '../../utils/task-sorting';
+ import type { ReorderTaskPayload } from '../lib/api';
+ import type { SubtaskLevels, TaskNesting } from '../lib/task-nesting';
++import type { TaskDensity } from '../lib/task-density';
+ import { parseStoredUtcDate } from '../../utils/utc-timestamp.ts';
+ import ActionsMenu from './ActionsMenu';
+ import CleanupButton from './CleanupButton';
+@@ -48,6 +49,8 @@ interface TaskColumnProps {
+   onBatchMove?: (targetStatus: string, targetMilestone?: string | null) => void;
+   isSelectionDragging?: boolean;
+   onSelectionDragChange?: (active: boolean) => void;
++  density?: TaskDensity;
++  onQuickMove?: (task: Task, targetStatus: string, targetMilestone?: string | null) => void;
+ }
+ 
+ type CreatedDateSortDirection = 'asc' | 'desc';
+@@ -103,6 +106,8 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+   onBatchMove,
+   isSelectionDragging,
+   onSelectionDragChange,
++  density = 'comfortable',
++  onQuickMove,
+ }) => {
+   const [isDragOver, setIsDragOver] = React.useState(false);
+   const [draggedTaskId, setDraggedTaskId] = React.useState<string | null>(null);
+@@ -261,7 +266,25 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+   const taskSelectionHandler = (taskId: string, index: number) => {
+     if (!onToggleTaskSelection) return undefined;
+ 
+-    return ({ shiftKey }: { shiftKey: boolean }) => {
++    const handleKeyboardReorder = (task: Task, direction: 'up' | 'down') => {
++    if (!onTaskReorder || task.branch) return;
++    const currentIndex = tasks.findIndex((candidate) => candidate.id === task.id);
++    if (currentIndex === -1) return;
++    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
++    if (targetIndex < 0 || targetIndex >= tasks.length) return;
++    const nextOrder = tasks.map((candidate) => candidate.id);
++    const [moved] = nextOrder.splice(currentIndex, 1);
++    if (!moved) return;
++    nextOrder.splice(targetIndex, 0, moved);
++    onTaskReorder({
++      taskId: moved,
++      targetStatus: title,
++      orderedTaskIds: nextOrder,
++      ...(targetMilestone !== undefined ? { targetMilestone } : {}),
++    });
++  };
++
++  return ({ shiftKey }: { shiftKey: boolean }) => {
+       const anchorIndex = shiftKey && selectionAnchorId
+         ? tasks.findIndex((candidate) => candidate.id === selectionAnchorId)
+         : -1;
+@@ -283,6 +306,24 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+ 
+   const isDropTarget = isDragOver && (dragSourceStatus !== title || (dragSourceLane ?? null) !== (laneId ?? null));
+ 
++  const handleKeyboardReorder = (task: Task, direction: 'up' | 'down') => {
++    if (!onTaskReorder || task.branch) return;
++    const currentIndex = tasks.findIndex((candidate) => candidate.id === task.id);
++    if (currentIndex === -1) return;
++    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
++    if (targetIndex < 0 || targetIndex >= tasks.length) return;
++    const nextOrder = tasks.map((candidate) => candidate.id);
++    const [moved] = nextOrder.splice(currentIndex, 1);
++    if (!moved) return;
++    nextOrder.splice(targetIndex, 0, moved);
++    onTaskReorder({
++      taskId: moved,
++      targetStatus: title,
++      orderedTaskIds: nextOrder,
++      ...(targetMilestone !== undefined ? { targetMilestone } : {}),
++    });
++  };
++
+   return (
+     <div
+       role="group"
+@@ -336,6 +377,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+ 
+             <TaskCard
+               task={task}
++              density={density}
+               onOpenTask={onOpenTask}
+               nesting={nesting}
+               statuses={statuses}
+@@ -347,6 +389,10 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+               onSelect={taskSelectionHandler(task.id, index)}
+               onDragStart={canDropTask ? () => startTaskDrag(task.id) : undefined}
+               onDragEnd={canDropTask ? finishTaskDrag : undefined}
++              onQuickMove={onQuickMove ? (targetTask, targetStatus) => onQuickMove(targetTask, targetStatus, targetMilestone) : undefined}
++              onKeyboardReorder={onTaskReorder && !task.branch ? handleKeyboardReorder : undefined}
++              canMoveUp={index > 0}
++              canMoveDown={index < tasks.length - 1}
+               status={title}
+               laneId={laneId}
+               priorities={priorityOrder}
+diff --git a/src/web/components/TaskList.tsx b/src/web/components/TaskList.tsx
+index 33655fa..b299a57 100644
+--- a/src/web/components/TaskList.tsx
++++ b/src/web/components/TaskList.tsx
+@@ -11,6 +11,7 @@ import {
+ 	type TaskNesting,
+ 	useSubtaskLevels,
+ } from "../lib/task-nesting.ts";
++import type { TaskDensity } from "../lib/task-density.ts";
+ import { taskLinkLabel } from "../lib/task-links.ts";
+ import AcceptanceCriteriaProgress from "./AcceptanceCriteriaProgress";
+ import CleanupButton from "./CleanupButton";
+@@ -27,6 +28,7 @@ import TaskTags from "./TaskTags";
+ interface TaskListProps {
+ 	/** The tasks to show, already narrowed by the filters of the page. */
+ 	tasks: Task[];
++	density?: TaskDensity;
+ 	/** Which tasks are subtasks of which, among every task and among the tasks the filters keep. */
+ 	nesting: TaskNesting;
+ 	statuses: string[];
+@@ -58,6 +60,7 @@ interface TaskListProps {
+  */
+ export default function TaskList({
+ 	tasks,
++	density = "comfortable",
+ 	nesting,
+ 	statuses,
+ 	priorities,
+@@ -100,7 +103,7 @@ export default function TaskList({
+ 	// relative keeps the rows' screen-reader-only labels inside the list. Without it they are placed against the
+ 	// page and stretch it, which gives the window a second scroll bar.
+ 	return (
+-		<div className="relative @container">
++		<div className="relative @container" data-density={density}>
+ 			{groups.map(({ status, tasks: groupTasks, topLevelTasks }, index) => {
+ 				const name = status ?? "";
+ 				const isFinal = name === finalStatus;
+diff --git a/src/web/components/TaskToolbar.tsx b/src/web/components/TaskToolbar.tsx
+index d600351..9f85ae5 100644
+--- a/src/web/components/TaskToolbar.tsx
++++ b/src/web/components/TaskToolbar.tsx
+@@ -1,11 +1,14 @@
+ import { useRef } from "react";
+ import { Link, useLocation } from "react-router-dom";
+ import type { LaneMode } from "../lib/lanes.ts";
++import type { TaskDensity } from "../lib/task-density.ts";
+ import { TASK_LAYOUT_PATHS, type TaskLayout } from "../lib/task-view.ts";
+ import { NewButton } from "./PageHeader";
+ 
+ interface TaskToolbarProps {
+ 	layout: TaskLayout;
++	density: TaskDensity;
++	onDensityChange: (density: TaskDensity) => void;
+ 	ready: boolean;
+ 	onToggleReady: () => void;
+ 	search: string;
+@@ -62,6 +65,8 @@ export function TaskLayoutIcon({ layout }: { layout: TaskLayout }) {
+  */
+ export default function TaskToolbar({
+ 	layout,
++	density,
++	onDensityChange,
+ 	ready,
+ 	onToggleReady,
+ 	search,
+@@ -105,6 +110,18 @@ export default function TaskToolbar({
+ 						);
+ 					})}
+ 				</nav>
++				<button
++					type="button"
++					data-testid="task-density-toggle"
++					aria-pressed={density === "compact"}
++					aria-label={density === "compact" ? "Compact density active" : "Switch to compact density"}
++					title={density === "compact" ? "Expand cards and rows" : "Compact cards and rows"}
++					onClick={() => onDensityChange(density === "compact" ? "comfortable" : "compact")}
++					className={`${QUIET_BUTTON_CLASS} motion-reduce:transition-none aria-pressed:bg-surface-2 aria-pressed:text-accent-text aria-pressed:ring-1 aria-pressed:ring-line`}
++				>
++					<ToolbarIcon path={density === "compact" ? "M3 5h10M3 8h10M3 11h10" : "M3 4.5h10M3 11.5h10"} />
++					{density === "compact" ? "Compact" : "Expand"}
++				</button>
+ 				<button
+ 					type="button"
+ 					aria-pressed={ready}
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 2c4a536..b613eca 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -21,6 +21,7 @@ import {
+ } from "../lib/task-filters.ts";
+ import { taskRouteOf } from "../lib/task-links.ts";
+ import type { TaskNesting } from "../lib/task-nesting.ts";
++import { readTaskDensity, writeTaskDensity, type TaskDensity } from "../lib/task-density.ts";
+ import { readLaneMode, rememberLaneMode, rememberTaskLayout, type TaskLayout } from "../lib/task-view.ts";
+ import Board from "./Board";
+ import CleanupModal from "./CleanupModal";
+@@ -111,6 +112,12 @@ export default function TasksPage({
+ 	const [isCleanupOpen, setIsCleanupOpen] = useState(false);
+ 	const [cleanupMessage, setCleanupMessage] = useState<string | null>(null);
+ 	const [highlightTaskId, setHighlightTaskId] = useState<string | null>(null);
++	const [density, setDensity] = useState<TaskDensity>(() => readTaskDensity());
++
++	const changeDensity = useCallback((next: TaskDensity) => {
++		setDensity(next);
++		writeTaskDensity(next);
++	}, []);
+ 
+ 	// Writes only the filters a control changed, so an edit made before the configuration has loaded keeps the
+ 	// values that cannot be resolved yet.
+@@ -230,6 +237,8 @@ export default function TasksPage({
+ 				<div>
+ 					<TaskToolbar
+ 						layout={layout}
++						density={density}
++						onDensityChange={changeDensity}
+ 						ready={filters.ready}
+ 						onToggleReady={() => changeFilters({ ready: !filters.ready })}
+ 						search={filters.search}
+@@ -289,6 +298,7 @@ export default function TasksPage({
+ 							{layout === "list" ? (
+ 								<TaskList
+ 									tasks={visibleTasks}
++									density={density}
+ 									nesting={nesting}
+ 									statuses={statuses}
+ 									priorities={availablePriorities}
+@@ -304,6 +314,7 @@ export default function TasksPage({
+ 								<Board
+ 									tasks={tasks}
+ 									visibleTasks={visibleTasks}
++									density={density}
+ 									nesting={nesting}
+ 									onOpenTask={onOpenTask}
+ 									onRefreshData={onRefreshData}
+diff --git a/src/web/lib/task-density.ts b/src/web/lib/task-density.ts
+new file mode 100644
+index 0000000..f636268
+--- /dev/null
++++ b/src/web/lib/task-density.ts
+@@ -0,0 +1,26 @@
++/**
++ * Client-side storage key for the Tasks/Board density toggle (HDB-237 / UXLAB-J).
++ * Switching between compact and comfortable density never triggers a network GET
++ * and preserves the active URL query string and filtered task set.
++ */
++export const TASK_DENSITY_STORAGE_KEY = 'hodei.taskDensity';
++
++export type TaskDensity = 'compact' | 'comfortable';
++
++export function readTaskDensity(): TaskDensity {
++	try {
++		const raw = globalThis.localStorage?.getItem(TASK_DENSITY_STORAGE_KEY);
++		if (raw === 'compact' || raw === 'comfortable') return raw;
++		return 'comfortable';
++	} catch {
++		return 'comfortable';
++	}
++}
++
++export function writeTaskDensity(density: TaskDensity): void {
++	try {
++		globalThis.localStorage?.setItem(TASK_DENSITY_STORAGE_KEY, density);
++	} catch {
++		// Storage may be unavailable in restricted browser contexts.
++	}
++}
+-- 
+2.56.1
+

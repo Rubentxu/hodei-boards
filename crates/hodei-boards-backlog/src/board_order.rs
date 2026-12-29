@@ -625,3 +625,196 @@ pub fn move_tasks_to_status(
         failures,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_project(tag: &str) -> ProjectContext {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let counter = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let root: PathBuf = std::env::temp_dir().join(format!(
+            "hodei-board-order-{tag}-{}-{nanos}-{counter}",
+            std::process::id()
+        ));
+        for dir in [
+            "backlog/tasks",
+            "backlog/archive/tasks",
+            "backlog/milestones",
+            "backlog/archive/milestones",
+            "backlog/drafts",
+            "backlog/docs",
+            "backlog/decisions",
+        ] {
+            fs::create_dir_all(root.join(dir)).expect("create project dir");
+        }
+        fs::write(
+            root.join("backlog/config.yml"),
+            "project_name: \"Board Order Tests\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\ntask_prefix: \"task\"\n",
+        )
+        .expect("write config");
+        crate::project::ProjectContext::open(&root).expect("open project")
+    }
+
+    fn write_task(
+        project: &ProjectContext,
+        id: &str,
+        title: &str,
+        status: &str,
+        ordinal: Option<i64>,
+        dependencies: &[&str],
+    ) {
+        let file_name = format!("{} - {title}.md", id.to_lowercase());
+        let ordinal_line = ordinal
+            .map(|value| format!("ordinal: {value}\n"))
+            .unwrap_or_default();
+        let deps = if dependencies.is_empty() {
+            "[]".to_string()
+        } else {
+            let items: Vec<String> = dependencies.iter().map(|dep| format!("\n  - {dep}")).collect();
+            items.join("")
+        };
+        let body = format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: {status}\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: {deps}\n{ordinal_line}---\n\n## Description\n\n{title} body.\n"
+        );
+        fs::write(project.root.join("backlog/tasks").join(file_name), body).expect("write task");
+    }
+
+    #[test]
+    fn reorder_between_explicit_ordinals_preserves_neighbors_and_dependencies() {
+        let project = temp_project("explicit-midpoint");
+        write_task(&project, "TASK-1", "First", "To Do", Some(1000), &[]);
+        write_task(&project, "TASK-2", "Second", "To Do", Some(2000), &[]);
+        write_task(
+            &project,
+            "TASK-3",
+            "Third",
+            "To Do",
+            Some(3000),
+            &["TASK-1"],
+        );
+
+        let outcome = reorder_task(
+            &project,
+            "TASK-3",
+            "To Do",
+            &[
+                "TASK-1".to_string(),
+                "TASK-3".to_string(),
+                "TASK-2".to_string(),
+            ],
+            None,
+        )
+        .expect("reorder should succeed");
+
+        assert_eq!(outcome.updated_task.id, "TASK-3");
+        assert_eq!(outcome.updated_task.ordinal, Some(1500));
+        assert_eq!(outcome.updated_task.dependencies, vec!["TASK-1"]);
+        assert_eq!(outcome.changed_tasks.len(), 1);
+
+        let tasks = task::load_tasks(&project).expect("reload tasks");
+        let first = tasks.iter().find(|t| t.id == "TASK-1").expect("TASK-1");
+        let second = tasks.iter().find(|t| t.id == "TASK-2").expect("TASK-2");
+        let third = tasks.iter().find(|t| t.id == "TASK-3").expect("TASK-3");
+        assert_eq!(first.ordinal, Some(1000));
+        assert_eq!(second.ordinal, Some(2000));
+        assert_eq!(third.ordinal, Some(1500));
+        assert_eq!(third.dependencies, vec!["TASK-1"]);
+        let _ = fs::remove_dir_all(&project.root);
+    }
+
+    #[test]
+    fn move_to_status_matches_agent_edit_and_keeps_explicit_lane_order() {
+        let move_project = temp_project("parity-move");
+        let edit_project = temp_project("parity-edit");
+        for project in [&move_project, &edit_project] {
+            write_task(project, "TASK-1", "Existing", "In Progress", Some(1000), &[]);
+            write_task(
+                project,
+                "TASK-2",
+                "Candidate",
+                "To Do",
+                Some(500),
+                &["TASK-1"],
+            );
+        }
+
+        let moved = move_tasks_to_status(&move_project, &["TASK-2".to_string()], "In Progress", None)
+            .expect("move should succeed");
+        assert!(moved.failures.is_empty());
+        let moved_task = moved.moved_tasks.first().expect("moved task");
+
+        let edited = mutate::edit_task(
+            &edit_project,
+            "TASK-2",
+            EditTaskInput {
+                status: Some("In Progress".to_string()),
+                ordinal: Some(2000),
+                ..EditTaskInput::default()
+            },
+        )
+        .expect("agent edit should succeed")
+        .task;
+
+        assert_eq!(moved_task.status, edited.status);
+        assert_eq!(moved_task.ordinal, edited.ordinal);
+        assert_eq!(moved_task.milestone, edited.milestone);
+        assert_eq!(moved_task.dependencies, edited.dependencies);
+
+        let existing = task::load_tasks(&move_project)
+            .expect("reload tasks")
+            .into_iter()
+            .find(|t| t.id == "TASK-1")
+            .expect("TASK-1");
+        assert_eq!(existing.ordinal, Some(1000));
+        assert_eq!(existing.status, "In Progress");
+
+        let _ = fs::remove_dir_all(&move_project.root);
+        let _ = fs::remove_dir_all(&edit_project.root);
+    }
+
+    #[test]
+    fn cancelled_or_invalid_board_operations_write_nothing() {
+        let project = temp_project("no-write");
+        write_task(&project, "TASK-1", "One", "To Do", Some(1000), &[]);
+        let path = project.root.join("backlog/tasks/task-1 - One.md");
+        let before = fs::read(&path).expect("read original bytes");
+
+        assert!(reorder_task(&project, "TASK-1", "To Do", &[], None).is_err());
+        assert!(reorder_task(
+            &project,
+            "TASK-1",
+            "In Progress",
+            &["TASK-999".to_string()],
+            None
+        )
+        .is_err());
+        assert!(reorder_task(
+            &project,
+            "TASK-1",
+            "In Progress",
+            &["TASK-1".to_string(), "TASK-1".to_string()],
+            None
+        )
+        .is_err());
+        assert!(move_tasks_to_status(&project, &[], "Done", None).is_err());
+
+        // Same-status move with no milestone change is a no-op write.
+        let noop = move_tasks_to_status(&project, &["TASK-1".to_string()], "To Do", None)
+            .expect("same status move should succeed as no-op");
+        assert!(noop.changed_tasks.is_empty());
+
+        let after = fs::read(&path).expect("read bytes after");
+        assert_eq!(before, after);
+        let _ = fs::remove_dir_all(&project.root);
+    }
+}
