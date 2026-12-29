@@ -44,6 +44,10 @@ pipeline {
             // retirement: scripts/debt-warn.md.
             sh("python3 scripts/test_debt_warn.py")
             sh("python3 scripts/debt_warn.py check")
+            // HDB-277: pin the web bundle gate negatives (altered source
+            // and removed license notice must both exit 1) plus the
+            // positive rebuild, offline against the pinned oracle.
+            sh("python3 scripts/test_rebuild_web_bundle.py")
         }
         // HDB-277: the embedded web bundle must rebuild byte-for-byte
         // from the pinned oracle plus the versioned patch series, and
