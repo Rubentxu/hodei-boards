@@ -105,10 +105,9 @@ Método: tres sondas offline en `/tmp/hdb271/probe-*` (mismo `main.rs`) sobre
   25/25 después, sin diferencias.
 
 Conclusión: cambiar la versión efectiva a la real 0.2.0 no altera CJK,
-acentos ni emojis comunes; solo refleja la tabla Unicode 15 en puntos
-nuevos de Unicode 16 que antes se renderizaban con el ancho de la tabla
-nueva. Sin regresión en la superficie TUI del producto; no se mantiene el
-override.
+acentos ni emojis comunes; solo cambian 1.487 escalares, concentrados en
+puntos nuevos de Unicode 16. Sin regresión en la superficie TUI del
+producto; no se mantiene el override.
 
 ### Control negativo
 
@@ -135,7 +134,8 @@ resuelta, este control devolvería 1 o la sonda no compilaría contra el pin.
   primer build (comportamiento normal de Cargo; ratatui ya exige red o
   caché para sus propios `.crate`). Los demás parches de vendor se conservan
   por esa misma razón original.
-- Los puntos Unicode 16 nuevos (emojis recientes, hexagramas) pasan a
-  renderizarse con ancho 1 en vez de 2 hasta que ratatui permita
-  `unicode-width` 0.2.3 real; es el comportamiento que el pin de ratatui
-  siempre declaró.
+- De los 1.112.064 escalares, 1.487 cambian de ancho entre el código
+  vendorizado 0.2.3 y el registro 0.2.0 (1.345 de 1 a 2, 136 de 1 a 0,
+  4 de 0 a 1 y 2 de 2 a 0), concentrados en puntos nuevos de Unicode 16
+  (emojis recientes, hexagramas); los bloques comunes no difieren. Es el
+  comportamiento que el pin de ratatui siempre declaró.
