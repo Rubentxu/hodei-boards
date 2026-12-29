@@ -65,11 +65,16 @@ use hodei_boards::capabilities::{
     WebMcpMutationOutcome, CATALOG_SCHEMA_VERSION,
 };
 use hodei_boards::interfaces::local_api::{router, LocalApiState, DEFAULT_HOSTNAME};
+use hodei_boards::task_evidence::check_expected_task_revision;
+use hodei_boards::work_experience::check_review_revision_guard;
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::sha256_hex;
 use hodei_boards_backlog::mutate::{self, EditTaskInput, MutationError};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task;
+use hodei_boards_core::proposal::{
+    BatchReceipt, EffectState, ItemReceipt, CODE_RECEIPT_MISSING_EVIDENCE,
+};
 use serde_json::{json, Value};
 
 /// Canonical stale-revision message from the shared domain core.
@@ -1665,16 +1670,16 @@ fn hdb235_catalog_reports_version_fields_effects_why_id_and_registry_verdicts() 
 
 /// HDB-263 (S24) AC1 & AC2:
 /// - Reconciles all 52 catalog capabilities by profile (local, local read-only,
-///   hosted fail-closed) and 4 uncatalogued gaps with independent in-process
-///   re-read.
+///   hosted fail-closed) and 4 uncatalogued gaps, matching exact capability ID
+///   sets against independent in-process discovery.
 /// - Checks the embedded Studio web bundle manifest (13 patches, all_match,
-///   byte-identical core assets).
-/// - Mutates a task through the real CLI binary and independently re-reads
-///   scope, revision, Markdown and artifact across separate processes (restart).
-/// - Verifies the 3 negative controls: log-only change without revision or
-///   Markdown change, disconnected tool / rejected registration, and HTTP 200
-///   without effect.
-/// - Records agent identity separately from test runner and child adapter PIDs.
+///   byte-identical core assets verified by real on-disk SHA-256 and size).
+/// - Registers a real claim with an agent identity, mutates a task through the
+///   real CLI binary, and independently re-reads scope, revision, Markdown and
+///   persisted claim artifact across separate processes (restart).
+/// - Verifies the 3 negative controls using real production verifiers:
+///   log-only change without revision/receipt evidence, disconnected tool /
+///   rejected registration, and HTTP 200 without effect.
 #[test]
 fn s24_studio_continuity_52_catalog_and_negative_controls() {
     let root = temporary("hdb263-s24");
@@ -1682,6 +1687,15 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     let task_path = write_task(&root, "TASK-1", "Studio Continuity");
     let before_bytes = fs::read(&task_path).expect("read initial markdown");
     let before_rev = sha256_hex(&before_bytes);
+
+    let cap_id_set = |doc: &Value| -> HashSet<String> {
+        doc["capabilities"]
+            .as_array()
+            .expect("capabilities array")
+            .iter()
+            .map(|e| e["id"].as_str().expect("capability id").to_string())
+            .collect()
+    };
 
     // AC1: 52 catalog entries across profiles + 4 uncatalogued gaps.
     let local_out = run_cli(&root, &["capabilities", "discover", "--json"]);
@@ -1739,28 +1753,22 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
         4
     );
 
-    // Independent in-process re-read against HandlerRegistry.
+    // Independent in-process re-read: compare exact capability ID sets per profile.
     let mut registry = HandlerRegistry::from_catalog();
     let local_req = DiscoveryRequest::new(Profile::Local);
     let in_proc_local = discover_with_registry(&local_req, &registry);
-    assert_eq!(
-        in_proc_local["capabilities"]
-            .as_array()
-            .expect("in-proc local caps")
-            .len(),
-        52
-    );
+    assert_eq!(cap_id_set(&in_proc_local), cap_id_set(&local_doc));
+
+    let mut read_req = DiscoveryRequest::new(Profile::Local);
+    read_req.presented = Some(Permission::Read);
+    let in_proc_read = discover_with_registry(&read_req, &registry);
+    assert_eq!(cap_id_set(&in_proc_read), cap_id_set(&read_doc));
+
     let hosted_req = DiscoveryRequest::new(Profile::Hosted);
     let in_proc_hosted = discover_with_registry(&hosted_req, &registry);
-    assert_eq!(
-        in_proc_hosted["capabilities"]
-            .as_array()
-            .expect("in-proc hosted caps")
-            .len(),
-        0
-    );
+    assert_eq!(cap_id_set(&in_proc_hosted), cap_id_set(&hosted_doc));
 
-    // AC1: Studio web bundle manifest verification (13 patches, core assets).
+    // AC1: Studio web bundle manifest verification (13 patches, real SHA-256 + size).
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/web");
     let manifest_raw = fs::read_to_string(web_dir.join("manifest.json")).expect("read manifest");
     let manifest: Value = serde_json::from_str(&manifest_raw).expect("parse manifest json");
@@ -1778,15 +1786,40 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
             "asset {asset_name} must be byte-identical"
         );
         let embedded_bytes = meta["embedded_bytes"].as_u64().expect("embedded_bytes");
-        let on_disk = fs::metadata(web_dir.join(asset_name)).expect("stat web asset");
+        let embedded_sha = meta["embedded_sha256"].as_str().expect("embedded_sha256");
+        let disk_bytes = fs::read(web_dir.join(asset_name)).expect("read web asset");
         assert_eq!(
-            on_disk.len(),
+            disk_bytes.len() as u64,
             embedded_bytes,
             "asset {asset_name} size drifted from manifest"
         );
+        assert_eq!(
+            sha256_hex(&disk_bytes),
+            embedded_sha,
+            "asset {asset_name} SHA-256 drifted from manifest"
+        );
     }
 
-    // AC1: Real CLI write + independent MCP re-read + restart CLI re-read.
+    // AC2: Real agent claim recorded by the binary (persisted artifact + scope).
+    let claim_out = run_cli(
+        &root,
+        &[
+            "task",
+            "claim",
+            "TASK-1",
+            "--actor",
+            "hdb-263-studio-agent",
+            "--json",
+        ],
+    );
+    assert!(claim_out.status.success(), "{}", stderr(&claim_out));
+    let claim_doc: Value = serde_json::from_str(&stdout(&claim_out)).expect("claim json");
+    let (claim_scope, claim_holder, claim_gen, claim_status) = claim_facts(&claim_doc);
+    assert_eq!(claim_holder, "hdb-263-studio-agent");
+    assert_eq!(claim_gen, 1);
+    assert_eq!(claim_status, "active");
+
+    // AC1: Real CLI write + independent MCP re-read + restart CLI & artifact re-read.
     let edit_out = run_cli(
         &root,
         &["task", "edit", "TASK-1", "--status", "In Progress"],
@@ -1804,43 +1837,86 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     assert!(mcp_list.contains("TASK-1"), "{mcp_list}");
     assert!(mcp_list.contains("In Progress"), "{mcp_list}");
 
-    // AC2: Record agent identity separately from test and adapter OS PIDs.
-    let identity = json!({
-        "agentId": "hdb-263-studio-agent",
-        "actor": "alice",
-        "testProcessId": test_pid,
-        "adapterProcessId": mcp_pid,
-    });
-    assert_ne!(identity["testProcessId"], identity["adapterProcessId"]);
-    assert_ne!(
-        identity["agentId"].as_str().expect("agentId"),
-        test_pid.to_string()
-    );
-    assert_ne!(
-        identity["agentId"].as_str().expect("agentId"),
-        mcp_pid.to_string()
-    );
+    // Read the persisted claim identity back independently from the product store.
+    let context = ProjectContext::open(&root).expect("reopen project");
+    let store = FileClaimStore::for_project(&context);
+    let persisted_claim = store
+        .current(&claim_scope)
+        .expect("read persisted claim")
+        .expect("claim artifact must exist");
+    let persisted_holder = persisted_claim
+        .holder_subject
+        .as_deref()
+        .expect("persisted holder");
+    assert_eq!(persisted_claim.scope, claim_scope);
+    assert_eq!(persisted_claim.generation, 1);
+    assert_eq!(persisted_holder, claim_holder);
+    assert_ne!(test_pid, mcp_pid);
+    assert_ne!(persisted_holder, test_pid.to_string());
+    assert_ne!(persisted_holder, mcp_pid.to_string());
 
     // Negative control 2a: disconnected MCP tool fails at RPC level.
     let missing_tool = session.call_tool_raw("studio_disconnected_tool", json!({}));
     assert_eq!(missing_tool["error"]["code"], json!(-32602));
     drop(session);
 
-    // Restart check: independent fresh CLI process sees identical scope, revision and Markdown.
+    // Restart check: independent fresh CLI process sees identical scope, revision,
+    // Markdown, and persisted claim artifact.
     let cli_after = cli_list_map(&root, &["task", "list", "--json"]);
     assert_eq!(cli_after["TASK-1"], "In Progress");
     let reread_bytes = fs::read(&task_path).expect("reread markdown after restart");
     assert_eq!(sha256_hex(&reread_bytes), after_rev);
     assert_eq!(reread_bytes, after_bytes);
+    assert_eq!(
+        library_claim_facts(&root, &claim_scope),
+        Some((
+            claim_scope.clone(),
+            "hdb-263-studio-agent".to_string(),
+            1,
+            "active".to_string()
+        ))
+    );
 
-    // Negative control 1: log-only change without revision or Markdown change must fail mutation proof.
+    // Negative control 1: log-only change without revision or receipt evidence
+    // must be downgraded by production receipt projection and rejected by revision guards.
     let log_path = root.join("backlog/audit.log");
     fs::write(&log_path, "status=Done (log only, no markdown write)\n").expect("write log");
     let rev_after_log = sha256_hex(&fs::read(&task_path).expect("read after log"));
-    let log_only_proved_mutation = rev_after_log != after_rev;
+    assert_eq!(rev_after_log, after_rev);
+
+    let fake_confirmed = ItemReceipt {
+        operation_id: "op-log-only".to_string(),
+        task_id: "TASK-1".to_string(),
+        state: EffectState::Confirmed,
+        code: None,
+        message: None,
+        expected_revision: Some(after_rev.clone()),
+        resulting_revision: None,
+        receipt_id: None,
+        reconciled: false,
+    };
+    let projected = fake_confirmed.clone().into_projected();
+    assert_eq!(projected.state, EffectState::Indeterminate);
+    assert_eq!(projected.code.as_deref(), Some(CODE_RECEIPT_MISSING_EVIDENCE));
+
+    let batch = BatchReceipt::from_items("batch-log-only", vec![fake_confirmed]);
+    assert!(!batch.all_confirmed());
+    assert_eq!(batch.confirmed, 0);
+    assert_eq!(batch.indeterminate, 1);
+
+    let stale_guard = check_review_revision_guard(&before_rev, &rev_after_log);
     assert!(
-        !log_only_proved_mutation,
-        "log-only change without revision/Markdown change must not prove mutation"
+        stale_guard.is_err_and(|err| err.contains("TASK_CHANGED")),
+        "review revision guard must reject mismatched revision"
+    );
+    let task_after_log = task::load_all_tasks(&context)
+        .expect("load tasks")
+        .into_iter()
+        .find(|t| t.id == "TASK-1")
+        .expect("TASK-1 present");
+    assert!(
+        check_expected_task_revision(&task_after_log, Some(&before_rev)).is_err(),
+        "evidence revision guard must reject unchanged/stale expectation"
     );
 
     // Negative control 2b: removed CLI handler & rejected WebMCP registration fail closed.
