@@ -184,7 +184,13 @@ declara en `postgres:` con `enabled` fijado a `false` (activarla
 falla el render), las capacidades declaran
 `hostedPostgresServer: false` y el egress queda cerrado; cablearla
 es composición posterior y abrirá egress solo a
-`postgres.host:postgres.port`. El listener público es TLS en el
+`postgres.host:postgres.port`. Nota de honestidad:
+`GET /api/capabilities` responde hoy el perfil `local` (handler del
+router local que `serve-team` compone tal cual, HDB-281); la
+declaración de este despliegue es el ConfigMap
+`capabilities.json` (`hostedHttpServer: true`), que describe el
+proceso compuesto y no ese endpoint heredado, pendiente de
+alineación en el binario. El listener público es TLS en el
 puerto 6420 (`--host 0.0.0.0` dentro del pod) y el de administración
 queda en loopback del pod (`127.0.0.1:6421`, exigido por el propio
 `serve-team`): no tiene puerto en el Service, así que ni
