@@ -145,12 +145,32 @@ struct Setup {
     cert: PathBuf,
 }
 
+/// Same permits as [`POLICY`] but for the second serve-team
+/// instance's project (`proj-b`), so the binary flow can switch
+/// between two distinguishable servers/projects.
+const POLICY_B: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadProject", resource == Boards::Project::"hrn:hodei:boards:global:acme:Project/proj-b");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-13");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-13");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-14");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-14");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-15");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-15");
+"#;
+
 fn setup(label: &str) -> Setup {
+    setup_with_project(label, "proj-main", POLICY)
+}
+
+fn setup_with_project(label: &str, project_id: &str, policy: &str) -> Setup {
     let root = unique_dir(label);
     std::fs::create_dir_all(&root).expect("root");
     let project = copy_fixture(&format!("{label}-project"));
     let policy_path = root.join("policy.cedar");
-    std::fs::write(&policy_path, POLICY).expect("write policy");
+    std::fs::write(&policy_path, policy).expect("write policy");
     let identities_path = root.join("identities.tsv");
     write_identities(&identities_path);
     let (cert_path, key_path) = self_signed_pems(&root);
@@ -163,7 +183,7 @@ fn setup(label: &str) -> Setup {
         project,
         account: "acme".to_string(),
         source: "src-main".to_string(),
-        project_id: "proj-main".to_string(),
+        project_id: project_id.to_string(),
         policy: policy_path,
         policy_revision: "test-rev1".to_string(),
         identities: identities_path,
@@ -258,6 +278,30 @@ fn assert_marker_unchanged(dir: &Path) {
         std::fs::read_to_string(dir.join("marker.txt")).expect("read marker"),
         "local project must stay untouched\n"
     );
+}
+
+/// True when the served project corpus holds a task carrying
+/// `title` (in its file name or contents); used to prove writes
+/// land on the selected server/project and nowhere else.
+fn project_contains_title(project: &Path, title: &str) -> bool {
+    let tasks = project.join("backlog").join("tasks");
+    let Ok(entries) = std::fs::read_dir(&tasks) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        if !entry.path().is_file() {
+            continue;
+        }
+        if entry.file_name().to_string_lossy().contains(title) {
+            return true;
+        }
+        if let Ok(text) = std::fs::read_to_string(entry.path()) {
+            if text.contains(title) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 async fn https_get(
@@ -565,6 +609,57 @@ fn binary_flow_against_real_serve_team() {
     }
     assert!(ready, "serve-team never listened on {port}");
 
+    // Second, distinguishable server: other port, other project
+    // (`proj-b`), own corpus/policy/identities/certificates.
+    let setup_b = setup_with_project("binary-b", "proj-b", POLICY_B);
+    let port_b = free_port();
+    let admin_port_b = free_port();
+    let server_b_url = format!("https://127.0.0.1:{port_b}");
+    let child_b = Command::new(bin)
+        .args([
+            "serve-team",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port_b.to_string(),
+            "--admin-host",
+            "127.0.0.1",
+            "--admin-port",
+            &admin_port_b.to_string(),
+            "--project",
+            &setup_b.config.project.to_string_lossy(),
+            "--account",
+            "acme",
+            "--source",
+            "src-main",
+            "--project-id",
+            "proj-b",
+            "--policy",
+            &setup_b.config.policy.to_string_lossy(),
+            "--policy-revision",
+            "test-rev1",
+            "--identities",
+            &setup_b.config.identities.to_string_lossy(),
+            "--tls-cert",
+            &setup_b.config.tls_cert.to_string_lossy(),
+            "--tls-key",
+            &setup_b.config.tls_key.to_string_lossy(),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn second serve-team");
+    let _guard_b = ServerGuard(child_b);
+    let mut ready_b = false;
+    for _ in 0..200 {
+        if std::net::TcpStream::connect(("127.0.0.1", port_b)).is_ok() {
+            ready_b = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(ready_b, "second serve-team never listened on {port_b}");
+
     let profiles = setup.root.join("remote-profiles.json");
     let marker = marker_project("binary-marker");
     let run = |token: &str, args: &[&str]| {
@@ -618,20 +713,59 @@ fn binary_flow_against_real_serve_team() {
             "--profile",
             "team-b",
             "--server",
-            &server_url,
+            &server_b_url,
             "--account",
             "acme",
             "--source",
             "src-main",
             "--project",
-            "proj-main",
+            "proj-b",
             "--ca-cert",
-            &setup.cert.to_string_lossy(),
+            &setup_b.cert.to_string_lossy(),
             "--token-env",
             "HDB287_E2E_TOKEN",
         ],
     );
     assert!(ok, "login team-b: {stdout}");
+
+    // Write and re-read on the second server/project before
+    // switching back (team-b is the current selection now).
+    let (ok, stdout, stderr) = run(
+        ALICE_TOKEN,
+        &[
+            "remote",
+            "task",
+            "create",
+            "--title",
+            "Remote binary task B",
+        ],
+    );
+    assert!(ok, "remote create on server B: {stdout} {stderr}");
+    assert!(
+        stdout.contains("profile=team-b"),
+        "selection visible on B: {stdout}"
+    );
+    assert!(
+        stdout.contains(&format!("server={server_b_url}")),
+        "server B visible: {stdout}"
+    );
+    let id_b = field(&stdout, "id").expect("created id on B").to_string();
+    let revision_b = field(&stdout, "revision")
+        .expect("created revision on B")
+        .to_string();
+    assert_ne!(revision_b, "?", "revision must be present on B");
+    let (ok, stdout, stderr) = run(ALICE_TOKEN, &["remote", "task", "view", &id_b]);
+    assert!(ok, "remote view on B: {stdout} {stderr}");
+    assert_eq!(
+        field(&stdout, "revision"),
+        Some(revision_b.as_str()),
+        "re-read revision on B: {stdout}"
+    );
+    assert!(
+        stdout.contains("title=Remote binary task B"),
+        "B title re-read: {stdout}"
+    );
+
     let (ok, stdout, _) = run(ALICE_TOKEN, &["remote", "use", "team-a"]);
     assert!(
         ok && stdout.contains("profile=team-a"),
@@ -645,7 +779,13 @@ fn binary_flow_against_real_serve_team() {
 
     let (ok, stdout, stderr) = run(
         ALICE_TOKEN,
-        &["remote", "task", "create", "--title", "Remote binary task"],
+        &[
+            "remote",
+            "task",
+            "create",
+            "--title",
+            "Remote binary task A",
+        ],
     );
     assert!(ok, "remote create: {stdout} {stderr}");
     assert!(
@@ -665,6 +805,25 @@ fn binary_flow_against_real_serve_team() {
         field(&stdout, "revision"),
         Some(created_revision.as_str()),
         "re-read revision: {stdout}"
+    );
+
+    // Server/project isolation: each write landed only in the
+    // selected server's corpus.
+    assert!(
+        project_contains_title(&setup.config.project, "Remote binary task A"),
+        "task A must land on server A"
+    );
+    assert!(
+        project_contains_title(&setup_b.config.project, "Remote binary task B"),
+        "task B must land on server B"
+    );
+    assert!(
+        !project_contains_title(&setup.config.project, "Remote binary task B"),
+        "task B must not land on server A"
+    );
+    assert!(
+        !project_contains_title(&setup_b.config.project, "Remote binary task A"),
+        "task A must not land on server B"
     );
 
     // Forged token over the same profile: typed refusal, no local write.
@@ -895,4 +1054,88 @@ async fn hostile_echo_invalid_utf8_and_extreme_chunk_never_leak_or_panic() {
     assert_marker_unchanged(&marker);
 
     server.join().expect("hostile server thread");
+}
+
+/// N-1 live: the same composed contract WITHOUT the additive
+/// protocol header (a response middleware strips it, simulating
+/// a pre-HDB-287 `serve-team`). Login, create, revision re-read
+/// and logout must succeed against the legacy contract.
+#[tokio::test]
+async fn legacy_server_without_protocol_header_serves_full_flow() {
+    let setup = setup("legacy");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let router = composition.public_router.layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            let mut response = next.run(request).await;
+            response
+                .headers_mut()
+                .remove(hodei_boards::team_server::PROTOCOL_HEADER);
+            response
+        },
+    ));
+    let port = free_port();
+    let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
+        setup.config.tls_cert.clone(),
+        setup.config.tls_key.clone(),
+    )
+    .await
+    .expect("server TLS config");
+    let handle = axum_server::Handle::new();
+    let bound = axum_server::bind_rustls(addr, tls_config).handle(handle.clone());
+    let server_task = tokio::spawn(async move { bound.serve(router.into_make_service()).await });
+    let server_url = format!("https://127.0.0.1:{port}");
+    let cert_pem = std::fs::read_to_string(&setup.cert).expect("cert pem");
+
+    // The legacy server answers 200 and sends no protocol header.
+    let probe = https_get(
+        addr,
+        &cert_pem,
+        "/projects/acme/proj-main",
+        Some(ALICE_TOKEN),
+    )
+    .await;
+    assert!(probe.starts_with("HTTP/1.1 200"), "legacy probe: {probe}");
+    assert!(
+        !probe
+            .to_ascii_lowercase()
+            .contains("x-hodei-boards-protocol"),
+        "legacy server must send no protocol header: {probe}"
+    );
+
+    let store = MemoryStore::default();
+    let profiles_path = setup.root.join("remote-profiles.json");
+    let profile = login(
+        &store,
+        &profiles_path,
+        login_request(server_url, &setup.cert, ALICE_TOKEN),
+    )
+    .await
+    .expect("legacy login");
+    assert_eq!(profile.name, "team-a");
+    let file =
+        hodei_boards::interfaces::remote_cli::load_profiles(&profiles_path).expect("load profiles");
+    let client = resolve_client(&store, &file, None).expect("legacy client");
+    let created = client
+        .create_task("Legacy header task", None)
+        .await
+        .expect("legacy create");
+    let created_id = created["id"].as_str().expect("created id").to_string();
+    let viewed = client.view_task(&created_id).await.expect("legacy view");
+    assert_eq!(viewed["id"], created["id"]);
+    assert_eq!(
+        viewed["revision"], created["revision"],
+        "legacy re-read revision"
+    );
+
+    let logged_out = logout(&store, &profiles_path, None).expect("legacy logout");
+    assert_eq!(logged_out.name, "team-a");
+    assert_eq!(store.get_entry("remote/team-a"), None);
+
+    handle.shutdown();
+    let _ = server_task.await;
 }
