@@ -1,0 +1,126 @@
+{
+  "task": "HDB-265",
+  "title": "[Boards][SALUD-02] Evitar recompilar el piloto de edicion en un checkout sin cambios",
+  "baseRevision": "5cf71babb21ec19d506c18fd8482e9917f675ce3",
+  "branch": "task/hdb-265",
+  "scriptCommit": "8d1f08b2df255c56977e3d24da6f816efb3956ae",
+  "change": {
+    "files": [
+      "sondas/piloto.sh (new, executable)",
+      "scripts/hdb265-evidence.json (this file)"
+    ],
+    "untouched": [
+      "crates/hodei-boards/build.rs (identity semantics unchanged: root, HEAD, ref, packed-refs and index watches kept)",
+      "scripts/impact_select.py and pipeline.kts (selector decision unchanged)"
+    ],
+    "mechanism": "The pilot script exports, process-locally only, GIT_OPTIONAL_LOCKS=0, CARGO_BUILD_RUSTC_WRAPPER=\"\" (same precedent as scripts/impact_bench.py bench_env) and CARGO_TARGET_DIR=<base>/<checkoutKey>/<toolchainKey>/<profileKey>/<featuresKey>/<lockfileKey>. checkoutKey is sha256[:16] of the absolute checkout path; toolchainKey is the sanitized `rustc --version` line; featuresKey is the sorted feature list or \"default\"; lockfileKey is sha256[:16] of Cargo.lock. A target base inside the checkout is refused (exit 2). No variable is persisted to the repo or the environment of later processes.",
+    "pilotCommand": "cargo test --offline -p hodei-boards --test task_edit_command --test task_content_edit --test cli (the accredited pilot of scripts/impact_select.py and pipeline.kts; 7+5+11=23 tests)"
+  },
+  "commands": {
+    "beforeInternal": "python3 /tmp/hdb265_probe.py <worktree> <worktree>/target 4  (CARGO_TARGET_DIR=<checkout>/target, rustc wrapper disabled, GIT_OPTIONAL_LOCKS unset; scratch probe, not committed)",
+    "afterExternal": "./sondas/piloto.sh --target-base /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb265",
+    "negativeTouch": "touch crates/hodei-boards/src/build_identity.rs && ./sondas/piloto.sh --target-base <same> --preheat 0 --reps 1",
+    "negativeBadFeature": "./sondas/piloto.sh --target-base <same> --features no-such-feature-hdb265 --preheat 0 --reps 1",
+    "refusalInsideCheckout": "./sondas/piloto.sh --resolve-target-dir --target-base <checkout>  (exit 2)",
+    "identityClone": "python3 /tmp/hdb265_identity_probe.py <clone> /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/lab/targets/hdb265-ac2-clone clone  (per step: cargo build --offline -p hodei-boards --bin hodei-boards with CARGO_TARGET_DIR, GIT_OPTIONAL_LOCKS=0, wrapper disabled; then <target>/debug/hodei-boards --version)",
+    "identityWorktree": "python3 /tmp/hdb265_identity_probe.py <worktree> <pilot external target dir> worktree",
+    "selectorTests": "python3 scripts/test_impact_select.py (90 tests OK) ; python3 scripts/test_impact_bench.py (24 tests OK) ; shellcheck sondas/piloto.sh (no findings)"
+  },
+  "before": {
+    "note": "Supervisor observation in the task: three consecutive pilot passes took 26.81, 33.06 and 29.77 s with cargo declaring the package Dirty; with external CARGO_TARGET_DIR + GIT_OPTIONAL_LOCKS=0 only for that process, the observed median after preheat was 0.924 s. Local reproduction below uses the same pilot graph with the internal target directory on the clean base tree.",
+    "internalTarget": {
+      "preheat": {"wallS": 112.106, "compilingHodeiBoards": 1, "compilingTotal": 219, "passed": 23, "exit": 0},
+      "measuredWallsS": [37.245, 34.989, 41.497],
+      "p50WallS": 37.245,
+      "compilingHodeiBoardsPerRep": [1, 1, 1],
+      "compilingTotalPerRep": [1, 1, 1],
+      "execFinishedSumSPerRep": [1.44, 1.46, 1.66],
+      "passedPerRep": [23, 23, 23]
+    }
+  },
+  "after": {
+    "note": "First external run on a cold external dir paid a 121.89 s cargo preheat (123.48 s total, 23 passed); its compiling counters were superseded by a grep-pattern fix in the script (leading-space anchor), so the official measured run is the warm rerun below with the fixed script. Split phases: cargo = `cargo test --no-run` freshness/compilation, exec = direct execution of the three test binaries.",
+    "measured": [
+      {"rep": 1, "cargoWallS": 0.46, "execWallS": 1.376, "totalWallS": 1.836, "compilingHodeiBoards": 0, "compilingTotal": 0, "passed": 23, "failed": 0},
+      {"rep": 2, "cargoWallS": 0.474, "execWallS": 1.383, "totalWallS": 1.857, "compilingHodeiBoards": 0, "compilingTotal": 0, "passed": 23, "failed": 0},
+      {"rep": 3, "cargoWallS": 0.476, "execWallS": 1.385, "totalWallS": 1.861, "compilingHodeiBoards": 0, "compilingTotal": 0, "passed": 23, "failed": 0}
+    ],
+    "p50CargoWallS": 0.474,
+    "p50ExecWallS": 1.383,
+    "p50TotalWallS": 1.857,
+    "allMeasuredNoRecompile": true,
+    "exit": 0
+  },
+  "ac1": "PASS: after preheat, 3 reps run the 23 pilot tests with zero `Compiling hodei-boards` lines; p50 cargo 0.474 s, exec 1.383 s, total 1.857 s (before: p50 wall 37.245 s, recompiling hodei-boards on every rep).",
+  "ac2Identity": {
+    "clone": {
+      "checkout": "plain clone of the worktree at 8d1f08b2df25 (scratch, local git identity probe@example.invalid)",
+      "steps": [
+        {"step": "clean", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25, profile debug)"},
+        {"step": "modified-unstaged", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25-dirty, profile debug)"},
+        {"step": "modified-staged", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25-dirty, profile debug)"},
+        {"step": "after-head-commit-clean", "version": "hodei-boards 0.1.0 (revision 045e249365b1, profile debug)", "note": "probe commit test(sonda): identidad HDB-265 en clon AC2 = 045e249365b16469bdcfef80e3d8fcf7f8888fb9"},
+        {"step": "modified-again-dirty", "version": "hodei-boards 0.1.0 (revision 045e249365b1-dirty, profile debug)"},
+        {"step": "reverted-clean", "version": "hodei-boards 0.1.0 (revision 045e249365b1, profile debug)"}
+      ],
+      "result": "PASS"
+    },
+    "worktree": {
+      "checkout": "assigned linked worktree lab/worktrees/hdb-265 (git-common-dir refs, HDB-126 fix exercised)",
+      "steps": [
+        {"step": "clean", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25, profile debug)"},
+        {"step": "modified-unstaged", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25-dirty, profile debug)"},
+        {"step": "modified-staged", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25-dirty, profile debug)"},
+        {"step": "reverted-clean", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25, profile debug)"},
+        {"step": "head-parent-clean", "version": "hodei-boards 0.1.0 (revision 5cf71babb21e, profile debug)", "note": "detached HEAD at HEAD~1, no history rewritten"},
+        {"step": "head-restored-clean", "version": "hodei-boards 0.1.0 (revision 8d1f08b2df25, profile debug)"}
+      ],
+      "result": "PASS"
+    }
+  },
+  "ac3Isolation": {
+    "resolvedDirs": {
+      "worktreeDefault": "…/hdb265/a9e2dfe2ddf67cdf/rustc-1.99.0--b940084d7-2026-09-28/test/default/99b2722415e19a14",
+      "worktreeRelease": "…/hdb265/a9e2dfe2ddf67cdf/rustc-1.99.0--b940084d7-2026-09-28/release/default/99b2722415e19a14",
+      "worktreeFeaturesFabricWireHostedPostgres": "…/hdb265/a9e2dfe2ddf67cdf/rustc-1.99.0--b940084d7-2026-09-28/test/fabric-wire-hosted-postgres/99b2722415e19a14",
+      "worktreeFakeToolchain": "…/hdb265/a9e2dfe2ddf67cdf/rustc-9.9.9--fake000000-2030-01-01/test/default/99b2722415e19a14 (RUSTC=fake --version shim, resolve-only)",
+      "cloneDefault": "…/hdb265/69df28934769686d/rustc-1.99.0--b940084d7-2026-09-28/test/default/99b2722415e19a14",
+      "cloneLockfileAppendedNewline": "…/hdb265/69df28934769686d/rustc-1.99.0--b940084d7-2026-09-28/test/default/ef8f654967ed6039 (resolve-only, lockfile restored)",
+      "insideCheckoutBase": "refused, exit 2"
+    },
+    "selectorDecision": "PASS unchanged: scripts/test_impact_select.py 90 tests OK, scripts/test_impact_bench.py 24 tests OK; selector and pipeline files untouched (git status clean apart from this change).",
+    "failSafe": "Unknown feature -> cargo exit 101, script exit 1, its own namespace segment, no fallback to internal/shared target. Source touch -> full hodei-boards recompile (negative control below)."
+  },
+  "negativeControls": {
+    "touchSource": {"exit": 1, "cargoWallS": 42.755, "compilingHodeiBoards": 1, "passed": 23, "ok": false, "reading": "correctly fails: a changed source forces recompilation instead of silent reuse, and the script never averages the rep away"},
+    "internalTargetBaseline": {"p50WallS": 37.245, "compilingHodeiBoardsPerRep": [1, 1, 1], "reading": "the pre-change behavior reproduced with the same graph"},
+    "badFeature": {"exit": 1, "cargoExit": 101, "ok": false},
+    "insideCheckoutTargetBase": {"exit": 2}
+  },
+  "executedBlockedOmitted": {
+    "executed": [
+      "internal-target pilot preheat + 3 reps (23 tests each)",
+      "external-target pilot cold preheat + official preheat + 3 measured reps (23 tests each)",
+      "negative touch-source rep",
+      "AC2 identity sequences in clone and linked worktree (6 steps each)",
+      "AC3 resolve-target-dir across checkout/toolchain/profile/features/lockfile axes",
+      "bad-feature and inside-checkout refusal runs",
+      "selector + bench unit tests (90 + 24 OK), shellcheck clean"
+    ],
+    "blocked": [
+      "Full pipelinek run: NOT_RUN in this worktree (stage commands were exercised individually by the pilot and unit tests; durable run left to supervisor integration).",
+      "Machine-global shared target-dir (~/.cargo/config.toml) comparison: NOT_RUN under the sandbox (writes outside the workspace roots are denied); the same-graph internal <checkout>/target baseline stands in for it."
+    ],
+    "omitted": [
+      "Release-profile pilot build: NOT_RUN as a build; isolation shown by namespace resolution (release segment differs) plus cargo's native per-profile artifact dirs. No release artifacts were measured.",
+      "Lockfile-change pilot build: NOT_RUN as a build; resolution-only evidence (segment changes), then full compile would follow on doubt.",
+      "No test from the pilot suites was skipped, filtered or edited."
+    ]
+  },
+  "limits": [
+    "build.rs still watches the checkout root by design; the fix is procedural (external target), so a pilot run pointed back at the internal target reproduces the recompiles. That is the documented trade-off of HDB-265: keep every identity control, move the artifacts.",
+    "The script is opt-in measurement tooling beside the selector; pipeline.kts still invokes cargo directly and its times under the machine-global shared target are not improved by this change.",
+    "First cold external run compiling counters (119s preheat) were recorded with a faulty grep anchor and superseded by the fixed official rerun; walls, exit codes and pass counts of that run remain valid.",
+    "The machine git-control hooks rejected a scratch clone under /tmp (repository discovery) and a non-conventional probe commit message; the AC2 clone was therefore placed on the workspace disk and used a conventional message. No hook or global config was modified."
+  ]
+}
