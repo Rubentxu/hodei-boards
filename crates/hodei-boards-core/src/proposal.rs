@@ -41,6 +41,8 @@ pub const CODE_CLAIM_CHANGED: &str = "CLAIM_CHANGED";
 pub const CODE_TOKEN_NOT_TRANSFERABLE: &str = "PREVIEW_TOKEN_NOT_TRANSFERABLE";
 /// Failure code for a malformed or unknown token.
 pub const CODE_TOKEN_INVALID: &str = "PREVIEW_TOKEN_INVALID";
+/// Failure code when a confirmed receipt lacks valid receipt identity or revision.
+pub const CODE_RECEIPT_MISSING_EVIDENCE: &str = "RECEIPT_MISSING_EVIDENCE";
 
 /// Typed failures of the change-proposal contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -435,6 +437,27 @@ impl ItemReceipt {
                 .is_some_and(is_sha256_hex)
     }
 
+    /// Projects this receipt into its fail-closed effective form.
+    ///
+    /// A `confirmed` item without a pertinent receipt identity and a valid
+    /// resulting SHA-256 revision is downgraded to `indeterminate` so UI and
+    /// agent readers never observe a false confirmation.
+    #[must_use]
+    pub fn into_projected(self) -> Self {
+        if self.state == EffectState::Confirmed && !self.is_confirmed_with_receipt() {
+            return Self::not_confirmed(
+                &self.operation_id,
+                &self.task_id,
+                EffectState::Indeterminate,
+                CODE_RECEIPT_MISSING_EVIDENCE,
+                "confirmed state lacks a pertinent receipt identity or resulting revision",
+                self.expected_revision,
+                self.reconciled,
+            );
+        }
+        self
+    }
+
     /// Validates receipt invariants; fail-closed on false confirmation.
     pub fn validate(&self) -> Result<(), ProposalError> {
         if self.operation_id.trim().is_empty() || self.task_id.trim().is_empty() {
@@ -496,28 +519,35 @@ impl BatchReceipt {
         receipt
     }
 
-    /// Recomputes counters from item states.
+    /// Projects each item fail-closed and recomputes counters in one pass.
+    ///
+    /// A `confirmed` item lacking a pertinent receipt identity and a valid
+    /// resulting SHA-256 revision is downgraded to `indeterminate`, so item
+    /// states and batch counters always come from the same projection.
     pub fn recount(&mut self) {
-        self.confirmed = self
-            .items
-            .iter()
-            .filter(|item| item.is_confirmed_with_receipt())
-            .count();
-        self.rejected = self
-            .items
-            .iter()
-            .filter(|item| item.state == EffectState::Rejected)
-            .count();
-        self.failed = self
-            .items
-            .iter()
-            .filter(|item| item.state == EffectState::Failed)
-            .count();
-        self.indeterminate = self
-            .items
-            .iter()
-            .filter(|item| item.state == EffectState::Indeterminate)
-            .count();
+        self.confirmed = 0;
+        self.rejected = 0;
+        self.failed = 0;
+        self.indeterminate = 0;
+        for item in &mut self.items {
+            if item.state == EffectState::Confirmed && !item.is_confirmed_with_receipt() {
+                *item = ItemReceipt::not_confirmed(
+                    &item.operation_id,
+                    &item.task_id,
+                    EffectState::Indeterminate,
+                    CODE_RECEIPT_MISSING_EVIDENCE,
+                    "confirmed state lacks a pertinent receipt identity or resulting revision",
+                    item.expected_revision.clone(),
+                    item.reconciled,
+                );
+            }
+            match item.state {
+                EffectState::Confirmed => self.confirmed += 1,
+                EffectState::Rejected => self.rejected += 1,
+                EffectState::Failed => self.failed += 1,
+                EffectState::Indeterminate => self.indeterminate += 1,
+            }
+        }
     }
 
     /// Receipt of one task, if present.
@@ -902,11 +932,65 @@ mod tests {
             .item_for("TASK-1")
             .expect("item")
             .is_confirmed_with_receipt());
-        // A batch whose confirmed state lacks a receipt counts zero.
+        // A batch whose confirmed state lacks a receipt downgrades it to
+        // indeterminate and derives counters from the same projection.
         let mut broken = receipt.clone();
         broken.items[0].receipt_id = None;
         broken.recount();
         assert_eq!(broken.confirmed, 0);
+        assert_eq!(broken.rejected, 1);
+        assert_eq!(broken.failed, 1);
+        assert_eq!(broken.indeterminate, 2);
+        assert_eq!(broken.items[0].state, EffectState::Indeterminate);
+        assert_eq!(
+            broken.items[0].code.as_deref(),
+            Some(CODE_RECEIPT_MISSING_EVIDENCE)
+        );
+        assert!(broken.items[0].receipt_id.is_none());
+        assert!(broken.items[0].resulting_revision.is_none());
+        assert_eq!(
+            broken.confirmed + broken.rejected + broken.failed + broken.indeterminate,
+            broken.items.len()
+        );
+    }
+
+    #[test]
+    fn mixed_batch_downgrades_unrevised_item_and_preserves_valid_confirmation() {
+        let valid_rev = "a".repeat(64);
+        let valid = ItemReceipt::confirmed("op-valid", "TASK-1", None, &valid_rev, false);
+        let mut missing_revision =
+            ItemReceipt::confirmed("op-no-rev", "TASK-2", None, &"b".repeat(64), false);
+        missing_revision.resulting_revision = None;
+
+        let batch = BatchReceipt::from_items("batch-mixed", vec![valid.clone(), missing_revision]);
+        assert_eq!(batch.confirmed, 1);
+        assert_eq!(batch.rejected, 0);
+        assert_eq!(batch.failed, 0);
+        assert_eq!(batch.indeterminate, 1);
+        assert!(!batch.all_confirmed());
+        assert_eq!(
+            batch.confirmed + batch.rejected + batch.failed + batch.indeterminate,
+            batch.items.len()
+        );
+        assert_eq!(batch.items[0], valid);
+        assert_eq!(batch.items[1].state, EffectState::Indeterminate);
+        assert_eq!(
+            batch.items[1].code.as_deref(),
+            Some(CODE_RECEIPT_MISSING_EVIDENCE)
+        );
+        assert!(batch.items[1].receipt_id.is_none());
+        assert!(batch.items[1].resulting_revision.is_none());
+    }
+
+    #[test]
+    fn empty_batch_does_not_credit_success() {
+        let empty = BatchReceipt::from_items("batch-empty", Vec::new());
+        assert_eq!(empty.confirmed, 0);
+        assert_eq!(empty.rejected, 0);
+        assert_eq!(empty.failed, 0);
+        assert_eq!(empty.indeterminate, 0);
+        assert!(empty.items.is_empty());
+        assert!(!empty.all_confirmed());
     }
 
     #[test]
