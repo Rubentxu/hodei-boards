@@ -37,8 +37,9 @@ pub use links::{
 pub use parse::parse_decision;
 pub use questions::{format_source_question, parse_source_question, SourceQuestion};
 pub use write::{
-    format_decision_plain_text, render_decision_list_json, render_decision_view_json,
-    serialize_decision, strip_decision_section_markers,
+    format_decision_plain_text, format_decision_plain_text_with_chain, render_decision_list_json,
+    render_decision_view_json, render_decision_view_json_with_chain, serialize_decision,
+    strip_decision_section_markers,
 };
 
 const DECISION_LOCK_SCOPE: &str = "decision";
@@ -59,6 +60,8 @@ pub struct Decision {
     pub updated_date: Option<String>,
     /// Replacing decision ID when superseded.
     pub superseded_by: Option<String>,
+    /// Resolution, rejection, or supersession reason when recorded.
+    pub resolution_reason: Option<String>,
     /// Context section body.
     pub context: String,
     /// Decision section body.
@@ -111,6 +114,10 @@ pub struct DecisionUpdateInput {
     pub status: Option<String>,
     /// Replacing decision ID; an empty string clears the link.
     pub superseded_by: Option<String>,
+    /// Resolution, rejection, or supersession reason; an empty string clears it.
+    pub resolution_reason: Option<String>,
+    /// Explicit policy allowing substantive edits to keep an existing approval status.
+    pub preserve_approval: bool,
     /// Replacement Context body.
     pub context: Option<String>,
     /// Replacement Decision body.
@@ -119,6 +126,21 @@ pub struct DecisionUpdateInput {
     pub consequences: Option<String>,
     /// Replacement Alternatives body.
     pub alternatives: Option<String>,
+}
+
+/// One link in a decision's forward supersession chain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionChainLink {
+    /// Canonical decision ID.
+    pub id: String,
+    /// Decision title.
+    pub title: String,
+    /// Decision status.
+    pub status: String,
+    /// Resolution or supersession reason when recorded.
+    pub resolution_reason: Option<String>,
+    /// True when the linked decision is archived.
+    pub archived: bool,
 }
 
 /// Result of archiving, restoring or deleting a decision.
@@ -363,6 +385,19 @@ impl DecisionStore {
     #[must_use]
     pub fn decisions_dir(&self) -> PathBuf {
         self.backlog_path.join("decisions")
+    }
+
+    /// Configured decision statuses accepted by this store.
+    #[must_use]
+    pub fn configured_statuses(&self) -> Vec<String> {
+        if self.decision_statuses.is_empty() {
+            crate::config::DEFAULT_DECISION_STATUSES
+                .iter()
+                .map(|value| (*value).to_string())
+                .collect()
+        } else {
+            self.decision_statuses.clone()
+        }
     }
 
     /// Absolute archived decisions directory.

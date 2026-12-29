@@ -2696,9 +2696,15 @@ fn decision_view(project: &ProjectContext, args: &Map<String, Value>) -> Value {
     let requested = str_arg(args, "id").unwrap_or_default();
     match store.get_decision(&requested) {
         Ok(Some(decision)) => {
-            let text = hodei_boards_backlog::decisions::format_decision_plain_text(&decision);
+            let chain = store.supersession_chain(&decision).unwrap_or_default();
+            let statuses = store.configured_statuses();
+            let text = hodei_boards_backlog::decisions::format_decision_plain_text_with_chain(
+                &decision, &chain,
+            );
             let structured = serde_json::from_str::<Value>(
-                &hodei_boards_backlog::decisions::render_decision_view_json(&decision),
+                &hodei_boards_backlog::decisions::render_decision_view_json_with_chain(
+                    &decision, &chain, &statuses,
+                ),
             )
             .unwrap_or(Value::Null);
             structured_result(text, structured)
@@ -2739,6 +2745,7 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
         "title",
         "status",
         "supersededBy",
+        "resolutionReason",
         "context",
         "decision",
         "consequences",
@@ -2754,11 +2761,17 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
         );
     }
     let store = DecisionStore::from_project(project);
+    let preserve_approval = args
+        .get("preserveApproval")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let input = DecisionUpdateInput {
         id: requested.clone(),
         title: str_arg(args, "title"),
         status: str_arg(args, "status"),
         superseded_by: str_arg(args, "supersededBy"),
+        resolution_reason: str_arg(args, "resolutionReason"),
+        preserve_approval,
         context: str_arg(args, "context"),
         decision: str_arg(args, "decision"),
         consequences: str_arg(args, "consequences"),
@@ -2767,7 +2780,12 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
     match store.update_decision(input) {
         Ok(decision) => structured_result(
             format!("Updated decision {}", decision.id),
-            json!({"id": decision.id, "status": decision.status}),
+            json!({
+                "id": decision.id,
+                "status": decision.status,
+                "supersededBy": decision.superseded_by,
+                "resolutionReason": decision.resolution_reason
+            }),
         ),
         Err(error) => decision_error_result(error, &requested),
     }

@@ -939,6 +939,14 @@
      "supersededBy": {
       "type": "string",
       "description": "ID of the replacement decision, or empty to clear. This does not change status."
+     },
+     "resolutionReason": {
+      "type": "string",
+      "description": "Reason for accepting, rejecting, or superseding the decision, or empty to clear."
+     },
+     "preserveApproval": {
+      "type": "boolean",
+      "description": "Explicit policy allowing substantive content edits to keep an existing accepted status."
      }
     },
     "required": [

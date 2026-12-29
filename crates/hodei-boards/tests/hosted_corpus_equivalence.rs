@@ -119,6 +119,7 @@ fn decision(id: &str, title: &str, body: &str) -> Decision {
         status: "accepted".to_string(),
         updated_date: None,
         superseded_by: None,
+        resolution_reason: None,
         context: body.to_string(),
         decision: body.to_string(),
         consequences: body.to_string(),

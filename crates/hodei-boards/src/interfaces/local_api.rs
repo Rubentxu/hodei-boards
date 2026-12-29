@@ -10573,7 +10573,29 @@ async fn get_decision(
                     &state, &context, &project, &decision, false,
                 ) =>
         {
-            json_response(StatusCode::OK, decision_full_json(&decision))
+            let mut body = decision_full_json(&decision);
+            if let Some(map) = body.as_object_mut() {
+                if let Ok(chain) = store.supersession_chain(&decision) {
+                    let encoded: Vec<Value> = chain
+                        .into_iter()
+                        .map(|link| {
+                            json!({
+                                "id": link.id,
+                                "title": link.title,
+                                "status": link.status,
+                                "resolutionReason": link.resolution_reason,
+                                "archived": link.archived,
+                            })
+                        })
+                        .collect();
+                    map.insert("supersessionChain".to_string(), Value::Array(encoded));
+                }
+                map.insert(
+                    "availableStatuses".to_string(),
+                    json!(store.configured_statuses()),
+                );
+            }
+            json_response(StatusCode::OK, body)
         }
         Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Decision not found"),
@@ -10583,7 +10605,7 @@ async fn get_decision(
 
 const DECISION_CREATE_FIELDS: &str = "title, status, context, decision, consequences, alternatives";
 const DECISION_UPDATE_FIELDS: &str =
-    "title, status, context, decision, consequences, alternatives, supersededBy";
+    "title, status, context, decision, consequences, alternatives, supersededBy, resolutionReason, preserveApproval";
 
 /// Validates the decision payload keys and value types like the core does.
 fn validate_decision_payload(
@@ -10599,7 +10621,22 @@ fn validate_decision_payload(
         ));
     };
     for (key, value) in map {
-        if !allowed.contains(&key.as_str()) || !value.is_string() {
+        if !allowed.contains(&key.as_str()) {
+            return Err(error_response(
+                StatusCode::BAD_REQUEST,
+                &format!("Invalid decision field: {key}. Expected text for {expected}."),
+            ));
+        }
+        if key == "preserveApproval" {
+            if !value.is_boolean() {
+                return Err(error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Invalid decision field: {key}. Expected boolean."),
+                ));
+            }
+            continue;
+        }
+        if !value.is_string() {
             return Err(error_response(
                 StatusCode::BAD_REQUEST,
                 &format!("Invalid decision field: {key}. Expected text for {expected}."),
@@ -10691,17 +10728,25 @@ async fn put_decision(
             "consequences",
             "alternatives",
             "supersededBy",
+            "resolutionReason",
+            "preserveApproval",
         ],
         DECISION_UPDATE_FIELDS,
     ) {
         Ok(map) => map,
         Err(response) => return response,
     };
+    let preserve_approval = fields
+        .get("preserveApproval")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let input = DecisionUpdateInput {
         id: id.clone(),
         title: decision_text(&fields, "title"),
         status: decision_text(&fields, "status"),
         superseded_by: decision_text(&fields, "supersededBy"),
+        resolution_reason: decision_text(&fields, "resolutionReason"),
+        preserve_approval,
         context: decision_text(&fields, "context"),
         decision: decision_text(&fields, "decision"),
         consequences: decision_text(&fields, "consequences"),
@@ -10716,6 +10761,19 @@ async fn put_decision(
         });
         if !allowed {
             return error_response(StatusCode::NOT_FOUND, "Decision not found");
+        }
+        if let Some(superseded) = input.superseded_by.as_deref().filter(|s| !s.is_empty()) {
+            let replacement = store.get_decision(superseded).ok().flatten();
+            let replacement_allowed = replacement.as_ref().is_some_and(|decision| {
+                state.hosted_can_read_decision(&context, decision)
+                    && hosted_canonical_decision_allows(&state, &context, &project, decision, false)
+            });
+            if !replacement_allowed {
+                return error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Replacement decision {superseded} is not accessible."),
+                );
+            }
         }
     }
     match store.update_decision(input) {
@@ -13219,6 +13277,9 @@ fn decision_full_json(decision: &hodei_boards_backlog::decisions::Decision) -> V
     }
     if let Some(superseded) = &decision.superseded_by {
         map.insert("supersededBy".to_string(), json!(superseded));
+    }
+    if let Some(reason) = &decision.resolution_reason {
+        map.insert("resolutionReason".to_string(), json!(reason));
     }
     map.insert("status".to_string(), json!(decision.status));
     map.insert("context".to_string(), json!(decision.context));

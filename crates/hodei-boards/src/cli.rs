@@ -10855,6 +10855,8 @@ fn decision_edit(args: &[String]) -> ExitCode {
     let mut title: Option<String> = None;
     let mut status: Option<String> = None;
     let mut superseded_by: Option<String> = None;
+    let mut resolution_reason: Option<String> = None;
+    let mut preserve_approval = false;
     let mut context: Option<String> = None;
     let mut decision_body: Option<String> = None;
     let mut consequences: Option<String> = None;
@@ -10886,6 +10888,10 @@ fn decision_edit(args: &[String]) -> ExitCode {
             "-t" | "--title" => title = Some(value!("-t, --title <title>")),
             "-s" | "--status" => status = Some(value!("-s, --status <status>")),
             "--superseded-by" => superseded_by = Some(value!("--superseded-by <id>")),
+            "--reason" | "--resolution-reason" => {
+                resolution_reason = Some(value!("--reason <text>"));
+            }
+            "--preserve-approval" => preserve_approval = true,
             "--context" => context = Some(value!("--context <text>")),
             "--decision" => decision_body = Some(value!("--decision <text>")),
             "--consequences" => consequences = Some(value!("--consequences <text>")),
@@ -10910,6 +10916,7 @@ fn decision_edit(args: &[String]) -> ExitCode {
     if title.is_none()
         && status.is_none()
         && superseded_by.is_none()
+        && resolution_reason.is_none()
         && context.is_none()
         && decision_body.is_none()
         && consequences.is_none()
@@ -10929,6 +10936,8 @@ fn decision_edit(args: &[String]) -> ExitCode {
         title,
         status,
         superseded_by,
+        resolution_reason,
+        preserve_approval,
         context,
         decision: decision_body,
         consequences,
@@ -10994,10 +11003,22 @@ fn decision_view(args: &[String]) -> ExitCode {
     };
     let tasks = load_all_tasks(&project).unwrap_or_default();
     let decision = decision_for_view(&decision, &tasks);
+    let chain = store.supersession_chain(&decision).unwrap_or_default();
+    let statuses = store.configured_statuses();
     if json {
-        print!("{}", render_decision_view_json(&decision));
+        print!(
+            "{}",
+            hodei_boards_backlog::decisions::render_decision_view_json_with_chain(
+                &decision, &chain, &statuses
+            )
+        );
     } else {
-        println!("{}", format_decision_plain_text(&decision));
+        println!(
+            "{}",
+            hodei_boards_backlog::decisions::format_decision_plain_text_with_chain(
+                &decision, &chain
+            )
+        );
     }
     ExitCode::SUCCESS
 }

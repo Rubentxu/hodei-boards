@@ -22,6 +22,7 @@ fn decision(source_task: &str, promotion_id: Option<&str>, archived: bool) -> De
         status: "accepted".to_string(),
         updated_date: None,
         superseded_by: None,
+        resolution_reason: None,
         context: String::new(),
         decision: String::new(),
         consequences: String::new(),

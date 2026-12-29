@@ -11,7 +11,7 @@ use super::links::{
 use super::parse::{flow_header_entries, parse_decision};
 use super::questions::format_source_question;
 use super::{
-    Decision, DecisionChange, DecisionCreateInput, DecisionError, DecisionStore,
+    Decision, DecisionChainLink, DecisionChange, DecisionCreateInput, DecisionError, DecisionStore,
     DecisionUpdateInput, DECISION_LOCK_SCOPE,
 };
 use crate::decisions_sections::{
@@ -148,6 +148,7 @@ impl DecisionStore {
             status,
             updated_date: None,
             superseded_by: None,
+            resolution_reason: None,
             context: input.context.unwrap_or_default(),
             decision: input.decision.unwrap_or_default(),
             consequences: input.consequences.unwrap_or_default(),
@@ -249,20 +250,34 @@ impl DecisionStore {
                         "Replacement decision {superseded} not found."
                     ))
                 })?;
-                if let (Some(left), Some(right)) = (
-                    decision_id_key(&replacement.id),
-                    decision_id_key(&existing.id),
-                ) {
-                    if left == right {
-                        return Err(DecisionError::Validation(
-                            "A decision cannot supersede itself.".to_string(),
-                        ));
-                    }
+                if replacement.archived {
+                    return Err(DecisionError::Validation(format!(
+                        "Replacement decision {} is archived and cannot supersede {}.",
+                        replacement.id, existing.id
+                    )));
                 }
+                let existing_key =
+                    decision_id_key(&existing.id).unwrap_or_else(|| existing.id.to_lowercase());
+                let replacement_key = decision_id_key(&replacement.id)
+                    .unwrap_or_else(|| replacement.id.to_lowercase());
+                if replacement_key == existing_key {
+                    return Err(DecisionError::Validation(
+                        "A decision cannot supersede itself.".to_string(),
+                    ));
+                }
+                self.reject_supersession_cycle(&existing, &replacement)?;
                 updated.superseded_by = Some(
                     decision_id_key(&replacement.id).unwrap_or_else(|| replacement.id.clone()),
                 );
             }
+        }
+        if let Some(reason) = input.resolution_reason.as_deref() {
+            let trimmed = reason.trim();
+            updated.resolution_reason = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            };
         }
         if let Some(value) = input.context {
             updated.context = value;
@@ -275,6 +290,18 @@ impl DecisionStore {
         }
         if let Some(value) = input.alternatives {
             updated.alternatives = Some(value);
+        }
+        let content_changed = updated.title != existing.title
+            || updated.context != existing.context
+            || updated.decision != existing.decision
+            || updated.consequences != existing.consequences
+            || updated.alternatives != existing.alternatives;
+        if content_changed
+            && input.status.is_none()
+            && !input.preserve_approval
+            && is_approval_status(&existing.status)
+        {
+            updated.status = self.resolve_write_status(None)?;
         }
         let old_path = self.file_path(&existing);
         let original_bytes = fs::read(&old_path).map_err(|error| io_error(&old_path, error))?;
@@ -320,6 +347,73 @@ impl DecisionStore {
             .ok_or_else(|| DecisionError::NotFound {
                 id: updated.id.clone(),
             })
+    }
+
+    /// Walks the forward supersession chain starting at `decision`.
+    /// Stops safely on missing targets or cycles.
+    pub fn supersession_chain(
+        &self,
+        decision: &Decision,
+    ) -> Result<Vec<DecisionChainLink>, DecisionError> {
+        let mut chain = Vec::new();
+        let mut visited = std::collections::HashSet::new();
+        let mut current = decision.clone();
+        loop {
+            let key = decision_id_key(&current.id).unwrap_or_else(|| current.id.to_lowercase());
+            if !visited.insert(key) {
+                break;
+            }
+            chain.push(DecisionChainLink {
+                id: current.id.clone(),
+                title: current.title.clone(),
+                status: current.status.clone(),
+                resolution_reason: current.resolution_reason.clone(),
+                archived: current.archived,
+            });
+            let Some(next_id) = current.superseded_by.as_deref() else {
+                break;
+            };
+            let Some(next) = self.get_decision(next_id)? else {
+                break;
+            };
+            current = next;
+        }
+        Ok(chain)
+    }
+
+    fn reject_supersession_cycle(
+        &self,
+        existing: &Decision,
+        replacement: &Decision,
+    ) -> Result<(), DecisionError> {
+        let existing_key =
+            decision_id_key(&existing.id).unwrap_or_else(|| existing.id.to_lowercase());
+        let mut visited = std::collections::HashSet::new();
+        let mut path = vec![existing.id.clone()];
+        let mut current = replacement.clone();
+        loop {
+            let current_key =
+                decision_id_key(&current.id).unwrap_or_else(|| current.id.to_lowercase());
+            path.push(current.id.clone());
+            if current_key == existing_key {
+                return Err(DecisionError::Validation(format!(
+                    "Cannot supersede {} with {}: this would create a cycle ({}).",
+                    existing.id,
+                    replacement.id,
+                    path.join(" -> ")
+                )));
+            }
+            if !visited.insert(current_key) {
+                return Ok(());
+            }
+            let Some(next_id) = current.superseded_by.as_deref() else {
+                return Ok(());
+            };
+            let Some(next) = self.get_decision(next_id)? else {
+                return Ok(());
+            };
+            current = next;
+        }
     }
 
     /// Archives a decision by moving its file unchanged to archive/decisions.
@@ -531,6 +625,15 @@ fn documentation_entry_names_file(entry: &str, project_path: &str) -> bool {
     normalize(entry) == normalize(project_path)
 }
 
+fn is_approval_status(status: &str) -> bool {
+    let compact: String = status
+        .chars()
+        .filter(|ch| ch.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    matches!(compact.as_str(), "accepted" | "approved" | "aceptada")
+}
+
 /// Strips structural marker lines from a decision body for plain display.
 #[must_use]
 pub fn strip_decision_section_markers(content: &str) -> String {
@@ -540,12 +643,28 @@ pub fn strip_decision_section_markers(content: &str) -> String {
 /// Formats the human-readable decision view.
 #[must_use]
 pub fn format_decision_plain_text(decision: &Decision) -> String {
+    format_decision_plain_text_with_chain(decision, &[])
+}
+
+/// Formats the human-readable decision view including its supersession chain.
+#[must_use]
+pub fn format_decision_plain_text_with_chain(
+    decision: &Decision,
+    chain: &[DecisionChainLink],
+) -> String {
     let mut lines = vec![format!("{} - {}", decision.id, decision.title)];
     if decision.archived {
         lines.push("Archived — read-only. Restore before editing.".to_string());
     }
     lines.push(format!("Date: {}", decision.date));
     lines.push(format!("Status: {}", decision.status));
+    if let Some(reason) = decision
+        .resolution_reason
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
+        lines.push(format!("Resolution reason: {reason}"));
+    }
     if let Some(source) = &decision.source_question {
         let project = decision
             .source_project
@@ -559,6 +678,14 @@ pub fn format_decision_plain_text(decision: &Decision) -> String {
     }
     if let Some(replacement) = &decision.superseded_by {
         lines.push(format!("Superseded by: {replacement}"));
+    }
+    if chain.len() > 1 {
+        let summary = chain
+            .iter()
+            .map(|link| format!("{} ({})", link.id, link.status))
+            .collect::<Vec<_>>()
+            .join(" -> ");
+        lines.push(format!("Supersession chain: {summary}"));
     }
     if let Some(updated) = &decision.updated_date {
         lines.push(format!("Updated: {updated}"));
@@ -599,6 +726,13 @@ pub fn serialize_decision(
     {
         out.push_str(&format!("superseded_by: {}\n", yaml_scalar(replacement)));
     }
+    if let Some(reason) = decision
+        .resolution_reason
+        .as_deref()
+        .filter(|value| !value.is_empty())
+    {
+        out.push_str(&format!("resolution_reason: {}\n", yaml_scalar(reason)));
+    }
     if let Some(source) = &decision.source_question {
         out.push_str(&format!(
             "source_question: {}\n",
@@ -636,7 +770,7 @@ fn serialize_decision_update(decision: &Decision, original: &str) -> Result<Stri
     let header_split = split_header_text(original)?;
     let newline = header_split.newline;
     let body = update_decision_sections(header_split.body, decision, newline)?;
-    let metadata: [(&str, Option<String>, Option<String>); 6] = [
+    let metadata: [(&str, Option<String>, Option<String>); 7] = [
         (
             "id",
             if decision.id != previous.id {
@@ -691,6 +825,15 @@ fn serialize_decision_update(decision: &Decision, original: &str) -> Result<Stri
             },
             None,
         ),
+        (
+            "resolution_reason",
+            if decision.resolution_reason != previous.resolution_reason {
+                decision.resolution_reason.clone()
+            } else {
+                None
+            },
+            None,
+        ),
     ];
     let mut header = header_split.header.to_string();
     for (key, new_value, _) in metadata {
@@ -701,6 +844,7 @@ fn serialize_decision_update(decision: &Decision, original: &str) -> Result<Stri
             "status" => decision.status != previous.status,
             "updated_date" => decision.updated_date != previous.updated_date,
             "superseded_by" => decision.superseded_by != previous.superseded_by,
+            "resolution_reason" => decision.resolution_reason != previous.resolution_reason,
             _ => false,
         };
         if !changed {
@@ -961,6 +1105,17 @@ fn apply_decision_header_change(
 /// Renders the versioned JSON view of one decision.
 #[must_use]
 pub fn render_decision_view_json(decision: &Decision) -> String {
+    render_decision_view_json_with_chain(decision, &[], &[])
+}
+
+/// Renders the versioned JSON view of one decision with its supersession chain
+/// and configured decision statuses.
+#[must_use]
+pub fn render_decision_view_json_with_chain(
+    decision: &Decision,
+    chain: &[DecisionChainLink],
+    available_statuses: &[String],
+) -> String {
     let mut out = String::new();
     out.push_str("{\n");
     out.push_str("  \"schemaVersion\": 1,\n");
@@ -983,6 +1138,37 @@ pub fn render_decision_view_json(decision: &Decision) -> String {
         "    \"supersededBy\": {},\n",
         json_nullable_option(decision.superseded_by.as_deref())
     ));
+    out.push_str(&format!(
+        "    \"resolutionReason\": {},\n",
+        json_nullable_option(decision.resolution_reason.as_deref())
+    ));
+    if !chain.is_empty() {
+        out.push_str("    \"supersessionChain\": [");
+        for (idx, link) in chain.iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "\n      {{\"id\": {}, \"title\": {}, \"status\": {}, \"resolutionReason\": {}, \"archived\": {}}}",
+                json_string(&link.id),
+                json_string(&link.title),
+                json_string(&link.status),
+                json_nullable_option(link.resolution_reason.as_deref()),
+                if link.archived { "true" } else { "false" }
+            ));
+        }
+        out.push_str("\n    ],\n");
+    }
+    if !available_statuses.is_empty() {
+        let encoded: Vec<String> = available_statuses
+            .iter()
+            .map(|status| json_string(status))
+            .collect();
+        out.push_str(&format!(
+            "    \"availableStatuses\": [{}],\n",
+            encoded.join(", ")
+        ));
+    }
     if let Some(project) = decision
         .source_project
         .as_deref()
