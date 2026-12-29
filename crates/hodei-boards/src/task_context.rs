@@ -40,7 +40,10 @@ pub use authorize::hosted_documentation_citations;
 pub use bootstrap::{
     bootstrap_error_document, build_bootstrap_local, BootstrapAdapterError, BootstrapRequestParams,
 };
-pub use capsule::{build_authorized_capsule, build_hosted, build_local, citations_resources};
+pub use capsule::{
+    build_authorized_capsule, build_hosted, build_local, build_local_with_evidence,
+    citations_resources,
+};
 pub use load::{
     config_revision, default_source_id, project_identifier, repository_revision, task_citations,
     task_file_bytes,

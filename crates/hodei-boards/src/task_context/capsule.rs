@@ -193,14 +193,19 @@ pub fn build_authorized_capsule(
 
 /// Builds the local-profile capsule of one task.
 ///
+/// Builds a capsule in the local profile, optionally skipping the
+/// evidence store read when the caller is rendering a closed card
+/// (HDB-236).
+///
 /// # Errors
 ///
 /// Returns NotFound for an unknown or ambiguous task, the builder
 /// failure for budget/checkpoint rejections and Io when context files
 /// cannot be read.
-pub fn build_local(
+pub fn build_local_with_evidence(
     project: &ProjectContext,
     request: &ContextRequestParams,
+    load_evidence: bool,
 ) -> Result<ContextCapsule, TaskContextError> {
     let all_tasks =
         task::load_all_tasks(project).map_err(|error| TaskContextError::Io(error.to_string()))?;
@@ -211,9 +216,13 @@ pub fn build_local(
     let config_revision = fs::read(&project.config_path)
         .map(|bytes| format!("sha256:{}", sha256_hex(&bytes)))
         .unwrap_or_else(|_| "absent".to_string());
-    let evidence_records = FileEvidenceStore::for_project(project)
-        .load(&task.id)
-        .map_err(|error| TaskContextError::Io(error.to_string()))?;
+    let evidence_records = if load_evidence {
+        FileEvidenceStore::for_project(project)
+            .load(&task.id)
+            .map_err(|error| TaskContextError::Io(error.to_string()))?
+    } else {
+        Vec::new()
+    };
     let (git_revision, git_dirty) = git_head_and_dirty(&project.root);
     let citations = citations_from_task(&task);
     let input = AuthorizedContextInput {
@@ -234,6 +243,20 @@ pub fn build_local(
         external_generations: Vec::new(),
     };
     build_authorized_capsule(input, &request.build_options())
+}
+
+/// Builds a capsule in the local profile (loading evidence records).
+///
+/// # Errors
+///
+/// Returns NotFound for an unknown or ambiguous task, the builder
+/// failure for budget/checkpoint rejections and Io when context files
+/// cannot be read.
+pub fn build_local(
+    project: &ProjectContext,
+    request: &ContextRequestParams,
+) -> Result<ContextCapsule, TaskContextError> {
+    build_local_with_evidence(project, request, true)
 }
 
 /// Builds a capsule from an explicit authorized context input using the

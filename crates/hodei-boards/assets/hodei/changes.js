@@ -18,6 +18,109 @@
   var summary = document.getElementById('summary');
   var itemsRoot = document.getElementById('items');
   var decisionBar = document.getElementById('pending-decision');
+  var applyButton = document.getElementById('apply');
+  var backLink = document.getElementById('back-to-origin');
+  var originContextBar = document.getElementById('origin-context');
+  var hasRevisionMismatch = false;
+  var inspectorCache = {};
+
+  var ALLOWED_RETURN_ROUTES = [
+    '/', '/board', '/tasks', '/my-work', '/documentation',
+    '/decisions', '/milestones', '/archived', '/hodei/projects'
+  ];
+
+  function sanitizeReturnRoute(candidate) {
+    if (!candidate) return '/board';
+    var raw = String(candidate).trim();
+    if (!raw) return '/board';
+    var pathPart = raw.split('?')[0].split('#')[0];
+    if (pathPart.indexOf('/') !== 0 || pathPart.indexOf('//') === 0 || pathPart.indexOf('\\') >= 0) {
+      return '/board';
+    }
+    if (/[\x00-\x1f\x7f]/.test(pathPart)) return '/board';
+    return ALLOWED_RETURN_ROUTES.indexOf(pathPart) >= 0 ? pathPart : '/board';
+  }
+
+  function parseOriginContext() {
+    var search = (window.location && window.location.search) || '';
+    if (!search || search.charAt(0) !== '?') return null;
+    var params = {};
+    search.slice(1).split('&').forEach(function (pair) {
+      if (!pair) return;
+      var eq = pair.indexOf('=');
+      var k = eq >= 0 ? pair.slice(0, eq) : pair;
+      var v = eq >= 0 ? pair.slice(eq + 1) : '';
+      try {
+        params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+      } catch (e) { /* ignore malformed pair */ }
+    });
+    var hasOrigin = Boolean(params.returnTo || params.task || params.focus || params.key);
+    if (!hasOrigin) return null;
+    var base = sanitizeReturnRoute(params.returnTo);
+    var queryPairs = [];
+    ['task', 'key', 'focus', 'status', 'assignee', 'label', 'milestone', 'text'].forEach(function (name) {
+      if (params[name]) {
+        queryPairs.push(encodeURIComponent(name) + '=' + encodeURIComponent(params[name]));
+      }
+    });
+    return {
+      returnTo: base,
+      task: params.task || '',
+      focus: params.focus || '',
+      key: params.key || '',
+      href: base + (queryPairs.length ? '?' + queryPairs.join('&') : '')
+    };
+  }
+
+  var originContext = parseOriginContext();
+
+  function renderOriginContext() {
+    if (!originContext) return;
+    if (backLink) {
+      backLink.setAttribute('href', originContext.href);
+      backLink.href = originContext.href;
+      backLink.hidden = false;
+    }
+    if (originContextBar) {
+      var parts = ['Origen: ' + (originContext.task || originContext.returnTo)];
+      if (originContext.focus) parts.push('foco: ' + originContext.focus);
+      if (originContext.key) parts.push('clave: ' + originContext.key);
+      originContextBar.textContent = parts.join(' · ');
+      originContextBar.hidden = false;
+    }
+  }
+
+  function itemHasRevisionMismatch(item) {
+    if (!item) return false;
+    if (item.conflict) return true;
+    return Boolean(
+      item.expectedRevision &&
+      item.currentRevision &&
+      item.expectedRevision !== item.currentRevision
+    );
+  }
+
+  function setApplyBlocked(blocked) {
+    hasRevisionMismatch = Boolean(blocked);
+    if (!applyButton) return;
+    applyButton.disabled = hasRevisionMismatch;
+    if (hasRevisionMismatch) {
+      applyButton.setAttribute('disabled', 'disabled');
+      applyButton.setAttribute('aria-disabled', 'true');
+      applyButton.setAttribute('title',
+        'No se puede confirmar: la revisión cambió. Usa Rehacer propuesta o vuelve al origen.');
+    } else if (typeof applyButton.removeAttribute === 'function') {
+      applyButton.removeAttribute('disabled');
+      applyButton.removeAttribute('aria-disabled');
+      applyButton.removeAttribute('title');
+    } else if (applyButton.attrs && typeof applyButton.attrs.delete === 'function') {
+      applyButton.attrs.delete('disabled');
+      applyButton.attrs.delete('aria-disabled');
+      applyButton.attrs.delete('title');
+    }
+  }
+
+  renderOriginContext();
 
   var DRAFT_PREFIX = 'hodei-boards:change-draft:v1:';
   var FOCUS_PREFIX = 'hodei-boards:change-focus:v1:';
@@ -402,18 +505,115 @@
   }
 
   function updateSummaryForDrafts(dirtyCount, mismatchCount) {
-    if (dirtyCount > 0 || mismatchCount > 0) {
-      var partsText = ['Previsualización cargada. Sin efectos aplicados todavía.'];
+    if (dirtyCount > 0 || mismatchCount > 0 || hasRevisionMismatch) {
+      var partsText = [hasRevisionMismatch
+        ? 'Confirmación bloqueada: la revisión cambió tras la previsualización. Rehace la propuesta (no deshace cambios previos) o cancela y vuelve al origen.'
+        : 'Previsualización cargada. Sin efectos aplicados todavía.'];
       if (dirtyCount > 0) {
         partsText.push(dirtyCount + ' borrador(es) local(es) conservado(s) sin preparar (no se incluyen al aplicar por token ni desde CLI).');
       }
       if (mismatchCount > 0) {
         partsText.push('Cambio de revisión pendiente de comparar (' + mismatchCount + ').');
       }
-      showSummary(partsText.join(' '), '');
+      showSummary(partsText.join(' '), hasRevisionMismatch ? 'state-rejected' : '');
     } else {
       showSummary('Previsualización cargada. Sin efectos aplicados todavía.', '');
     }
+  }
+
+  function renderInspectorContent(panel, item, data) {
+    panel.textContent = '';
+    var header = el('p', 'meta',
+      'Inspector cargado bajo demanda · revisión esperada: ' + (item.expectedRevision || '-') +
+      ' · revisión vigente: ' + (item.currentRevision || '-'));
+    panel.appendChild(header);
+    var grid = el('div', 'inspector-grid');
+
+    var elig = (data && data.eligibility) || {};
+    var eligMeta = elig.meta || {};
+    var eligSec = el('section', 'inspector-section');
+    eligSec.appendChild(el('h4', null, 'Reserva y elegibilidad'));
+    var eligBody = elig.section || {};
+    eligSec.appendChild(el('p', 'meta',
+      'estado: ' + (eligMeta.status || 'unknown') +
+      ' · veredicto: ' + (eligBody.verdict || '-') +
+      ' · revisión: ' + (eligMeta.revision || '-')));
+    grid.appendChild(eligSec);
+
+    var ev = (data && data.evidence) || {};
+    var evMeta = ev.meta || {};
+    var evSec = el('section', 'inspector-section');
+    evSec.appendChild(el('h4', null, 'Evidencia por criterio'));
+    evSec.appendChild(el('p', 'meta',
+      'estado: ' + (evMeta.status || 'unknown') +
+      ' · fuente: ' + (evMeta.source || '-') +
+      ' · revisión: ' + (evMeta.revision || '-')));
+    grid.appendChild(evSec);
+
+    var ctx = (data && data.context) || {};
+    var ctxMeta = ctx.meta || {};
+    var ctxSec = el('section', 'inspector-section');
+    ctxSec.appendChild(el('h4', null, 'Expediente / cápsula'));
+    ctxSec.appendChild(el('p', 'meta',
+      'estado: ' + (ctxMeta.status || 'unknown') +
+      ' · revisión: ' + (ctxMeta.revision || '-')));
+    grid.appendChild(ctxSec);
+
+    panel.appendChild(grid);
+  }
+
+  function buildLazyInspector(item) {
+    var wrap = el('div', 'inspector-wrap');
+    var panelId = nextId('inspector-panel');
+    var toggle = el('button', null, 'Abrir inspector de ' + item.taskId);
+    toggle.type = 'button';
+    toggle.setAttribute('data-testid', 'inspector-toggle');
+    toggle.setAttribute('data-task-id', item.taskId);
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-controls', panelId);
+
+    var panel = el('div', 'inspector-panel');
+    panel.id = panelId;
+    panel.hidden = true;
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('data-testid', 'inspector-panel');
+    panel.setAttribute('data-task-id', item.taskId);
+    panel.setAttribute('aria-label', 'Inspector de ' + item.taskId);
+
+    toggle.addEventListener('click', function () {
+      var isOpen = !panel.hidden;
+      if (isOpen) {
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.textContent = 'Abrir inspector de ' + item.taskId;
+        toggle.focus();
+        return;
+      }
+      panel.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.textContent = 'Cerrar inspector de ' + item.taskId;
+      var cacheKey = item.taskId + '::' + (item.currentRevision || item.expectedRevision || 'none');
+      if (inspectorCache[cacheKey]) {
+        renderInspectorContent(panel, item, inspectorCache[cacheKey]);
+        return;
+      }
+      panel.textContent = '';
+      panel.appendChild(el('p', 'meta', 'Cargando expediente, criterios, reserva y evidencia de ' + item.taskId + '...'));
+      api(
+        '/api/work/tasks/' + encodeURIComponent(item.taskId) + '/panels?include=context,eligibility,evidence,dossier,criteria,claim',
+        'GET'
+      ).then(function (data) {
+        inspectorCache[cacheKey] = data;
+        renderInspectorContent(panel, item, data);
+      }).catch(function (error) {
+        panel.textContent = '';
+        panel.appendChild(el('p', 'state-failed', 'No se pudo cargar el inspector: ' + error.message));
+      });
+    });
+
+    wrap.appendChild(toggle);
+    wrap.appendChild(panel);
+    return wrap;
   }
 
   function renderPreview(data) {
@@ -422,6 +622,8 @@
     itemsRoot.textContent = '';
     var dirtyCount = 0;
     var mismatchCount = 0;
+    var blockedByRevision = lastItems.some(itemHasRevisionMismatch);
+    setApplyBlocked(blockedByRevision);
 
     lastItems.forEach(function (item) {
       var section = el('article', 'item' + (item.conflict ? ' conflict' : ''));
@@ -448,6 +650,7 @@
         ['Propuesta', item.proposed, item.proposedRevision || 'sin cambios'],
         ['Vigente', item.current, item.currentRevision || 'sin revisión']
       ], item.taskId));
+      section.appendChild(buildLazyInspector(item));
 
       var base = baselineContent(item);
       var savedDraft = readDraft(currentBinding, item.taskId, item.expectedRevision);
@@ -704,7 +907,7 @@
       if (data.token) currentToken = data.token;
       renderPreview(data);
       var remaining = listScopeDrafts(currentBinding).length;
-      showSummary('Propuesta rehecha sobre el estado vigente. Sin efectos aplicados todavía.' +
+      showSummary('Propuesta rehecha sobre la revisión vigente (no deshace cambios ya aplicados). Sin efectos aplicados todavía.' +
         (remaining > 0 ? ' Compara tu(s) ' + remaining + ' borrador(es) local(es) antes de decidir.' : ''), '');
     }).catch(function (error) { showSummary('No se pudo rehacer la propuesta: ' + error.message, 'state-failed'); });
   }
@@ -714,6 +917,11 @@
     askPendingDecision('rehacer la propuesta', redoNow, redoNow);
   });
   document.getElementById('apply').addEventListener('click', function () {
+    if (hasRevisionMismatch || lastItems.some(itemHasRevisionMismatch)) {
+      setApplyBlocked(true);
+      showSummary('Confirmación bloqueada: la revisión cambió tras la previsualización. Rehace la propuesta (no deshace cambios previos) o cancela y vuelve al origen.', 'state-rejected');
+      return;
+    }
     api('/api/tasks/changes/apply', 'POST', { token: currentToken }).then(renderReceipt)
       .catch(function (error) {
         showSummary('No se pudo aplicar el lote: ' + error.message, 'state-failed');
