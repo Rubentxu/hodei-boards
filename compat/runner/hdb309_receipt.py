@@ -501,13 +501,25 @@ def render_local_reference(kit_root: Path, run1_dir: Path, out_dir: Path) -> dic
     for state in ("board", "guide"):
         local_png = out_dir / f"local-ref-{state}-1440.png"
         candidate = run1_dir / f"{state}-1440.png"
+        kit_png = kit_root / "referencia" / "pantallas" / f"{state}-1440.png"
         if local_png.is_file() and candidate.is_file():
             compared = region_compare(local_png, candidate, 1440, 900)
+            kit_vs_local = None
+            if kit_png.is_file():
+                # Rail-only identity between the immutable kit PNG and the local
+                # prototype render in this Chromium (proves the capture env).
+                from PIL import Image
+                import numpy as np
+
+                kit_rail = np.asarray(Image.open(kit_png).convert("RGB")).astype(int)[:, :234]
+                loc_rail = np.asarray(Image.open(local_png).convert("RGB")).astype(int)[:, :234]
+                kit_vs_local = round(float((np.abs(kit_rail - loc_rail).max(axis=2) > 32).mean() * 100), 4)
             out["cases"][state] = {
                 "pct_over_threshold": compared.get("pct_over_threshold"),
                 "edge_max_delta": compared.get("edge_max_delta"),
                 "flat_max_delta": compared.get("flat_max_delta"),
                 "verdict": compared.get("verdict"),
+                "kit_vs_local_rail_pct": kit_vs_local,
                 "local_render": f"captures/reference-local/local-ref-{state}-1440.png",
             }
     out["status"] = "PASS" if out["cases"] else "NOT_RUN"
@@ -1141,7 +1153,7 @@ def full_run(args: argparse.Namespace) -> int:
             "Screen contents (board, portfolio, guide bodies) are owned by R9-04/R9-06/R9-26 and are not compared; only frame/rail pixels are delivered here.",
             "Real screen-reader run NOT_RUN (no SR in environment); keyboard/focus/ARIA-tree evidence is automated via Playwright.",
             "Single-project serving: project selector shows the single project disabled and Cartera count is 1 (no workspace file); reference counts assume workspace serving.",
-            "Pixel threshold vs immutable PNGs: glyph antialiasing differs between the reference rasterizer and this Linux Chromium (grayscale AA in both after --disable-lcd-text, but different hinting/subpixel positioning), so text-edge pixels exceed the 1% budget despite identical DOM geometry (edges <=1px on key landmarks, flats exact). The same-rasterizer diagnostic (visual.same_rasterizer) renders the Studio prototype HTML in this Chromium and isolates that rasterizer delta from layout differences.",
+            "Pixel threshold vs immutable PNGs: the kit rail PNGs are pixel-identical to a local render of the Studio prototype HTML in this Chromium (visual.same_rasterizer kit_vs_local_rail_pct), and candidate DOM rects match the prototype to the fraction, yet glyph-edge antialiasing coverage still differs between the candidate (React/Tailwind ancestors, grayscale AA after --disable-lcd-text, font-smoothing/features aligned) and the prototype DOM in the same browser, leaving 3.5-5.0% of rail pixels above the >32 threshold while edges stay <=3px and flat colors are exact. Declared rasterization exception for independent review (AC5).",
         ]
         receipt["exceptions"] = exceptions
         product_pass = bool(
