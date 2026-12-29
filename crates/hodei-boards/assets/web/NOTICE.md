@@ -305,7 +305,7 @@ recibo `hdb-20` registra la divergencia con el oráculo.
 Para que el cliente modificado no dependa de una rama externa ni de editar
 código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 `compat/oracle.lock` (`236629be15381f6c3694026854d6e53441b2280c`, versión
-`1.57.4`) se conservan como 17 parches ordenados en
+`1.57.4`) se conservan como 18 parches ordenados en
 [`patches/`](patches/), generados con `git format-patch` desde la cadena
 `hdb-wave-a` (`1c5a39cef456687db6bad428ab5312da5b43b7d8`, árbol idéntico a
 `hdb-66-papelera` `406eadb8`):
@@ -329,6 +329,7 @@ código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
 | 0015 | HDB-309 | — | `0015-feat-web-marco-studio-completo-HDB-309.patch` | Marco Studio completo (R9-02): rail azul noche a ras de 234 px, marca Hodei Boards, selector de proyecto, 18 destinos en el orden de la referencia con iconos Lucide (ISC), paisaje decorativo, pie con actor local compartido, menú móvil y destinos declarados para las pantallas de tareas R9 posteriores. |
 | 0016 | HDB-309 | — | `0016-fix-web-resaltado-destinos-y-pie-HDB-309.patch` | Corrección del marco tras la evidencia R9-02: el resaltado de destino sigue solo a `aria-current` (la clase `active` del router ya no tiñe Preguntas), el fondo activo del pie usa el mismo `#303a59` y la cabecera móvil Studio es blanca. |
 | 0017 | HDB-309 | — | `0017-fix-web-raster-de-texto-del-marco-HDB-309.patch` | Igualación del raster de texto del marco al prototipo (mismo Chromium): smoothing y ligaduras por defecto del prototipo, `aria-current` falso explícito para que el router no tiña el destino Preguntas, interlineados de marca/grupos y sangría del botón Menú móvil. |
+| 0018 | HDB-309 | — | `0018-fix-web-corrige-el-padding-superior-del-boton-Menu-movil-a-10px-HDB-309.patch` | Corrección móvil R9-02: la cabecera móvil Studio pasa de `pt-2` (8 px) a `pt-2.5` (10 px), el padding superior del prototipo (`#topbar`), sin tocar parches ya evidenciados. |
 
 
 ## Marco Studio completo (HDB-309 / R9-02)
@@ -366,7 +367,7 @@ el mismo rail como drawer con botón «Menú» y devuelve el foco al cerrarlo.
 
 El script [`scripts/rebuild_web_bundle.py`](../../../../scripts/rebuild_web_bundle.py)
 extrae `compat/oracle.lock` en un directorio temporal limpio (sin modificar el
-checkout del oráculo), aplica los parches `0001..0017` en orden, ejecuta
+checkout del oráculo), aplica los parches `0001..0018` en orden, ejecuta
 `bun scripts/build.ts` offline con el `node_modules` del oráculo, normaliza
 `web/index.html` a las rutas declaradas en `src/interfaces/web_assets.rs` y
 verifica byte a byte contra los ficheros embebidos:
@@ -381,15 +382,15 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 316 | `9c3e8b04011c0fd2abe7c5f45878eb8c67929905e07b222c910cd5b9d8a4b0c2` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 366 013 | `8acaf1e6d41abaa7113d831ed44eaa7218fdf0283024d77256a776dd27870f02` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 318 | `35eb4721907cc47dc552f8b0f61bb57dc3084eb281a1d19f0802a3a333c3623c` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 366 059 | `171b9e1bf4a5fcd7fd822ebb241025603a8ecb2697e25f4826d437ed7413f630` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 ### Diferencias justificadas respecto al oráculo sin modificar
 
-- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +94 061 bytes
-  (7 470 316 frente a 7 376 255). Corresponde íntegramente a los parches
-  `0001..0017` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo, About de licencias, marco completo de HDB-309 y sus correcciones de resaltado y raster),
+- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +94 063 bytes
+  (7 470 318 frente a 7 376 255). Corresponde íntegramente a los parches
+  `0001..0018` (HDB-58 a HDB-66, Studio, accesibilidad, WebMCP defensivo, About de licencias, marco completo de HDB-309 y sus correcciones de resaltado, raster y padding móvil),
   más el plegado de `process.platform === "win32"` por Bun al compilar en
   Linux y el sufijo hash del chunk asignado por Bun.
 - **`index.html`:** Bun emite rutas relativas `../` y el sufijo hash de cada

@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7470316,
-      "built_name": "chunk-5zxecvbj.js",
-      "built_sha256": "9c3e8b04011c0fd2abe7c5f45878eb8c67929905e07b222c910cd5b9d8a4b0c2",
+      "built_bytes": 7470318,
+      "built_name": "chunk-jp49n5m7.js",
+      "built_sha256": "35eb4721907cc47dc552f8b0f61bb57dc3084eb281a1d19f0802a3a333c3623c",
       "byte_identical": true,
-      "embedded_bytes": 7470316,
-      "embedded_sha256": "9c3e8b04011c0fd2abe7c5f45878eb8c67929905e07b222c910cd5b9d8a4b0c2",
+      "embedded_bytes": 7470318,
+      "embedded_sha256": "35eb4721907cc47dc552f8b0f61bb57dc3084eb281a1d19f0802a3a333c3623c",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 94061,
+      "oracle_ref_delta_bytes": 94063,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 366013,
-      "built_name": "chunk-q0bxw8v8.css",
-      "built_sha256": "8acaf1e6d41abaa7113d831ed44eaa7218fdf0283024d77256a776dd27870f02",
+      "built_bytes": 366059,
+      "built_name": "chunk-h85bbah9.css",
+      "built_sha256": "171b9e1bf4a5fcd7fd822ebb241025603a8ecb2697e25f4826d437ed7413f630",
       "byte_identical": true,
-      "embedded_bytes": 366013,
-      "embedded_sha256": "8acaf1e6d41abaa7113d831ed44eaa7218fdf0283024d77256a776dd27870f02",
+      "embedded_bytes": 366059,
+      "embedded_sha256": "171b9e1bf4a5fcd7fd822ebb241025603a8ecb2697e25f4826d437ed7413f630",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1103,9 +1103,14 @@
       "bytes": 2656,
       "file": "0017-fix-web-raster-de-texto-del-marco-HDB-309.patch",
       "sha256": "ff59b82eb885630476d18b342062a02bbeb0afffea0a895fe402416272474c82"
+    },
+    {
+      "bytes": 1163,
+      "file": "0018-fix-web-corrige-el-padding-superior-del-boton-Menu-movil-a-10px-HDB-309.patch",
+      "sha256": "5a71f9aeedd6d80520533cf4ddce39b799083f546e8ce99cc4edddc97b6fec90"
     }
   ],
-  "patches_count": 17,
+  "patches_count": 18,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
