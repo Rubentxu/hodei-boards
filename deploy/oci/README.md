@@ -85,19 +85,28 @@ binario no lee credenciales de su imagen ni de estos documentos.
 ## Chart de Helm
 
 El chart vive en [`deploy/helm/hodei-boards/`](../helm/hodei-boards/)
-y define **solo el perfil privado**: un escritor, imagen fijada por
-digest, volumen retenido y acceso por túnel. Su
+y define **dos perfiles** (`profile`): el **privado** (HDB-280), un
+escritor, imagen fijada por digest, volumen retenido y acceso por
+túnel; y el **de equipo autorizado** (HDB-293,
+[`values-team.yaml`](../helm/hodei-boards/values-team.yaml)), que
+despliega el proceso `serve-team` sobre TLS. Su
 [`values.schema.json`](../helm/hodei-boards/values.schema.json)
-rechaza cualquier otra combinación (segunda réplica, capacidades
-alojadas, `LoadBalancer`, políticas desactivadas, etiquetas de imagen
-o secretos montados), así que por valores no puede describir un
-despliegue que el binario no sirve. No contiene credenciales:
-`authz.existingSecret` queda vacío en este perfil y ningún secreto
-se monta; Hodei Authz (`hodei-authz =0.1.2`, `hodei-authz-axum =0.2.1`)
-sigue siendo **contrato externo documentado**. La red queda denegada
-en ambos sentidos (`NetworkPolicy` sin reglas) y el operador entra
-por `kubectl port-forward`. Los recursos van por valores
-(`requests`/`limits`).
+junto con las guardas de perfil de `templates/_helpers.tpl` rechazan
+toda combinación que un perfil no puede servir (segunda réplica,
+capacidades que no corresponden al proceso, `LoadBalancer`,
+políticas desactivadas, etiquetas de imagen o valores secretos), así
+que por valores no puede describir un despliegue que el binario no
+sirve. No contiene credenciales: en el perfil privado
+`authz.existingSecret` queda vacío y ningún secreto se monta; en el
+de equipo solo se referencia por nombre el Secret del operador
+(`team.existingSecret`). Hodei Authz (`hodei-authz =0.1.2`,
+`hodei-authz-axum =0.2.1`) sigue siendo **contrato externo
+documentado**. La red queda denegada por defecto
+(`NetworkPolicy` sin reglas en el perfil privado) y el operador
+entra por `kubectl port-forward`. Los recursos van por valores
+(`requests`/`limits`). El perfil privado se describe en el resto de
+esta sección; el de equipo, en
+[Servidor de equipo en Kubernetes](#servidor-de-equipo-en-kubernetes-hdb-293).
 
 El modelo es de **un solo escritor**: el chart rechaza
 `replicaCount != 1`, porque la alta disponibilidad sin exclusión de
@@ -145,6 +154,156 @@ un volumen restaurado se adjunta el claim existente con
 `--set persistence.existingClaim=<claim>` en todas las operaciones y
 se omite `bootstrap=true`, comprobando antes clase, modo y tamaño del
 claim.
+
+## Servidor de equipo en Kubernetes (HDB-293)
+
+El perfil de equipo despliega el proceso **`serve-team`** (HDB-281)
+—la API alojada y el navegador **con puerta de autorización** sobre
+un único listener TLS—, nunca el `browser` local monousuario. El
+contenedor conserva el entrypoint de la imagen OCI unificada
+(HDB-285: UID 10001, raíz de solo lectura, `STOPSIGNAL`, `exec` como
+PID 1): no hay `command` que lo sustituya, solo `args` con
+`serve-team`, y el entrypoint se niega a arrancar sin proyecto en el
+volumen (no hay bootstrap en este perfil: el operador restaura el
+checkout en el volumen antes de instalar). El despliegue fija
+`HODEI_BOARDS_HOSTED_MODE=1`, con lo que el propio binario rechaza
+el comando `browser` local y `serve-team` sigue exento (despacho
+HDB-27/HDB-281): la incompatibilidad con el navegador local la hace
+cumplir el proceso, no solo el chart.
+
+Topología declarada, sin fingir de más: **una sola réplica**
+(`replicaCount: 1` y estrategia `Recreate`, como en el perfil
+privado), porque el registro de fuentes y proyectos de `serve-team`
+es **en memoria** y se siembra desde la configuración al arrancar
+(HDB-281); el corpus Markdown y el store local viven en el volumen
+de datos (`/var/lib/hodei-boards`, `ReadWriteOncePod`, retenido con
+`helm.sh/resource-policy: keep`). La capa PostgreSQL externa
+(HDB-286: migrador y runtime separados, TLS verificado) queda
+**declarada y aún no cableada** en este proceso: el perfil la
+declara en `postgres:` con `enabled` fijado a `false` (activarla
+falla el render), las capacidades declaran
+`hostedPostgresServer: false` y el egress queda cerrado; cablearla
+es composición posterior y abrirá egress solo a
+`postgres.host:postgres.port`. El listener público es TLS en el
+puerto 6420 (`--host 0.0.0.0` dentro del pod) y el de administración
+queda en loopback del pod (`127.0.0.1:6421`, exigido por el propio
+`serve-team`): no tiene puerto en el Service, así que ni
+`/admin/healthz` ni `/admin/diagnostics` salen del pod. Las sondas
+del chart son `httpsGet` sobre `/readyz` y `/healthz` en el listener
+TLS; las métricas Prometheus (`GET /metrics` del listener público)
+se comprueban desde dentro del clúster, por ejemplo:
+
+```sh
+kubectl -n <ns> port-forward svc/<release> 6420:6420
+curl -kfsS https://127.0.0.1:6420/metrics
+curl -kfsS https://127.0.0.1:6420/readyz
+# Administración solo dentro del pod (sin Service):
+kubectl -n <ns> exec deploy/<release> -- \
+  wget -q -O - http://127.0.0.1:6421/admin/healthz
+```
+
+### Credenciales: un Secret existente, cero valores en el release
+
+Toda credencial llega en **un Secret creado por el operador**,
+referenciado solo por nombre (`team.existingSecret`, obligatorio:
+sin él el render falla con el motivo). Claves exactas:
+
+| Clave | Contenido | Pieza que lo consume |
+| --- | --- | --- |
+| `identities` | Fichero TSV `subject<TAB>account<TAB>user\|admin<TAB>sha256(token)` | `--identities` (HDB-281) |
+| `tls.crt` | Cadena PEM del certificado TLS | `--tls-cert` |
+| `tls.key` | Clave privada PEM | `--tls-key` |
+| `policy.cedar` | Bundle Cedar publicado al arrancar | `--policy` |
+
+```sh
+kubectl -n <ns> create secret generic hodei-boards-equipo \
+  --from-file=identities=<fichero-identidades> \
+  --from-file=tls.crt=<cadena-pem> \
+  --from-file=tls.key=<clave-pem> \
+  --from-file=policy.cedar=<bundle.cedar>
+```
+
+El chart monta ese Secret en solo lectura
+(`/run/secrets/hodei-boards`, `defaultMode 0400`, `optional: false`:
+sin Secret el pod no arranca) y **no renderiza ningún Secret ni
+acepta valores sensibles**: claves desconocidas (`team.password`),
+revisiones con forma PEM o marcadores PEM en valores o en el render
+los rechazan el esquema y el escaneo del validador. La **rotación**
+es sustituir el contenido de ese Secret y reiniciar, sin tocar el
+release:
+
+```sh
+kubectl -n <ns> create secret generic hodei-boards-equipo \
+  --from-file=identities=<nuevas-identidades> \
+  --from-file=tls.crt=<nueva-cadena> \
+  --from-file=tls.key=<nueva-clave> \
+  --from-file=policy.cedar=<nuevo-bundle> \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n <ns> rollout restart deployment/<release>
+kubectl -n <ns> rollout status deployment/<release>
+```
+
+(El render es insensible a la rotación a propósito: solo cambia la
+referencia por nombre; la prueba de render es que el manifiesto
+contiene únicamente `secretName` y rutas a ficheros.)
+
+### Entrada: sin Ingress por defecto, Gateway API opcional
+
+El chart **no tiene plantilla de Ingress**: por construcción nunca
+renderiza uno. La entrada por defecto es el Service `ClusterIP`
+6420 dentro del clúster (y las `NetworkPolicy` mínima: entrada
+denegada hasta que el operador escriba la regla exacta, egress
+cerrado). La entrada externa opcional es **Gateway API**, desactivada
+por defecto (`gateway.enabled: false`), con paso de TLS
+(`Passthrough` + `TLSRoute`): `serve-team` termina el TLS él mismo
+con su certificado del Secret, extremo a extremo, y el Gateway solo
+enruta por SNI. Activarla exige `gateway.className` y
+`gateway.hostname` expresos (sin ellos el render falla) y CRDs de
+Gateway API con el canal experimental para `TLSRoute`
+(`gateway.networking.k8s.io/v1alpha2`); además hay que añadir a
+`networkPolicy.ingress` la regla exacta desde el namespace del
+Gateway. Con `gateway.enabled` el validador comprueba la estructura
+(Gateway `TLS`/`Passthrough` en 443 y `TLSRoute` al puerto 6420);
+los esquemas estrictos de núcleo no cubren CRDs de Gateway API, así
+que esa parte queda estructural y declarada como tal, no como validación
+de esquema.
+
+### Instalación y evidencia (sin clúster real: NOT_RUN en vivo)
+
+```sh
+REPOSITORY='<registro>/<ruta>'          # sin etiqueta ni esquema
+DIGEST='sha256:<64 hex del manifiesto>' # digest verificado de la imagen
+python3 deploy/helm/validate_chart.py   # ambos perfiles, sin clúster
+helm template boards deploy/helm/hodei-boards --namespace boards \
+  -f deploy/helm/hodei-boards/values-team.yaml \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" \
+  --set team.existingSecret=hodei-boards-equipo \
+  --set team.account='<cuenta>' --set team.source='<fuente>' \
+  --set team.projectId='<segmento>' --set team.publicHost='<host-publico>'
+helm install boards deploy/helm/hodei-boards --namespace <ns> \
+  -f deploy/helm/hodei-boards/values-team.yaml \
+  --set image.repository="$REPOSITORY" --set-string image.digest="$DIGEST" \
+  --set team.existingSecret=hodei-boards-equipo \
+  --set team.account='<cuenta>' --set team.source='<fuente>' \
+  --set team.projectId='<segmento>' --set team.publicHost='<host-publico>'
+```
+
+La evidencia reproducible vigente es `python3 deploy/helm/validate_chart.py`
+(helm + kubeconform; en la entrega HDB-293: 195 checks, 0 fallos):
+lint estricto y render de los tres casos privados y de los tres de
+equipo (base, PVC existente, Gateway), validación estricta de
+esquemas de los objetos de núcleo (1.32/1.34/1.36), escaneo de
+valores sensibles en fuentes y renders, y los rechazos de ambos
+perfiles (entre otros: segunda réplica, `bootstrap` en equipo,
+perfil `browser`, capacidades sin puerta, secreto ausente, Gateway
+sin clase/host o fuera del perfil de equipo, PostgreSQL cableado
+en falso, egress abierto y secreto embebido). **Sin clúster real en
+esta máquina** (hay binario `kind` pero ningún clúster creado), la
+instalación en vivo queda **`NOT_RUN`** y se declara así: la prueba
+es de render y validación. Reversión: `helm uninstall` conserva el
+PVC (`helm.sh/resource-policy: keep`) y el Secret del operador no lo
+toca el chart, así que volver es reinstalar con el mismo Secret y
+volumen.
 
 ## Salud, readiness, métricas y apagado
 
@@ -256,9 +415,11 @@ helm push /tmp/charts/hodei-boards-0.1.0.tgz oci://<registry-autorizado>/charts
 
 El pipeline local ([`pipeline.kts`](../../pipeline.kts)) incluye las
 etapas `ops-chart` —que ejecuta
-`python3 deploy/helm/validate_chart.py`: lint estricto, los tres
-renders del perfil privado con validación estricta de esquemas y el
-rechazo de las nueve variantes inválidas— y `ops-image` (construcción
+`python3 deploy/helm/validate_chart.py`: lint estricto, los renders
+de los perfiles privado (HDB-280) y de equipo (HDB-293) con
+validación estricta de esquemas de núcleo, escaneo de valores
+sensibles y el rechazo de las variantes inválidas de ambos
+perfiles— y `ops-image` (construcción
 de la imagen OCI única desde el binario build-once con sus sondas de
 metadata, bootstrap explícito, estado parcial, raíz solo lectura y
 SIGTERM, vía `scripts/oci_image_check.py`), además de las suites del
