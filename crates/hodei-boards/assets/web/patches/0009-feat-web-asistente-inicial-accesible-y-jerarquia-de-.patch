@@ -1,0 +1,919 @@
+From 53c628476d98aea6eaa142f987fe6eb478621572 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 12:41:45 +0100
+Subject: [PATCH 09/10] feat(web): asistente inicial accesible y jerarquia de
+ encabezados (HDB-63)
+
+---
+ src/test/web-app-open-detail-refresh.test.tsx |   2 +-
+ src/test/web-board-batch-move.test.tsx        |   6 +-
+ .../web-board-drag-hidden-columns.test.tsx    |   4 +-
+ src/test/web-in-place-refresh.test.tsx        |  10 +-
+ src/test/web-initialization-a11y.test.tsx     | 190 ++++++++++++++++++
+ src/test/web-nested-tasks.test.tsx            |  12 +-
+ .../web-task-acceptance-progress.test.tsx     |   4 +-
+ src/test/web-task-card-dates.test.tsx         |   2 +-
+ src/test/web-task-detail-deeplink.test.tsx    |  10 +-
+ src/test/web-task-file-viewer.test.tsx        |   2 +-
+ src/test/web-tasks-page.test.tsx              |   8 +-
+ src/web/components/Board.tsx                  |   4 +-
+ src/web/components/InitializationScreen.tsx   |  76 ++++++-
+ src/web/components/TaskCard.tsx               |   4 +-
+ src/web/components/TaskColumn.tsx             |   2 +-
+ src/web/components/TaskDetails.tsx            |   2 +-
+ 16 files changed, 291 insertions(+), 47 deletions(-)
+ create mode 100644 src/test/web-initialization-a11y.test.tsx
+
+diff --git a/src/test/web-app-open-detail-refresh.test.tsx b/src/test/web-app-open-detail-refresh.test.tsx
+index 37ca08a0..a8b0ce1f 100644
+--- a/src/test/web-app-open-detail-refresh.test.tsx
++++ b/src/test/web-app-open-detail-refresh.test.tsx
+@@ -277,7 +277,7 @@ describe("tasks opened from the workspace Overview", () => {
+ 		expect(window.location.pathname).toBe(fullPagePath);
+ 		expect(titleField()?.value).toBe("Updated in Second");
+ 		await click(action(view, "Save"));
+-		await waitFor("Second's saved task", () => !!task()?.querySelector("h1") && !titleField());
++		await waitFor("Second's saved task", () => !!task()?.querySelector("h2") && !titleField());
+ 		await click(task()!.querySelector<HTMLButtonElement>('[aria-label="Close task"]')!);
+ 		await waitFor("Close returning to the Overview", () => !task() && !!overviewLink());
+ 		expect(window.location.pathname + window.location.search).toBe("/");
+diff --git a/src/test/web-board-batch-move.test.tsx b/src/test/web-board-batch-move.test.tsx
+index 109f60f9..03bd7053 100644
+--- a/src/test/web-board-batch-move.test.tsx
++++ b/src/test/web-board-batch-move.test.tsx
+@@ -195,7 +195,7 @@ const dispatchDragEnd = async (card: HTMLElement) => {
+ };
+ 
+ const getColumn = (container: HTMLElement, status: string): HTMLElement => {
+-	const heading = Array.from(container.querySelectorAll("h3")).find((element) => element.textContent === status);
++	const heading = Array.from(container.querySelectorAll("h2")).find((element) => element.textContent === status);
+ 	const column = heading?.closest("[role='group']");
+ 	expect(column).toBeTruthy();
+ 	return column as HTMLElement;
+@@ -203,13 +203,13 @@ const getColumn = (container: HTMLElement, status: string): HTMLElement => {
+ 
+ /** Milestone view renders one column per status per lane, so the column has to be found inside its lane. */
+ const getLaneColumn = (container: HTMLElement, laneLabel: string, status: string): HTMLElement => {
+-	const lane = Array.from(container.querySelectorAll("h3")).find(
++	const lane = Array.from(container.querySelectorAll("h2")).find(
+ 		(heading) => heading.textContent?.trim() === laneLabel,
+ 	);
+ 	expect(lane).toBeTruthy();
+ 	const laneRoot = lane?.closest("[role='group']") as HTMLElement | null;
+ 	expect(laneRoot).toBeTruthy();
+-	const column = Array.from((laneRoot as HTMLElement).querySelectorAll("h3"))
++	const column = Array.from((laneRoot as HTMLElement).querySelectorAll("h2"))
+ 		.find((heading) => heading.textContent === status)
+ 		?.closest("[role='group']");
+ 	expect(column).toBeTruthy();
+diff --git a/src/test/web-board-drag-hidden-columns.test.tsx b/src/test/web-board-drag-hidden-columns.test.tsx
+index b0e66183..ee541e6c 100644
+--- a/src/test/web-board-drag-hidden-columns.test.tsx
++++ b/src/test/web-board-drag-hidden-columns.test.tsx
+@@ -70,7 +70,7 @@ const renderBoard = (options: {
+ };
+ 
+ const renderedColumns = (container: HTMLElement): string[] =>
+-	Array.from(container.querySelectorAll("h3")).map((heading) => heading.textContent ?? "");
++	Array.from(container.querySelectorAll("h2")).map((heading) => heading.textContent ?? "");
+ 
+ const getCard = (container: HTMLElement): HTMLElement => {
+ 	const card = container.querySelector('[draggable="true"]');
+@@ -79,7 +79,7 @@ const getCard = (container: HTMLElement): HTMLElement => {
+ };
+ 
+ const getColumn = (container: HTMLElement, status: string): HTMLElement => {
+-	const heading = Array.from(container.querySelectorAll("h3")).find((element) => element.textContent === status);
++	const heading = Array.from(container.querySelectorAll("h2")).find((element) => element.textContent === status);
+ 	const column = heading?.closest("[role='group']");
+ 	expect(column).toBeTruthy();
+ 	return column as HTMLElement;
+diff --git a/src/test/web-in-place-refresh.test.tsx b/src/test/web-in-place-refresh.test.tsx
+index 3a4669c0..21b8b158 100644
+--- a/src/test/web-in-place-refresh.test.tsx
++++ b/src/test/web-in-place-refresh.test.tsx
+@@ -297,7 +297,7 @@ describe("in-place data refresh", () => {
+ 	it("applies an external task edit in place through a single search refetch", async () => {
+ 		tasks = [makeTask("TASK-1", "Original title", "To Do"), makeTask("TASK-2", "Neighbor card", "To Do")];
+ 		const container = await renderTasksPage();
+-		const neighborBefore = Array.from(container.querySelectorAll("h4")).find(
++		const neighborBefore = Array.from(container.querySelectorAll("h3")).find(
+ 			(node) => node.textContent === "Neighbor card",
+ 		);
+ 		expect(neighborBefore).toBeTruthy();
+@@ -314,7 +314,7 @@ describe("in-place data refresh", () => {
+ 		expect(requestedPaths()).toEqual(["/api/search"]);
+ 		expect(hasLoadingShell(container)).toBe(false);
+ 		// The unchanged card kept its DOM node: the view updated in place.
+-		const neighborAfter = Array.from(container.querySelectorAll("h4")).find(
++		const neighborAfter = Array.from(container.querySelectorAll("h3")).find(
+ 			(node) => node.textContent === "Neighbor card",
+ 		);
+ 		expect(neighborAfter).toBe(neighborBefore as HTMLHeadingElement);
+@@ -324,13 +324,13 @@ describe("in-place data refresh", () => {
+ 		tasks = [makeTask("TASK-1", "Moving card", "To Do")];
+ 		const container = await renderTasksPage();
+ 
+-		// The nearest ancestor that carries an h3 heading is the task's column,
++		// The nearest ancestor that carries an h2 heading is the task's column,
+ 		// and that heading is the column's status title.
+ 		const columnOf = (title: string): string | null => {
+-			const card = Array.from(container.querySelectorAll("h4")).find((node) => node.textContent === title);
++			const card = Array.from(container.querySelectorAll("h3")).find((node) => node.textContent === title);
+ 			let node: Element | null = card ?? null;
+ 			while (node && node !== container) {
+-				const heading = node.querySelector("h3");
++				const heading = node.querySelector("h2");
+ 				if (heading?.textContent) return heading.textContent;
+ 				node = node.parentElement;
+ 			}
+diff --git a/src/test/web-initialization-a11y.test.tsx b/src/test/web-initialization-a11y.test.tsx
+new file mode 100644
+index 00000000..6d34bc9d
+--- /dev/null
++++ b/src/test/web-initialization-a11y.test.tsx
+@@ -0,0 +1,190 @@
++import { afterEach, describe, expect, it } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { renderToString } from "react-dom/server";
++import { MemoryRouter } from "react-router-dom";
++import InitializationScreen from "../web/components/InitializationScreen.tsx";
++import TaskCard from "../web/components/TaskCard.tsx";
++import { apiClient } from "../web/lib/api.ts";
++import { setNativeInputValue } from "./react-dom-input.ts";
++import { STANDALONE_CARD_NESTING } from "./task-card-nesting.ts";
++
++// The initial setup wizard is the first screen a new person meets: every visible
++// input, radio and checkbox must carry an accessible name (HDB-63), and the
++// wizard controls must be locatable by stable data-testid instead of text.
++
++const originalCheckStatus = apiClient.checkStatus.bind(apiClient);
++const originalInitializeProject = apiClient.initializeProject.bind(apiClient);
++let activeRoot: Root | null = null;
++
++function setupDom(): HTMLElement {
++	const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
++		url: "http://localhost",
++	});
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = dom.window as unknown as Window & typeof globalThis;
++	globalThis.document = dom.window.document as Document;
++	globalThis.navigator = dom.window.navigator as unknown as Navigator;
++	globalThis.localStorage = dom.window.localStorage;
++	globalThis.HTMLElement = dom.window.HTMLElement;
++	globalThis.HTMLInputElement = dom.window.HTMLInputElement;
++
++	apiClient.checkStatus = async () => ({ initialized: false, projectPath: "/tmp/init-a11y" });
++
++	const container = document.getElementById("root");
++	expect(container).toBeTruthy();
++	return container as HTMLElement;
++}
++
++async function click(element: Element): Promise<void> {
++	await act(async () => {
++		element.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
++		await Promise.resolve();
++	});
++}
++
++async function setInputValue(input: HTMLInputElement, value: string): Promise<void> {
++	await act(async () => {
++		setNativeInputValue(input, value);
++		await Promise.resolve();
++	});
++}
++
++function byTestId(container: HTMLElement, testId: string): HTMLElement {
++	const match = container.querySelector(`[data-testid='${testId}']`);
++	expect(match, `data-testid ${testId}`).toBeTruthy();
++	return match as HTMLElement;
++}
++
++function button(container: HTMLElement, testId: string): HTMLButtonElement {
++	return byTestId(container, testId) as HTMLButtonElement;
++}
++
++/** Every rendered input has a name a screen reader can announce: an aria-label or an associated label with text. */
++function expectAllInputsNamed(container: HTMLElement): void {
++	const inputs = Array.from(container.querySelectorAll("input"));
++	expect(inputs.length).toBeGreaterThan(0);
++	for (const input of inputs) {
++		const ariaLabel = (input.getAttribute("aria-label") ?? "").trim();
++		const labelText = Array.from(input.labels ?? [])
++			.map((label) => label.textContent?.trim() ?? "")
++			.join(" ");
++		expect(
++			ariaLabel.length > 0 || labelText.length > 0,
++			`input ${input.getAttribute("data-testid") ?? input.type} has no accessible name`,
++		).toBe(true);
++		expect(input.getAttribute("data-testid"), `input ${input.type} has no data-testid`).toBeTruthy();
++	}
++	const testIds = Array.from(container.querySelectorAll("[data-testid]")).map((element) =>
++		element.getAttribute("data-testid"),
++	);
++	expect(new Set(testIds).size).toBe(testIds.length);
++}
++
++afterEach(() => {
++	if (activeRoot) {
++		act(() => activeRoot?.unmount());
++		activeRoot = null;
++	}
++	apiClient.checkStatus = originalCheckStatus;
++	apiClient.initializeProject = originalInitializeProject;
++});
++
++describe("Web initialization wizard accessibility", () => {
++	it("names every control across the wizard steps and exposes stable testids", async () => {
++		const container = setupDom();
++		let initialized = false;
++		apiClient.initializeProject = async (options) => {
++			void options;
++			return { success: true, projectName: "A11y Probe" };
++		};
++
++		activeRoot = createRoot(container);
++		await act(async () => {
++			activeRoot?.render(<InitializationScreen onInitialized={() => (initialized = true)} />);
++			await Promise.resolve();
++		});
++
++		// Step 1: project name, named after its visible heading.
++		expectAllInputsNamed(container);
++		const projectName = byTestId(container, "init-project-name") as HTMLInputElement;
++		expect(projectName.getAttribute("aria-label")).toBe("Project Name");
++		expect(button(container, "init-back").disabled).toBe(true);
++		await setInputValue(projectName, "A11y Probe");
++		await click(button(container, "init-next"));
++
++		// Step 2: the three integration cards are radios named after their titles.
++		expectAllInputsNamed(container);
++		expect(byTestId(container, "init-integration-mcp").getAttribute("aria-label")).toBe(
++			"MCP Connector (Recommended)",
++		);
++		expect(byTestId(container, "init-integration-cli").getAttribute("aria-label")).toBe(
++			"CLI Commands (Broader Compatibility)",
++		);
++		expect(byTestId(container, "init-integration-none").getAttribute("aria-label")).toBe("Skip for Now");
++		// The radio group keeps its native name so arrow keys move within it.
++		expect(
++			new Set(
++				Array.from(container.querySelectorAll("input[type='radio']")).map((radio) =>
++					radio.getAttribute("name"),
++				),
++			),
++		).toEqual(new Set(["integrationMode"]));
++		await click(byTestId(container, "init-integration-mcp"));
++		await click(button(container, "init-next"));
++
++		// Step 3 (MCP clients): each checkbox is named after its card title.
++		expectAllInputsNamed(container);
++		expect(byTestId(container, "init-mcp-claude").getAttribute("aria-label")).toBe("Claude Code");
++		expect(byTestId(container, "init-mcp-guide").getAttribute("aria-label")).toBe("Manual Setup Guide");
++		await click(byTestId(container, "init-mcp-claude"));
++		await click(button(container, "init-next"));
++
++		// Step 4 (advanced settings): folder radios named, sibling labels really associated.
++		expectAllInputsNamed(container);
++		expect(byTestId(container, "init-backlog-directory-option-backlog").getAttribute("aria-label")).toBe(
++			"backlog/",
++		);
++		expect(byTestId(container, "init-config-location-folder").getAttribute("aria-label")).toBe(
++			"backlog/config.yml",
++		);
++		await click(byTestId(container, "init-show-advanced"));
++		expectAllInputsNamed(container);
++		expect((byTestId(container, "init-task-prefix") as HTMLInputElement).labels?.[0]?.textContent).toContain(
++			"Task prefix",
++		);
++		expect((byTestId(container, "init-default-port") as HTMLInputElement).labels?.[0]?.textContent).toContain(
++			"Default port",
++		);
++		expect(byTestId(container, "init-active-branch-days").getAttribute("aria-label")).toBeNull();
++		await click(button(container, "init-next"));
++
++		// Summary: the initialize action is locatable without its visible text.
++		await click(button(container, "init-initialize"));
++		expect(initialized).toBe(true);
++	});
++
++	it("draws the board card title as an h3, under the h2 column heading", () => {
++		const html = renderToString(
++			<MemoryRouter initialEntries={["/board"]}>
++				<TaskCard
++					task={{
++						id: "TASK-1",
++						title: "Heading probe",
++						status: "To Do",
++						assignee: [],
++						labels: [],
++						dependencies: [],
++						createdDate: "2026-01-01",
++					}}
++					onOpenTask={() => {}}
++					{...STANDALONE_CARD_NESTING}
++				/>
++			</MemoryRouter>,
++		);
++		const fragment = JSDOM.fragment(html);
++		expect(fragment.querySelector("h4")).toBeNull();
++		expect(fragment.querySelector("h3")?.textContent).toContain("Heading probe");
++	});
++});
+diff --git a/src/test/web-nested-tasks.test.tsx b/src/test/web-nested-tasks.test.tsx
+index f5c6392e..e00e439f 100644
+--- a/src/test/web-nested-tasks.test.tsx
++++ b/src/test/web-nested-tasks.test.tsx
+@@ -169,19 +169,19 @@ const groupRows = (container: HTMLElement, status: string): HTMLElement => {
+ 
+ /** The task IDs of the cards on the board: each card's title is the link that opens it. */
+ const cardIds = (scope: ParentNode): string[] =>
+-	Array.from(scope.querySelectorAll("[role='group'] h4 a[aria-label^='Open ']"), (title) =>
++	Array.from(scope.querySelectorAll("[role='group'] h3 a[aria-label^='Open ']"), (title) =>
+ 		idOf(title.getAttribute("aria-label")),
+ 	);
+ 
+ const cardOf = (container: HTMLElement, taskId: string): HTMLElement => {
+-	const title = container.querySelector(`[role='group'] h4 a[aria-label^="Open ${taskId}:"]`);
++	const title = container.querySelector(`[role='group'] h3 a[aria-label^="Open ${taskId}:"]`);
+ 	const card = title?.closest<HTMLElement>("[aria-selected]");
+ 	expect(card, `card of ${taskId}`).toBeTruthy();
+ 	return card as HTMLElement;
+ };
+ 
+ const column = (container: HTMLElement, status: string): HTMLElement => {
+-	const heading = Array.from(container.querySelectorAll("h3")).find((element) => element.textContent === status);
++	const heading = Array.from(container.querySelectorAll("h2")).find((element) => element.textContent === status);
+ 	const group = heading?.closest<HTMLElement>("[role='group']");
+ 	expect(group, `column ${status}`).toBeTruthy();
+ 	return group as HTMLElement;
+@@ -326,7 +326,7 @@ describe("Nested tasks on the Board", () => {
+ 		const toDo = column(container, "To Do");
+ 
+ 		expect(cardIds(toDo)).toEqual(["TASK-1", "TASK-1.1", "TASK-1.1.1"]);
+-		expect(toDo.querySelector("h3")?.nextElementSibling?.textContent).toBe("3");
++		expect(toDo.querySelector("h2")?.nextElementSibling?.textContent).toBe("3");
+ 
+ 		const root = cardOf(container, "TASK-1");
+ 		await click(root.querySelector(":scope > button[aria-expanded]") as Element);
+@@ -415,7 +415,7 @@ describe("Nested tasks on the Board", () => {
+ 	it("selects a card with Ctrl+Enter on its title, leaves Enter to the link, and opens it once with Space", async () => {
+ 		const opened: string[] = [];
+ 		const container = renderPage("/board", { onOpenTask: (task) => opened.push(task.id) });
+-		const title = container.querySelector("h4 a[aria-label^='Open TASK-1:']") as HTMLElement;
++		const title = container.querySelector("h3 a[aria-label^='Open TASK-1:']") as HTMLElement;
+ 		const press = async (key: string, init: KeyboardEventInit = {}) => {
+ 			const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+ 			await act(async () => {
+@@ -459,6 +459,6 @@ describe("Nested tasks on the Board", () => {
+ 			carried: [],
+ 		});
+ 		// A drag from the card's own title still carries the card.
+-		expect((await dragFrom(parent.querySelector("h4 a") as Element)).carried).toContain("TASK-2");
++		expect((await dragFrom(parent.querySelector("h3 a") as Element)).carried).toContain("TASK-2");
+ 	});
+ });
+diff --git a/src/test/web-task-acceptance-progress.test.tsx b/src/test/web-task-acceptance-progress.test.tsx
+index d3b37568..07e7ea75 100644
+--- a/src/test/web-task-acceptance-progress.test.tsx
++++ b/src/test/web-task-acceptance-progress.test.tsx
+@@ -95,7 +95,7 @@ const getProgress = (container: HTMLElement): HTMLElement | null =>
+ 
+ // The header row is the line that precedes the card title: priority, ID and the ring.
+ const getHeaderRow = (container: HTMLElement): HTMLElement => {
+-	const header = container.querySelector("h4")?.previousElementSibling as HTMLElement | null;
++	const header = container.querySelector("h3")?.previousElementSibling as HTMLElement | null;
+ 	expect(header).toBeTruthy();
+ 	return header as HTMLElement;
+ };
+@@ -164,7 +164,7 @@ describe("browser task acceptance criteria progress", () => {
+ 
+ 	it("includes card progress in the accessible name", () => {
+ 		const container = renderCard(createTask({ acceptanceCriteriaItems: createCriteria(4, 7) }));
+-		const title = container.querySelector("h4 a");
++		const title = container.querySelector("h3 a");
+ 
+ 		expect(title?.getAttribute("aria-label")).toBe("Open task-1: Task summary. Acceptance criteria progress: 4 of 7");
+ 	});
+diff --git a/src/test/web-task-card-dates.test.tsx b/src/test/web-task-card-dates.test.tsx
+index d73472d5..19ee1377 100644
+--- a/src/test/web-task-card-dates.test.tsx
++++ b/src/test/web-task-card-dates.test.tsx
+@@ -44,7 +44,7 @@ const renderCard = (task: Task, dateFormat?: string): Element => {
+ 			<TaskCard task={task} onOpenTask={() => {}} dateFormat={dateFormat} {...STANDALONE_CARD_NESTING} />
+ 		</MemoryRouter>,
+ 	);
+-	const rows = JSDOM.fragment(html).querySelector("h4")?.parentElement;
++	const rows = JSDOM.fragment(html).querySelector("h3")?.parentElement;
+ 	if (!rows) throw new Error("The card did not render");
+ 	return rows;
+ };
+diff --git a/src/test/web-task-detail-deeplink.test.tsx b/src/test/web-task-detail-deeplink.test.tsx
+index b891cd64..ef1310e7 100644
+--- a/src/test/web-task-detail-deeplink.test.tsx
++++ b/src/test/web-task-detail-deeplink.test.tsx
+@@ -568,7 +568,7 @@ const dropTaskIntoStatus = async (
+ 	targetStatus: string,
+ 	requestStarted: Promise<void> | undefined,
+ ) => {
+-	const targetHeading = Array.from(container.querySelectorAll("h3")).find(
++	const targetHeading = Array.from(container.querySelectorAll("h2")).find(
+ 		(heading) => heading.textContent === targetStatus,
+ 	);
+ 	const targetColumn = targetHeading?.closest("[role='group']");
+@@ -941,11 +941,11 @@ describe("task detail routes", () => {
+ 		});
+ 		reorder.finish();
+ 
+-		const targetHeading = Array.from(container.querySelectorAll("h3")).find(
++		const targetHeading = Array.from(container.querySelectorAll("h2")).find(
+ 			(heading) => heading.textContent === "To Do",
+ 		);
+ 		const targetColumn = targetHeading?.closest("[role='group']");
+-		const visibleTaskTitles = Array.from(targetColumn?.querySelectorAll("[draggable='true'] h4") ?? []).map(
++		const visibleTaskTitles = Array.from(targetColumn?.querySelectorAll("[draggable='true'] h3") ?? []).map(
+ 			(element) => element.textContent,
+ 		);
+ 		expect(visibleTaskTitles.slice(0, 2)).toEqual([siblingTask.title, sourceTask.title]);
+@@ -995,7 +995,7 @@ describe("task detail routes", () => {
+ 		expect(tasksLink?.getAttribute("href")).toBe("/board");
+ 		expect(tasksLink?.getAttribute("aria-current")).toBe("page");
+ 
+-		const title = Array.from(container.querySelectorAll("h4")).find((element) => element.textContent === tasks[0]?.title);
++		const title = Array.from(container.querySelectorAll("h3")).find((element) => element.textContent === tasks[0]?.title);
+ 		const card = title?.closest("[draggable='true']");
+ 		expect(card).toBeTruthy();
+ 		await click(card as HTMLElement, [expectFetch("opened task", "/api/task/BACK-101")]);
+@@ -1100,7 +1100,7 @@ describe("task detail routes", () => {
+ 		);
+ 		const filteredSearch = window.location.search;
+ 
+-		const title = Array.from(container.querySelectorAll("h4")).find((element) => element.textContent === tasks[0]?.title);
++		const title = Array.from(container.querySelectorAll("h3")).find((element) => element.textContent === tasks[0]?.title);
+ 		const card = title?.closest("[draggable='true']");
+ 		expect(card).toBeTruthy();
+ 		await click(card as HTMLElement, [expectFetch("opened task", "/api/task/BACK-101")]);
+diff --git a/src/test/web-task-file-viewer.test.tsx b/src/test/web-task-file-viewer.test.tsx
+index 69c16f0d..9430b3d9 100644
+--- a/src/test/web-task-file-viewer.test.tsx
++++ b/src/test/web-task-file-viewer.test.tsx
+@@ -136,7 +136,7 @@ const fileLink = (container: HTMLElement, panelTitle: string, path: string) =>
+ 	) as HTMLAnchorElement;
+ 
+ const viewer = (container: HTMLElement) => container.querySelector('section[aria-label="File viewer"]');
+-const taskTitle = (container: HTMLElement) => container.querySelector("h1");
++const taskTitle = (container: HTMLElement) => container.querySelector("h2");
+ const isShown = (element: Element | null) => Boolean(element) && !element?.closest(".hidden");
+ 
+ afterEach(() => {
+diff --git a/src/test/web-tasks-page.test.tsx b/src/test/web-tasks-page.test.tsx
+index 89b8e606..cefca25a 100644
+--- a/src/test/web-tasks-page.test.tsx
++++ b/src/test/web-tasks-page.test.tsx
+@@ -211,14 +211,14 @@ const listedTaskIds = async (container: HTMLElement): Promise<string[]> => {
+ 
+ /** The task IDs of the cards on the board, column by column: each card's title is the link that opens it. */
+ const boardTaskIds = (container: HTMLElement): string[] =>
+-	Array.from(container.querySelectorAll("[role='group'] h4 a[aria-label^='Open ']"), (title) =>
++	Array.from(container.querySelectorAll("[role='group'] h3 a[aria-label^='Open ']"), (title) =>
+ 		idOf(title.getAttribute("aria-label")),
+ 	);
+ 
+ /** The row of a task in the list, or its card on the board, found through the title link that opens it. */
+ const listRow = (container: HTMLElement, id: string) => container.querySelector(`li a[aria-label^='Open ${id}:']`)?.closest("li");
+ const boardCard = (container: HTMLElement, id: string) =>
+-	container.querySelector(`[role='group'] h4 a[aria-label^='Open ${id}:']`)?.closest("[aria-selected]");
++	container.querySelector(`[role='group'] h3 a[aria-label^='Open ${id}:']`)?.closest("[aria-selected]");
+ 
+ /** The open-questions mark inside a row or a card, found by its name. */
+ const openQuestionsMark = (scope: Element | null | undefined) =>
+@@ -480,7 +480,7 @@ describe("Tasks page layouts", () => {
+ 		]);
+ 		expect(tabStops(cards[0])).toBe(tabStops(cards[1]));
+ 		// The title link is how the keyboard reaches a card, so its name says what the mark shows.
+-		expect(cards.map((card) => card?.querySelector("h4 a")?.getAttribute("aria-label"))).toEqual([
++		expect(cards.map((card) => card?.querySelector("h3 a")?.getAttribute("aria-label"))).toEqual([
+ 			"Open task-115: Pick a date. 2 open questions",
+ 			"Open task-116: Ship it",
+ 		]);
+@@ -646,7 +646,7 @@ describe("Tasks page board", () => {
+ 				},
+ 				onTasksUpdated: (changedTasks) => publishedTasks.push(...changedTasks),
+ 			});
+-			const targetColumn = Array.from(container.querySelectorAll("h3"))
++			const targetColumn = Array.from(container.querySelectorAll("h2"))
+ 				.find((heading) => heading.textContent === "In Progress")
+ 				?.closest("[role='group']");
+ 			const dropEvent = new window.Event("drop", { bubbles: true, cancelable: true });
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 823d2608..1c4eecab 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -454,9 +454,9 @@ const Board: React.FC<BoardProps> = ({
+                       >
+                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                       </svg>
+-                      <h3 className="truncate text-sm font-semibold text-ink">
++                      <h2 className="truncate text-sm font-semibold text-ink">
+                         {lane.label}
+-                      </h3>
++                      </h2>
+                       <span className="shrink-0 font-mono text-[11.5px] font-medium text-ink-3">
+                         {taskCount}
+                       </span>
+diff --git a/src/web/components/InitializationScreen.tsx b/src/web/components/InitializationScreen.tsx
+index e18efd7a..3fb9bb44 100644
+--- a/src/web/components/InitializationScreen.tsx
++++ b/src/web/components/InitializationScreen.tsx
+@@ -245,10 +245,13 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 				Enter a name for your project. This will be displayed in the UI and used for identification.
+ 			</p>
+ 			<input
++				id="init-project-name"
+ 				type="text"
+ 				value={projectName}
+ 				onChange={(e) => setProjectName(e.target.value)}
+ 				placeholder="My Awesome Project"
++				aria-label="Project Name"
++				data-testid="init-project-name"
+ 				className="w-full px-4 py-3 border border-line rounded-control text-ink bg-surface focus-ring transition-colors duration-200"
+ 				autoFocus
+ 			/>
+@@ -275,6 +278,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						value="mcp"
+ 						checked={integrationMode === "mcp"}
+ 						onChange={() => setIntegrationMode("mcp")}
++						aria-label="MCP Connector (Recommended)"
++						data-testid="init-integration-mcp"
+ 						className="accent-ink focus-ring mt-1 mr-3"
+ 					/>
+ 					<div>
+@@ -301,6 +306,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						value="cli"
+ 						checked={integrationMode === "cli"}
+ 						onChange={() => setIntegrationMode("cli")}
++						aria-label="CLI Commands (Broader Compatibility)"
++						data-testid="init-integration-cli"
+ 						className="accent-ink focus-ring mt-1 mr-3"
+ 					/>
+ 					<div>
+@@ -327,6 +334,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						value="none"
+ 						checked={integrationMode === "none"}
+ 						onChange={() => setIntegrationMode("none")}
++						aria-label="Skip for Now"
++						data-testid="init-integration-none"
+ 						className="accent-ink focus-ring mt-1 mr-3"
+ 					/>
+ 					<div>
+@@ -348,13 +357,14 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 			</p>
+ 			<div className="space-y-3">
+ 				{[
+-					{ id: "claude" as McpClient, label: "Claude Code", description: "Anthropic's Claude Code editor" },
+-					{ id: "codex" as McpClient, label: "OpenAI Codex", description: "OpenAI's Codex CLI" },
+-					{ id: "gemini" as McpClient, label: "Gemini CLI", description: "Google's Gemini Code Assist CLI" },
++					{ id: "claude" as McpClient, label: "Claude Code", description: "Anthropic's Claude Code editor", testId: "init-mcp-claude" },
++					{ id: "codex" as McpClient, label: "OpenAI Codex", description: "OpenAI's Codex CLI", testId: "init-mcp-codex" },
++					{ id: "gemini" as McpClient, label: "Gemini CLI", description: "Google's Gemini Code Assist CLI", testId: "init-mcp-gemini" },
+ 					{
+ 						id: "guide" as McpClient,
+ 						label: "Manual Setup Guide",
+ 						description: "Opens documentation for manual configuration",
++						testId: "init-mcp-guide",
+ 					},
+ 				].map((client) => (
+ 					<label
+@@ -369,6 +379,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 							type="checkbox"
+ 							checked={selectedMcpClients.includes(client.id)}
+ 							onChange={() => toggleMcpClient(client.id)}
++							aria-label={client.label}
++							data-testid={client.testId}
+ 							className="accent-ink focus-ring mt-1 mr-3"
+ 						/>
+ 						<div>
+@@ -394,17 +406,19 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 			</p>
+ 			<div className="space-y-3">
+ 				{[
+-					{ id: "CLAUDE.md" as AgentFile, label: "CLAUDE.md", description: "Claude Code instructions" },
++					{ id: "CLAUDE.md" as AgentFile, label: "CLAUDE.md", description: "Claude Code instructions", testId: "init-agent-claude" },
+ 					{
+ 						id: "AGENTS.md" as AgentFile,
+ 						label: "AGENTS.md",
+ 						description: "Codex, Cursor (uses AGENTS.md), Zed, Warp, Aider, RooCode, etc.",
++						testId: "init-agent-agents",
+ 					},
+-					{ id: "GEMINI.md" as AgentFile, label: "GEMINI.md", description: "Google Gemini Code Assist CLI" },
++					{ id: "GEMINI.md" as AgentFile, label: "GEMINI.md", description: "Google Gemini Code Assist CLI", testId: "init-agent-gemini" },
+ 					{
+ 						id: ".github/copilot-instructions.md" as AgentFile,
+ 						label: "Copilot Instructions",
+ 						description: "GitHub Copilot",
++						testId: "init-agent-copilot",
+ 					},
+ 				].map((file) => (
+ 					<label
+@@ -419,6 +433,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 							type="checkbox"
+ 							checked={selectedAgentFiles.includes(file.id)}
+ 							onChange={() => toggleAgentFile(file.id)}
++							aria-label={file.label}
++							data-testid={file.testId}
+ 							className="accent-ink focus-ring mt-1 mr-3"
+ 						/>
+ 						<div>
+@@ -435,6 +451,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						type="checkbox"
+ 						checked={installClaudeAgent}
+ 						onChange={(e) => setInstallClaudeAgent(e.target.checked)}
++						aria-label="Install Claude Code Backlog.md Agent"
++						data-testid="init-install-claude-agent"
+ 						className="accent-ink focus-ring mt-1 mr-3"
+ 					/>
+ 					<div>
+@@ -462,16 +480,19 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 							id: "backlog" as BacklogDirectoryChoice,
+ 							label: "backlog/",
+ 							description: "Store tasks and config in backlog/",
++							testId: "init-backlog-directory-option-backlog",
+ 						},
+ 						{
+ 							id: ".backlog" as BacklogDirectoryChoice,
+ 							label: ".backlog/",
+ 							description: "Store tasks and config in .backlog/",
++							testId: "init-backlog-directory-option-dot-backlog",
+ 						},
+ 						{
+ 							id: "custom" as BacklogDirectoryChoice,
+ 							label: "Custom project-relative path",
+ 							description: `Use ${rootConfigPath ?? "backlog.config.yml"} as the project-root pointer file`,
++							testId: "init-backlog-directory-option-custom",
+ 						},
+ 					]).map((option) => (
+ 						<label
+@@ -496,6 +517,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 										setConfigLocation("root");
+ 									}
+ 								}}
++								aria-label={option.label}
++								data-testid={option.testId}
+ 								className="accent-ink focus-ring mt-1 mr-3"
+ 							/>
+ 							<div>
+@@ -507,14 +530,16 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 				</div>
+ 				{backlogDirectorySource === "custom" && (
+ 					<div className="mt-4">
+-						<label className="block text-sm text-ink-2 mb-1">
++						<label htmlFor="init-backlog-directory-path" className="block text-sm text-ink-2 mb-1">
+ 							Project-relative backlog directory
+ 						</label>
+ 						<input
++							id="init-backlog-directory-path"
+ 							type="text"
+ 							value={backlogDirectory}
+ 							onChange={(e) => setBacklogDirectory(e.target.value)}
+ 							placeholder="e.g. planning/backlog"
++							data-testid="init-backlog-directory-path"
+ 							className="focus-ring w-full px-3 py-2 border border-line rounded-control text-ink bg-surface"
+ 						/>
+ 						<p className="text-xs text-ink-3 mt-1">
+@@ -531,11 +556,13 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 									id: "folder" as ConfigLocationChoice,
+ 									label: `${backlogDirectory}/config.yml`,
+ 									description: "Store config inside the backlog folder",
++									testId: "init-config-location-folder",
+ 								},
+ 								{
+ 									id: "root" as ConfigLocationChoice,
+ 									label: "backlog.config.yml",
+ 									description: "Store config in the project root and point to the backlog folder there",
++									testId: "init-config-location-root",
+ 								},
+ 							]).map((option) => (
+ 								<label
+@@ -552,6 +579,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 										value={option.id}
+ 										checked={configLocation === option.id}
+ 										onChange={() => setConfigLocation(option.id)}
++										aria-label={option.label}
++										data-testid={option.testId}
+ 										className="accent-ink focus-ring mt-1 mr-3"
+ 									/>
+ 									<div>
+@@ -570,6 +599,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 					type="checkbox"
+ 					checked={showAdvancedConfig}
+ 					onChange={(e) => setShowAdvancedConfig(e.target.checked)}
++					aria-label="Configure advanced settings now"
++					data-testid="init-show-advanced"
+ 					className="accent-ink focus-ring mr-3"
+ 				/>
+ 				<span className="text-ink-2">Configure advanced settings now</span>
+@@ -592,6 +623,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 											remoteOperations: e.target.checked ? prev.remoteOperations : false,
+ 										}))
+ 									}
++									aria-label="Check task states across branches"
++									data-testid="init-check-active-branches"
+ 									className="accent-ink focus-ring mr-3"
+ 								/>
+ 								<div>
+@@ -611,6 +644,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 											onChange={(e) =>
+ 												setAdvancedConfig((prev) => ({ ...prev, remoteOperations: e.target.checked }))
+ 											}
++											aria-label="Include remote branches"
++											data-testid="init-remote-operations"
+ 											className="accent-ink focus-ring mr-3"
+ 										/>
+ 										<div>
+@@ -622,12 +657,14 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 									</label>
+ 
+ 									<div className="ml-6">
+-										<label className="block text-sm text-ink-2 mb-1">
++										<label htmlFor="init-active-branch-days" className="block text-sm text-ink-2 mb-1">
+ 											Active branch days
+ 										</label>
+ 										<input
++											id="init-active-branch-days"
+ 											type="number"
+ 											value={advancedConfig.activeBranchDays}
++											data-testid="init-active-branch-days"
+ 											onChange={(e) =>
+ 												setAdvancedConfig((prev) => ({
+ 													...prev,
+@@ -655,6 +692,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 									onChange={(e) =>
+ 										setAdvancedConfig((prev) => ({ ...prev, autoCommit: e.target.checked }))
+ 									}
++									aria-label="Auto-commit changes"
++									data-testid="init-auto-commit"
+ 									className="accent-ink focus-ring mr-3"
+ 								/>
+ 								<div>
+@@ -672,6 +711,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 									onChange={(e) =>
+ 										setAdvancedConfig((prev) => ({ ...prev, bypassGitHooks: e.target.checked }))
+ 									}
++									aria-label="Bypass git hooks"
++									data-testid="init-bypass-git-hooks"
+ 									className="accent-ink focus-ring mr-3"
+ 								/>
+ 								<div>
+@@ -697,6 +738,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 										zeroPaddedIds: e.target.checked ? 3 : null,
+ 									}))
+ 								}
++								aria-label="Zero-padded IDs"
++								data-testid="init-zero-padded-ids"
+ 								className="accent-ink focus-ring mr-3"
+ 							/>
+ 							<div>
+@@ -708,12 +751,14 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						</label>
+ 						{advancedConfig.zeroPaddedIds !== null && (
+ 							<div className="ml-6 mt-2">
+-								<label className="block text-sm text-ink-2 mb-1">
++								<label htmlFor="init-zero-padded-digits" className="block text-sm text-ink-2 mb-1">
+ 									Number of digits
+ 								</label>
+ 								<input
++									id="init-zero-padded-digits"
+ 									type="number"
+ 									value={advancedConfig.zeroPaddedIds}
++									data-testid="init-zero-padded-digits"
+ 									onChange={(e) =>
+ 										setAdvancedConfig((prev) => ({
+ 											...prev,
+@@ -729,12 +774,14 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 
+ 						{/* Task Prefix */}
+ 						<div className="mt-4">
+-							<label className="block text-sm text-ink-2 mb-1">
++							<label htmlFor="init-task-prefix" className="block text-sm text-ink-2 mb-1">
+ 								Task prefix
+ 							</label>
+ 							<input
++								id="init-task-prefix"
+ 								type="text"
+ 								value={advancedConfig.taskPrefix}
++								data-testid="init-task-prefix"
+ 								onChange={(e) =>
+ 									setAdvancedConfig((prev) => ({
+ 										...prev,
+@@ -756,12 +803,14 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 						<h3 className="text-sm font-medium text-ink-2 mb-3">Web UI</h3>
+ 						<div className="space-y-3">
+ 							<div>
+-								<label className="block text-sm text-ink-2 mb-1">
++								<label htmlFor="init-default-port" className="block text-sm text-ink-2 mb-1">
+ 									Default port
+ 								</label>
+ 								<input
++									id="init-default-port"
+ 									type="number"
+ 									value={advancedConfig.defaultPort}
++									data-testid="init-default-port"
+ 									onChange={(e) =>
+ 										setAdvancedConfig((prev) => ({
+ 											...prev,
+@@ -781,6 +830,8 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 									onChange={(e) =>
+ 										setAdvancedConfig((prev) => ({ ...prev, autoOpenBrowser: e.target.checked }))
+ 									}
++									aria-label="Auto-open browser"
++									data-testid="init-auto-open-browser"
+ 									className="accent-ink focus-ring mr-3"
+ 								/>
+ 								<span className="text-ink">Auto-open browser</span>
+@@ -908,7 +959,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 	};
+ 
+ 	return (
+-		<div className="min-h-screen flex items-center justify-center bg-paper transition-colors duration-200 p-4">
++		<div data-testid="init-screen" className="min-h-screen flex items-center justify-center bg-paper transition-colors duration-200 p-4">
+ 			<div className="bg-surface rounded-panel shadow-lg p-8 max-w-2xl w-full">
+ 				{/* Header */}
+ 				<div className="text-center mb-6">
+@@ -949,6 +1000,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 							type="button"
+ 							onClick={handleBack}
+ 							disabled={currentStep === "projectName" || isInitializing}
++							data-testid="init-back"
+ 							className="focus-ring px-4 py-2 text-ink-2 bg-surface border border-line rounded-control hover:bg-hover disabled:opacity-50 transition-colors duration-200"
+ 						>
+ 							Back
+@@ -959,6 +1011,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 								type="button"
+ 								onClick={handleInitialize}
+ 								disabled={isInitializing}
++								data-testid="init-initialize"
+ 								className="px-6 py-2 bg-ink text-on-ink rounded-control hover:opacity-90 focus-ring disabled:opacity-50 transition-colors duration-200 font-medium"
+ 							>
+ 								{isInitializing ? (
+@@ -982,6 +1035,7 @@ const InitializationScreen: React.FC<InitializationScreenProps> = ({ onInitializ
+ 								type="button"
+ 								onClick={handleNext}
+ 								disabled={!canProceed()}
++								data-testid="init-next"
+ 								className="px-6 py-2 bg-ink text-on-ink rounded-control hover:opacity-90 focus-ring disabled:opacity-50 transition-colors duration-200 font-medium"
+ 							>
+ 								Next
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 89cd82fe..59965fe6 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -238,7 +238,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             </span>
+           </div>
+ 
+-          <h4 className="mt-1.5 text-sm font-medium leading-snug text-ink">
++          <h3 className="mt-1.5 text-sm font-medium leading-snug text-ink">
+             {/* A link, not a <button>: Firefox does not start a drag that begins on a button inside a draggable element
+                 (Mozilla bug 568313), and a card must also drag by its title. draggable={false}, because a link is
+                 draggable by itself and would start a drag of its address instead of the card. A block, not an
+@@ -253,7 +253,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             >
+               {task.title}
+             </TaskLink>
+-          </h4>
++          </h3>
+ 
+           <div className="mt-2 flex flex-wrap gap-1 empty:hidden">
+             <TaskTags task={task} projects={availableProjects} />
+diff --git a/src/web/components/TaskColumn.tsx b/src/web/components/TaskColumn.tsx
+index 2ddafc06..356d47be 100644
+--- a/src/web/components/TaskColumn.tsx
++++ b/src/web/components/TaskColumn.tsx
+@@ -294,7 +294,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+     >
+       <div className="relative flex h-[42px] items-center gap-2">
+         <StatusMark status={title} statuses={statuses} decorative />
+-        <h3 id={headingId} className="min-w-0 text-sm font-semibold text-ink wrap-anywhere">{title}</h3>
++        <h2 id={headingId} className="min-w-0 text-sm font-semibold text-ink wrap-anywhere">{title}</h2>
+         <span className="font-mono text-[11.5px] font-medium text-ink-3">{tasks.length}</span>
+ 
+         <span className="ml-auto flex items-center gap-0.5">
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 79d2e3bb..10757e48 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -1943,7 +1943,7 @@ export default function TaskDetails({
+           titleField
+         ) : (
+           <div className="flex flex-wrap items-baseline gap-2">
+-            <h1 className="text-2xl font-semibold leading-tight tracking-tight text-ink wrap-anywhere">{title}</h1>
++            <h2 className="text-2xl font-semibold leading-tight tracking-tight text-ink wrap-anywhere">{title}</h2>
+             {!isOpenDraft && (
+               <OpenQuestionsMark
+                 task={task}
+-- 
+2.56.1
+

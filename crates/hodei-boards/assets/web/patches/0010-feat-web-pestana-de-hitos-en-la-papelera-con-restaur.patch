@@ -1,0 +1,251 @@
+From 1c5a39cef456687db6bad428ab5312da5b43b7d8 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 13:05:15 +0100
+Subject: [PATCH 10/10] feat(web): pestana de hitos en la papelera con
+ restaurar y borrar (HDB-66)
+
+La vista de archivados lista los hitos archivados en su propia pestana con contador; restaurar pide confirmacion con ConfirmDialog (base trash-milestone-restore) y borrar reutiliza el DELETE de hitos. El contador Archived del sidebar incluye los hitos.
+---
+ src/web/components/ArchivedPage.tsx   | 84 ++++++++++++++++++++++-----
+ src/web/components/SideNavigation.tsx |  6 +-
+ src/web/lib/api.ts                    | 10 ++++
+ 3 files changed, 85 insertions(+), 15 deletions(-)
+
+diff --git a/src/web/components/ArchivedPage.tsx b/src/web/components/ArchivedPage.tsx
+index dfea222b..fe2bff00 100644
+--- a/src/web/components/ArchivedPage.tsx
++++ b/src/web/components/ArchivedPage.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useEffect, useState } from "react";
+-import type { Decision, Document, Task } from "../../types";
++import type { Decision, Document, Milestone, Task } from "../../types";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import { APP_PAGES } from "../lib/app-pages";
+ import ConfirmDialog from "./ConfirmDialog";
+@@ -7,27 +7,30 @@ import { PageHeader } from "./PageHeader";
+ import { SECONDARY_BUTTON } from "./TaskPageLayout";
+ 
+ /**
+- * The Archived page (HDB-60): the trash of the project. Archived tasks, documents and
+- * decisions are listed by kind, each row with Restore (back to its board, list or log) and
+- * Delete (permanent, after the app's own confirmation). The page reads the archived lists
+- * itself and reads them again after every change; `onRefreshData` keeps the sidebar
+- * counters and the board in step, and the `archived-updated` event refreshes the sidebar
+- * badge (the same pattern as `drafts-updated`).
++ * The Archived page (HDB-60): the trash of the project. Archived tasks, documents,
++ * decisions and milestones are listed by kind, each row with Restore (back to its board,
++ * list, log or milestones folder) and Delete (permanent, after the app's own
++ * confirmation). The page reads the archived lists itself and reads them again after
++ * every change; `onRefreshData` keeps the sidebar counters and the board in step, and
++ * the `archived-updated` event refreshes the sidebar badge (the same pattern as
++ * `drafts-updated`).
+  */
+ export const ARCHIVED_UPDATED_EVENT = "archived-updated";
+ 
+-type ArchivedKind = "task" | "document" | "decision";
++type ArchivedKind = "task" | "document" | "decision" | "milestone";
+ 
+ const KIND_LABELS: Record<ArchivedKind, string> = {
+ 	task: "task",
+ 	document: "document",
+ 	decision: "decision",
++	milestone: "milestone",
+ };
+ 
+ const KIND_PLURALS: Record<ArchivedKind, string> = {
+ 	task: "tasks",
+ 	document: "documents",
+ 	decision: "decisions",
++	milestone: "milestones",
+ };
+ 
+ interface PendingDelete {
+@@ -36,6 +39,11 @@ interface PendingDelete {
+ 	title: string;
+ }
+ 
++interface PendingRestore {
++	id: string;
++	title: string;
++}
++
+ interface ArchivedPageProps {
+ 	onRefreshData: () => Promise<void>;
+ }
+@@ -49,22 +57,26 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 	const [tasks, setTasks] = useState<Task[]>([]);
+ 	const [docs, setDocs] = useState<Document[]>([]);
+ 	const [decisions, setDecisions] = useState<Decision[]>([]);
++	const [milestones, setMilestones] = useState<Milestone[]>([]);
+ 	const [loading, setLoading] = useState(true);
+ 	const [error, setError] = useState<string | null>(null);
+ 	const [actionError, setActionError] = useState<string | null>(null);
+ 	const [busyKey, setBusyKey] = useState<string | null>(null);
+ 	const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
++	const [pendingRestore, setPendingRestore] = useState<PendingRestore | null>(null);
+ 
+ 	const load = useCallback(async () => {
+ 		try {
+-			const [nextTasks, nextDocs, nextDecisions] = await Promise.all([
++			const [nextTasks, nextDocs, nextDecisions, nextMilestones] = await Promise.all([
+ 				apiClient.fetchArchivedTasks(),
+ 				apiClient.fetchArchivedDocs(),
+ 				apiClient.fetchArchivedDecisions(),
++				apiClient.fetchArchivedMilestones(),
+ 			]);
+ 			setTasks(nextTasks);
+ 			setDocs(nextDocs);
+ 			setDecisions(nextDecisions);
++			setMilestones(nextMilestones);
+ 			setError(null);
+ 		} catch (err) {
+ 			setError(err instanceof Error ? err.message : String(err));
+@@ -103,9 +115,19 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 		runAction(`${kind}:${id}`, async () => {
+ 			if (kind === "task") await apiClient.restoreTask(id);
+ 			else if (kind === "document") await apiClient.restoreDoc(id);
+-			else await apiClient.restoreDecision(id);
++			else if (kind === "decision") await apiClient.restoreDecision(id);
++			else await apiClient.restoreMilestone(id);
+ 		});
+ 
++	const confirmRestore = async () => {
++		const pending = pendingRestore;
++		if (!pending) return;
++		setPendingRestore(null);
++		await runAction(`milestone:${pending.id}`, async () => {
++			await apiClient.restoreMilestone(pending.id);
++		});
++	};
++
+ 	const confirmDelete = async () => {
+ 		const pending = pendingDelete;
+ 		if (!pending) return;
+@@ -113,11 +135,12 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 		await runAction(`${pending.kind}:${pending.id}`, async () => {
+ 			if (pending.kind === "task") await apiClient.deleteTask(pending.id);
+ 			else if (pending.kind === "document") await apiClient.deleteDoc(pending.id);
+-			else await apiClient.deleteDecision(pending.id);
++			else if (pending.kind === "decision") await apiClient.deleteDecision(pending.id);
++			else await apiClient.deleteMilestone(pending.id);
+ 		});
+ 	};
+ 
+-	const total = tasks.length + docs.length + decisions.length;
++	const total = tasks.length + docs.length + decisions.length + milestones.length;
+ 
+ 	const row = (kind: ArchivedKind, id: string, title: string, detail: string | undefined, actionable: boolean) => {
+ 		const key = `${kind}:${id}`;
+@@ -138,7 +161,11 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 							data-testid={`trash-${kind}-restore`}
+ 							aria-label={`Restore ${KIND_LABELS[kind]} ${title}`}
+ 							disabled={busy}
+-							onClick={() => void restore(kind, id)}
++							onClick={() =>
++								kind === "milestone"
++									? setPendingRestore({ id, title })
++									: void restore(kind, id)
++							}
+ 							className={SECONDARY_BUTTON}
+ 						>
+ 							Restore
+@@ -187,6 +214,7 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 					{tabButton("task", "Tasks", tasks.length)}
+ 					{tabButton("document", "Docs", docs.length)}
+ 					{tabButton("decision", "Decisions", decisions.length)}
++					{tabButton("milestone", "Milestones", milestones.length)}
+ 				</div>
+ 				<p className="text-sm text-ink-2">
+ 					Archived records stay off the tree, lists and search. Restore one to bring it back, or delete it
+@@ -244,6 +272,22 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 					) : (
+ 						!loading && emptyMessage("decision")
+ 					))}
++				{tab === "milestone" &&
++					(milestones.length > 0 ? (
++						<ul className="divide-y divide-line-soft rounded-control border border-line bg-surface">
++							{milestones.map((milestone) =>
++								row(
++									"milestone",
++									milestone.id,
++									milestone.title,
++									milestone.dueDate ? `Due ${milestone.dueDate}` : undefined,
++									true,
++								),
++							)}
++						</ul>
++					) : (
++						!loading && emptyMessage("milestone")
++					))}
+ 			</div>
+ 			<ConfirmDialog
+ 				isOpen={pendingDelete !== null}
+@@ -260,6 +304,20 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 				onConfirm={() => void confirmDelete()}
+ 				onCancel={() => setPendingDelete(null)}
+ 			/>
++			<ConfirmDialog
++				isOpen={pendingRestore !== null}
++				title="Restore milestone"
++				description={
++					pendingRestore
++						? `Restore "${pendingRestore.title}" (${pendingRestore.id})? It returns to the milestones folder and its tasks can reference it again.`
++						: ""
++				}
++				confirmLabel="Restore"
++				busy={busyKey !== null}
++				testId="trash-milestone-restore"
++				onConfirm={() => void confirmRestore()}
++				onCancel={() => setPendingRestore(null)}
++			/>
+ 		</div>
+ 	);
+ }
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 80f561b6..471a5b4c 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -205,8 +205,9 @@ const SideNavigation = memo(function SideNavigation({
+ 		getWebVersion().then(setVersion).catch(() => setVersion(''));
+ 	}, []);
+ 
+-	// The Archived badge (HDB-60): total archived tasks, documents and decisions. Reloaded on
+-	// navigation and whenever the Archived page reports a change, like the drafts badge data.
++	// The Archived badge (HDB-60): total archived tasks, documents, decisions and milestones.
++	// Reloaded on navigation and whenever the Archived page reports a change, like the
++	// drafts badge data.
+ 	const [archivedCount, setArchivedCount] = useState<number | null>(null);
+ 	useEffect(() => {
+ 		let active = true;
+@@ -215,6 +216,7 @@ const SideNavigation = memo(function SideNavigation({
+ 				apiClient.fetchArchivedTasks(),
+ 				apiClient.fetchArchivedDocs(),
+ 				apiClient.fetchArchivedDecisions(),
++				apiClient.fetchArchivedMilestones(),
+ 			]).then((results) => {
+ 				if (!active || !results.some((result) => result.status === 'fulfilled')) return;
+ 				setArchivedCount(results.reduce((sum, result) => sum + (result.status === 'fulfilled' ? result.value.length : 0), 0));
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 248dbf79..3ad9cf22 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1149,6 +1149,16 @@ export class ApiClient {
+ 		return response.json();
+ 	}
+ 
++	// Restore/delete are not retried, for the same reason task restore is not: a second
++	// attempt would target a milestone the first attempt already moved or removed.
++	async restoreMilestone(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/milestones/${encodeURIComponent(id)}/restore`, { method: "POST" });
++	}
++
++	async deleteMilestone(id: string): Promise<void> {
++		await this.fetchWithoutRetry(`${API_BASE}/milestones/${encodeURIComponent(id)}`, { method: "DELETE" });
++	}
++
+ 	async fetchStatistics(): Promise<BrowserStatistics> {
+ 		if (this.snapshot) {
+ 			const { config, tasks = [], archivedDependencyStatuses = [] } = this.snapshot;
+-- 
+2.56.1
+

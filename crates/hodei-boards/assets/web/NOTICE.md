@@ -1,6 +1,6 @@
 # Frontend heredado: procedencia y avisos
 
-Los ficheros de este directorio (`index.html`, `chunk-xptqq6s8.js`,
+Los ficheros de este directorio (`index.html`, `chunk-sv6qq5ky.js`,
 `chunk-t03whq8k.css`, `favicon-nj6r3f8v.png`) proceden del cliente React
 original de Backlog.md fijado en `compat/oracle.lock` (commit
 `236629be15381f6c3694026854d6e53441b2280c`, paquete 1.57.4, fuente
@@ -292,3 +292,66 @@ producto, `POST /api/milestones/{id}/restore` espeja al de tareas con el mismo
 error estructurado (`{error}` con 404 si no existe y 400 si no está
 archivado). CSS y favicon quedan byte a byte idénticos a los fijados; el
 recibo `hdb-20` registra la divergencia con el oráculo.
+
+## Reconstrucción reproducible y serie de parches (HDB-229)
+
+Para que el cliente modificado no dependa de una rama externa ni de editar
+código minificado, las fuentes exactas aplicadas sobre el oráculo fijado en
+`compat/oracle.lock` (`236629be15381f6c3694026854d6e53441b2280c`, versión
+`1.57.4`) se conservan como 10 parches ordenados en
+[`patches/`](patches/), generados con `git format-patch` desde la cadena
+`hdb-wave-a` (`1c5a39cef456687db6bad428ab5312da5b43b7d8`, árbol idéntico a
+`hdb-66-papelera` `406eadb8`):
+
+| Orden | Tarea | Commit oráculo | Parche | Propósito |
+| --- | --- | --- | --- | --- |
+| 0001 | HDB-58 | `a893e772` | `0001-fix-web-que-el-responsable-tecleado-no-se-pierda-al-.patch` | Conservar responsable tecleado en `ChipInput` al perder foco y sugerir assignees en `TaskDetails`. |
+| 0002 | HDB-59 | `b684e139` | `0002-fix-web-operabilidad-del-cliente-fijado-HDB-59.patch` | Escape en modales/buscador, nombres accesibles, `data-testid` estables, `FileActions` en navegador, revisión/perfil en Ajustes y adaptador defensivo WebMCP (`src/web/lib/webmcp.ts`). |
+| 0003 | HDB-59 | `5453e77a` | `0003-fix-web-que-la-descarga-conserve-la-extension-del-fi.patch` | Conservar extensión original al descargar ficheros (`markdownDownloadName`). |
+| 0004 | HDB-60 | `adc6c552` | `0004-feat-web-papelera-en-la-GUI-y-confirmacion-propia-HD.patch` | Papelera de archivados (`ArchivedPage`) para tareas, documentos y decisiones, y `ConfirmDialog` en lugar de `window.confirm`. |
+| 0005 | HDB-61 | `2fa89c1f` | `0005-feat-web-coordinacion-visible-en-el-detalle-de-tarea.patch` | Sección «Coordination» (`TaskCoordination`): elegibilidad, claim/renew/release con actor local, evidencia por criterio y copia de cápsula de contexto. |
+| 0006 | HDB-62 | `ca89cea5` | `0006-feat-web-mi-trabajo-y-consultas-guardadas-en-la-GUI-.patch` | Vista «My work» (`MyWorkPage`), actor local compartido (`src/web/lib/local-actor.ts`) y consultas guardadas (`/api/work/saved-queries`). |
+| 0007 | HDB-64 | `ca466c60` | `0007-fix-web-identidad-unica-en-las-confirmaciones-y-dial.patch` | Identidad única en `ConfirmDialog` (`-dialog`/`-cancel`/`-confirm`) y migración de `window.confirm` residuales. |
+| 0008 | HDB-65 | `74508797` | `0008-feat-web-pagina-de-no-encontrado-ante-rutas-desconoc.patch` | Página `route-not-found` ante rutas desconocidas y despertar del asistente inicial. |
+| 0009 | HDB-63 | `53c62847` | `0009-feat-web-asistente-inicial-accesible-y-jerarquia-de-.patch` | Asistente inicial accesible (`init-*`) y jerarquía de encabezados sin saltos. |
+| 0010 | HDB-66 | `1c5a39ce` | `0010-feat-web-pestana-de-hitos-en-la-papelera-con-restaur.patch` | Pestaña de hitos en la papelera (`trash-tab-milestone`) con restaurar/borrar y contador «Archived» en el lateral. |
+
+### Verificación y manifiesto
+
+El script [`scripts/rebuild_web_bundle.py`](../../../../scripts/rebuild_web_bundle.py)
+extrae `compat/oracle.lock` en un directorio temporal limpio (sin modificar el
+checkout del oráculo), aplica los parches `0001..0010` en orden, ejecuta
+`bun scripts/build.ts` offline con el `node_modules` del oráculo, normaliza
+`web/index.html` a las rutas declaradas en `src/interfaces/web_assets.rs` y
+verifica byte a byte contra los ficheros embebidos:
+
+```sh
+python3 scripts/rebuild_web_bundle.py --out-manifest crates/hodei-boards/assets/web/manifest.json
+```
+
+El manifiesto determinista [`manifest.json`](manifest.json) (Bun `1.3.13`,
+sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | --- | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 423 123 | `b5ffff3fe7e536d6d35d5a06d4070422e339266b80bb58d94896645287b2d747` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 346 720 | `05d1eb054f9f4a864b93129fb71d5b51f74f080af2aff667cbeabf65e86376f1` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+### Diferencias justificadas respecto al oráculo sin modificar
+
+- **JS (`chunk-sv6qq5ky.js` frente a `chunk-x36h4g4n.js`):** +46 868 bytes
+  (7 423 123 frente a 7 376 255). Corresponde íntegramente a los parches
+  `0001..0010` (HDB-58 a HDB-66, incluidos papelera/hitos y WebMCP defensivo),
+  más el plegado de `process.platform === "win32"` por Bun al compilar en
+  Linux y el sufijo hash del chunk asignado por Bun.
+- **`index.html`:** Bun emite rutas relativas `../` y el sufijo hash de cada
+  compilación; al normalizarlas a las constantes de `src/interfaces/web_assets.rs`
+  el fichero coincide byte a byte (4 351 bytes).
+- **CSS y favicon:** coinciden byte a byte con el oráculo fijado.
+- **Páginas auxiliares de Hodei (`assets/hodei/`):** `changes.html` (1 921 B),
+  `changes.js` (8 260 B), `projects.html` (2 702 B) y `projects.js` (10 599 B)
+  se sirven aparte desde `src/interfaces/local_api.rs`; no forman parte de este
+  bundle React, pero sus huellas se registran en `separate_hodei_assets` del
+  manifiesto.

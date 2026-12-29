@@ -1,0 +1,31 @@
+From 5453e77a66cd69d753eb0f26a3a60cb16c3f5c1d Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 09:00:12 +0100
+Subject: [PATCH 03/10] fix(web): que la descarga conserve la extension del
+ fichero (HDB-59)
+
+markdownDownloadName anade .md solo cuando el nombre no tiene extension: descargar src/main.rs ya no produce main.rs.md.
+---
+ src/web/components/FileActions.tsx | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/components/FileActions.tsx b/src/web/components/FileActions.tsx
+index e218daf2..8415f729 100644
+--- a/src/web/components/FileActions.tsx
++++ b/src/web/components/FileActions.tsx
+@@ -89,10 +89,10 @@ export function downloadTextFile(fileName: string, content: string) {
+ 	}
+ }
+ 
+-/** The file name a download is offered under: the base name of a path, with a markdown suffix when it has none. */
++/** The file name a download is offered under: the base name of a path, with a markdown suffix only when it has no extension at all. */
+ export function markdownDownloadName(pathOrTitle: string): string {
+ 	const base = pathOrTitle.split("/").pop()?.trim() || "document";
+-	return base.endsWith(".md") ? base : `${base}.md`;
++	return base.includes(".") ? base : `${base}.md`;
+ }
+ 
+ /**
+-- 
+2.56.1
+

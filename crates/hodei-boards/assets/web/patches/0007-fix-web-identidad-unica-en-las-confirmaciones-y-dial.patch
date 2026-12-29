@@ -1,0 +1,396 @@
+From ca466c60fabdf56d9b073756778793e402463a69 Mon Sep 17 00:00:00 2001
+From: Ruben <rubentxu74@gmail.com>
+Date: Sat, 19 Dec 2026 12:30:57 +0100
+Subject: [PATCH 07/10] fix(web): identidad unica en las confirmaciones y
+ dialogo propio en los avisos residuales (HDB-64)
+
+---
+ src/web/components/ArchivedPage.tsx        |   2 +-
+ src/web/components/ConfirmDialog.tsx       |   9 +-
+ src/web/components/DecisionDetail.tsx      |  27 ++++-
+ src/web/components/DocumentationDetail.tsx |   2 +-
+ src/web/components/MilestonesPage.tsx      |  30 +++++-
+ src/web/components/MyWorkPage.tsx          |   2 +-
+ src/web/components/TaskCoordination.tsx    |   2 +-
+ src/web/components/TaskDetails.tsx         | 111 ++++++++++++++++++---
+ 8 files changed, 157 insertions(+), 28 deletions(-)
+
+diff --git a/src/web/components/ArchivedPage.tsx b/src/web/components/ArchivedPage.tsx
+index 6b1d1e8d..dfea222b 100644
+--- a/src/web/components/ArchivedPage.tsx
++++ b/src/web/components/ArchivedPage.tsx
+@@ -256,7 +256,7 @@ export default function ArchivedPage({ onRefreshData }: ArchivedPageProps) {
+ 				confirmLabel="Delete"
+ 				destructive
+ 				busy={busyKey !== null}
+-				testId="trash-delete-confirm"
++				testId="trash-delete"
+ 				onConfirm={() => void confirmDelete()}
+ 				onCancel={() => setPendingDelete(null)}
+ 			/>
+diff --git a/src/web/components/ConfirmDialog.tsx b/src/web/components/ConfirmDialog.tsx
+index 698e3519..e49a4cbd 100644
+--- a/src/web/components/ConfirmDialog.tsx
++++ b/src/web/components/ConfirmDialog.tsx
+@@ -3,14 +3,17 @@ import Modal from "./Modal";
+ 
+ /**
+  * The app's own confirmation dialog for consequential actions (HDB-60):
+- * a native `window.confirm` replacement with a real accessible name,
++ * a native browser confirmation replacement with a real accessible name,
+  * a visible effect description and how to undo it. Escape closes it
+  * through the shared Modal, which also traps focus and restores it.
+  *
+  * Generic on purpose: the same component serves the archive and
+  * delete confirmations now, and cleanup or duplicate-repair later.
+- * `testId` is the stable kebab-case prefix (`<area>-<accion>`); the
+- * dialog and its buttons append `-dialog`, `-confirm` and `-cancel`.
++ * `testId` is the stable kebab-case base (`<area>-<accion>`, without a
++ * `-confirm` suffix of its own, HDB-64); the dialog and its buttons append
++ * `-dialog`, `-confirm` and `-cancel`, so the confirm button of a base such
++ * as `task-archive` is exactly `task-archive-confirm` and no two rendered
++ * elements share a `data-testid`.
+  */
+ export interface ConfirmDialogProps {
+ 	isOpen: boolean;
+diff --git a/src/web/components/DecisionDetail.tsx b/src/web/components/DecisionDetail.tsx
+index 0517510a..2ce6277d 100644
+--- a/src/web/components/DecisionDetail.tsx
++++ b/src/web/components/DecisionDetail.tsx
+@@ -77,6 +77,8 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 	const workspace = useWorkspace();
+ 	const [moveError, setMoveError] = useState("");
+ 	const [moving, setMoving] = useState(false);
++	// The decision awaiting its move confirmation (HDB-64): the menu action only opens the dialog.
++	const [moveTarget, setMoveTarget] = useState<Decision | null>(null);
+ 	const activeMove = useRef<object | null>(null);
+ 	useLayoutEffect(() => {
+ 		setMoving(false);
+@@ -152,8 +154,15 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 		return () => clearTimeout(timer);
+ 	}, [savedRecord]);
+ 
+-	async function moveToWorkspace(record: Decision) {
+-		if (activeMove.current || !window.confirm(`Move “${record.title}” to the workspace? It will leave this project.`)) return;
++	function moveToWorkspace(record: Decision) {
++		if (activeMove.current) return;
++		setMoveTarget(record);
++	}
++
++	async function confirmMoveToWorkspace() {
++		const record = moveTarget;
++		setMoveTarget(null);
++		if (!record || activeMove.current) return;
+ 		const request = {};
+ 		activeMove.current = request;
+ 		setMoving(true);
+@@ -268,10 +277,22 @@ function DecisionPage({ id, listedDecision, onRefreshData, dateFormat }: Decisio
+ 				description={confirmDescription}
+ 				confirmLabel="Archive"
+ 				busy={isArchiving}
+-				testId="decision-archive-confirm"
++				testId="decision-archive"
+ 				onConfirm={() => void confirmArchive()}
+ 				onCancel={cancelArchive}
+ 			/>
++			<ConfirmDialog
++				isOpen={moveTarget !== null}
++				title="Move decision to workspace"
++				description={
++					moveTarget ? `Move “${moveTarget.title}” to the workspace? It will leave this project.` : ""
++				}
++				confirmLabel="Move"
++				busy={moving}
++				testId="decision-move"
++				onConfirm={() => void confirmMoveToWorkspace()}
++				onCancel={() => setMoveTarget(null)}
++			/>
+ 		</>
+ 	);
+ }
+diff --git a/src/web/components/DocumentationDetail.tsx b/src/web/components/DocumentationDetail.tsx
+index 8630b613..0129f1d6 100644
+--- a/src/web/components/DocumentationDetail.tsx
++++ b/src/web/components/DocumentationDetail.tsx
+@@ -390,7 +390,7 @@ function DocumentSession({
+ 				description={archive.confirmDescription}
+ 				confirmLabel="Archive"
+ 				busy={archive.isArchiving}
+-				testId="document-archive-confirm"
++				testId="document-archive"
+ 				onConfirm={() => void archive.confirmArchive()}
+ 				onCancel={archive.cancelArchive}
+ 			/>
+diff --git a/src/web/components/MilestonesPage.tsx b/src/web/components/MilestonesPage.tsx
+index 02a1b3bc..e9fed29e 100644
+--- a/src/web/components/MilestonesPage.tsx
++++ b/src/web/components/MilestonesPage.tsx
+@@ -8,6 +8,7 @@ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import { APP_PAGES } from "../lib/app-pages";
+ import { buildMilestoneBuckets, collectArchivedMilestoneKeys, milestoneKey, summarizeMilestoneTasks } from "../utils/milestones";
+ import ActionsMenu from "./ActionsMenu";
++import ConfirmDialog from "./ConfirmDialog";
+ import MilestoneDialog, { DIALOG_FIELD } from "./MilestoneDialog";
+ import MilestoneProgress from "./MilestoneProgress";
+ import MilestoneTaskRow, { MilestoneRowNote, type MilestoneTaskDrag } from "./MilestoneTaskRow";
+@@ -82,6 +83,8 @@ export default function MilestonesPage({
+ 	// A failed archive or move, under the header until the next action succeeds or the person dismisses it.
+ 	const [pageError, setPageError] = useState<string | null>(null);
+ 	const [archiving, setArchiving] = useState<MilestoneBucket | null>(null);
++	// The milestone awaiting its archive confirmation (HDB-64): the menu action only opens the dialog.
++	const [archiveConfirmBucket, setArchiveConfirmBucket] = useState<MilestoneBucket | null>(null);
+ 
+ 	const [milestoneDialog, setMilestoneDialog] = useState<MilestoneDialogState | null>(null);
+ 
+@@ -276,13 +279,15 @@ export default function MilestonesPage({
+ 		await onRefreshData?.();
+ 	};
+ 
+-	const handleArchiveMilestone = async (bucket: MilestoneBucket) => {
++	const handleArchiveMilestone = (bucket: MilestoneBucket) => {
+ 		if (!bucket.milestone) return;
++		setArchiveConfirmBucket(bucket);
++	};
+ 
+-		const confirmed = window.confirm(
+-			`Archive milestone "${bucket.label}"? This moves it to backlog/archive/milestones and hides it from the milestones view.`,
+-		);
+-		if (!confirmed) return;
++	const confirmArchiveMilestone = async () => {
++		const bucket = archiveConfirmBucket;
++		setArchiveConfirmBucket(null);
++		if (!bucket?.milestone) return;
+ 
+ 		setArchiving(bucket);
+ 		try {
+@@ -632,6 +637,21 @@ export default function MilestonesPage({
+ 				</div>
+ 			</Modal>
+ 
++			<ConfirmDialog
++				isOpen={archiveConfirmBucket !== null}
++				title="Archive milestone"
++				description={
++					archiveConfirmBucket
++						? `Archive milestone "${archiveConfirmBucket.label}"? This moves it to backlog/archive/milestones and hides it from the milestones view.`
++						: ""
++				}
++				confirmLabel="Archive"
++				busy={archiving !== null}
++				testId="milestone-archive"
++				onConfirm={() => void confirmArchiveMilestone()}
++				onCancel={() => setArchiveConfirmBucket(null)}
++			/>
++
+ 			{success && <SuccessToast message={success} onDismiss={() => setSuccess(null)} />}
+ 		</div>
+ 	);
+diff --git a/src/web/components/MyWorkPage.tsx b/src/web/components/MyWorkPage.tsx
+index b0129a6e..411669db 100644
+--- a/src/web/components/MyWorkPage.tsx
++++ b/src/web/components/MyWorkPage.tsx
+@@ -533,7 +533,7 @@ export default function MyWorkPage() {
+ 				confirmLabel="Delete"
+ 				destructive
+ 				busy={busyQueryId !== null}
+-				testId="saved-query-delete-confirm"
++				testId="saved-query-delete"
+ 				onConfirm={() => void handleConfirmDelete()}
+ 				onCancel={() => setPendingDelete(null)}
+ 			/>
+diff --git a/src/web/components/TaskCoordination.tsx b/src/web/components/TaskCoordination.tsx
+index 21fb26f0..068cab10 100644
+--- a/src/web/components/TaskCoordination.tsx
++++ b/src/web/components/TaskCoordination.tsx
+@@ -507,7 +507,7 @@ export default function TaskCoordination({ taskId, criteria }: { taskId: string;
+ 				description={`Release your claim on ${taskId}${generation != null ? ` (generation ${generation})` : ""}? The task becomes free for anyone to claim.${eligibility?.claimHolderSubject ? ` Current holder: ${eligibility.claimHolderSubject}.` : ""}`}
+ 				confirmLabel="Release"
+ 				busy={busy === "release"}
+-				testId="coordination-release-confirm"
++				testId="coordination-release"
+ 				onConfirm={() => void runClaimAction("release")}
+ 				onCancel={() => setReleaseOpen(false)}
+ 			/>
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 23883ecf..79d2e3bb 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -109,6 +109,13 @@ const EMPTY_TASKS: Task[] = [];
+ // What every way out of a task with unsaved edits asks first.
+ const LEAVE_WITH_UNSAVED_EDITS = "Discard unsaved changes and leave this task?";
+ 
++// An intent to leave this task while it has unsaved edits (HDB-64): kept until the confirmation
++// dialog decides, then run exactly once. `link` carries the destination URL the guard intercepted.
++type PendingLeave =
++  | { kind: "close" }
++  | { kind: "open"; task: Task }
++  | { kind: "link"; href: string };
++
+ const containsCommentDelimiterLine = (value: string): boolean => /^\s*---\s*$/m.test(value.replace(/\r\n/g, "\n"));
+ 
+ const areJsonEqual = (first: unknown, second: unknown): boolean => JSON.stringify(first) === JSON.stringify(second);
+@@ -246,6 +253,10 @@ export default function TaskDetails({
+   const [saving, setSaving] = useState(false);
+   const [demoting, setDemoting] = useState(false);
+   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
++  // Pending own-dialog confirmations (HDB-64): demote to draft, leaving with unsaved edits, discarding edits.
++  const [demoteConfirmOpen, setDemoteConfirmOpen] = useState(false);
++  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
++  const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
+   const saveBlocked = isReadOnly || demoting || newVersionAvailable || refreshing || hasPendingUpdates;
+   const [error, setError] = useState<string | null>(null);
+ 
+@@ -734,13 +745,45 @@ export default function TaskDetails({
+     (mode === "edit" || mode === "create") && (isDirty || hasCommentDraft || hasCreateModeEntries);
+ 
+   // Every way out of this task asks this before it leaves unsaved edits behind: closing it, a subtask row, and any
+-  // link in the window (the guard below).
+-  const mayLeaveEdits = () => !hasUnsavedEdits || window.confirm(LEAVE_WITH_UNSAVED_EDITS);
++  // link in the window (the guard below). The question is the app's own dialog (HDB-64): `requestLeave`
++  // stores the intent and returns true when a confirmation is now pending, so the caller runs its action
++  // directly only when there is nothing to lose. Confirming runs the stored intent exactly once; Escape
++  // or Cancel drops it and the person stays on the task.
++  const requestLeave = (leave: PendingLeave): boolean => {
++    if (!hasUnsavedEdits) return false;
++    setPendingLeave(leave);
++    return true;
++  };
++
++  const closeTaskNow = () => {
++    editSessionRef.current += 1;
++    refreshAfterCommentChange();
++    onClose();
++  };
+ 
+   // A click on a subtask row outside its title link opens that subtask.
+   const openTask = useOpenTask();
+   const openRelatedTask = (relatedTask: Task) => {
+-    if (mayLeaveEdits()) openTask(relatedTask);
++    if (requestLeave({ kind: "open", task: relatedTask })) return;
++    openTask(relatedTask);
++  };
++
++  const runPendingLeave = () => {
++    const leave = pendingLeave;
++    setPendingLeave(null);
++    if (!leave) return;
++    if (leave.kind === "close") {
++      closeTaskNow();
++    } else if (leave.kind === "open") {
++      openTask(leave.task);
++    } else {
++      const destination = new URL(leave.href, window.location.href);
++      if (destination.origin === window.location.origin) {
++        navigate(`${destination.pathname}${destination.search}${destination.hash}`);
++      } else {
++        window.location.assign(destination.href);
++      }
++    }
+   };
+ 
+   // While there are unsaved edits, a link anywhere in the window that leaves this page (a task link on the page, the
+@@ -759,9 +802,11 @@ export default function TaskDetails({
+       if (destination.protocol !== "http:" && destination.protocol !== "https:") return;
+       // Same-page anchors (markdown heading links) do not unload the form.
+       if (destination.pathname === window.location.pathname && destination.search === window.location.search) return;
+-      if (window.confirm(LEAVE_WITH_UNSAVED_EDITS)) return;
++      // The dialog decides asynchronously (HDB-64): stop this navigation now and keep its
++      // destination, so confirming continues there and cancelling stays on the task.
+       event.preventDefault();
+       event.stopPropagation();
++      setPendingLeave({ kind: "link", href: destination.href });
+     };
+     document.addEventListener("click", askBeforeLeaving, true);
+     return () => document.removeEventListener("click", askBeforeLeaving, true);
+@@ -769,18 +814,21 @@ export default function TaskDetails({
+ 
+   // The close button: back to where the task was opened from, after the same question.
+   const closeTask = () => {
+-    if (demoting || !mayLeaveEdits()) return;
+-    editSessionRef.current += 1;
+-    refreshAfterCommentChange();
+-    onClose();
++    if (demoting) return;
++    if (requestLeave({ kind: "close" })) return;
++    closeTaskNow();
+   };
+ 
+   const handleCancelEdit = () => {
+     if (demoting) return;
+     if (isDirty) {
+-      const confirmDiscard = window.confirm("Discard unsaved changes?");
+-      if (!confirmDiscard) return;
++      setDiscardConfirmOpen(true);
++      return;
+     }
++    discardEditsNow();
++  };
++
++  const discardEditsNow = () => {
+     editSessionRef.current += 1;
+     setRefreshing(false);
+     saveInFlightRef.current = false;
+@@ -1168,9 +1216,14 @@ export default function TaskDetails({
+ 
+   // labels handled via ChipInput; no textarea parsing
+ 
+-	const handleDemote = async () => {
++	const handleDemote = () => {
++		if (!task || !canDemote || activeDemotionRequest.current !== null) return;
++		setDemoteConfirmOpen(true);
++	};
++
++	const confirmDemote = async () => {
++		setDemoteConfirmOpen(false);
+ 		if (!task || !canDemote || activeDemotionRequest.current !== null) return;
+-		if (!window.confirm(`Demote "${task.title}" to draft? It will be moved to the drafts folder.`)) return;
+ 
+ 		const request = { identity: recordIdentity };
+ 		activeDemotionRequest.current = request;
+@@ -1919,10 +1972,42 @@ export default function TaskDetails({
+       title="Archive task"
+       description={`Archive "${task.title}"? It moves off the board. Its ID, record, dependencies and references are kept. You can restore it later from the Archived page.`}
+       confirmLabel="Archive"
+-      testId="task-archive-confirm"
++      testId="task-archive"
+       onConfirm={() => void confirmArchive()}
+       onCancel={() => setArchiveConfirmOpen(false)}
+     />
++    <ConfirmDialog
++      isOpen={demoteConfirmOpen}
++      title="Demote to draft"
++      description={task ? `Demote "${task.title}" to draft? It will be moved to the drafts folder.` : ""}
++      confirmLabel="Demote to draft"
++      busy={demoting}
++      testId="task-demote"
++      onConfirm={() => void confirmDemote()}
++      onCancel={() => setDemoteConfirmOpen(false)}
++    />
++    <ConfirmDialog
++      isOpen={pendingLeave !== null}
++      title="Discard unsaved changes?"
++      description={LEAVE_WITH_UNSAVED_EDITS}
++      confirmLabel="Discard and leave"
++      testId="task-leave"
++      onConfirm={runPendingLeave}
++      onCancel={() => setPendingLeave(null)}
++    />
++    <ConfirmDialog
++      isOpen={discardConfirmOpen}
++      title="Discard unsaved changes?"
++      description="Your local edits to this task will be lost."
++      confirmLabel="Discard changes"
++      busy={demoting}
++      testId="task-discard-edits"
++      onConfirm={() => {
++        setDiscardConfirmOpen(false);
++        discardEditsNow();
++      }}
++      onCancel={() => setDiscardConfirmOpen(false)}
++    />
+     </>
+   );
+ }
+-- 
+2.56.1
+
