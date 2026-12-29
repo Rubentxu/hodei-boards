@@ -10,6 +10,7 @@
   'use strict';
   var app = document.getElementById('hodei-projects-app');
   if (!app) return;
+  var accountInput = document.getElementById('account');
   var actorInput = document.getElementById('actor');
   var rootsInput = document.getElementById('project-roots');
   var summary = document.getElementById('summary');
@@ -20,6 +21,9 @@
     roots: 'hodei-boards:parallel-work:roots',
     selected: 'hodei-boards:parallel-work:selected'
   };
+  var generation = 0;
+  var detailGeneration = 0;
+  var activeScopeKey = null;
 
   function storageGet(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
@@ -27,11 +31,34 @@
   function storageSet(key, value) {
     try { window.localStorage.setItem(key, value); } catch (e) { /* private mode: selection simply does not persist */ }
   }
+  function storageRemove(key) {
+    try { window.localStorage.removeItem(key); } catch (e) { /* private mode */ }
+  }
 
+  function account() {
+    if (accountInput) return accountInput.value.trim();
+    return (app.getAttribute('data-account') || '').trim();
+  }
   function actor() { return actorInput ? actorInput.value.trim() : ''; }
   function roots() {
     if (!rootsInput) return [];
     return rootsInput.value.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+  }
+
+  function scopeKey() {
+    return JSON.stringify({
+      account: account(),
+      actor: actor(),
+      roots: roots()
+    });
+  }
+
+  function isCurrentRequest(requestGen, requestScope) {
+    return requestGen === generation && requestScope === scopeKey();
+  }
+
+  function isCurrentDetail(requestGen, requestDetailGen, requestScope) {
+    return isCurrentRequest(requestGen, requestScope) && requestDetailGen === detailGeneration;
   }
 
   function projectsQuery() {
@@ -41,6 +68,12 @@
     return params.toString();
   }
 
+  function parseError(response, body) {
+    var message = body && body.error ? body.error : ('HTTP ' + response.status);
+    if (body && body.code) message = body.code + ': ' + message;
+    return new Error(message);
+  }
+
   function api(path, method, payload) {
     var query = projectsQuery();
     var url = path + (path.indexOf('?') >= 0 ? '&' : '?') + query;
@@ -48,11 +81,7 @@
     if (payload) init.body = JSON.stringify(payload);
     return fetch(url, init).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (body) {
-        if (!response.ok) {
-          var message = body && body.error ? body.error : ('HTTP ' + response.status);
-          if (body && body.code) message = body.code + ': ' + message;
-          throw new Error(message);
-        }
+        if (!response.ok) throw parseError(response, body);
         return body;
       });
     });
@@ -67,10 +96,14 @@
 
   function showSummary(text) { summary.textContent = text; }
 
-  function renderDetail(task) {
+  function renderDetail(task, options) {
     detailRoot.textContent = '';
     detailRoot.appendChild(el('h2', null, 'Detalle de la tarea'));
+    var buttons = lanesRoot.querySelectorAll('[data-testid="task-open"]');
     if (!task) {
+      buttons.forEach(function (button) {
+        button.removeAttribute('aria-current');
+      });
       detailRoot.appendChild(el('p', 'meta', 'Ninguna tarea abierta.'));
       return;
     }
@@ -86,37 +119,83 @@
     if (task.repository) detailRoot.appendChild(el('p', 'meta', 'repositorio: ' + task.repository));
     detailRoot.appendChild(el('p', 'meta', 'clave estable: ' + task.stableKey));
     detailRoot.appendChild(el('p', 'meta', 'enlace: ' + task.deepLink));
-    var buttons = lanesRoot.querySelectorAll('[data-testid="task-open"]');
+    var activeButton = null;
     buttons.forEach(function (button) {
       if (button.getAttribute('data-stable-key') === task.stableKey) {
         button.setAttribute('aria-current', 'true');
+        activeButton = button;
       } else {
         button.removeAttribute('aria-current');
       }
     });
+    if (options && options.focus && activeButton && typeof activeButton.focus === 'function') {
+      var focused = document.activeElement;
+      var inScopeControl = Boolean(
+        focused && (focused === actorInput || focused === rootsInput || focused === accountInput)
+      );
+      if (!inScopeControl) {
+        activeButton.focus();
+      }
+    }
   }
 
-  function openTask(stableKey) {
+  function clearScopeViews() {
+    lanesRoot.textContent = '';
+    renderDetail(null);
+  }
+
+  function invalidateScope(nextScope, preserveSelected) {
+    generation += 1;
+    detailGeneration += 1;
+    activeScopeKey = nextScope;
+    clearScopeViews();
+    if (!preserveSelected) {
+      storageRemove(storageKeys.selected);
+    }
+  }
+
+  function handleScopeChange() {
+    var nextScope = scopeKey();
+    if (nextScope === activeScopeKey) return;
+    invalidateScope(nextScope, false);
+    showSummary('Ámbito cambiado. Carga los proyectos para ver este ámbito.');
+  }
+
+  function openTask(stableKey, options) {
+    var currentScope = scopeKey();
+    if (currentScope !== activeScopeKey) {
+      invalidateScope(currentScope, false);
+      showSummary('Ámbito cambiado. Carga los proyectos para ver este ámbito.');
+      return Promise.resolve();
+    }
+    var requestGen = generation;
+    var requestDetailGen = ++detailGeneration;
+    var requestScope = currentScope;
+    var restore = options && options.restore;
     storageSet(storageKeys.selected, stableKey);
+    renderDetail(null);
     var params = new URLSearchParams(projectsQuery());
     params.set('key', stableKey);
     return fetch('/api/work/projects/detail?' + params.toString(), { headers: { 'Accept': 'application/json' } })
       .then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (body) {
-          if (!response.ok) throw new Error(body && body.error ? body.error : ('HTTP ' + response.status));
+          if (!response.ok) throw parseError(response, body);
           return body;
         });
       })
       .then(function (task) {
-        renderDetail(task);
+        if (!isCurrentDetail(requestGen, requestDetailGen, requestScope)) return;
+        renderDetail(task, { focus: true });
         showSummary('Detalle abierto en su ámbito autorizado: ' + task.accessibleLabel);
       })
       .catch(function (error) {
-        showSummary('No se pudo abrir el detalle: ' + error.message);
+        if (!isCurrentDetail(requestGen, requestDetailGen, requestScope)) return;
+        renderDetail(null);
+        showSummary((restore ? 'No se pudo restaurar el detalle: ' : 'No se pudo abrir el detalle: ') + error.message);
       });
   }
 
-  function renderLane(lane) {
+  function renderLane(lane, requestGen, requestScope) {
     var section = el('section', 'lane');
     section.setAttribute('role', 'region');
     section.setAttribute('aria-label', lane.accessibleLabel);
@@ -172,16 +251,21 @@
     refresh.setAttribute('data-testid', 'lane-refresh');
     refresh.setAttribute('aria-label', 'Resolver y refrescar solo este proyecto: ' + lane.accessibleLabel);
     refresh.addEventListener('click', function () {
+      if (!isCurrentRequest(requestGen, requestScope)) return;
       api('/api/work/projects/refresh', 'POST', {
         actor: actor(),
         project: lane.repository || '',
         laneId: lane.laneId,
         projects: roots()
       }).then(function (refreshed) {
-        var fresh = renderLane(refreshed);
-        section.replaceWith(fresh);
+        if (!isCurrentRequest(requestGen, requestScope)) return;
+        var fresh = renderLane(refreshed, requestGen, requestScope);
+        if (section.parentNode) {
+          section.replaceWith(fresh);
+        }
         showSummary('Proyecto refrescado: ' + refreshed.accessibleLabel + '. El resto de carriles no se ha tocado.');
       }).catch(function (error) {
+        if (!isCurrentRequest(requestGen, requestScope)) return;
         showSummary('No se pudo refrescar este proyecto: ' + error.message);
       });
     });
@@ -190,26 +274,35 @@
   }
 
   function loadProjects() {
+    var nextScope = scopeKey();
+    var scopeChanged = nextScope !== activeScopeKey;
+    invalidateScope(nextScope, !scopeChanged);
+    var requestGen = generation;
+    var requestScope = nextScope;
     storageSet(storageKeys.actor, actor());
     storageSet(storageKeys.roots, roots().join('\n'));
     return api('/api/work/projects', 'GET').then(function (view) {
+      if (!isCurrentRequest(requestGen, requestScope)) return;
       lanesRoot.textContent = '';
-      (view.lanes || []).forEach(function (lane) {
-        lanesRoot.appendChild(renderLane(lane));
+      var lanes = view.lanes || [];
+      lanes.forEach(function (lane) {
+        lanesRoot.appendChild(renderLane(lane, requestGen, requestScope));
       });
-      var total = (view.lanes || []).reduce(function (acc, lane) { return acc + (lane.tasks || []).length; }, 0);
-      showSummary((view.lanes || []).length + ' proyecto(s), ' + total + ' tarea(s) para ' + actor() + '.');
+      var total = lanes.reduce(function (acc, lane) { return acc + (lane.tasks || []).length; }, 0);
+      showSummary(lanes.length + ' proyecto(s), ' + total + ' tarea(s) para ' + actor() + '.');
       var selected = storageGet(storageKeys.selected);
       if (selected) {
-        var exists = (view.lanes || []).some(function (lane) {
+        var exists = lanes.some(function (lane) {
           return (lane.tasks || []).some(function (task) { return task.stableKey === selected; });
         });
         if (exists) {
-          return openTask(selected);
+          return openTask(selected, { restore: true });
         }
         renderDetail(null);
       }
     }).catch(function (error) {
+      if (!isCurrentRequest(requestGen, requestScope)) return;
+      clearScopeViews();
       showSummary('Error al cargar los proyectos: ' + error.message);
     });
   }
@@ -228,11 +321,24 @@
     buttons[next].focus();
   });
 
+  if (accountInput) {
+    accountInput.addEventListener('input', handleScopeChange);
+    accountInput.addEventListener('change', handleScopeChange);
+  }
+  if (actorInput) {
+    actorInput.addEventListener('input', handleScopeChange);
+    actorInput.addEventListener('change', handleScopeChange);
+  }
+  if (rootsInput) {
+    rootsInput.addEventListener('input', handleScopeChange);
+    rootsInput.addEventListener('change', handleScopeChange);
+  }
   document.getElementById('load').addEventListener('click', loadProjects);
 
   var savedActor = storageGet(storageKeys.actor);
   if (savedActor && actorInput) actorInput.value = savedActor;
   var savedRoots = storageGet(storageKeys.roots);
   if (savedRoots && rootsInput) rootsInput.value = savedRoots;
+  activeScopeKey = scopeKey();
   if (actor()) loadProjects();
 })();
