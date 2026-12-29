@@ -8,17 +8,31 @@ median and Tukey quartiles independently, cross-checks them against
 the trial's own HDB267_SUMMARY lines, and writes the complete data
 to scripts/hdb267-evidence.json.
 
-Predeclared verdict rules (fixed before running):
+Predeclared verdict rules (fixed before running; correction
+round, reviewer finding Q2). Design (b): the homogeneous
+comparison is pure vs degraded_2x -- the SAME merge+diff
+operation, SAME divergent Alpha trio, SAME 20-op batch; the
+degraded side only adds a 5000-iteration spin per op, injected
+in the trial arm alone, calibrated from the previous round to
+an order-2x slowdown. Per-arm corpora/batches are never
+conflated: simulate_plan (2-task project + 3-item plan, ops=1)
+and the single first apply are descriptive measures only and
+take no part in any regression rule.
 
-- Slow control: the trial only counts as sensitive when, in every
-  series, the slow-control arm median exceeds 3x the pure arm
-  median (same corpus, same batch size, extra spin work per op).
-- Sustained regression: the pure per-operation median exceeds the
-  simulate per-operation median in BOTH independent series. If
-  only one series shows it, the difference is variation between
-  series, not a sustained regression. The original comparison
-  (200 pure ops vs one first apply, single samples) is reported
-  per series as a secondary, descriptive indicator only.
+- Degradation signal (per series): median(degraded_2x) >=
+  1.5x median(pure_merge_diff). The effective threshold is
+  1.5x on the homogeneous pair, so a ~2x degradation fires it.
+- Sustained: the signal appears in BOTH independent series
+  (separate processes). Signal in exactly one series is
+  declared variation between series. Signal in none means the
+  rule did not fire on the injected degradation: the trial is
+  insensitive and the run must not be reported as a pass.
+- Slow control: in every series the slow-control arm (10x the
+  degraded spin dose, same corpus/batch as pure) must exceed
+  3x the pure median, as an additional sensitivity check.
+- Cross-check: if any arm's Rust summary disagrees with the
+  recomputation here (matchesRecomputed=false), this script
+  aborts without writing evidence.
 
 Nothing is downloaded (--offline throughout). The trial builds in
 the default Cargo target; run it when no other compilation is
@@ -149,8 +163,22 @@ def run_series(series: int) -> dict:
             ),
         }
         arms[arm] = summary
+    mismatched = [
+        arm for arm, summary in arms.items()
+        if not summary["rustSummaryCrossCheck"]["matchesRecomputed"]
+    ]
+    if mismatched:
+        raise SystemExit(
+            f"series {series} aborted: Rust summary cross-check "
+            f"failed for arms {mismatched}; no evidence written"
+        )
+    pure_median = arms["pure_merge_diff"]["medianUs"]
+    degraded_median = arms["degraded_2x"]["medianUs"]
     pure_per_op = arms["pure_merge_diff"]["medianUsPerOp"]
     simulate_per_op = arms["simulate_plan"]["medianUsPerOp"]
+    # Predeclared homogeneous signal: degraded >= 1.5x pure on
+    # the same operation/corpus/batch (integer form).
+    degradation_signal = degraded_median * 2 >= pure_median * 3
     return {
         "series": series,
         "exitCode": proc.returncode,
@@ -164,9 +192,11 @@ def run_series(series: int) -> dict:
         "slowControlRatioVsPure": (
             arms["slow_control"]["medianUs"] / arms["pure_merge_diff"]["medianUs"]
         ),
-        "purePerOpGtSimulatePerOp": pure_per_op > simulate_per_op,
-        "pure200MedianUs": pure_per_op * 200,
-        "pure200GtApplyFirst": pure_per_op * 200 > apply_us,
+        "degradedRatioVsPure": degraded_median / pure_median,
+        "degradationSignal": degradation_signal,
+        "descriptivePurePerOpGtSimulatePerOp": pure_per_op > simulate_per_op,
+        "descriptivePure200MedianUs": pure_per_op * 200,
+        "descriptivePure200GtApplyFirst": pure_per_op * 200 > apply_us,
     }
 
 
@@ -189,14 +219,14 @@ def main() -> int:
     ).stdout.strip()
 
     series_results = [run_series(1), run_series(2)]
-    sustained = all(s["purePerOpGtSimulatePerOp"] for s in series_results)
-    any_indicator = any(s["purePerOpGtSimulatePerOp"] for s in series_results)
+    sustained = all(s["degradationSignal"] for s in series_results)
+    any_signal = any(s["degradationSignal"] for s in series_results)
     if sustained:
-        classification = "sustained_regression"
-    elif any_indicator:
+        classification = "sustained_detection_of_injected_degradation_both_series"
+    elif any_signal:
         classification = "variation_between_series"
     else:
-        classification = "no_regression_in_either_series"
+        classification = "rule_insensitive_trial_invalid"
 
     evidence = {
         "task": "HDB-267",
@@ -217,12 +247,21 @@ def main() -> int:
         ],
         "design": {
             "trial": "crates/hodei-boards/tests/proposal_conflict_tiers.rs::tier_paired_perf_trial (#[ignore], explicit)",
-            "paired": "15 pairs per series; each pair measures pure, slow-control and simulate arms in rotating order over the same fixed corpus",
-            "warmupDiscardedPerSeries": "5 pure batches, 1 slow batch, 2 simulates",
-            "corpus": "pure: divergent Alpha trio, merge+diff per op, batch=20 ops; simulate: 2-task project + same 3-item plan per sample, ops=1; apply: one first apply per series (single sample, descriptive)",
-            "slowControl": "same pure corpus/batch plus 50000 spin iterations per op, trial arm only, never production code",
-            "statistics": "median and Tukey quartiles/IQR and range per arm per series; Rust summary cross-checked against recomputation here",
-            "sustainedRegressionRule": "pure per-op median > simulate per-op median in BOTH series; one series only is variation",
+            "paired": "15 pairs per series; each pair measures pure, degraded_2x, slow-control and simulate arms in rotating order",
+            "warmupDiscardedPerSeries": "5 pure batches, 1 slow batch, 1 degraded batch, 2 simulates",
+            "corpusByArm": {
+                "pure_merge_diff": "divergent Alpha trio, merge+diff per op, batch=20 ops -- side A (clean) of the homogeneous comparison",
+                "degraded_2x": "SAME divergent Alpha trio, SAME merge+diff, SAME batch=20 ops as pure, plus 5000 spin iterations per op injected in the trial arm only -- side B (candidate) of the homogeneous comparison",
+                "slow_control": "same trio/batch as pure plus 50000 spin iterations per op, trial arm only; sensitivity control",
+                "simulate_plan": "2-task project + same 3-item plan per sample, ops=1; descriptive per-phase measure only, excluded from the regression rule",
+                "apply_first": "one first apply per series (single sample, descriptive only)",
+            },
+            "homogeneousComparison": "pure_merge_diff vs degraded_2x: same operation, same corpus, same batch size on both sides; degraded_2x is the same arm with an injected ~2x degradation that lives only in the trial",
+            "slowControl": "same pure corpus/batch plus 50000 spin iterations per op (10x the degraded dose), trial arm only, never production code",
+            "statistics": "median and Tukey quartiles/IQR and range per arm per series; Rust summary cross-checked against recomputation here; script aborts without writing evidence if any cross-check is false",
+            "predeclaredRule": "signal(series) := median(degraded_2x) >= 1.5x median(pure_merge_diff) on the same operation/corpus/batch; sustained := signal in BOTH independent series; exactly one series := variation_between_series; none := rule_insensitive_trial_invalid",
+            "sensitivity": "threshold 1.5x on the homogeneous pair, so an injected order-2x degradation fires the signal; the previous round's pure-vs-simulate rule (~63x effective) is retired and simulate is descriptive only",
+            "supersedes": "replaces entirely the previous hdb267-evidence.json (benchRevision 40b12bef0aaef5f837d852c8e213a01e966e8dcd, pure-vs-simulate rule); revisions are not mixed",
             "previousFailure": "single samples under load: 200 pure ops 19.02 ms vs one apply 11.84 ms (task text); focused reruns passed",
         },
         "series": series_results,
@@ -230,11 +269,17 @@ def main() -> int:
             "slowControlDetectedInEverySeries": all(
                 s["slowControlDetected"] for s in series_results
             ),
-            "purePerOpGtSimulatePerOpBySeries": [
-                s["purePerOpGtSimulatePerOp"] for s in series_results
+            "degradationSignalBySeries": [
+                s["degradationSignal"] for s in series_results
             ],
-            "pure200GtApplyFirstBySeries": [
-                s["pure200GtApplyFirst"] for s in series_results
+            "degradedRatioVsPureBySeries": [
+                s["degradedRatioVsPure"] for s in series_results
+            ],
+            "descriptivePurePerOpGtSimulatePerOpBySeries": [
+                s["descriptivePurePerOpGtSimulatePerOp"] for s in series_results
+            ],
+            "descriptivePure200GtApplyFirstBySeries": [
+                s["descriptivePure200GtApplyFirst"] for s in series_results
             ],
             "classification": classification,
         },
@@ -252,7 +297,9 @@ def main() -> int:
                   f"min_us={summary['minUs']} max_us={summary['maxUs']} "
                   f"median_us_per_op={summary['medianUsPerOp']}")
         print(f"series={s['series']} apply_first_us={s['applyFirstUs']} "
-              f"pure200_median_us={s['pure200MedianUs']}")
+              f"descriptive_pure200_median_us={s['descriptivePure200MedianUs']} "
+              f"degraded_ratio_vs_pure={s['degradedRatioVsPure']} "
+              f"degradation_signal={s['degradationSignal']}")
     return 0
 
 

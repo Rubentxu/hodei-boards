@@ -680,19 +680,38 @@ fn tier_timing_cold_hot_by_phase() {
 // ---------------------------------------------------------------------
 // HDB-267 paired performance trial (ignored in the default suite).
 //
-// Design: homogeneous, repeated, paired. Every timed sample is one
-// batch of the same fixed corpus (the divergent Alpha trio for the
-// pure arms; the same 2-task project and 3-item plan for the
-// simulate arm). Arms alternate pair by pair with a rotating order
-// so slow load drift hits every arm in the same windows. Warm-up
-// batches run first and are discarded (declared in the META line).
-// The slow control is the pure batch plus a fixed amount of extra
-// spin work per operation; the trial asserts it is detected as much
-// slower, otherwise the trial proves nothing about sensitivity.
-// One process invocation is one independent series, labelled via
-// HDB267_SERIES; scripts/hdb267_perf_trial.py runs two series in
-// --release and publishes every sample. No production code is
-// slowed down: the extra work exists only in this trial arm.
+// Design (HDB-267 correction round, option b): homogeneous,
+// repeated, paired. Per arm, corpus and batch differ and are
+// never conflated:
+// - `pure_merge_diff`: divergent Alpha trio, one merge+diff per
+//   op, batch of TRIAL_BATCH_OPS ops. This is side A of the
+//   homogeneous comparison.
+// - `degraded_2x`: the SAME operation, SAME trio, SAME batch
+//   size as pure, plus a fixed spin dose per op injected only
+//   in this trial arm (calibrated from the previous round:
+//   50k spins gave ~16x, so 5k targets an order-2x slowdown).
+//   This is side B, the candidate side of the homogeneous
+//   comparison.
+// - `slow_control`: same trio/batch as pure with a 10x larger
+//   spin dose; sensitivity control only.
+// - `simulate_plan`: a different job (one simulate_plan over a
+//   2-task project with the same 3-item plan, ops=1). Kept as a
+//   descriptive per-phase measure; it never takes part in the
+//   regression rule.
+// Predeclared rule (fixed before measuring): a series shows the
+// degradation signal when median(degraded_2x) >= 1.5x
+// median(pure) over the same corpus/batch, so a ~2x degradation
+// fires it. Sustained = signal in BOTH independent series;
+// signal in exactly one series = variation between series.
+// Arms alternate pair by pair with a rotating order so slow load
+// drift hits every arm in the same windows. Warm-up batches run
+// first and are discarded (declared in the META line). The trial
+// asserts both injected arms are detected, otherwise it proves
+// nothing about sensitivity. One process invocation is one
+// independent series, labelled via HDB267_SERIES;
+// scripts/hdb267_perf_trial.py runs two series in --release and
+// publishes every sample. No production code is slowed down:
+// the extra work exists only in these trial arms.
 // ---------------------------------------------------------------------
 
 const TRIAL_PAIRS: usize = 15;
@@ -700,8 +719,10 @@ const TRIAL_BATCH_OPS: u64 = 20;
 const TRIAL_WARMUP_PURE_BATCHES: usize = 5;
 const TRIAL_WARMUP_SIMULATE: usize = 2;
 const TRIAL_WARMUP_SLOW_BATCHES: usize = 1;
+const TRIAL_WARMUP_DEGRADED_BATCHES: usize = 1;
 const TRIAL_SLOW_SPIN_ITERATIONS: u64 = 50_000;
-const TRIAL_CORPUS: &str = "pure=divergent-alpha-trio(merge+diff);simulate=2-task-project+3-item-plan;apply=first-apply-of-trial-plan";
+const TRIAL_DEGRADED_SPIN_ITERATIONS: u64 = 5_000;
+const TRIAL_CORPUS: &str = "pure/degraded_2x/slow_control=divergent-alpha-trio(merge+diff),batch=20ops(same-op-candidate-side=degraded_2x);simulate=2-task-project+3-item-plan,ops=1,descriptive-only;apply=first-apply-of-trial-plan,single-sample-descriptive";
 
 fn trial_median(sorted: &[u64]) -> u64 {
     let mid = sorted.len() / 2;
@@ -725,9 +746,9 @@ fn trial_quartiles(sorted: &[u64]) -> (u64, u64) {
     (trial_median(lower), trial_median(upper))
 }
 
-fn trial_slow_extra_work() {
+fn trial_extra_work(spin_iterations: u64) {
     let mut value: u64 = 0x9e37_79b9_7f4a_7c15;
-    for index in 0..TRIAL_SLOW_SPIN_ITERATIONS {
+    for index in 0..spin_iterations {
         value = value
             .wrapping_mul(6_364_136_223_846_793_005)
             .rotate_left(23)
@@ -741,6 +762,7 @@ fn trial_slow_extra_work() {
 enum TrialArm {
     Pure,
     SlowControl,
+    Degraded2x,
     Simulate,
 }
 
@@ -749,19 +771,25 @@ impl TrialArm {
         match self {
             TrialArm::Pure => "pure_merge_diff",
             TrialArm::SlowControl => "slow_control",
+            TrialArm::Degraded2x => "degraded_2x",
             TrialArm::Simulate => "simulate_plan",
         }
     }
 
     fn ops(self) -> u64 {
         match self {
-            TrialArm::Pure | TrialArm::SlowControl => TRIAL_BATCH_OPS,
+            TrialArm::Pure | TrialArm::SlowControl | TrialArm::Degraded2x => TRIAL_BATCH_OPS,
             TrialArm::Simulate => 1,
         }
     }
 }
 
-fn trial_pure_batch(base: &MergeTask, local: &MergeTask, remote: &MergeTask, slow: bool) -> u64 {
+fn trial_pure_batch(
+    base: &MergeTask,
+    local: &MergeTask,
+    remote: &MergeTask,
+    spin_iterations: u64,
+) -> u64 {
     let mut conflicts = 0_u64;
     for _ in 0..TRIAL_BATCH_OPS {
         match merge_tasks(Some(base), local, Some(remote)) {
@@ -769,8 +797,8 @@ fn trial_pure_batch(base: &MergeTask, local: &MergeTask, remote: &MergeTask, slo
             other => panic!("expected conflict in trial batch, got {other:?}"),
         }
         let _ = std::hint::black_box(diff_fields(Some(base), local, Some(remote)));
-        if slow {
-            trial_slow_extra_work();
+        if spin_iterations > 0 {
+            trial_extra_work(spin_iterations);
         }
     }
     conflicts
@@ -796,11 +824,15 @@ fn tier_paired_perf_trial() {
         "HDB267_META series={series} profile={profile} pairs={TRIAL_PAIRS} \
          batch_ops={TRIAL_BATCH_OPS} warmup_pure_batches={TRIAL_WARMUP_PURE_BATCHES} \
          warmup_simulate={TRIAL_WARMUP_SIMULATE} warmup_slow_batches={TRIAL_WARMUP_SLOW_BATCHES} \
-         slow_spin_iterations={TRIAL_SLOW_SPIN_ITERATIONS} corpus={TRIAL_CORPUS}"
+         warmup_degraded_batches={TRIAL_WARMUP_DEGRADED_BATCHES} \
+         slow_spin_iterations={TRIAL_SLOW_SPIN_ITERATIONS} \
+         degraded_spin_iterations={TRIAL_DEGRADED_SPIN_ITERATIONS} corpus={TRIAL_CORPUS}"
     );
 
-    // Same corpus as tier_timing_cold_hot_by_phase: divergent
-    // Alpha trio, 2-task project, 3-item plan (2 creates, 1 edit).
+    // Per-arm corpora (same fixtures as the phase test, used by
+    // different arms): divergent Alpha trio for the pure-family
+    // arms (pure/degraded_2x/slow_control); 2-task project and
+    // 3-item plan (2 creates, 1 edit) for the simulate arm.
     let base = merge_task("Alpha", "To Do", "Body");
     let local = merge_task("Alpha local", "To Do", "Body");
     let remote = merge_task("Alpha remote", "To Do", "Body");
@@ -842,14 +874,18 @@ fn tier_paired_perf_trial() {
         },
     ];
 
-    // Declared warm-up, discarded: pure batches, slow batches and
-    // simulates (the first simulate also yields the trial plan).
+    // Declared warm-up, discarded: pure, slow and degraded
+    // batches and simulates (the last simulate also yields the
+    // trial plan applied at the end).
     let mut plan_id = String::new();
     for _ in 0..TRIAL_WARMUP_PURE_BATCHES {
-        let _ = trial_pure_batch(&base, &local, &remote, false);
+        let _ = trial_pure_batch(&base, &local, &remote, 0);
     }
     for _ in 0..TRIAL_WARMUP_SLOW_BATCHES {
-        let _ = trial_pure_batch(&base, &local, &remote, true);
+        let _ = trial_pure_batch(&base, &local, &remote, TRIAL_SLOW_SPIN_ITERATIONS);
+    }
+    for _ in 0..TRIAL_WARMUP_DEGRADED_BATCHES {
+        let _ = trial_pure_batch(&base, &local, &remote, TRIAL_DEGRADED_SPIN_ITERATIONS);
     }
     for _ in 0..TRIAL_WARMUP_SIMULATE {
         let simulation =
@@ -859,7 +895,12 @@ fn tier_paired_perf_trial() {
 
     let mut samples: Vec<(TrialArm, u64)> = Vec::new();
     let mut total_conflicts = 0_u64;
-    const ARMS: [TrialArm; 3] = [TrialArm::Pure, TrialArm::SlowControl, TrialArm::Simulate];
+    const ARMS: [TrialArm; 4] = [
+        TrialArm::Pure,
+        TrialArm::SlowControl,
+        TrialArm::Degraded2x,
+        TrialArm::Simulate,
+    ];
     for pair in 0..TRIAL_PAIRS {
         // Rotating order: each pair measures all arms in the same
         // load window, and no arm always runs first.
@@ -869,12 +910,19 @@ fn tier_paired_perf_trial() {
             let elapsed_us = match arm {
                 TrialArm::Pure => {
                     let started = Instant::now();
-                    total_conflicts += trial_pure_batch(&base, &local, &remote, false);
+                    total_conflicts += trial_pure_batch(&base, &local, &remote, 0);
                     started.elapsed().as_micros() as u64
                 }
                 TrialArm::SlowControl => {
                     let started = Instant::now();
-                    total_conflicts += trial_pure_batch(&base, &local, &remote, true);
+                    total_conflicts +=
+                        trial_pure_batch(&base, &local, &remote, TRIAL_SLOW_SPIN_ITERATIONS);
+                    started.elapsed().as_micros() as u64
+                }
+                TrialArm::Degraded2x => {
+                    let started = Instant::now();
+                    total_conflicts +=
+                        trial_pure_batch(&base, &local, &remote, TRIAL_DEGRADED_SPIN_ITERATIONS);
                     started.elapsed().as_micros() as u64
                 }
                 TrialArm::Simulate => {
@@ -904,8 +952,8 @@ fn tier_paired_perf_trial() {
     }
     assert_eq!(
         total_conflicts,
-        2 * TRIAL_PAIRS as u64 * TRIAL_BATCH_OPS,
-        "every pure/slow batch must find exactly one conflict per op"
+        3 * TRIAL_PAIRS as u64 * TRIAL_BATCH_OPS,
+        "every pure-family batch must find exactly one conflict per op"
     );
 
     let mut medians: Vec<(TrialArm, u64)> = Vec::new();
@@ -930,11 +978,20 @@ fn tier_paired_perf_trial() {
         medians.push((arm, median));
     }
 
-    // Slow control: the trial must detect the deliberately slow
-    // arm, or it cannot distinguish anything. Same corpus, same
-    // batch size, extra spin work per operation.
+    // Sensitivity, homogeneous side (pure vs degraded_2x: same
+    // operation, same trio, same batch): the predeclared signal
+    // is median(degraded) >= 1.5x median(pure), so an injected
+    // order-2x degradation must fire it in this series.
     let pure_median = medians[0].1;
     let slow_median = medians[1].1;
+    let degraded_median = medians[2].1;
+    assert!(
+        degraded_median * 2 >= pure_median * 3,
+        "injected ~2x degradation not detected: degraded median {degraded_median}us must reach 1.5x pure median {pure_median}us"
+    );
+    // Slow control (10x spin dose of the degraded arm): the
+    // trial must also detect the deliberately slow arm, or it
+    // cannot distinguish anything.
     assert!(
         slow_median > pure_median * 3,
         "slow control not detected: slow median {slow_median}us must exceed 3x pure median {pure_median}us"
