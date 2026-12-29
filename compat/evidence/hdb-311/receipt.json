@@ -93,6 +93,90 @@
   "visual": {
     "landmarks_prototype": {
       "board-1440": {
+        "elements": {
+          "lane_heads": [
+            {
+              "x": 262.796875,
+              "y": 241.15625,
+              "w": 370.796875,
+              "h": 35
+            },
+            {
+              "x": 651.59375,
+              "y": 241.15625,
+              "w": 370.796875,
+              "h": 35
+            },
+            {
+              "x": 1040.390625,
+              "y": 241.15625,
+              "w": 370.8125,
+              "h": 35
+            }
+          ],
+          "cards": {
+            "HOD-101": {
+              "x": 262.796875,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-102": {
+              "x": 262.796875,
+              "y": 453.671875,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-103": {
+              "x": 262.796875,
+              "y": 623.1875,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-116": {
+              "x": 262.796875,
+              "y": 792.703125,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-104": {
+              "x": 651.59375,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 159.171875
+            },
+            "HOD-105": {
+              "x": 651.59375,
+              "y": 455.328125,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-106": {
+              "x": 651.59375,
+              "y": 624.84375,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "HOD-107": {
+              "x": 1040.390625,
+              "y": 284.15625,
+              "w": 370.8125,
+              "h": 157.515625
+            },
+            "HOD-108": {
+              "x": 1040.390625,
+              "y": 453.671875,
+              "w": 370.8125,
+              "h": 157.515625
+            },
+            "HOD-109": {
+              "x": 1040.390625,
+              "y": 623.1875,
+              "w": 370.8125,
+              "h": 157.515625
+            }
+          }
+        },
         "h1": {
           "x": 262.796875,
           "y": 83,
@@ -139,6 +223,10 @@
         "mode": "board"
       },
       "lista-1440": {
+        "elements": {
+          "lane_heads": [],
+          "cards": {}
+        },
         "h1": {
           "x": 262.796875,
           "y": 83,
@@ -180,6 +268,90 @@
         "mode": "lista"
       },
       "board-1280": {
+        "elements": {
+          "lane_heads": [
+            {
+              "x": 259.59375,
+              "y": 241.15625,
+              "w": 319.59375,
+              "h": 35
+            },
+            {
+              "x": 597.1875,
+              "y": 241.15625,
+              "w": 319.609375,
+              "h": 35
+            },
+            {
+              "x": 934.796875,
+              "y": 241.15625,
+              "w": 319.59375,
+              "h": 35
+            }
+          ],
+          "cards": {
+            "HOD-101": {
+              "x": 259.59375,
+              "y": 284.15625,
+              "w": 319.59375,
+              "h": 157.515625
+            },
+            "HOD-102": {
+              "x": 259.59375,
+              "y": 453.671875,
+              "w": 319.59375,
+              "h": 179.265625
+            },
+            "HOD-103": {
+              "x": 259.59375,
+              "y": 644.9375,
+              "w": 319.59375,
+              "h": 157.515625
+            },
+            "HOD-116": {
+              "x": 259.59375,
+              "y": 814.453125,
+              "w": 319.59375,
+              "h": 157.515625
+            },
+            "HOD-104": {
+              "x": 597.1875,
+              "y": 284.15625,
+              "w": 319.609375,
+              "h": 159.171875
+            },
+            "HOD-105": {
+              "x": 597.1875,
+              "y": 455.328125,
+              "w": 319.609375,
+              "h": 157.515625
+            },
+            "HOD-106": {
+              "x": 597.1875,
+              "y": 624.84375,
+              "w": 319.609375,
+              "h": 179.265625
+            },
+            "HOD-107": {
+              "x": 934.796875,
+              "y": 284.15625,
+              "w": 319.59375,
+              "h": 157.515625
+            },
+            "HOD-108": {
+              "x": 934.796875,
+              "y": 453.671875,
+              "w": 319.59375,
+              "h": 157.515625
+            },
+            "HOD-109": {
+              "x": 934.796875,
+              "y": 623.1875,
+              "w": 319.59375,
+              "h": 157.515625
+            }
+          }
+        },
         "h1": {
           "x": 259.59375,
           "y": 83,
@@ -226,6 +398,10 @@
         "mode": "board"
       },
       "lista-1280": {
+        "elements": {
+          "lane_heads": [],
+          "cards": {}
+        },
         "h1": {
           "x": 259.59375,
           "y": 83,
@@ -267,6 +443,90 @@
         "mode": "lista"
       },
       "board-390": {
+        "elements": {
+          "lane_heads": [
+            {
+              "x": 14,
+              "y": 348.90625,
+              "w": 362,
+              "h": 35
+            },
+            {
+              "x": 14,
+              "y": 1070.15625,
+              "w": 362,
+              "h": 35
+            },
+            {
+              "x": 14,
+              "y": 1625,
+              "w": 362,
+              "h": 35
+            }
+          ],
+          "cards": {
+            "HOD-101": {
+              "x": 14,
+              "y": 387.90625,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-102": {
+              "x": 14,
+              "y": 555.96875,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-103": {
+              "x": 14,
+              "y": 724.03125,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-116": {
+              "x": 14,
+              "y": 892.09375,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-104": {
+              "x": 14,
+              "y": 1109.15625,
+              "w": 362,
+              "h": 157.71875
+            },
+            "HOD-105": {
+              "x": 14,
+              "y": 1278.875,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-106": {
+              "x": 14,
+              "y": 1446.9375,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-107": {
+              "x": 14,
+              "y": 1664,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-108": {
+              "x": 14,
+              "y": 1832.0625,
+              "w": 362,
+              "h": 156.0625
+            },
+            "HOD-109": {
+              "x": 14,
+              "y": 2000.125,
+              "w": 362,
+              "h": 156.0625
+            }
+          }
+        },
         "h1": {
           "x": 14,
           "y": 114.828125,
@@ -313,6 +573,10 @@
         "mode": "board"
       },
       "lista-390": {
+        "elements": {
+          "lane_heads": [],
+          "cards": {}
+        },
         "h1": {
           "x": 14,
           "y": 114.828125,
@@ -655,7 +919,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/board-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/board-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/board-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.82,
         "pixels_over": 8310,
@@ -691,6 +955,182 @@
             "pct_over_threshold": 1.046,
             "pixels_over": 8310
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 241.15625,
+                  "w": 370.796875,
+                  "h": 35
+                },
+                "pixel_box": [
+                  263,
+                  241,
+                  634,
+                  276
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 241.15625,
+                  "w": 370.796875,
+                  "h": 35
+                },
+                "pixel_box": [
+                  652,
+                  241,
+                  1022,
+                  276
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 1040.390625,
+                  "y": 241.15625,
+                  "w": 370.8125,
+                  "h": 35
+                },
+                "pixel_box": [
+                  1040,
+                  241,
+                  1411,
+                  276
+                ],
+                "pixels_over": 492
+              }
+            ],
+            "pixels_over": 867
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 284.15625,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 262.796875,
+                  "y": 284.15625,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  263,
+                  284,
+                  634,
+                  442
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 262.796875,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  263,
+                  454,
+                  634,
+                  611
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 651.59375,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 159.171875
+            },
+            "candidate_rect": {
+              "x": 651.59375,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "pixel_box": [
+              652,
+              284,
+              1022,
+              443
+            ],
+            "pixels_over": 967,
+            "prototype_height_px": 159.17,
+            "candidate_height_px": 157.52,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 455.328125,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 651.59375,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  652,
+                  455,
+                  1022,
+                  613
+                ],
+                "pixels_over": 2420
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 624.84375,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 651.59375,
+                  "y": 623.1875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  652,
+                  625,
+                  1022,
+                  782
+                ],
+                "pixels_over": 2920
+              }
+            },
+            "pixels_over": 5340
+          },
+          "sum_pixels_over": 8197,
+          "contenido_pixels_over": 8310,
+          "remainder_pixels_over": 113
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -804,6 +1244,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 262.796875,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              {
+                "x": 651.59375,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              {
+                "x": 1040.390625,
+                "y": 241.15625,
+                "w": 370.8125,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 262.796875,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-102": {
+                "x": 262.796875,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-103": {
+                "x": 262.796875,
+                "y": 623.1875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-104.1": {
+                "x": 262.796875,
+                "y": 792.703125,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-104": {
+                "x": 651.59375,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-105": {
+                "x": 651.59375,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-106": {
+                "x": 651.59375,
+                "y": 623.1875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-107": {
+                "x": 1040.390625,
+                "y": 284.15625,
+                "w": 370.8125,
+                "h": 157.515625
+              },
+              "HOD-108": {
+                "x": 1040.390625,
+                "y": 453.671875,
+                "w": 370.8125,
+                "h": 157.515625
+              },
+              "HOD-109": {
+                "x": 1040.390625,
+                "y": 623.1875,
+                "w": 370.8125,
+                "h": 157.515625
+              }
+            }
+          },
           "h1": {
             "x": 262.796875,
             "y": 83,
@@ -850,7 +1374,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/lista-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/lista-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/lista-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.508,
         "pixels_over": 5149,
@@ -887,6 +1411,7 @@
             "pixels_over": 5149
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             335,
@@ -982,6 +1507,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 262.796875,
             "y": 83,
@@ -1023,7 +1552,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/board-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/board-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/board-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 1.07,
         "pixels_over": 7390,
@@ -1059,6 +1588,182 @@
             "pct_over_threshold": 1.475,
             "pixels_over": 7390
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 241.15625,
+                  "w": 319.59375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  260,
+                  241,
+                  579,
+                  276
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 241.15625,
+                  "w": 319.609375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  597,
+                  241,
+                  917,
+                  276
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 934.796875,
+                  "y": 241.15625,
+                  "w": 319.59375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  935,
+                  241,
+                  1254,
+                  276
+                ],
+                "pixels_over": 492
+              }
+            ],
+            "pixels_over": 867
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 284.15625,
+                  "w": 319.59375,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 259.59375,
+                  "y": 284.15625,
+                  "w": 319.59375,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  260,
+                  284,
+                  579,
+                  442
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 453.671875,
+                  "w": 319.59375,
+                  "h": 179.265625
+                },
+                "candidate_rect": {
+                  "x": 259.59375,
+                  "y": 453.671875,
+                  "w": 319.59375,
+                  "h": 179.265625
+                },
+                "pixel_box": [
+                  260,
+                  454,
+                  579,
+                  633
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 597.1875,
+              "y": 284.15625,
+              "w": 319.609375,
+              "h": 159.171875
+            },
+            "candidate_rect": {
+              "x": 597.1875,
+              "y": 284.15625,
+              "w": 319.609375,
+              "h": 157.515625
+            },
+            "pixel_box": [
+              597,
+              284,
+              917,
+              443
+            ],
+            "pixels_over": 967,
+            "prototype_height_px": 159.17,
+            "candidate_height_px": 157.52,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 455.328125,
+                  "w": 319.609375,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 597.1875,
+                  "y": 453.671875,
+                  "w": 319.609375,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  597,
+                  455,
+                  917,
+                  613
+                ],
+                "pixels_over": 2423
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 624.84375,
+                  "w": 319.609375,
+                  "h": 179.265625
+                },
+                "candidate_rect": {
+                  "x": 597.1875,
+                  "y": 623.1875,
+                  "w": 319.609375,
+                  "h": 179.265625
+                },
+                "pixel_box": [
+                  597,
+                  625,
+                  917,
+                  720
+                ],
+                "pixels_over": 2110
+              }
+            },
+            "pixels_over": 4533
+          },
+          "sum_pixels_over": 7390,
+          "contenido_pixels_over": 7390,
+          "remainder_pixels_over": 0
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -1172,6 +1877,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 259.59375,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              },
+              {
+                "x": 597.1875,
+                "y": 241.15625,
+                "w": 319.609375,
+                "h": 35
+              },
+              {
+                "x": 934.796875,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 259.59375,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-102": {
+                "x": 259.59375,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 179.265625
+              },
+              "HOD-103": {
+                "x": 259.59375,
+                "y": 644.9375,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-104.1": {
+                "x": 259.59375,
+                "y": 814.453125,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-104": {
+                "x": 597.1875,
+                "y": 284.15625,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "HOD-105": {
+                "x": 597.1875,
+                "y": 453.671875,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "HOD-106": {
+                "x": 597.1875,
+                "y": 623.1875,
+                "w": 319.609375,
+                "h": 179.265625
+              },
+              "HOD-107": {
+                "x": 934.796875,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-108": {
+                "x": 934.796875,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-109": {
+                "x": 934.796875,
+                "y": 623.1875,
+                "w": 319.59375,
+                "h": 157.515625
+              }
+            }
+          },
           "h1": {
             "x": 259.59375,
             "y": 83,
@@ -1218,7 +2007,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/lista-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/lista-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/lista-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.654,
         "pixels_over": 4518,
@@ -1255,6 +2044,7 @@
             "pixels_over": 4518
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             822,
@@ -1350,6 +2140,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 259.59375,
             "y": 83,
@@ -1391,7 +2185,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/board-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/board-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/board-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.482,
         "pixels_over": 1398,
@@ -1427,6 +2221,157 @@
             "pct_over_threshold": 0.724,
             "pixels_over": 1398
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 348.90625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": [
+                  14,
+                  349,
+                  376,
+                  384
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1070.15625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "pixels_over": 375
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 387.90625,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 387.90625,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": [
+                  14,
+                  388,
+                  376,
+                  544
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 555.96875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 555.96875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": [
+                  14,
+                  556,
+                  376,
+                  712
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 14,
+              "y": 1109.15625,
+              "w": 362,
+              "h": 157.71875
+            },
+            "candidate_rect": {
+              "x": 14,
+              "y": 1109.15625,
+              "w": 362,
+              "h": 156.0625
+            },
+            "pixel_box": null,
+            "pixels_over": 0,
+            "prototype_height_px": 157.72,
+            "candidate_height_px": 156.06,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1278.875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 1277.21875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1446.9375,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 1445.28125,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            },
+            "pixels_over": 0
+          },
+          "sum_pixels_over": 1398,
+          "contenido_pixels_over": 1398,
+          "remainder_pixels_over": 0
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -1540,6 +2485,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 14,
+                "y": 348.90625,
+                "w": 362,
+                "h": 35
+              },
+              {
+                "x": 14,
+                "y": 1070.15625,
+                "w": 362,
+                "h": 35
+              },
+              {
+                "x": 14,
+                "y": 1623.34375,
+                "w": 362,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 14,
+                "y": 387.90625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-102": {
+                "x": 14,
+                "y": 555.96875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-103": {
+                "x": 14,
+                "y": 724.03125,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-104.1": {
+                "x": 14,
+                "y": 892.09375,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-104": {
+                "x": 14,
+                "y": 1109.15625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-105": {
+                "x": 14,
+                "y": 1277.21875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-106": {
+                "x": 14,
+                "y": 1445.28125,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-107": {
+                "x": 14,
+                "y": 1662.34375,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-108": {
+                "x": 14,
+                "y": 1830.40625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-109": {
+                "x": 14,
+                "y": 1998.46875,
+                "w": 362,
+                "h": 156.0625
+              }
+            }
+          },
           "h1": {
             "x": 14,
             "y": 114.828125,
@@ -1586,7 +2615,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/lista-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run1/lista-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run1/lista-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.561,
         "pixels_over": 1628,
@@ -1623,6 +2652,7 @@
             "pixels_over": 1628
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             27,
@@ -1718,6 +2748,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 14,
             "y": 114.828125,
@@ -1761,7 +2795,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/board-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/board-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/board-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.82,
         "pixels_over": 8310,
@@ -1797,6 +2831,182 @@
             "pct_over_threshold": 1.046,
             "pixels_over": 8310
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 241.15625,
+                  "w": 370.796875,
+                  "h": 35
+                },
+                "pixel_box": [
+                  263,
+                  241,
+                  634,
+                  276
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 241.15625,
+                  "w": 370.796875,
+                  "h": 35
+                },
+                "pixel_box": [
+                  652,
+                  241,
+                  1022,
+                  276
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 1040.390625,
+                  "y": 241.15625,
+                  "w": 370.8125,
+                  "h": 35
+                },
+                "pixel_box": [
+                  1040,
+                  241,
+                  1411,
+                  276
+                ],
+                "pixels_over": 492
+              }
+            ],
+            "pixels_over": 867
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 284.15625,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 262.796875,
+                  "y": 284.15625,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  263,
+                  284,
+                  634,
+                  442
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 262.796875,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  263,
+                  454,
+                  634,
+                  611
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 651.59375,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 159.171875
+            },
+            "candidate_rect": {
+              "x": 651.59375,
+              "y": 284.15625,
+              "w": 370.796875,
+              "h": 157.515625
+            },
+            "pixel_box": [
+              652,
+              284,
+              1022,
+              443
+            ],
+            "pixels_over": 967,
+            "prototype_height_px": 159.17,
+            "candidate_height_px": 157.52,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 455.328125,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 651.59375,
+                  "y": 453.671875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  652,
+                  455,
+                  1022,
+                  613
+                ],
+                "pixels_over": 2420
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 624.84375,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 651.59375,
+                  "y": 623.1875,
+                  "w": 370.796875,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  652,
+                  625,
+                  1022,
+                  782
+                ],
+                "pixels_over": 2920
+              }
+            },
+            "pixels_over": 5340
+          },
+          "sum_pixels_over": 8197,
+          "contenido_pixels_over": 8310,
+          "remainder_pixels_over": 113
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -1910,6 +3120,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 262.796875,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              {
+                "x": 651.59375,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              {
+                "x": 1040.390625,
+                "y": 241.15625,
+                "w": 370.8125,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 262.796875,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-102": {
+                "x": 262.796875,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-103": {
+                "x": 262.796875,
+                "y": 623.1875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-104.1": {
+                "x": 262.796875,
+                "y": 792.703125,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-104": {
+                "x": 651.59375,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-105": {
+                "x": 651.59375,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-106": {
+                "x": 651.59375,
+                "y": 623.1875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "HOD-107": {
+                "x": 1040.390625,
+                "y": 284.15625,
+                "w": 370.8125,
+                "h": 157.515625
+              },
+              "HOD-108": {
+                "x": 1040.390625,
+                "y": 453.671875,
+                "w": 370.8125,
+                "h": 157.515625
+              },
+              "HOD-109": {
+                "x": 1040.390625,
+                "y": 623.1875,
+                "w": 370.8125,
+                "h": 157.515625
+              }
+            }
+          },
           "h1": {
             "x": 262.796875,
             "y": 83,
@@ -1956,7 +3250,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/lista-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/lista-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/lista-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.508,
         "pixels_over": 5149,
@@ -1993,6 +3287,7 @@
             "pixels_over": 5149
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             335,
@@ -2088,6 +3383,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 262.796875,
             "y": 83,
@@ -2129,7 +3428,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/board-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/board-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/board-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 1.07,
         "pixels_over": 7390,
@@ -2165,6 +3464,182 @@
             "pct_over_threshold": 1.475,
             "pixels_over": 7390
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 241.15625,
+                  "w": 319.59375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  260,
+                  241,
+                  579,
+                  276
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 241.15625,
+                  "w": 319.609375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  597,
+                  241,
+                  917,
+                  276
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 934.796875,
+                  "y": 241.15625,
+                  "w": 319.59375,
+                  "h": 35
+                },
+                "pixel_box": [
+                  935,
+                  241,
+                  1254,
+                  276
+                ],
+                "pixels_over": 492
+              }
+            ],
+            "pixels_over": 867
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 284.15625,
+                  "w": 319.59375,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 259.59375,
+                  "y": 284.15625,
+                  "w": 319.59375,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  260,
+                  284,
+                  579,
+                  442
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 453.671875,
+                  "w": 319.59375,
+                  "h": 179.265625
+                },
+                "candidate_rect": {
+                  "x": 259.59375,
+                  "y": 453.671875,
+                  "w": 319.59375,
+                  "h": 179.265625
+                },
+                "pixel_box": [
+                  260,
+                  454,
+                  579,
+                  633
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 597.1875,
+              "y": 284.15625,
+              "w": 319.609375,
+              "h": 159.171875
+            },
+            "candidate_rect": {
+              "x": 597.1875,
+              "y": 284.15625,
+              "w": 319.609375,
+              "h": 157.515625
+            },
+            "pixel_box": [
+              597,
+              284,
+              917,
+              443
+            ],
+            "pixels_over": 967,
+            "prototype_height_px": 159.17,
+            "candidate_height_px": 157.52,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 455.328125,
+                  "w": 319.609375,
+                  "h": 157.515625
+                },
+                "candidate_rect": {
+                  "x": 597.1875,
+                  "y": 453.671875,
+                  "w": 319.609375,
+                  "h": 157.515625
+                },
+                "pixel_box": [
+                  597,
+                  455,
+                  917,
+                  613
+                ],
+                "pixels_over": 2423
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 624.84375,
+                  "w": 319.609375,
+                  "h": 179.265625
+                },
+                "candidate_rect": {
+                  "x": 597.1875,
+                  "y": 623.1875,
+                  "w": 319.609375,
+                  "h": 179.265625
+                },
+                "pixel_box": [
+                  597,
+                  625,
+                  917,
+                  720
+                ],
+                "pixels_over": 2110
+              }
+            },
+            "pixels_over": 4533
+          },
+          "sum_pixels_over": 7390,
+          "contenido_pixels_over": 7390,
+          "remainder_pixels_over": 0
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -2278,6 +3753,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 259.59375,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              },
+              {
+                "x": 597.1875,
+                "y": 241.15625,
+                "w": 319.609375,
+                "h": 35
+              },
+              {
+                "x": 934.796875,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 259.59375,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-102": {
+                "x": 259.59375,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 179.265625
+              },
+              "HOD-103": {
+                "x": 259.59375,
+                "y": 644.9375,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-104.1": {
+                "x": 259.59375,
+                "y": 814.453125,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-104": {
+                "x": 597.1875,
+                "y": 284.15625,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "HOD-105": {
+                "x": 597.1875,
+                "y": 453.671875,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "HOD-106": {
+                "x": 597.1875,
+                "y": 623.1875,
+                "w": 319.609375,
+                "h": 179.265625
+              },
+              "HOD-107": {
+                "x": 934.796875,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-108": {
+                "x": 934.796875,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "HOD-109": {
+                "x": 934.796875,
+                "y": 623.1875,
+                "w": 319.59375,
+                "h": 157.515625
+              }
+            }
+          },
           "h1": {
             "x": 259.59375,
             "y": 83,
@@ -2324,7 +3883,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/lista-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/lista-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/lista-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.654,
         "pixels_over": 4518,
@@ -2361,6 +3920,7 @@
             "pixels_over": 4518
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             822,
@@ -2456,6 +4016,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 259.59375,
             "y": 83,
@@ -2497,7 +4061,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/board-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/board-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/board-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.482,
         "pixels_over": 1398,
@@ -2533,6 +4097,157 @@
             "pct_over_threshold": 0.724,
             "pixels_over": 1398
           }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+          "lane_heads": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 348.90625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": [
+                  14,
+                  349,
+                  376,
+                  384
+                ],
+                "pixels_over": 375
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1070.15625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1625,
+                  "w": 362,
+                  "h": 35
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "pixels_over": 375
+          },
+          "hod101_hod102_dependency_pills": {
+            "cards": {
+              "HOD-101": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 387.90625,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 387.90625,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": [
+                  14,
+                  388,
+                  376,
+                  544
+                ],
+                "pixels_over": 518
+              },
+              "HOD-102": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 555.96875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 555.96875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": [
+                  14,
+                  556,
+                  376,
+                  712
+                ],
+                "pixels_over": 505
+              }
+            },
+            "pixels_over": 1023
+          },
+          "hod104_zone": {
+            "card": "HOD-104",
+            "prototype_rect": {
+              "x": 14,
+              "y": 1109.15625,
+              "w": 362,
+              "h": 157.71875
+            },
+            "candidate_rect": {
+              "x": 14,
+              "y": 1109.15625,
+              "w": 362,
+              "h": 156.0625
+            },
+            "pixel_box": null,
+            "pixels_over": 0,
+            "prototype_height_px": 157.72,
+            "candidate_height_px": 156.06,
+            "delta_candidate_minus_prototype_px": -1.66,
+            "height_shortfall_px": 1.66
+          },
+          "hod105_hod106_cascade": {
+            "cards": {
+              "HOD-105": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1278.875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 1277.21875,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              "HOD-106": {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1446.9375,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "candidate_rect": {
+                  "x": 14,
+                  "y": 1445.28125,
+                  "w": 362,
+                  "h": 156.0625
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            },
+            "pixels_over": 0
+          },
+          "sum_pixels_over": 1398,
+          "contenido_pixels_over": 1398,
+          "remainder_pixels_over": 0
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -2646,6 +4361,90 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [
+              {
+                "x": 14,
+                "y": 348.90625,
+                "w": 362,
+                "h": 35
+              },
+              {
+                "x": 14,
+                "y": 1070.15625,
+                "w": 362,
+                "h": 35
+              },
+              {
+                "x": 14,
+                "y": 1623.34375,
+                "w": 362,
+                "h": 35
+              }
+            ],
+            "cards": {
+              "HOD-101": {
+                "x": 14,
+                "y": 387.90625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-102": {
+                "x": 14,
+                "y": 555.96875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-103": {
+                "x": 14,
+                "y": 724.03125,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-104.1": {
+                "x": 14,
+                "y": 892.09375,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-104": {
+                "x": 14,
+                "y": 1109.15625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-105": {
+                "x": 14,
+                "y": 1277.21875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-106": {
+                "x": 14,
+                "y": 1445.28125,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-107": {
+                "x": 14,
+                "y": 1662.34375,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-108": {
+                "x": 14,
+                "y": 1830.40625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "HOD-109": {
+                "x": 14,
+                "y": 1998.46875,
+                "w": 362,
+                "h": 156.0625
+              }
+            }
+          },
           "h1": {
             "x": 14,
             "y": 114.828125,
@@ -2692,7 +4491,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/lista-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb311-ixshx673/runs/run2/lista-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb311-gbjk39vx/runs/run2/lista-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.561,
         "pixels_over": 1628,
@@ -2729,6 +4528,7 @@
             "pixels_over": 1628
           }
         },
+        "element_slices": null,
         "outlier_bbox": {
           "bbox_region": [
             27,
@@ -2824,6 +4624,10 @@
           }
         },
         "candidate_landmarks": {
+          "elements": {
+            "lane_heads": [],
+            "cards": {}
+          },
           "h1": {
             "x": 14,
             "y": 114.828125,
@@ -2903,7 +4707,512 @@
         "verdict_run2": "REQUIERE_REVISION",
         "pct_delta": 0.0
       }
-    ]
+    ],
+    "board_element_slices_run1": {
+      "board-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+        "lane_heads": {
+          "rects": [
+            {
+              "prototype_rect": {
+                "x": 262.796875,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              "pixel_box": [
+                263,
+                241,
+                634,
+                276
+              ],
+              "pixels_over": 375
+            },
+            {
+              "prototype_rect": {
+                "x": 651.59375,
+                "y": 241.15625,
+                "w": 370.796875,
+                "h": 35
+              },
+              "pixel_box": [
+                652,
+                241,
+                1022,
+                276
+              ],
+              "pixels_over": 0
+            },
+            {
+              "prototype_rect": {
+                "x": 1040.390625,
+                "y": 241.15625,
+                "w": 370.8125,
+                "h": 35
+              },
+              "pixel_box": [
+                1040,
+                241,
+                1411,
+                276
+              ],
+              "pixels_over": 492
+            }
+          ],
+          "pixels_over": 867
+        },
+        "hod101_hod102_dependency_pills": {
+          "cards": {
+            "HOD-101": {
+              "prototype_rect": {
+                "x": 262.796875,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 262.796875,
+                "y": 284.15625,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                263,
+                284,
+                634,
+                442
+              ],
+              "pixels_over": 518
+            },
+            "HOD-102": {
+              "prototype_rect": {
+                "x": 262.796875,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 262.796875,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                263,
+                454,
+                634,
+                611
+              ],
+              "pixels_over": 505
+            }
+          },
+          "pixels_over": 1023
+        },
+        "hod104_zone": {
+          "card": "HOD-104",
+          "prototype_rect": {
+            "x": 651.59375,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 159.171875
+          },
+          "candidate_rect": {
+            "x": 651.59375,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "pixel_box": [
+            652,
+            284,
+            1022,
+            443
+          ],
+          "pixels_over": 967,
+          "prototype_height_px": 159.17,
+          "candidate_height_px": 157.52,
+          "delta_candidate_minus_prototype_px": -1.66,
+          "height_shortfall_px": 1.66
+        },
+        "hod105_hod106_cascade": {
+          "cards": {
+            "HOD-105": {
+              "prototype_rect": {
+                "x": 651.59375,
+                "y": 455.328125,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 651.59375,
+                "y": 453.671875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                652,
+                455,
+                1022,
+                613
+              ],
+              "pixels_over": 2420
+            },
+            "HOD-106": {
+              "prototype_rect": {
+                "x": 651.59375,
+                "y": 624.84375,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 651.59375,
+                "y": 623.1875,
+                "w": 370.796875,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                652,
+                625,
+                1022,
+                782
+              ],
+              "pixels_over": 2920
+            }
+          },
+          "pixels_over": 5340
+        },
+        "sum_pixels_over": 8197,
+        "contenido_pixels_over": 8310,
+        "remainder_pixels_over": 113
+      },
+      "board-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+        "lane_heads": {
+          "rects": [
+            {
+              "prototype_rect": {
+                "x": 259.59375,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              },
+              "pixel_box": [
+                260,
+                241,
+                579,
+                276
+              ],
+              "pixels_over": 375
+            },
+            {
+              "prototype_rect": {
+                "x": 597.1875,
+                "y": 241.15625,
+                "w": 319.609375,
+                "h": 35
+              },
+              "pixel_box": [
+                597,
+                241,
+                917,
+                276
+              ],
+              "pixels_over": 0
+            },
+            {
+              "prototype_rect": {
+                "x": 934.796875,
+                "y": 241.15625,
+                "w": 319.59375,
+                "h": 35
+              },
+              "pixel_box": [
+                935,
+                241,
+                1254,
+                276
+              ],
+              "pixels_over": 492
+            }
+          ],
+          "pixels_over": 867
+        },
+        "hod101_hod102_dependency_pills": {
+          "cards": {
+            "HOD-101": {
+              "prototype_rect": {
+                "x": 259.59375,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 259.59375,
+                "y": 284.15625,
+                "w": 319.59375,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                260,
+                284,
+                579,
+                442
+              ],
+              "pixels_over": 518
+            },
+            "HOD-102": {
+              "prototype_rect": {
+                "x": 259.59375,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 179.265625
+              },
+              "candidate_rect": {
+                "x": 259.59375,
+                "y": 453.671875,
+                "w": 319.59375,
+                "h": 179.265625
+              },
+              "pixel_box": [
+                260,
+                454,
+                579,
+                633
+              ],
+              "pixels_over": 505
+            }
+          },
+          "pixels_over": 1023
+        },
+        "hod104_zone": {
+          "card": "HOD-104",
+          "prototype_rect": {
+            "x": 597.1875,
+            "y": 284.15625,
+            "w": 319.609375,
+            "h": 159.171875
+          },
+          "candidate_rect": {
+            "x": 597.1875,
+            "y": 284.15625,
+            "w": 319.609375,
+            "h": 157.515625
+          },
+          "pixel_box": [
+            597,
+            284,
+            917,
+            443
+          ],
+          "pixels_over": 967,
+          "prototype_height_px": 159.17,
+          "candidate_height_px": 157.52,
+          "delta_candidate_minus_prototype_px": -1.66,
+          "height_shortfall_px": 1.66
+        },
+        "hod105_hod106_cascade": {
+          "cards": {
+            "HOD-105": {
+              "prototype_rect": {
+                "x": 597.1875,
+                "y": 455.328125,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "candidate_rect": {
+                "x": 597.1875,
+                "y": 453.671875,
+                "w": 319.609375,
+                "h": 157.515625
+              },
+              "pixel_box": [
+                597,
+                455,
+                917,
+                613
+              ],
+              "pixels_over": 2423
+            },
+            "HOD-106": {
+              "prototype_rect": {
+                "x": 597.1875,
+                "y": 624.84375,
+                "w": 319.609375,
+                "h": 179.265625
+              },
+              "candidate_rect": {
+                "x": 597.1875,
+                "y": 623.1875,
+                "w": 319.609375,
+                "h": 179.265625
+              },
+              "pixel_box": [
+                597,
+                625,
+                917,
+                720
+              ],
+              "pixels_over": 2110
+            }
+          },
+          "pixels_over": 4533
+        },
+        "sum_pixels_over": 7390,
+        "contenido_pixels_over": 7390,
+        "remainder_pixels_over": 0
+      },
+      "board-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region; groups are disjoint",
+        "lane_heads": {
+          "rects": [
+            {
+              "prototype_rect": {
+                "x": 14,
+                "y": 348.90625,
+                "w": 362,
+                "h": 35
+              },
+              "pixel_box": [
+                14,
+                349,
+                376,
+                384
+              ],
+              "pixels_over": 375
+            },
+            {
+              "prototype_rect": {
+                "x": 14,
+                "y": 1070.15625,
+                "w": 362,
+                "h": 35
+              },
+              "pixel_box": null,
+              "pixels_over": 0
+            },
+            {
+              "prototype_rect": {
+                "x": 14,
+                "y": 1625,
+                "w": 362,
+                "h": 35
+              },
+              "pixel_box": null,
+              "pixels_over": 0
+            }
+          ],
+          "pixels_over": 375
+        },
+        "hod101_hod102_dependency_pills": {
+          "cards": {
+            "HOD-101": {
+              "prototype_rect": {
+                "x": 14,
+                "y": 387.90625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "candidate_rect": {
+                "x": 14,
+                "y": 387.90625,
+                "w": 362,
+                "h": 156.0625
+              },
+              "pixel_box": [
+                14,
+                388,
+                376,
+                544
+              ],
+              "pixels_over": 518
+            },
+            "HOD-102": {
+              "prototype_rect": {
+                "x": 14,
+                "y": 555.96875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "candidate_rect": {
+                "x": 14,
+                "y": 555.96875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "pixel_box": [
+                14,
+                556,
+                376,
+                712
+              ],
+              "pixels_over": 505
+            }
+          },
+          "pixels_over": 1023
+        },
+        "hod104_zone": {
+          "card": "HOD-104",
+          "prototype_rect": {
+            "x": 14,
+            "y": 1109.15625,
+            "w": 362,
+            "h": 157.71875
+          },
+          "candidate_rect": {
+            "x": 14,
+            "y": 1109.15625,
+            "w": 362,
+            "h": 156.0625
+          },
+          "pixel_box": null,
+          "pixels_over": 0,
+          "prototype_height_px": 157.72,
+          "candidate_height_px": 156.06,
+          "delta_candidate_minus_prototype_px": -1.66,
+          "height_shortfall_px": 1.66
+        },
+        "hod105_hod106_cascade": {
+          "cards": {
+            "HOD-105": {
+              "prototype_rect": {
+                "x": 14,
+                "y": 1278.875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "candidate_rect": {
+                "x": 14,
+                "y": 1277.21875,
+                "w": 362,
+                "h": 156.0625
+              },
+              "pixel_box": null,
+              "pixels_over": 0
+            },
+            "HOD-106": {
+              "prototype_rect": {
+                "x": 14,
+                "y": 1446.9375,
+                "w": 362,
+                "h": 156.0625
+              },
+              "candidate_rect": {
+                "x": 14,
+                "y": 1445.28125,
+                "w": 362,
+                "h": 156.0625
+              },
+              "pixel_box": null,
+              "pixels_over": 0
+            }
+          },
+          "pixels_over": 0
+        },
+        "sum_pixels_over": 1398,
+        "contenido_pixels_over": 1398,
+        "remainder_pixels_over": 0
+      }
+    }
   },
   "funcional": {
     "cli_after_restart_run1": {
@@ -6969,17 +9278,17 @@
     "Flujo is declared (dependency view arrives with R9-09), Multiproyecto with R9-06 and Vistas (saved queries) with R9-05; the buttons open a notice naming their task instead of a simulated surface.",
     "Status names follow the Rust configuration (Pendiente/En curso/Terminada), not the prototype hardcoded Por hacer/En curso/Hecho: AC3 forbids losing configured states. The glyph difference is measured in the lane heads and list state cells.",
     "Cross-project dependencies (HOD-101 waits on ND-101, HOD-102 on PK-101 in the seed fiction) are not imported into the candidate store (seed NOT_IMPORTED scope, HDB-308), so the orange Espera a ... pill is absent on those two cards; in-store dependencies do render their warning (HOD-103 Falta respuesta, HOD-104.1 Espera a HOD-101).",
-    "No proposals list endpoint exists yet (arrives with R9-20) and claims are not in the task list payload: HOD-104 shows no Revision pill and no claim lock, so its card is 1.66px shorter than the prototype's (button pill) and the En curso lane below it shifts up. Board at 1280x720 therefore exceeds the 1% pixel budget on that cascade alone; see README per-case table. Independent review requested (AC5).",
+    "Absent Revision pill is absent data: there is no proposals list endpoint yet (arrives with R9-20) and the HDB-308 seed does not import proposals, so HOD-104 shows no Revision button. The claim lock is NOT absent data: HOD-104's claim IS in the store (the seed imports it via the CLI) and the product exposes holder and generation via GET /api/tasks/{id}/eligibility; what is missing is the wiring (the task list payload carries no claim and TaskCard paints no lock), tracked as HDB-336. HOD-104's card is therefore 1.66px shorter than the prototype's and the En curso lane below it shifts up; board at 1280x720 exceeds the 1% pixel budget on that cascade (see element_slices). For AC5, this bounded exception also covers the 'no missing controls' clause for the absent Revision button, limited to board at 1280x720 and, by extension, to the other board sizes where the same cause applies; no controls are clipped in any of the six cases. Independent review accepted this exception bounded to board at 1280x720 (AC5).",
     "The subtask seed key HOD-116 is allocated the dotted Rust id HOD-104.1 by the seed map; the id glyphs differ from the prototype flat numbering.",
     "The accessible Move trigger rests out of flow over the tile edge and is revealed on hover, keyboard focus or while its panel is open (the prototype surface has no persistent Move button); it stays in the tab order with its Moves ... aria-label in board and list (journeys prove the keyboard path).",
     "Classic-only toolbar controls (text search field, density toggle, milestone-lane switch) are not part of the Studio surface: filters and the Ready toggle stay available in the tabs row/panel, density is inherited from the classic preference, and text search lives in the R9-03 topbar plus URL filters.",
     "Real screen-reader run NOT_RUN (no SR in environment); keyboard, focus and ARIA-tree evidence is automated via Playwright."
   ],
   "verdict": "FAIL",
-  "verdict_detail": "collection diverges from Studio or a journey failed; see visual cases, journeys and exceptions (board-1280 cascade is traced to absent proposals/claims data, R9-20 scope)",
+  "verdict_detail": "collection diverges from Studio or a journey failed; see visual cases, journeys and exceptions (board-1280 excess decomposed in element_slices: configured lane-head names, absent cross-project dependency pills, absent Revision pill as absent proposals data with R9-20 scope, and the unwired claim lock tracked as HDB-336)",
   "harness_integrity": {
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "e0d04a256ecd11087d46d3a548e75454a144543d812ac1177d4675299e00f95b"
+  "receipt_sha256": "77b67a8f4cd4d6b3b28773eed7d4d1d156c49e65aab9f9cb5299c5f4f4c8adf4"
 }

@@ -1,13 +1,17 @@
 # HDB-311 — Superficie de colección y tarjeta compartida (R9-04)
 
-**Veredicto de producto: FAIL por un caso (tablero a 1280×720, 1,070 % frente al ≤1 % de AC5).**
+**Veredicto de producto: FAIL numérico por un caso (tablero a 1280×720,
+1,070 % frente al ≤1 % de AC5), aceptado por la revisión independiente
+como APTO CON EXCEPCIÓN AC5 JUSTIFICADA acotada a ese caso.**
 **Integridad del arnés: PASS** (referencias verificadas, semilla/CLI sin
 discrepancias, dos corridas idénticas, recorridos ejecutados y negativos
-detectados). El exceso del caso 1280 está trazado hasta datos que el
-candidato aún no tiene (propuestas y reservas de coordinación; ver
-«Excepciones») y se somete a revisión independiente, como pide AC5. Los
-otros cinco casos cumplen AC5 y las tres primeras bandas (cabecera,
-pestañas y resumen) miden 0,000 % en los seis casos.
+detectados). El exceso del caso 1280 está descompuesto por elemento en
+el recibo (`element_slices`): nombres de estado configurados, píldoras
+de dependencias entre proyectos ausentes como datos, píldora
+«Revisión» ausente como dato de propuestas (R9-20) y candado de reserva
+no cableado (HDB-336; ver «Excepciones»). Los otros cinco casos cumplen
+AC5 y las tres primeras bandas (cabecera, pestañas y resumen) miden
+0,000 % en los seis casos.
 
 ## Qué se entrega (parches `0021` a `0030` sobre `src/web`)
 
@@ -55,6 +59,13 @@ teclado (Tab/Enter/flechas) y ratón (arrastre) con relectura CLI
   del kit en la región (0,000 % en los seis casos,
   `visual.same_rasterizer_kit_vs_local`): el rasterizador no explica
   ningún residuo.
+- Descomposición por elemento (solo tablero): el *slicer* del runner
+  recorta la máscara de píxeles por los rects DOM del prototipo ya
+  registrados (cabecera de cada columna, tarjetas HOD-101/HOD-102, zona
+  HOD-104 y cascada HOD-105/HOD-106), persiste los conteos y el delta
+  de altura de HOD-104 en `element_slices` de cada caso (y en
+  `visual.board_element_slices_run1`) y los reconcilia con la banda de
+  contenido (`sum_pixels_over` + `remainder_pixels_over`).
 - Bordes: rects DOM candidato frente a prototipo local (tolerancia
   ≤4 px CSS, ≤6 px en móvil). Planos: medianas RGB en puntos derivados
   de los rects (tolerancia ±5 por canal).
@@ -76,23 +87,43 @@ Porcentaje calculado por código en cada caso (`visual.run1[].bands`, en
 Bordes: `edge_max_delta = 0,0` px en los seis casos (todas las marcas —
 título, pestaña Tablero, botón «Seleccionar visibles», cabecera de
 columna, primera tarjeta/fila— coinciden a la centésima). Planos:
-`flat_max_delta = 0` en los seis casos. Sin controles ausentes o
-recortados en la región (recorrido móvil: columnas apiladas a x=14,
-ancho 362 px, «Nueva tarea» dentro del viewport y sin scroll horizontal).
+`flat_max_delta = 0` en los seis casos. Sin controles recortados en
+ninguno de los seis casos (recorrido móvil: columnas apiladas a x=14,
+ancho 362 px, «Nueva tarea» dentro del viewport y sin scroll
+horizontal); los únicos controles ausentes son los cubiertos por las
+excepciones 4 y 5, mapeados a AC5 más abajo.
 
-El residuo del tablero vive solo en la banda de contenido y se descompone
-medido (1280×720, 7 390 px): cabeceras de columna 867 px (nombres de
-estado configurados «Pendiente»/«Terminada» frente a los fijos del
-prototipo), tarjetas HOD-101/HOD-102 1 023 px (píldoras «Espera a
-ND-101»/«Espera a PK-101» ausentes: dependencias entre proyectos no
-importadas a la tienda, alcance de la semilla HDB-308), tarjeta HOD-104
-967 px y cascada de desplazamiento de HOD-105/HOD-106 4 533 px. La
-causa de la cascada: sin endpoint de lista de propuestas (llega con
-R9-20) ni reservas en el payload de lista, HOD-104 no muestra la píldora
-«Revisión» (botón, 24,68 px) ni el candado de reserva; su tarjeta mide
-1,66 px menos que la del prototipo y todo lo que sigue en la columna
-«En curso» se dibuja 1,66 px arriba. A 1440×900 el mismo residuo
-absoluto diluye al 0,820 % y cumple.
+El residuo del tablero vive solo en la banda de contenido y su
+descomposición está persistida por código en el recibo
+(`element_slices`). En 1280×720 suma exactamente el exceso de la banda:
+
+| Grupo a 1280×720 | Píxeles |
+| --- | ---: |
+| Cabeceras de columna (3) | 867 |
+| Tarjetas HOD-101/HOD-102 (píldoras de dependencias ausentes) | 1 023 (518 + 505) |
+| Zona HOD-104 | 967 |
+| Cascada HOD-105/HOD-106 | 4 533 (2 423 + 2 110) |
+| **Total** | **7 390 = banda de contenido** |
+
+Las cabeceras son los nombres de estado configurados
+«Pendiente»/«Terminada» frente a los fijos del prototipo; las píldoras
+«Espera a ND-101»/«Espera a PK-101» son dependencias entre proyectos no
+importadas a la tienda (alcance de la semilla HDB-308). La causa de la
+cascada: la píldora «Revisión» de HOD-104 es un dato ausente (sin
+endpoint de lista de propuestas, que llega con R9-20, y sin propuestas
+en la semilla HDB-308) y el candado de reserva no está cableado (el
+claim de HOD-104 sí está en la tienda —la semilla lo importa por
+CLI— y el producto expone titular y generación vía
+`GET /api/tasks/{id}/eligibility`; falta el cableado: el payload de
+lista no trae claim y `TaskCard` no pinta el candado; seguimiento
+HDB-336). Su tarjeta mide 1,66 px menos que la del prototipo en
+escritorio (157,52 frente a 159,17 px; delta persistido en el recibo) y
+todo lo que sigue en la columna «En curso» se dibuja 1,66 px arriba.
+A 1440×900 los mismos grupos suman 8 197 px de los 8 310 de contenido
+(resto: 113 px en la tarjeta de la subtarea HOD-116/HOD-104.1) y el
+porcentaje diluye al 0,820 %; en móvil solo entran en el primer
+viewport la primera cabecera y las tarjetas HOD-101/HOD-102
+(375 + 1 023 = 1 398 px).
 
 ## Recorridos (reales, con relectura CLI)
 
@@ -138,10 +169,22 @@ la evidencia temporal) PASS.
    alcance de semilla de HDB-308): faltan las píldoras «Espera a …» de
    HOD-101 y HOD-102. Las dependencias dentro de la tienda sí avisan
    («Falta respuesta» en HOD-103, «Espera a HOD-101» en HOD-104.1).
-5. **Propuestas y reservas**: sin endpoint de lista de propuestas (R9-20)
-   y sin reservas en el payload, HOD-104 no muestra «Revisión» ni el
-   candado; su tarjeta es 1,66 px más baja y desplaza el resto de la
-   columna «En curso». Es la causa del 1,070 % a 1280×720.
+5. **Propuestas (dato ausente) y candado de reserva (cableado pendiente)**:
+   la píldora «Revisión» es un dato ausente: sin endpoint de lista de
+   propuestas (llega con R9-20) y sin propuestas en la semilla de
+   HDB-308, HOD-104 no muestra el botón «Revisión». El candado de
+   reserva NO es un dato ausente de R9-20: el claim de HOD-104 sí está
+   en la tienda (la semilla lo importa por CLI) y el producto expone
+   titular y generación vía `GET /api/tasks/{id}/eligibility`; falta
+   el cableado (el payload de lista no trae claim y `TaskCard` no
+   pinta el candado). Seguimiento: HDB-336. Su tarjeta es 1,66 px más
+   baja y desplaza el resto de la columna «En curso». Es la causa del
+   1,070 % a 1280×720. **Mapeo a AC5 («sin controles ausentes»):** el
+   botón «Revisión» ausente queda cubierto explícitamente por esta
+   misma excepción, acotada al tablero a 1280×720 y, por extensión, a
+   los demás tamaños de tablero donde aplica la misma causa (1440×900
+   y 390×844, donde el presupuesto sí cumple). Sin controles recortados
+   en los seis casos (verificado).
 6. **ID de subtarea**: la clave de semilla HOD-116 se asigna como
    HOD-104.1 (esquema Rust con puntos, vía el mapa de semilla); los
    glifos del ID difieren de la numeración plana del prototipo.
@@ -160,11 +203,13 @@ la evidencia temporal) PASS.
 
 ## Riesgos
 
-- El veredicto de producto es FAIL solo por el caso 1280×720 (1,070 %):
-  si la revisión independiente acepta la excepción 5 (datos de
-  propuestas/reservas de tareas posteriores), el resto cumple AC5 con
-  margen (peor caso restante: 0,820 %). Si no, el trabajo restante es
-  de datos (endpoint de propuestas/reservas en lista), no de presentación.
+- El veredicto numérico es FAIL solo por el caso 1280×720 (1,070 %): la
+  revisión independiente lo aceptó como APTO CON EXCEPCIÓN AC5
+  JUSTIFICADA acotada a ese caso, con las correcciones de evidencia de
+  este recibo; el resto cumple AC5 con margen (peor caso restante:
+  0,820 %). El trabajo restante no es de presentación: son datos de
+  propuestas (endpoint de lista, R9-20, para la píldora «Revisión») y
+  el cableado del claim ya almacenado (HDB-336, para el candado).
 - El botón «Move» revelado al enfocar/hover es una decisión de paridad
   con el prototipo: un revisor puede preferir un control siempre visible
   asumiendo su coste en píxeles (medido: ~0,3 pp en escritorio).
