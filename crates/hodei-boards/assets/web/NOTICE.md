@@ -560,19 +560,25 @@ estilos viven en `src/web/styles/studio-topbar.css` y
 prototipo del kit externo R9 y Rust conserva la autoridad de datos y
 permisos.
 
-Con la serie `0001..0039`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0041`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 516 220 | `81084812126c66ea60db79c5c157c863fbd7f407e80e9f57285d41a9e11fc575` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 516 340 | `f665aa53e47454ed04eb46a82b25a149d12797718db3561d1a347cbf6923863a` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 448 600 | `04842eee84fdd085fa0ef54b40b7524288d8343497cb58fb87f2ef8e20ce8b17` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 139 965 bytes sobre la referencia fijada (7 516 220 frente a
-7 376 255), correspondientes a la serie completa `0001..0039`; el CSS
+El JS crece 140 085 bytes sobre la referencia fijada (7 516 340 frente a
+7 376 255), correspondientes a la serie completa `0001..0041`; el CSS
 crece 4 211 bytes sobre la serie de HDB-314 (448 600 frente a 444 389)
-por `studio-topbar.css` y `studio-search.css`.
+por `studio-topbar.css` y `studio-search.css`. Los parches `0040` y
+`0041` (correcciones del dictamen goldfish, sin renumerar la serie) no
+cambian el CSS: `0040` devuelve el foco al `main` de la página al
+cerrar la hoja sin opener usable (aperturas por enlace profundo o
+resultado de otro proyecto, donde el opener registrado es `body`), y
+`0041` incluye el motivo «sin revisión global disponible» en el nombre
+accesible de deshacer y rehacer, no solo en el `title`.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

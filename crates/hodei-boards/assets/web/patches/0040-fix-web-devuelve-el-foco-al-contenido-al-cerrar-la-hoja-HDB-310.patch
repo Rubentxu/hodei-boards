@@ -1,0 +1,42 @@
+From 8bec479a49fac799d33640ea1b8c3c7348fa7330 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:12:55 +0100
+Subject: [PATCH 1/2] fix(web): devuelve el foco al contenido al cerrar la hoja
+ sin opener (HDB-310)
+
+Con la tarea abierta desde un enlace profundo o un resultado de otro
+proyecto, el opener registrado es body y enfocar body dejaba el foco
+perdido al cerrar con Escape. Sin opener usable, el foco vuelve al main
+de la pagina. (HDB-310)
+---
+ src/web/components/Layout.tsx | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
+index 9a9ec92..15f57af 100644
+--- a/src/web/components/Layout.tsx
++++ b/src/web/components/Layout.tsx
+@@ -43,9 +43,18 @@ export function TaskPageLayer({ presentation, children }: { presentation: TaskPr
+ 	});
+ 	useEffect(
+ 		() => () => {
+-			if (returnFocus.opener?.isConnected) returnFocus.opener.focus();
++			// A task opened without a pointer or keyboard opener (a deep link, a search result in
++			// another project) leaves <body> as the recorded opener: focusing it is a no-op that
++			// strands keyboard focus there, so it counts as no opener and focus falls to the page.
++			const opener = returnFocus.opener;
++			if (opener && opener !== document.body && opener.isConnected) opener.focus();
+ 			// Answering the last open question removes the opener from Needs feedback.
+-			else if (returnFocus.page?.isConnected) returnFocus.page.focus({ preventScroll: true });
++			else {
++				const page = returnFocus.page?.isConnected
++					? returnFocus.page
++					: document.querySelector<HTMLElement>("main");
++				page?.focus({ preventScroll: true });
++			}
+ 		},
+ 		[returnFocus],
+ 	);
+-- 
+2.56.1
+

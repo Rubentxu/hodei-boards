@@ -1,0 +1,38 @@
+From d10e266a1400145a41533cdbe5566d670cec2eee Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:12:55 +0100
+Subject: [PATCH 2/2] fix(web): nombra el motivo en los aria-label de deshacer
+ y rehacer (HDB-310)
+
+El nombre accesible de ambos botones incluye que no hay revision
+global disponible (sin pila de deshacer en Rust), no solo el title.
+(HDB-310)
+---
+ src/web/components/StudioTopBar.tsx | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/components/StudioTopBar.tsx b/src/web/components/StudioTopBar.tsx
+index a220e01..b50fd53 100644
+--- a/src/web/components/StudioTopBar.tsx
++++ b/src/web/components/StudioTopBar.tsx
+@@ -126,7 +126,7 @@ export default function StudioTopBar({ onOpenMenu, menuButtonRef }: StudioTopBar
+ 				<button
+ 					type="button"
+ 					disabled
+-					aria-label="Deshacer"
++					aria-label="Deshacer (sin revisión global disponible)"
+ 					title="Deshacer: sin revisión global disponible"
+ 					data-testid="studio-history-undo"
+ 					className="studio-topbar-flat"
+@@ -136,7 +136,7 @@ export default function StudioTopBar({ onOpenMenu, menuButtonRef }: StudioTopBar
+ 				<button
+ 					type="button"
+ 					disabled
+-					aria-label="Rehacer"
++					aria-label="Rehacer (sin revisión global disponible)"
+ 					title="Rehacer: sin revisión global disponible"
+ 					data-testid="studio-history-redo"
+ 					className="studio-topbar-flat"
+-- 
+2.56.1
+
