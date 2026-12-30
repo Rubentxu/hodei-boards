@@ -1,0 +1,1751 @@
+{
+  "visual_rows": 363,
+  "unique_references": 138,
+  "r9_25_rows": 12,
+  "sha256sums_entries": 179,
+  "entries": [
+    {
+      "reference": "referencia/estados/alta-1280.png",
+      "sha256": "3d5c728726de9202fc63451766a4eefc076d259de49707f700ed2fa77b8e43a5",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/alta-1440.png",
+      "sha256": "ddd2dc756057d8129130a292f3269fed525a86be6d410dfd0560de25bb045082",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/alta-390.png",
+      "sha256": "dc1b2e1767c05e30788127fe5b596b6520ed6fc0d7b2d197aa0194902e7f3d93",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/api-1280.png",
+      "sha256": "fc7ee13744af48fdf41a19ba41e9e2e606b32f8e73cb943510f38b05a1663e4f",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/api-1440.png",
+      "sha256": "7cab8952e648ec3e501d4dc088a13a043137171a6c9fe70149601663dbfdc9eb",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/api-390.png",
+      "sha256": "5a064f9d3202159be5e36ee741f8d0cbcbc5875c2f9cc91afc1eefb1ebe5eacd",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/asignar-1280.png",
+      "sha256": "9b523f92ef65e057538769d407a9095dea94553bfc574487a2f857883c95a96c",
+      "row_count": 2,
+      "cases": [
+        "R9-15",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/asignar-1440.png",
+      "sha256": "8273cbf656d7682227ddc520fc2b0a6cddd7411397ff57c4d308dbf64f36ceb6",
+      "row_count": 2,
+      "cases": [
+        "R9-15",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/asignar-390.png",
+      "sha256": "82ee064181e72564f1f62e0f48c403f25a37dc4e780d99c72a2a0a705b5eda2e",
+      "row_count": 2,
+      "cases": [
+        "R9-15",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/catalogo-1280.png",
+      "sha256": "3c613be47a1910cfaef23d26e89da170d6dc94309dad94b971a76de5a9deeb3a",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/catalogo-1440.png",
+      "sha256": "2efda51fcf1608caf4b8031abf75dda003f58dc57b7e56dd5fa056cee8544311",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/catalogo-390.png",
+      "sha256": "ceb475a01bf7913bca14a0e88e5a04d4865d8e3679bb2ec7429d705c087a1c22",
+      "row_count": 2,
+      "cases": [
+        "R9-18",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/compacto-1280.png",
+      "sha256": "d7b3f8bbce9de851e0d0babc14cffa511198ca30590719f063314da97c8cd831",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/compacto-1440.png",
+      "sha256": "db2d0d4eb3ab96dc7d91c0d38597ef634a3cf8ba3b9fb1344567b24581222970",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/compacto-390.png",
+      "sha256": "c3e7699245536d0c55aa495d3af2b984045505f202649c217c17065e531b0583",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/consola-1280.png",
+      "sha256": "1c2461a27fb41daab0c02fcbf143cc1a284980dfb9843454947ef0e9ffe94c43",
+      "row_count": 2,
+      "cases": [
+        "R9-19",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/consola-1440.png",
+      "sha256": "3184df85d5a8ed3091839a9ec715cf360a1cf535447f1ff3fae2921c68419715",
+      "row_count": 2,
+      "cases": [
+        "R9-19",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/consola-390.png",
+      "sha256": "741c35fe70aa7314a0723b57ea52f37e45f6d6eeae4d98796db390c730d8f4eb",
+      "row_count": 2,
+      "cases": [
+        "R9-19",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/diagnostico-1280.png",
+      "sha256": "33b2bd5009694313201c41d25dc8a1651bbf8409fc9afa02ab61ba10b6df74f0",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/diagnostico-1440.png",
+      "sha256": "cd12065ee2052274aa1656f4062506b4eec9985a58a3b15f841ea9aa2f71e284",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/diagnostico-390.png",
+      "sha256": "d79d5bc487506efc346b3116788969995653d5d732cb58b58493d5688ef7dc4e",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/editar-1280.png",
+      "sha256": "db733358defbfa258ee10fb9bf5b7696e57ee5c16d35bfe49f578f4ee975d384",
+      "row_count": 2,
+      "cases": [
+        "R9-13",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/editar-1440.png",
+      "sha256": "a47032cb8f5cbc1467a09cbfb72fd0fe94eb3e19b6c764c5622cf61f00dc9370",
+      "row_count": 2,
+      "cases": [
+        "R9-13",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/editar-390.png",
+      "sha256": "f9b37d62b89aa69366f22aed38908c730cbd4791bbaefdde4f72ebe186029163",
+      "row_count": 2,
+      "cases": [
+        "R9-13",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/entrega-1280.png",
+      "sha256": "da25b156ce7f5e533ee5d1259d58c473e8529667b0ed7c89152531bada82e708",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/entrega-1440.png",
+      "sha256": "ac127ac45a05aad7acb6d250f225993f95404d6101b709f6513caf8063dde852",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/entrega-390.png",
+      "sha256": "38feca577fb20ffc5b996fd5c1fba1a9c372fed5a7917431504e863b3e42a086",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/importar-1280.png",
+      "sha256": "b55fa1cb8c0697aed8059103a9bb62ec2b696288958dcfffb43ab6880ddada6d",
+      "row_count": 2,
+      "cases": [
+        "R9-12",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/importar-1440.png",
+      "sha256": "45cce801f3da936cab6fccea4fc3f857a91b69c995a2d85f6dfc1c4a4961a212",
+      "row_count": 2,
+      "cases": [
+        "R9-12",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/importar-390.png",
+      "sha256": "8bc5839aca8056d9e0a3e708f6e0c3453211897ba3ccd931cd98cb957cf01e07",
+      "row_count": 2,
+      "cases": [
+        "R9-12",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/oscuro-1280.png",
+      "sha256": "f7b9e9b4c95b67e8374385586646d0f34696f336a78e5414422016e7ffd97ff0",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/oscuro-1440.png",
+      "sha256": "1fd5a64c0c97693d2461e7cfd7cdabc97d475cec3f11c2ca08c5e0abc7148b00",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/oscuro-390.png",
+      "sha256": "c2a5ea4f6f8823536cdabb5cf372374bab3863f774524c033162f45a356f1d19",
+      "row_count": 2,
+      "cases": [
+        "R9-25",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/responder-1280.png",
+      "sha256": "531b2e9535b10658790aff93c97542af91be908e31b1d104e27ca370564441fd",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/responder-1440.png",
+      "sha256": "8db1a40f6aa22c20a4b1aae1bd03f6a27624e1e9d9707d78d63bc94cd0e7bc12",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/responder-390.png",
+      "sha256": "5c96913d9f98b93ed07e737e24828e5749c106b6d25ca83066945ce93e282656",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sesion-1280.png",
+      "sha256": "e5b6b07e77bce2bdee4f6300aeab8963193422c6591d19acb3fed8b9da657ab8",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sesion-1440.png",
+      "sha256": "21f100e5867756f90e9147d3cb77d7915e0d61599e51a8b1f31eaec4a7e29dd7",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sesion-390.png",
+      "sha256": "b8bb571b906c5e44a37bcbbaef4c782366e97adcf27333d3cc2f44ed21d061a7",
+      "row_count": 2,
+      "cases": [
+        "R9-23",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/simular-1280.png",
+      "sha256": "d019b693cf902baa9406cc324da7f2c7fe33a7054a750db3c6b84efeb04616ec",
+      "row_count": 2,
+      "cases": [
+        "R9-21",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/simular-1440.png",
+      "sha256": "644acd6225767372182708964737f6aef3bf853d4d9f928b651c2ce1f2499320",
+      "row_count": 2,
+      "cases": [
+        "R9-21",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/simular-390.png",
+      "sha256": "9a989bc541e26cb1c298521ae9b5e7f38174fc0e162b31ba05bf3268e7fe2b2c",
+      "row_count": 2,
+      "cases": [
+        "R9-21",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sustituir-1280.png",
+      "sha256": "63d2e30e0f41fa076cb2dadaef5f0703bd9a9f29858aad6ff8800587180b7c3f",
+      "row_count": 2,
+      "cases": [
+        "R9-14",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sustituir-1440.png",
+      "sha256": "c51b10548e9910d273612ccb3c9738221053d072c57607a36d4e5f6a4e7eb7dd",
+      "row_count": 2,
+      "cases": [
+        "R9-14",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/estados/sustituir-390.png",
+      "sha256": "b3729b77b97dd55b3ba327ee8c8c9329a3a208384f679919f25013a8587cc934",
+      "row_count": 2,
+      "cases": [
+        "R9-14",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/adr-1280.png",
+      "sha256": "1ff36ab16b86c035921dd2c2f2003ed8b64b7b992479f4a3f38980fc6c65cec8",
+      "row_count": 3,
+      "cases": [
+        "R9-14",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/adr-1440.png",
+      "sha256": "5843882b0005e675a919e8dde6c71f279738d566708e24b2163e99c4cf7a7d01",
+      "row_count": 3,
+      "cases": [
+        "R9-14",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/adr-390.png",
+      "sha256": "3cd7ea4cbce6965fff114343b8ea94100b845cb1e66711fb9b93178658469fce",
+      "row_count": 3,
+      "cases": [
+        "R9-14",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/agents-1280.png",
+      "sha256": "f478cd5ffaf962632c52f710a66d4cf0d2576eb7a0ce6cd0faa03b266d67e465",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/agents-1440.png",
+      "sha256": "823c1bc8b8a858a6962553008d20f9a296f44480953bbe55443952f1f873657b",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/agents-390.png",
+      "sha256": "b5ac8340d4c9c60bf1b152d7049b01817d1fb72f516c70b2b1840376622f7538",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/archive-1280.png",
+      "sha256": "11c35e065f4ae806549f28bc4e2dae40f8e37a6f85b5d76e79a5ec50425e8b81",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/archive-1440.png",
+      "sha256": "43911da69314c3c5abf2ab6d0f34dc9a66989cb9ab82798f21144e7759bf8cd3",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/archive-390.png",
+      "sha256": "59b05d391214a698ea8d7d98815ec6ce7f26c6eaacf698f25f64bec80d7c2f48",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/board-1280.png",
+      "sha256": "29fa90ce58fe5ece6ebd7b6b2d060ce85747b5ff5e855870b4c4301cd46752b3",
+      "row_count": 6,
+      "cases": [
+        "R9-01",
+        "R9-02",
+        "R9-03",
+        "R9-04",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/board-1440.png",
+      "sha256": "e2596e8f15d83e78de47bed8841f4221acdf449a414ad48bdae70397b4d0676a",
+      "row_count": 6,
+      "cases": [
+        "R9-01",
+        "R9-02",
+        "R9-03",
+        "R9-04",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/board-390.png",
+      "sha256": "5213bc367cf04c1d10896cf87860308c8bec9309f7dbceb3a853f027f4e833b9",
+      "row_count": 6,
+      "cases": [
+        "R9-01",
+        "R9-02",
+        "R9-03",
+        "R9-04",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/buscar-1280.png",
+      "sha256": "e879d75cd48b1aea1223f04674be784cc0e373a5f1fda0de1e7bda262667a88b",
+      "row_count": 3,
+      "cases": [
+        "R9-03",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/buscar-1440.png",
+      "sha256": "531acbc119cec0bd038518e899d1e9a7128eec3007434c5bfeccd88c26a31b26",
+      "row_count": 3,
+      "cases": [
+        "R9-03",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/buscar-390.png",
+      "sha256": "f57409b23c3108f01dcfae5c8f783106e0457a7984e6a7373b4e00f7ec4414d8",
+      "row_count": 3,
+      "cases": [
+        "R9-03",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/conversacion-1280.png",
+      "sha256": "d321fddbcebebcc44c7a70cc7eaa91786dfdc5a437ac5872a150445a22d09e32",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/conversacion-1440.png",
+      "sha256": "4b442a7af92a7cb14aa8e3743ad97be187fa888e022bc0be745207a934d4ee04",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/conversacion-390.png",
+      "sha256": "6f7c435b11b60cd46a54214c7bb259705a87e722052048afcd61bb976d7ccc3c",
+      "row_count": 2,
+      "cases": [
+        "R9-10",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/detalle-1280.png",
+      "sha256": "d0f11cee32892dd21ffb608ca29259b7fa5d2b7d984484c7ca1b1665eb7cd2b5",
+      "row_count": 5,
+      "cases": [
+        "R9-01",
+        "R9-07",
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/detalle-1440.png",
+      "sha256": "cfc6ba3cce9248c412dc6e0975f6a69ce4d99730135d30e1a39b01b544e4cbdf",
+      "row_count": 5,
+      "cases": [
+        "R9-01",
+        "R9-07",
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/detalle-390.png",
+      "sha256": "8a4eda75d497a874abe0f462243b5cc2512a2051d87bd1ad877d9ba767707387",
+      "row_count": 5,
+      "cases": [
+        "R9-01",
+        "R9-07",
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/docs-1280.png",
+      "sha256": "44fb687d0b1deb9d06241598769a6dc6911388679f473884414a1339c584c999",
+      "row_count": 3,
+      "cases": [
+        "R9-13",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/docs-1440.png",
+      "sha256": "2b3039fe52bf91f8fd233f6c27f7b53eb1356758392f6ffb3336ff4814271f14",
+      "row_count": 3,
+      "cases": [
+        "R9-13",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/docs-390.png",
+      "sha256": "d50dece90e2c5d706766a833abc73eee0bb4379083a4a28d308794600caad4e8",
+      "row_count": 3,
+      "cases": [
+        "R9-13",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/drafts-1280.png",
+      "sha256": "bd7cc1058d6960a95bee3811a04e4433abf93e8b1345b65b7b8982f740259a26",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/drafts-1440.png",
+      "sha256": "020b62c5c2a0ec47febc9e9d20c65e59e96bb2d15bedb33b9147f43425bb1bf9",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/drafts-390.png",
+      "sha256": "a58c076a4628cd792dad48ac47cd83216fc9d467a6fabfe058d51164817fe0d7",
+      "row_count": 3,
+      "cases": [
+        "R9-16",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/ejecucion-1280.png",
+      "sha256": "1e592dba09cc67939536b11c3a66bccecfbc161b951b6b97374239bb0d933a34",
+      "row_count": 2,
+      "cases": [
+        "R9-08",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/ejecucion-1440.png",
+      "sha256": "c6a1586ad0e6f144d6b58978a17fd70dbf8a032a07a779795081d3f6dbd04ff5",
+      "row_count": 2,
+      "cases": [
+        "R9-08",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/ejecucion-390.png",
+      "sha256": "fc77c14ee1c1201b2027895f4b81314c60e4d0872f2a1af0a1beb9a67e5d4bd7",
+      "row_count": 2,
+      "cases": [
+        "R9-08",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/execution-1280.png",
+      "sha256": "44c3f2e171be1a923bf8a952d84aca375f5cc0debcde91130912dac1283371ea",
+      "row_count": 3,
+      "cases": [
+        "R9-22",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/execution-1440.png",
+      "sha256": "fd03f4708ea0e24f5c9d0e0f8205bdf76b6c66c3cdcc83467b3ff06ca2ee9d47",
+      "row_count": 3,
+      "cases": [
+        "R9-22",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/execution-390.png",
+      "sha256": "1596e47c7e51da90644f7820a2b55ea5a1235217bf90bce001a5820308abbbd9",
+      "row_count": 3,
+      "cases": [
+        "R9-22",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/expediente-1280.png",
+      "sha256": "df000fd1d6b7092c5c7e1b4893516eaf0711c28841e5296bc333caf8e85f91b1",
+      "row_count": 3,
+      "cases": [
+        "R9-11",
+        "R9-22",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/expediente-1440.png",
+      "sha256": "220d596f62cdbcf9fecc7515b3902d5c05b746df59a975064b5a3365a56e55ca",
+      "row_count": 3,
+      "cases": [
+        "R9-11",
+        "R9-22",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/expediente-390.png",
+      "sha256": "a0e3efb2ad8810a5e4bd4f92e552fb8f334322681a7bc0d8bac81e0b971ba075",
+      "row_count": 3,
+      "cases": [
+        "R9-11",
+        "R9-22",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/feedback-1280.png",
+      "sha256": "436ce78ee16b5b02c36e99c97e0601e35fc2f29f01218726a763e4c9df47d31e",
+      "row_count": 3,
+      "cases": [
+        "R9-10",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/feedback-1440.png",
+      "sha256": "c4b13d0c5aa7443f1bedcb61dce35ed688e63be8ebb1044695d1891e5f273570",
+      "row_count": 3,
+      "cases": [
+        "R9-10",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/feedback-390.png",
+      "sha256": "9bdaf9237767d4a38f501d897c9fb4576fc578c3613d5a09856927e931117b99",
+      "row_count": 3,
+      "cases": [
+        "R9-10",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/filtros-1280.png",
+      "sha256": "8f35056863e4b1d30e4d85e15f341966a422add8e91311562dbdc3da6cbd9541",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/filtros-1440.png",
+      "sha256": "bce09ac867540d351bc42cb46829131f0eb930537cf7fdf39b10e47605f4f7de",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/filtros-390.png",
+      "sha256": "f240c7bd0193d5903346be46c9520578a13c443417ead146979dc3fdeb562fd6",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/flujo-1280.png",
+      "sha256": "127f21b581c89e83df3e28175cdbf644abcb6a26da98930892d10087d76a3f40",
+      "row_count": 3,
+      "cases": [
+        "R9-09",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/flujo-1440.png",
+      "sha256": "fec5ebddcb8f449c3202e00e4d265b4607a3abaa4389fa3f28619083cce6cc34",
+      "row_count": 3,
+      "cases": [
+        "R9-09",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/flujo-390.png",
+      "sha256": "16e4cacf21873c9a542a1bd4756e3fb572bf83bd6db8473d2c5e7d684e536434",
+      "row_count": 3,
+      "cases": [
+        "R9-09",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/guide-1280.png",
+      "sha256": "7062ec6b4448087c7203753fd2a784d36b4a572eb582313c23da10fc95d5bf5e",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-26",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/guide-1440.png",
+      "sha256": "0b88162ac1fa03a8bb29903724936b325aca1d5cf63f9e36fb43b91e41a13c0a",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-26",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/guide-390.png",
+      "sha256": "37a3b1c40f9a5ef7d56316f4fe567c342dec023e98538f47971ee258c8fc02d8",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-26",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/library-1280.png",
+      "sha256": "a43a865448e319ffbeebc1a51262dcf3617fc9b15f7497fc01ecce6a289207a4",
+      "row_count": 3,
+      "cases": [
+        "R9-12",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/library-1440.png",
+      "sha256": "e052a1a02ed47e824902f2f5e352bb6651c11eed78a19f0efd50e482b0d32a86",
+      "row_count": 3,
+      "cases": [
+        "R9-12",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/library-390.png",
+      "sha256": "5b4ca8b64da59344dc07cd49b49aef30c07ebd3801e875e923965c029d3febdf",
+      "row_count": 3,
+      "cases": [
+        "R9-12",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lista-1280.png",
+      "sha256": "189f450fb67a7f2ed99d6d7ec546238f7030bd4ca89cf9ac9b1815b97b6b0fb4",
+      "row_count": 2,
+      "cases": [
+        "R9-04",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lista-1440.png",
+      "sha256": "339ecccf006cf1df1bcd739b5d4d2a04edf1b9bb52bac566d4acc1dd55979b9e",
+      "row_count": 2,
+      "cases": [
+        "R9-04",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lista-390.png",
+      "sha256": "f9e08a8c0469e100e0758145ed2ba90d13263c2467b01155e091511b2a4c8b7d",
+      "row_count": 2,
+      "cases": [
+        "R9-04",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lote-1280.png",
+      "sha256": "e5caf51d8decd0836bfb151a185e356378eede508a9d7255797f7f6b9f9a8b13",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lote-1440.png",
+      "sha256": "62638e3a18d3759b296725b988f24882210577b1531c69cbd349fdd3c30ee549",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/lote-390.png",
+      "sha256": "8ed75cc14113220ee5c67dcc7aec951df13c7d4ac86bdc270be6f872de19c074",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/mine-1280.png",
+      "sha256": "b1995bdaf67fd237102ff4a61a56e6b1f0348d9b6eea9349440374e057140885",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/mine-1440.png",
+      "sha256": "9ca524a1a50a893af5d4a31377cc7221085ea81d6aa6b067c0916b223abe1313",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/mine-390.png",
+      "sha256": "68ef4638e7d0af203aadede1bd851931ef9dff2817453ee197dc7df57bc09cac",
+      "row_count": 3,
+      "cases": [
+        "R9-17",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/multi-1280.png",
+      "sha256": "02f0f48e8a478d7eab21230a51e4b89f7be9190f9505659618d9a481c5aac829",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/multi-1440.png",
+      "sha256": "995ce75f214fd29829c08cead7794cda07ac07b02f46242d0df2ce7e8b737380",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/multi-390.png",
+      "sha256": "1fa16cc073a38317fd6e2de4c510e9c73865156bcd6d6928ef23ab0e40ef5607",
+      "row_count": 2,
+      "cases": [
+        "R9-06",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/nueva-1280.png",
+      "sha256": "445d975cc98837e8eb9fa61da5fa95f28b9d0bca3373b7ad8a162fb112d316a0",
+      "row_count": 2,
+      "cases": [
+        "R9-07",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/nueva-1440.png",
+      "sha256": "8145a9b72b6579053e2b4a212bd39469ccc593f1d678659afe7ec38833b4b72d",
+      "row_count": 2,
+      "cases": [
+        "R9-07",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/nueva-390.png",
+      "sha256": "69b82d8514443c1ec1650ed5b6fef4ec706e738427923fe3617ba8abb535d09e",
+      "row_count": 2,
+      "cases": [
+        "R9-07",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/plan-1280.png",
+      "sha256": "5d59edaffd57be87199591fb5144399207b6cf0a297ab6efcf5c6475d71b788f",
+      "row_count": 3,
+      "cases": [
+        "R9-15",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/plan-1440.png",
+      "sha256": "e43693120761654491d9b6d59dcc6eaf35c82e57458c8b2a26be0df36cbb78c5",
+      "row_count": 3,
+      "cases": [
+        "R9-15",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/plan-390.png",
+      "sha256": "7c4e0357b77fb480cc565cc67018398428824399f03f45961e69ce3e768b8ee7",
+      "row_count": 3,
+      "cases": [
+        "R9-15",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/portfolio-1280.png",
+      "sha256": "b3e3a3acfb14275aed6968a5f4c7371daf7e815c539e8988d702c2f2803681e9",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-06",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/portfolio-1440.png",
+      "sha256": "ae873972db0ae8d98becb6eee338cd596ad45871bd2a457fbdbd53891454e484",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-06",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/portfolio-390.png",
+      "sha256": "269870936981a2c75cc26c254731c4598a4e7ba7d4bc92ef178210d97b7f459d",
+      "row_count": 4,
+      "cases": [
+        "R9-02",
+        "R9-06",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/recipes-1280.png",
+      "sha256": "9e67fe4a368688ae13973e5c80d2e7d7ef82bd8ed5a455d92a26d73d14f8c3ee",
+      "row_count": 3,
+      "cases": [
+        "R9-21",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/recipes-1440.png",
+      "sha256": "2e8eec0c25b0b6666df6e4ee94ea6103429b5db1166e9cb201cf241b40e75f1e",
+      "row_count": 3,
+      "cases": [
+        "R9-21",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/recipes-390.png",
+      "sha256": "dd6b5288877d3ee08c82647413092098fa79fbf171d0d140702d966303bc2ecc",
+      "row_count": 3,
+      "cases": [
+        "R9-21",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/relaciones-1280.png",
+      "sha256": "9227150c29f2b1912bc258cd947b50cab8c70cabeaa7dad983f50c816835a360",
+      "row_count": 2,
+      "cases": [
+        "R9-09",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/relaciones-1440.png",
+      "sha256": "cca8a711c957be6afefde95d3a3378ddb7301828de988f6ad996a8a9615ce3ba",
+      "row_count": 2,
+      "cases": [
+        "R9-09",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/relaciones-390.png",
+      "sha256": "d19b6934429b80d1555418397440be10c4a6511c520fb0dfd6fc6eb49fba2aed",
+      "row_count": 2,
+      "cases": [
+        "R9-09",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/review-1280.png",
+      "sha256": "92aa19addf5f1e5e308d63aefc1c27b85c0279ee4909a3238d01b3395585a37d",
+      "row_count": 3,
+      "cases": [
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/review-1440.png",
+      "sha256": "47423b2fa0c4e6e2386a99044507af96854b004f38dbefbca151fb53fae5024b",
+      "row_count": 3,
+      "cases": [
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/review-390.png",
+      "sha256": "0b5adb72e4d6abec282c99b70202a54478ac613f1fd143d594683464deba702c",
+      "row_count": 3,
+      "cases": [
+        "R9-20",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/settings-1280.png",
+      "sha256": "3be8c9fde281a8e296305d5b8f6b50a02bf3567c12efa8b9b4880959b240f795",
+      "row_count": 3,
+      "cases": [
+        "R9-25",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/settings-1440.png",
+      "sha256": "2d2f5990c4157aaea542243f7e2d555aa2c3a1ade0ff6a78822f1f9fdbd80408",
+      "row_count": 3,
+      "cases": [
+        "R9-25",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/settings-390.png",
+      "sha256": "b2674673ef72fe18042b5885230e0195c5de820a03f26519dc080a5516d03140",
+      "row_count": 3,
+      "cases": [
+        "R9-25",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/stats-1280.png",
+      "sha256": "44234657f568f6e82a15209df7ebf1c602751446f80cb86b1ce8baeaf50acc15",
+      "row_count": 3,
+      "cases": [
+        "R9-24",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/stats-1440.png",
+      "sha256": "791661d28b4320fc24aaf828e9a3f2eb98219843c1ca3bf5af67c2c92bde444d",
+      "row_count": 3,
+      "cases": [
+        "R9-24",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/stats-390.png",
+      "sha256": "aba450b327c30a89ee918442e60115ba9fbea377fe668fb6c95ee689dc839671",
+      "row_count": 3,
+      "cases": [
+        "R9-24",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/sync-1280.png",
+      "sha256": "c0e9cbf7216090b9ff01ae4a62be54f1230b939104cdfde8e14ea4cfea1b3138",
+      "row_count": 3,
+      "cases": [
+        "R9-23",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/sync-1440.png",
+      "sha256": "897a54b13ff11a290a784ef18f1583a9fe600b1bf318ebe1ab1af96ae618a242",
+      "row_count": 3,
+      "cases": [
+        "R9-23",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/sync-390.png",
+      "sha256": "90c6f020ee65496970482763e9f249f67d0f7befac6042c2a9de388d0a8bfc79",
+      "row_count": 3,
+      "cases": [
+        "R9-23",
+        "R9-27",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/vistas-1280.png",
+      "sha256": "3d17a30c01a8569eed8b7414a87d31a95ecb1b35b4d276a02c79d0b9da27bcf8",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1280x720"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/vistas-1440.png",
+      "sha256": "9b9511944d44f443140deb630320b15a12041a279fa780f71cd8146d10a76c77",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "1440x900"
+      ]
+    },
+    {
+      "reference": "referencia/pantallas/vistas-390.png",
+      "sha256": "a1b197d05cdce7ae0b55850ca8ed79e2b48713e199c3a50ee02c72e3b26e5380",
+      "row_count": 2,
+      "cases": [
+        "R9-05",
+        "R9-28"
+      ],
+      "sizes": [
+        "390x844"
+      ]
+    }
+  ]
+}
