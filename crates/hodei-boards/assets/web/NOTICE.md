@@ -697,14 +697,24 @@ Con la serie `0001..0046`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 564 445 | `eb4c8d8980d78c3f409c8eda86ca2970ea882047b6fec1998f5158f8add33115` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 619 | `50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 564 479 | `bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 641 | `616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 188 190 bytes sobre la referencia fijada (7 564 445 frente
-a 7 376 255), correspondientes a la serie completa `0001..0046`; el
-CSS crece 665 bytes sobre la serie de HDB-313 (454 619 frente a
-451 954) por `studio-settings.css`.
+El JS crece 188 224 bytes sobre la referencia fijada (7 564 479 frente
+a 7 376 255), correspondientes a la serie completa `0001..0047`; el
+CSS crece 2 687 bytes sobre la serie de HDB-313 (454 641 frente a
+451 954) por `studio-settings.css` (parches `0046` y `0047`).
+
+Corrección `0047` (dictamen goldfish de HDB-315): el párrafo de
+alcance del grupo de copia se alarga con texto verdadero («los
+proyectos», «servidor local») para ocupar dos líneas a 1280×720
+como el prototipo sin cambiar a 1440×900 ni a 390×844; los botones
+«Diagnóstico local» y «Recuperar copia local» igualan las etiquetas
+del prototipo que ya describían el flujo real; el icono de densidad
+pasa a ser el `rows-3` del prototipo y el rojo de «Restablecer
+preferencias» se declara con especificidad sobre la regla base de
+botones para aplicar también en tema claro.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 
