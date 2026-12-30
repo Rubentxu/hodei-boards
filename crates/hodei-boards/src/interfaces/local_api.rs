@@ -3253,7 +3253,14 @@ fn sync_git_text(root: &std::path::Path, args: &[&str]) -> Option<String> {
 /// The Boards lane is derived by the client from local draft state and
 /// server readback (see `sync_presentation`); this route only speaks
 /// for Git and never claims a publication.
-async fn get_sync_lanes(State(state): State<LocalApiState>) -> Response {
+async fn get_sync_lanes(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "sync.lanes", "traversal_denied");
+        return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+    }
     let project = state.project.read().expect("project lock");
     let root = project.root.clone();
     let project_name = project.config.project_name.clone();
@@ -3399,8 +3406,13 @@ async fn post_sync_worktree_cleanup(
 /// registration, identity, dirtiness and the live reservation.
 async fn get_sync_worktree_inspect(
     State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
     Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "sync.worktree_inspect", "traversal_denied");
+        return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+    }
     let task_id = params.get("taskId").map(|text| text.trim().to_string());
     let session_id = params.get("sessionId").map(|text| text.trim().to_string());
     let (Some(task_id), Some(session_id)) = (task_id, session_id) else {
