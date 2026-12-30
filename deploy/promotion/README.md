@@ -68,6 +68,15 @@ versiona ni se imprime. Las credenciales de un registro externo, si
 las hay, las gestiona el operador con su flujo habitual
 (`podman login` / `helm registry login`) fuera de esta guía.
 
+**Una única sesión de shell.** Los pasos comparten variables de
+entorno (`$stage`, `$REGISTRY`, `$CHART_VERSION`, `$IMAGE_DIGEST`,
+`$CHART_DIGEST_PUSHED`, `$CHART_DIGEST_OBSERVED`, `$NS`,
+`$MAINT_IMAGE`, `$HOST_BACKUP_DIR`): ejecútalos en orden en la
+misma terminal. Si cierras la terminal o abres otra, reexporta
+antes los valores que te queden (los imprime cada paso que los
+crea) o repite el paso que los define. Los `port-forward` en
+segundo plano son trabajos de esa misma shell (`jobs`, `kill %1`).
+
 ## Paso 0 — Binario build-once
 
 ```sh
@@ -108,24 +117,33 @@ suelta) lo rechaza la puerta de promoción.
 CHART_VERSION=$(python3 -c \
   "import re;print(re.search(r'^version:\s*(\S+)', open('deploy/helm/hodei-boards/Chart.yaml').read(), re.M).group(1))")
 helm package deploy/helm/hodei-boards --destination "$stage/charts"
-helm push "$stage/charts/hodei-boards-$CHART_VERSION.tgz" "oci://$REGISTRY/charts"
+CHART_DIGEST_PUSHED=$(helm push "$stage/charts/hodei-boards-$CHART_VERSION.tgz" \
+  "oci://$REGISTRY/charts" | sed -n 's/^Digest:[[:space:]]*//p')
+echo "CHART_DIGEST_PUSHED=$CHART_DIGEST_PUSHED"   # el que devolvió el push
+mkdir -p "$stage/pulled"
 helm pull "oci://$REGISTRY/charts/hodei-boards" --version "$CHART_VERSION" \
   --destination "$stage/pulled"
 ```
 
 El digest del artefacto OCI del chart (el que fija Flux y audita la
-puerta) se lee del registro, por ejemplo:
+puerta) se lee **del registro en una petición independiente**, en
+una variable distinta de la del push (el Paso 7 compara ambas; con
+la misma variable en los dos lados la comparación no probaría
+nada):
 
 ```sh
-curl -fsSI "https://$REGISTRY/v2/charts/hodei-boards/manifests/$CHART_VERSION" \
-  -H 'Accept: application/vnd.oci.image.manifest.v1+json' | \
-  grep -i docker-content-digest
-CHART_DIGEST='sha256:<64 hex leido del registro>'
+CHART_DIGEST_OBSERVED=$(curl -fsSI \
+  "https://$REGISTRY/v2/charts/hodei-boards/manifests/$CHART_VERSION" \
+  -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+  | grep -i '^docker-content-digest:' | awk '{print $2}' | tr -d '\r')
+echo "CHART_DIGEST_OBSERVED=$CHART_DIGEST_OBSERVED"  # debe igualar al del push
+[ "$CHART_DIGEST_PUSHED" = "$CHART_DIGEST_OBSERVED" ] || echo "OJO: difieren"
 ```
 
 En el laboratorio (HTTP en loopback) el mismo GET va a
-`http://127.0.0.1:<puerto>/v2/...`. Publicar en un registro externo
-sin destino autorizado es `NOT_RUN`: no se simula éxito.
+`http://127.0.0.1:<puerto>/v2/...` y Helm usa `--plain-http`.
+Publicar en un registro externo sin destino autorizado es
+`NOT_RUN`: no se simula éxito.
 
 ## Paso 3 — Render previo desde el chart OCI
 
@@ -179,24 +197,162 @@ recuperación debe conservar.
 ## Paso 6 — Comprobar la recuperación (respaldo → PVC nuevo)
 
 El mecanismo es el Job de mantenimiento de
-[`deploy/backup-job/`](../backup-job/README.md) (pasos 1–6 allí):
-escritor parado y verificado sin pods, respaldo con manifiesto y
-SHA-256, restauración que repite las guardas antes de instalar
-nada, y reconciliación por la API antes de aceptar escritores.
-Resumen operativo:
+[`deploy/backup-job/`](../backup-job/README.md): escritor parado y
+verificado sin pods, respaldo con manifiesto y SHA-256,
+restauración que repite las guardas antes de instalar nada, y
+reconciliación por la API antes de aceptar escritores. Los comandos
+siguen son autosuficientes y son los mismos pasos que ejecuta el
+runner de la evidencia
+(`compat/evidence/hdb-304/run_promotion_exercise.py`:
+`backup_phase`, `host_verify_and_encrypt`, `restore_to_new_pvc`),
+con el manifiesto de
+[`deploy/backup-job/volume-jobs.yaml`](../backup-job/volume-jobs.yaml)
+y su payload `volume_job.py`.
+
+Imagen de mantenimiento publicada por digest (es la
+`python:3.12-slim` con `sqlite3`, igual que en HDB-299):
 
 ```sh
-kubectl -n "$NS" scale deployment/boards-hodei-boards --replicas=0
-kubectl -n "$NS" get pods   # debe quedar sin el pod de la app
-# Respaldo y restauración: sigue deploy/backup-job/README.md
-# (Job con claim en solo lectura; la copia sale por kubectl exec;
-#  cifrala en el host y guarda la clave fuera del clúster).
+podman pull docker.io/library/python:3.12-slim
+podman tag docker.io/library/python:3.12-slim \
+  "$REGISTRY/hodei-boards/maintenance:3.12-slim"
+podman push "$REGISTRY/hodei-boards/maintenance:3.12-slim"
+MAINT_DIGEST=$(podman inspect --format '{{index .RepoDigests 0}}' \
+  "$REGISTRY/hodei-boards/maintenance:3.12-slim" | sed 's/.*@//')
+export MAINT_IMAGE="$REGISTRY/hodei-boards/maintenance@$MAINT_DIGEST"
+echo "MAINT_IMAGE=$MAINT_IMAGE"
 ```
 
-PVC nuevo para la restauración (misma clase que verificó el paso
-de promoción; en kind, `standard`):
+(En el laboratorio kind, la referencia visible desde los nodos es
+la del mirror `registry:5000/…` de la configuración kind; en un
+clúster real, la `$REGISTRY/…` alcanzable desde los nodos.)
 
-```yaml
+Parar el escritor y verificar que no queda ningún pod suyo:
+
+```sh
+kill %1 2>/dev/null || true   # el port-forward del Paso 5, si sigue abierto
+kubectl -n "$NS" scale deployment/boards-hodei-boards --replicas=0
+for i in $(seq 1 80); do
+  [ -z "$(kubectl -n "$NS" get pods \
+    -l app.kubernetes.io/name=hodei-boards,app.kubernetes.io/instance=boards \
+    -o name 2>/dev/null)" ] && break
+  sleep 3
+done
+kubectl -n "$NS" get pods   # sin el pod de la app antes de seguir
+```
+
+El payload llega al Job por un ConfigMap fijo; el render sustituye
+los tokens del manifiesto sin dejar ninguno vivo (función de esta
+sesión, igual que el render del runner):
+
+```sh
+kubectl -n "$NS" delete configmap hdb299-volume-job-scripts \
+  --ignore-not-found=true
+kubectl -n "$NS" create configmap hdb299-volume-job-scripts \
+  --from-file=volume_job.py=deploy/backup-job/volume_job.py
+
+render_job() { # $1=nombre $2=claim $3=readOnly(true|false) $4=args JSON $5=sha esperado $6=salida
+  python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+import os, pathlib, re, sys
+name, claim, read_only, args_json, expected, out = sys.argv[1:7]
+text = pathlib.Path("deploy/backup-job/volume-jobs.yaml").read_text()
+text = (text.replace("__JOB_NAME__", name)
+        .replace("__IMAGE__", os.environ["MAINT_IMAGE"])
+        .replace("__ARGS_JSON__", args_json)
+        .replace("__CLAIM__", claim)
+        .replace("__DATA_READ_ONLY__", read_only)
+        .replace("__EXPECTED_SHA256__", expected))
+leftovers = re.findall(r"__[A-Z0-9_]+__", text)
+assert not leftovers, f"tokens sin sustituir: {leftovers}"
+pathlib.Path(out).write_text(text)
+PY
+}
+```
+
+Respaldo: Job con el claim en solo lectura; anuncia
+`BACKUP_READY sha256=…`, deja el tar en su scratch y espera la
+marca de liberación. La copia sale por `kubectl exec` al host y su
+SHA-256 debe coincidir con el anunciado antes de liberar al Job:
+
+```sh
+BACKUP_JOB=hodei-boards-backup
+ORIG_CLAIM=boards-hodei-boards-data
+render_job "$BACKUP_JOB" "$ORIG_CLAIM" true \
+  '["--mode","backup","--src","/data","--scratch","/scratch"]' "" \
+  "$stage/backup-job.yaml"
+kubectl -n "$NS" apply -f "$stage/backup-job.yaml"
+BACKUP_POD=""
+for i in $(seq 1 100); do
+  BACKUP_POD=$(kubectl -n "$NS" get pod -l "job-name=$BACKUP_JOB" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  [ -n "$BACKUP_POD" ] && break; sleep 3
+done
+TAR_SHA=""
+for i in $(seq 1 100); do
+  TAR_SHA=$(kubectl -n "$NS" logs "pod/$BACKUP_POD" 2>/dev/null \
+    | sed -n 's/.*sha256=\([0-9a-f]\{64\}\).*/\1/p' | tail -1)
+  [ -n "$TAR_SHA" ] && break; sleep 3
+done
+echo "TAR_SHA=$TAR_SHA"
+# Si queda vacío, diagnostica antes de seguir:
+#   kubectl -n "$NS" logs "pod/$BACKUP_POD"
+#   kubectl -n "$NS" describe "pod/$BACKUP_POD"
+HOST_BACKUP_DIR=$(mktemp -d); chmod 700 "$HOST_BACKUP_DIR"
+kubectl -n "$NS" exec "pod/$BACKUP_POD" -- python3 -c \
+  "import sys;sys.stdout.buffer.write(open('/scratch/backup.tar.gz','rb').read())" \
+  > "$HOST_BACKUP_DIR/backup.tar.gz"
+kubectl -n "$NS" exec "pod/$BACKUP_POD" -- python3 -c \
+  "import sys;sys.stdout.buffer.write(open('/scratch/backup-summary.json','rb').read())" \
+  > "$HOST_BACKUP_DIR/backup-summary.json"
+[ "$(sha256sum "$HOST_BACKUP_DIR/backup.tar.gz" | awk '{print $1}')" = "$TAR_SHA" ] \
+  && echo "tar verificado contra el BACKUP_READY anunciado"
+kubectl -n "$NS" exec "pod/$BACKUP_POD" -- python3 -c \
+  "import pathlib;pathlib.Path('/scratch/.release').touch(exist_ok=True)"
+kubectl -n "$NS" wait --for=condition=complete "job/$BACKUP_JOB" --timeout=300s
+kubectl -n "$NS" delete job "$BACKUP_JOB"
+```
+
+Verificación en el host y cifrado (fuera del Job: la imagen de
+mantenimiento no trae `cryptography` ni AEAD vía `openssl enc`; si
+el python del host no lo trae, este subpaso queda `NOT_RUN` y no se
+finge cifrado en el Job). La clave se genera en el host, queda solo
+en `$HOST_BACKUP_DIR/backup.key` (0600, nunca en el clúster ni en
+el repo) y el `AAD` debe ser el mismo al cifrar y al descifrar:
+
+```sh
+python3 - "$HOST_BACKUP_DIR" "$TAR_SHA" <<'PY'
+import hashlib, importlib.util, os, pathlib, sys, tarfile
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+host_dir = pathlib.Path(sys.argv[1]); tar_sha = sys.argv[2]
+spec = importlib.util.spec_from_file_location(
+    "volume_job", "deploy/backup-job/volume_job.py")
+vj = importlib.util.module_from_spec(spec); spec.loader.exec_module(vj)
+staging = host_dir / "staging"; staging.mkdir(exist_ok=True)
+data = (host_dir / "backup.tar.gz").read_bytes()
+assert hashlib.sha256(data).hexdigest() == tar_sha, "sha256 del tar"
+import io
+with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+    tar.extractall(staging, filter="data")
+manifest = vj.verify_manifest(staging)
+assert vj.sqlite_integrity(staging / vj.DB_REL) == "ok", "integrity SQLite"
+key = os.urandom(32)
+(host_dir / "backup.key").write_bytes(key)
+os.chmod(host_dir / "backup.key", 0o600)
+nonce = os.urandom(12)
+enc = nonce + AESGCM(key).encrypt(nonce, data, b"hdb299-backup-v1")
+(host_dir / "backup.tar.gz.enc").write_bytes(enc)
+print("manifest files:", len(manifest["files"]))
+print("ciphertext sha256:", hashlib.sha256(enc).hexdigest(), "bytes:", len(enc))
+print("key fingerprint sha256:", hashlib.sha256(key).hexdigest())
+PY
+```
+
+PVC nuevo para la restauración (misma clase que verificó la
+puerta; en kind, `standard`). El fichero se escribe en esta sesión
+antes de aplicarlo:
+
+```sh
+cat > "$stage/restored-pvc.yaml" <<'YAML'
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -207,10 +363,106 @@ spec:
   resources:
     requests:
       storage: 1Gi
+YAML
+kubectl -n "$NS" apply -f "$stage/restored-pvc.yaml"
 ```
 
+Descifrado en el host: la etiqueta GCM y el SHA-256 esperado se
+verifican antes de que nada entre en el clúster:
+
 ```sh
-kubectl -n "$NS" apply -f restored-pvc.yaml
+python3 - "$HOST_BACKUP_DIR" "$TAR_SHA" <<'PY'
+import hashlib, pathlib, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+host_dir = pathlib.Path(sys.argv[1])
+enc = (host_dir / "backup.tar.gz.enc").read_bytes()
+plain = AESGCM((host_dir / "backup.key").read_bytes()).decrypt(
+    enc[:12], enc[12:], b"hdb299-backup-v1")
+assert hashlib.sha256(plain).hexdigest() == sys.argv[2], \
+    "sha256 del tar tras descifrar"
+(host_dir / "backup.tar.gz.plain").write_bytes(plain)
+print("descifrado verificado; tar sha256:", sys.argv[2])
+PY
+```
+
+Restauración: el Job repite dentro del pod las mismas guardas
+(SHA-256 del tar entrante contra el esperado, destino vacío,
+manifiesto e `integrity_check`) y solo instala si pasan
+(`RESTORE_OK`). El tar entra por stdin de `kubectl exec`:
+
+```sh
+RESTORED_CLAIM=boards-hodei-boards-data-restored
+RESTORE_JOB=hodei-boards-restore
+render_job "$RESTORE_JOB" "$RESTORED_CLAIM" false \
+  '["--mode","restore","--dst","/data","--scratch","/scratch"]' \
+  "$TAR_SHA" "$stage/restore-job.yaml"
+kubectl -n "$NS" apply -f "$stage/restore-job.yaml"
+RESTORE_POD=""
+for i in $(seq 1 100); do
+  RESTORE_POD=$(kubectl -n "$NS" get pod -l "job-name=$RESTORE_JOB" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  [ -n "$RESTORE_POD" ] && break; sleep 3
+done
+kubectl -n "$NS" exec -i "pod/$RESTORE_POD" -- python3 -c \
+  "import pathlib,sys;pathlib.Path('/scratch').mkdir(parents=True,exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())" \
+  < "$HOST_BACKUP_DIR/backup.tar.gz.plain"
+kubectl -n "$NS" exec "pod/$RESTORE_POD" -- python3 -c \
+  "import pathlib;pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)"
+for i in $(seq 1 100); do
+  kubectl -n "$NS" logs "pod/$RESTORE_POD" 2>/dev/null \
+    | grep -q 'RESTORE_OK' && break
+  sleep 3
+done
+kubectl -n "$NS" wait --for=condition=complete "job/$RESTORE_JOB" --timeout=300s
+kubectl -n "$NS" delete job "$RESTORE_JOB"
+```
+
+Inspección del PVC restaurado antes de montar la app: cada
+fichero del manifiesto del respaldo debe coincidir en el PVC
+destino y el journal debe pasar `integrity_check`:
+
+```sh
+INSPECT_JOB=hodei-boards-inspect-restored
+render_job "$INSPECT_JOB" "$RESTORED_CLAIM" true \
+  '["--mode","inspect","--src","/data","--scratch","/scratch"]' "" \
+  "$stage/inspect-job.yaml"
+kubectl -n "$NS" apply -f "$stage/inspect-job.yaml"
+INSPECT_POD=""
+for i in $(seq 1 100); do
+  INSPECT_POD=$(kubectl -n "$NS" get pod -l "job-name=$INSPECT_JOB" \
+    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  [ -n "$INSPECT_POD" ] && break; sleep 3
+done
+for i in $(seq 1 100); do
+  kubectl -n "$NS" logs "pod/$INSPECT_POD" 2>/dev/null \
+    | grep -q 'INSPECT_READY' && break
+  sleep 3
+done
+kubectl -n "$NS" exec "pod/$INSPECT_POD" -- python3 -c \
+  "import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())" \
+  > "$HOST_BACKUP_DIR/inspect-restored.json"
+kubectl -n "$NS" exec "pod/$INSPECT_POD" -- python3 -c \
+  "import pathlib;pathlib.Path('/scratch/.release').touch(exist_ok=True)"
+kubectl -n "$NS" wait --for=condition=complete "job/$INSPECT_JOB" --timeout=300s
+kubectl -n "$NS" delete job "$INSPECT_JOB"
+python3 - "$HOST_BACKUP_DIR" <<'PY'
+import json, pathlib, sys
+host_dir = pathlib.Path(sys.argv[1])
+insp = json.loads((host_dir / "inspect-restored.json").read_text())
+manifest = json.loads((host_dir / "staging" / "MANIFEST.json").read_text())
+insp_files = {f["path"]: f["sha256"] for f in insp["files"]}
+man_files = {f["path"]: f["sha256"] for f in manifest["files"]}
+print("integrity_check:", insp["journal"]["integrity_check"])
+print("todos los ficheros del manifiesto coinciden:",
+      all(insp_files.get(p) == s for p, s in man_files.items()))
+print("sin -wal/-shm:", not any(p.endswith(("-wal", "-shm")) for p in insp_files))
+PY
+```
+
+Solo con esa inspección en verde se despliega sobre el claim
+restaurado y se reconcilia por la API antes de escribir:
+
+```sh
 helm upgrade boards "oci://$REGISTRY/charts/hodei-boards" \
   --version "$CHART_VERSION" --namespace "$NS" \
   --set image.repository="$REGISTRY/hodei-boards/image" \
@@ -243,9 +495,17 @@ python3 deploy/promotion/check_promotion.py check \
   --namespace "$NS" \
   --expected-image-repository "$REGISTRY/hodei-boards/image" \
   --expected-image-digest "$IMAGE_DIGEST" \
-  --expected-chart-digest "$CHART_DIGEST" \
-  --observed-chart-digest "$CHART_DIGEST"
+  --expected-chart-digest "$CHART_DIGEST_PUSHED" \
+  --observed-chart-digest "$CHART_DIGEST_OBSERVED"
 ```
+
+El digest de chart **esperado** es el que devolvió `helm push` en
+el Paso 2 (`$CHART_DIGEST_PUSHED`) y el **observado** es el leído
+del registro en una petición independiente
+(`$CHART_DIGEST_OBSERVED`): si pasaras la misma variable a ambos
+lados, la comparación sería tautológica y no probaría nada. El
+gate no consulta el registro por sí mismo; el digest observado lo
+aporta el llamante.
 
 Salida esperada: `"verdict": "PROMOTE"` (exit 0). En kind el
 veredicto trae dos `NOT_RUN` honestos, no fallos:
@@ -253,6 +513,40 @@ veredicto trae dos `NOT_RUN` honestos, no fallos:
 política) y `csi-driver-not-run` (local-path no es CSI). Con
 `--strict` esos `NOT_RUN` deniegan: en un clúster real, promueve
 solo con CNI que evidencie aplicación y driver CSI presente.
+
+Atajos y fuera-de-alcance del gate (declarados, no escondidos):
+
+- **Sin `--expected-image-repository`/`--expected-image-digest`
+  la imagen no se verifica contra ningún valor**: el gate solo
+  comprueba que la referencia lleve un digest `sha256:<64 hex>`
+  bien formado y sin etiqueta. Pasar siempre el digest esperado
+  de tu registro, como en el comando de arriba.
+- **El digest de chart observado lo aporta el llamante**
+  (`--observed-chart-digest`): el gate no consulta el registro;
+  si mientes en ese argumento, la comparación no ve nada.
+- **El Deployment vivo del snapshot no se cruza con el
+  renderizado**: imagen, ServiceAccount, etiquetas y postura de
+  seguridad salen del render que tú pasas; del snapshot se cruzan
+  NetworkPolicy, RBAC, ServiceAccounts, StorageClasses, CSIDrivers
+  y PVC. Una deriva entre lo renderizado y lo realmente desplegado
+  no la detecta este gate: renderiza lo que está en el clúster.
+- **El selector de la NetworkPolicy renderizada no se verifica**:
+  del render solo se comprueban `policyTypes` e ingress/egress
+  vacíos; el `podSelector` que debe casar con los pods es el de la
+  NetworkPolicy viva del snapshot.
+- **No cubre**: subjects `Group`/`User` de los bindings (solo
+  subjects `ServiceAccount` se evalúan), `envFrom.secretRef` (solo
+  `env[].valueFrom.secretKeyRef` y montajes de volumen), ni
+  `hostNetwork`/`hostPID`/`hostIPC` del pod spec, ni
+  `initContainers`/`ephemeralContainers` (solo `containers[].image`
+  y su postura cuentan).
+- **El PASS de enforcement por CNI se decide por nombre, no por
+  tráfico**: el recolector detecta el CNI por el nombre de su
+  DaemonSet en `kube-system` (`cilium`, `calico-node`, `canal`,
+  `kindnet`) y el gate da PASS si ese nombre está en su lista de
+  CNI que aplican NetworkPolicy. No hay sonda de tráfico real ni
+  verificación de que la política de este namespace la esté
+  aplicando ese CNI; en kindnetd el resultado es `NOT_RUN`.
 
 Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 
@@ -284,7 +578,7 @@ python3 deploy/promotion/check_promotion.py render-flux \
   --namespace "$NS" \
   --chart-url "oci://$REGISTRY/charts" \
   --chart-version "$CHART_VERSION" \
-  --chart-digest "$CHART_DIGEST" \
+  --chart-digest "$CHART_DIGEST_OBSERVED" \
   --image-repository "$REGISTRY/hodei-boards/image" \
   --image-digest "$IMAGE_DIGEST" \
   --storage-class standard

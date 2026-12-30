@@ -57,6 +57,20 @@ en un `registry:2` de laboratorio (loopback en el host, alias
 | Chart OCI `hodei-boards` versión `0.2.0-rc.1` | `sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1` |
 | Imagen de mantenimiento (`python:3.12-slim` por digest) | `sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23` |
 
+El árbol ejercitado en la pasada registrada no es exactamente un
+commit: HEAD era `a0aa651` (la fuente del binario build-once) con
+el árbol sucio al inicio (`gitTreeDirtyAtStart=true` en el recibo,
+campo `host`). Las correcciones posteriores del runner y del
+recolector se commitearon después como `937ed06` e iban aplicadas
+sin commitear durante la pasada: renombraba el atributo
+`gate_positive` del runner que colisionaba con el método homónimo,
+sembraba el journal de ejecución antes del respaldo, añadía un
+reintento de `kind delete` ante un nodo que ignora SIGTERM y
+corregía el plural de recurso del recolector (`pvcs` →
+`persistentvolumeclaims`). Ninguna de esas correcciones toca
+código Rust del producto: el binario es el de `a0aa651` y su
+huella es la de la tabla.
+
 El digest del chart coincide en las tres lecturas independientes:
 salida de `helm push`, cabecera `Docker-Content-Digest` del
 registro y salida de `helm pull` (recibo: `phases.chart_oci`). La
@@ -110,18 +124,30 @@ Veredicto positivo en vivo: `PROMOTE`, sin fallos, con
 csi-driver-not-run]` (kindnetd no aplica NetworkPolicy y
 local-path no es CSI: se declara, no se disimula).
 
-Negativos **ejecutados contra el clúster real** (cada uno con su
-snapshot recogido del clúster manipulado y restaurado después):
+Los siete negativos se dividen en dos grupos honestos: **tres
+manipularon el clúster** (objeto creado/borrado o sustituido en
+vivo, snapshot recogido de ese estado y objeto restaurado o
+borrado después) y **cuatro son entradas manipuladas sobre el
+snapshot vivo ya recogido** (el clúster no se tocó en esos casos:
+cambia un argumento del gate o un fichero de evidencia en el host).
 
-| Caso | Manipulación real | Código de denegación |
+Manipulación **del clúster** (snapshot recogido tras tocarlo):
+
+| Caso | Qué tocó el clúster | Código de denegación |
 | --- | --- | --- |
-| Digest distinto | `--expected-image-digest sha256:9999…` | `digest-mismatch` |
-| Credenciales amplias | ClusterRoleBinding real a `cluster-admin` para la SA de la app | `broad-credentials-cluster-admin` |
-| Política de red ausente | `kubectl delete networkpolicy` | `networkpolicy-missing` |
-| Política que no aplica | NetworkPolicy con selector `app=otra-app` | `networkpolicy-selector-mismatch` |
-| Sin evidencia CSI | Gate sin fichero de evidencia | `csi-evidence-missing` |
-| Evidencia manipulada | Provisioner `inventado.example.com` | `csi-evidence-provisioner-mismatch` |
-| Evidencia insuficiente | `--strict` (NOT_RUN de enforcement/CSI) | DENY con `notRunCodes` de arriba |
+| Credenciales amplias | ClusterRoleBinding real `hdb304-neg-admin` a `cluster-admin` para la SA de la app, creado con `kubectl apply` y borrado tras recoger el snapshot | `broad-credentials-cluster-admin` |
+| Política de red ausente | `kubectl delete networkpolicy boards-hodei-boards` en vivo; la política buena se reaplicó desde el chart renderizado | `networkpolicy-missing` |
+| Política que no aplica | La NetworkPolicy viva se sustituyó por una con selector `app.kubernetes.io/name=otra-app`; después se reaplicó la buena | `networkpolicy-selector-mismatch` |
+
+Manipulación de **la entrada del gate** (mismo snapshot vivo
+recogido sin manipular; el clúster no se tocó):
+
+| Caso | Qué cambió (solo host) | Código de denegación |
+| --- | --- | --- |
+| Digest distinto | `--expected-image-digest sha256:9999…` falso pasado al gate | `digest-mismatch` |
+| Sin evidencia CSI | Gate invocado sin `--csi-evidence` (sin fichero) | `csi-evidence-missing` |
+| Evidencia manipulada | Fichero de evidencia con provisioner adulterado a `inventado.example.com` | `csi-evidence-provisioner-mismatch` |
+| Evidencia insuficiente | `--strict` (los `NOT_RUN` de enforcement/CSI deniegan) | DENY con `notRunCodes` de arriba |
 
 Los 36 casos offline restantes (etiqueta `:latest`, rol comodín,
 lectura de Secretos, token automontado, contenedor privilegiado,
