@@ -1253,30 +1253,38 @@ los proyectos del workspace, desde los campos de claim servidos en
 la lista de tareas más el informe `GET /api/work/my-work` en unión
 (la vía que conserva las reservas en el perfil hosted, cuyas
 listas no exponen al titular). Cambiar de actor vacía la
-selección por lotes y repone el pool del nuevo actor; las
+selección por lotes, cierra la ficha abierta del actor previo
+(parche `0108`: el panel escucha el mismo evento y cierra por la
+vía de guardar borrador y cerrar) y repone el pool del nuevo
+actor; las
 pestañas Tablero/Lista/Flujo cambian el layout dentro de la propia
 ruta sin navegar al tablero del proyecto, y abrir una tarea de
 otro proyecto navega a la ficha en su proyecto propietario, como
 en Flujo. Nuevo `data-testid`: `studio-mine` en la raíz del
 tablero en este modo.
 
-Con la serie `0001..0107`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0108`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 698 207 | `134009b35498b550d0708ba9abc240346b2df3f67894814c9891820801625bd8` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 698 332 | `66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 479 569 | `86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 22 265 bytes y el CSS 1 599 sobre la serie de HDB-323
-por los parches `0100` a `0107` (la página Agentes con la
+El JS crece 22 390 bytes y el CSS 1 599 sobre la serie de HDB-323
+por los parches `0100` a `0108` (la página Agentes con la
 coordinación servida por Rust —héroe `task.next`, motivos, reserva
 con tiempo restante, evidencias y cápsula—, el modo «Mi trabajo»
 del tablero por actor con el corpus transversal y el vaciado del
 contexto al cambiar de actor, el orden del corpus en ese modo —los
-ordinales por proyecto no son comparables entre proyectos— y la
-lectura de motivos bloqueantes servidos en el panel de Agentes).
+ordinales por proyecto no son comparables entre proyectos—, la
+lectura de motivos bloqueantes servidos en el panel de Agentes y,
+en la corrección goldfish de HDB-324, el alcance «bloqueantes» de
+la línea sin impedimentos —el conjunto filtrado en cliente cuenta
+`status-not-initial` como no bloqueante: no impide reservar, solo
+ser la siguiente servida— y el cierre de la ficha abierta al
+cambiar de actor).
 Con la serie de HDB-323 el JS crecía 18 110 bytes y el CSS 3 538
 por los parches `0093` a `0099` (la página Planificación y el panel
 de asignación con la previsualización del motor, el equipo elegido
