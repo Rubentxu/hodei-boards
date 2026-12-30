@@ -986,7 +986,28 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 			"() => document.body.innerText.includes('Acciones · 5')", timeout=10000,
 		)
 		selected_before = True
-		page.locator('[data-testid="studio-actor-select"]').select_option(label="Ane")
+		# Goldfish correction (4): with the detail panel open, changing
+		# actor must also close/empty the previous actor's panel, not
+		# only the batch selection. The modal backdrop covers the rail
+		# select, so the switch goes through the same persist+event the
+		# rail handler performs (localStorage + LOCAL_ACTOR_CHANGED_EVENT);
+		# select_option is attempted first and the path actually used
+		# is recorded in the detail.
+		page.locator('[data-testid="studio-task-card"]').first.click(timeout=10000)
+		page.wait_for_selector('[data-testid="studio-task-panel"]', timeout=15000)
+		panel_open_before = page.locator('[data-testid="studio-task-panel"]').count() > 0
+		panel_title_before = page.locator('[data-testid="studio-task-title"]').input_value()
+		actor_switch_via = "rail-select"
+		try:
+			page.locator('[data-testid="studio-actor-select"]').select_option(label="Ane", timeout=8000)
+		except Exception:
+			actor_switch_via = "persist-event"
+			page.evaluate(
+				"() => { localStorage.setItem('hodei-local-actor', 'Ane'); "
+				"window.dispatchEvent(new CustomEvent('hodei-local-actor-changed', {detail: 'Ane'})); }"
+			)
+		page.wait_for_selector('[data-testid="studio-task-panel"]', state="detached", timeout=15000)
+		panel_closed_after = page.locator('[data-testid="studio-task-panel"]').count() == 0
 		page.wait_for_function(
 			"() => document.body.innerText.includes('3 visibles')", timeout=30000,
 		)
@@ -1000,11 +1021,56 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		page.wait_for_timeout(700)
 		ids_back = mine_ids()
 		assert selected_before, "selection was not made before the switch"
+		assert panel_open_before, "detail panel did not open before the switch"
+		assert panel_closed_after, "previous actor detail panel survived the switch"
 		assert ids_ane == ["HOD-102", "HOD-106", "HOD-109"], ids_ane
 		assert not actions_after, "previous actor selection survived the switch"
 		assert ids_back == ["HOD-101", "ND-101", "HOD-105", "HOD-108", "ND-102"], ids_back
 		return {"selection_before_switch": selected_before, "ane_card_ids": ids_ane,
-				"actions_after_switch": actions_after, "ilargia_card_ids_restored": ids_back}
+				"actions_after_switch": actions_after, "ilargia_card_ids_restored": ids_back,
+				"panel_open_before_switch": panel_open_before, "panel_title_before_switch": panel_title_before,
+				"panel_closed_after_switch": panel_closed_after, "actor_switch_via": actor_switch_via}
+
+	def journey_arrastre_cruzado() -> dict[str, Any]:
+		# Goldfish correction (5): a real cross-project drag in mine.
+		# ND-101 belongs to NextDraw; dropping its card into another
+		# lane goes through the active project's (HOD) reorder/move
+		# client. It must not be credited as success: the board shows
+		# its error alert and the whole workspace tree (owner file
+		# included) stays byte-identical.
+		goto_mine()
+		tree_before = _tree_snapshot_workspace(workspace_copy)
+		ids_before = mine_ids()
+		drag = page.evaluate("""() => {
+			const cards = Array.from(document.querySelectorAll('[data-testid="studio-mine"] [data-testid="studio-task-card"]'));
+			const card = cards.find(c => Array.from(c.querySelectorAll('small')).some(s => s.textContent.trim() === 'ND-101'));
+			if (!card) return {error: 'ND-101 card not found'};
+			const lanes = Array.from(document.querySelectorAll('[data-testid="studio-mine"] .studio-board-lane'));
+			const sourceLane = card.closest('.studio-board-lane');
+			const targetLane = lanes.find(l => l !== sourceLane);
+			if (!sourceLane || !targetLane) return {error: 'lane not found'};
+			const dt = new DataTransfer();
+			card.dispatchEvent(new DragEvent('dragstart', {bubbles: true, cancelable: true, dataTransfer: dt}));
+			targetLane.dispatchEvent(new DragEvent('dragenter', {bubbles: true, cancelable: true, dataTransfer: dt}));
+			targetLane.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
+			targetLane.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+			card.dispatchEvent(new DragEvent('dragend', {bubbles: true, cancelable: true, dataTransfer: dt}));
+			return {droppedTaskId: dt.getData('text/plain'), sourceStatus: dt.getData('text/status'),
+				targetLaneTitle: (targetLane.querySelector('h3')?.textContent || '').trim()};
+		}""")
+		assert drag.get("droppedTaskId") == "ND-101", drag
+		assert drag.get("sourceStatus") and drag.get("sourceStatus") != drag.get("targetLaneTitle"), drag
+		page.wait_for_selector('.studio-board-error', timeout=15000)
+		error_text = page.locator('.studio-board-error').first.inner_text().strip()
+		page.wait_for_timeout(700)
+		tree_changed = _changed_keys(tree_before, _tree_snapshot_workspace(workspace_copy))
+		ids_after = mine_ids()
+		assert error_text and ("ND-101" in error_text or "reorder" in error_text.lower()), error_text
+		assert tree_changed == [], f"cross-project drag wrote files: {tree_changed}"
+		assert ids_after == ids_before, (ids_before, ids_after)
+		return {"dragged_task": drag["droppedTaskId"], "source_status": drag["sourceStatus"],
+				"target_lane": drag["targetLaneTitle"], "board_error": error_text,
+				"workspace_tree_changed": tree_changed, "pool_unchanged": ids_after == ids_before}
 
 	def journey_panel() -> dict[str, Any]:
 		goto_agents()
@@ -1026,7 +1092,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		page.locator('[data-testid="studio-agents-notice-dismiss"]').click(timeout=10000)
 		assert hero == "HOD-101 · Validar el destino de cada propuesta", hero
 		assert selector_value == "HOD-101", selector_value
-		assert reasons == "Sin impedimentos para este actor", reasons
+		assert reasons == "Sin impedimentos bloqueantes", reasons
 		assert reservation == "Reserva · Libre", reservation
 		assert priority == "Alta", priority
 		assert evidence_title == "Evidencias · 0", evidence_title
@@ -1272,6 +1338,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 
 	record("lista_mine", journey_lista_mine)
 	record("cambiar_actor_vacia_contexto", journey_cambiar_actor)
+	record("arrastre_cruzado_mine", journey_arrastre_cruzado)
 	record("panel_coordinacion", journey_panel)
 	record("competencia_dos_clientes", journey_competencia)
 	record("liberar_y_desbloqueo", journey_liberar)
@@ -1402,7 +1469,8 @@ EXCEPTIONS = [
 	"Region entregada (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-17 (mine/agents en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
 	"Topbar en mine (dato del marco, no presentacion): la ruta my-work vive bajo el proyecto activo, asi que la pastilla de ambito del marco compartido nombra «Hodei Boards» donde el prototipo global pinta «Todos los proyectos». El pool si es multiproyecto (las cinco tarjetas lo prueban); la miga es el dato del proyecto activo del marco R9-03 y su coste vive en la banda cabecera y en el resto.",
 	"Ambito en agents (dato servido, no presentacion): el candidato pinta «Coordinación local · <actor>» donde el prototipo/simula «Simulación local · <actor>». La seleccion de actor se declara sin conceder permisos y el perfil servido es real; por eso scope queda fuera de las claves de borde y su coste vive en el slice ambito.",
-	"Capsula de contexto (dato servido, no presentacion): la caja proyecta la forma del prototipo desde campos servidos (tarea, elegibilidad, evidencias). «revision» lleva el hash de revision servido donde el prototipo pinta su contador numerico, e «id» es el ordinal servido cuando la tarea lo expone; el boton JSON descarga la capsula Rust completa (GET /context). El interior del pre vive en el slice capsula_pre.",
+	"Capsula de contexto (dato servido, no presentacion): la caja proyecta la forma del prototipo desde campos servidos (tarea, elegibilidad, evidencias); el boton JSON descarga la capsula Rust completa (GET /context). Transformaciones por campo frente al prototipo (agContext/agWhy de referencia/Hodei-Boards-Studio-Montanas.html): «impedimentos» lleva los codigos bloqueantes servidos filtrados en cliente (ver la excepcion siguiente), no las frases humanas locales del prototipo («Fuera de la cola», «Reserva de X», «Espera a KEY», «Falta respuesta»); «criterio» reza «Disponibilidad, prioridad y número. Selección servida por Rust.» donde el prototipo dice «Cálculo local.»; «reserva» conserva las claves del claim del prototipo ({actor, until, generation}) pero con el titular y el vencimiento servidos (until en epoch ms desde el lease servido) y null cuando la reserva esta libre o liberada; «evidencias» proyecta [{text, estado}] con estado en {Pendiente, Aceptada, Revisar vigencia} donde el prototipo pinta [{text, rev, accepted}]: el rev se descarta, el booleano accepted pasa a estado derivado y aparece el tercer estado desde la vigencia servida; «revision» lleva el hash de revision servido donde el prototipo pinta su contador numerico t.rev; «id» es el ordinal servido solo cuando la tarea lo expone; «prioridad» va capitalizada desde el dato servido o null; «dependencias» son los ids servidos tal cual (el prototipo resuelve refs con «?» si falta la tarea); «documentos» son los titulos servidos (con el id como repliegue); «proyecto» es el nombre del proyecto activo servido. El interior del pre vive en el slice capsula_pre.",
+	"Impedimentos del panel de Agentes (conjunto bloqueante filtrado en cliente): StudioAgents descarta del informe de elegibilidad los codigos no bloqueantes (dependencies-resolved, local-profile-unverified, no-confirmed-reservation, held-by-you, reservation-released, lease-expired, status-not-initial, authorized) y muestra solo el resto, unidos por « · » (codigos servidos, no frases del prototipo). Consecuencia declarada: una tarea En curso lleva status-not-initial, no es elegible como siguiente por el motor (preview_next exige estado inicial), pero ese codigo cuenta como no bloqueante, asi que el panel puede mostrar «Sin impedimentos bloqueantes» (texto acotado desde el parche 0108) con Reservar activo: es reclamable por el endpoint de claims, no «siguiente sin mas». CanReserve usa el mismo conjunto filtrado.",
 	"Conteo del catalogo (dato servido): la pestana lee el numero real de GET /api/capabilities/discover en cada carga; en el perfil local servido coincide con las 52 entradas del catalogo R9-18.",
 	"Sin Transferir ni Relevo (contrato Rust): no existe operacion de transferencia de reserva; el camino real es liberar y que el nuevo actor reserve. Los botones solo aparecen en el estado reservado por el propio actor, fuera de la captura prístina (donde hay un unico Reservar 30 min, como en la referencia).",
 	"Filtro Listas para empezar (semantica de dato): el candidato aplica el isReady servido por Rust; el prototipo deriva impedimentos locales (bloqueos y reserva ajena). Con el filtro desactivado, como en la captura prístina, no hay diferencia; activado, el conjunto puede diferir por denominacion del servidor, no por presentacion.",
@@ -1414,7 +1482,7 @@ EXCEPTIONS = [
 NOT_RUN = [
 	"Lector de pantalla real sobre ambas superficies: no ejecutado (sin lector en el arnes); la estructura (landmarks, aria-pressed, titulos de dialogo) se ejercita por DOM en los recorridos.",
 	"Pintura del anillo de foco: el foco inicial y la navegacion por teclado no se asertan en pixeles; los controles ejercitados reciben foco real en los recorridos sin verificar el anillo pintado.",
-	"Perfil hosted gated en navegador: las rutas /api/work/next y /api/work/my-work componen en hosted para el principal autenticado ignorando ?actor=, y los claims pasan el gate de escritura (404 uniforme sin permiso); este arnes sirve el perfil local, asi que el negativo hosted se declara con evidencia de codigo (get_work_next/get_work_my_work/post_task_claim en local_api.rs) y la cobertura hosted_claims existente, no como recorrido de navegador.",
+	"Perfil hosted gated en navegador: este arnes sirve el perfil local, asi que el recorrido de navegador hosted no se ejecuta; la rama hosted de GET /api/work/next queda cubierta por el focal HTTP persistido compat/evidence/hdb-324/work-next-hosted.txt (hosted_claims::authority::work_next_hosted_principal_rules_over_actor_param: servidor gated con politica v2 por principal, sin ?actor= manda el principal, ?actor= ajeno ignorado, cuenta ajena con el mismo 404 uniforme) y el resto de la superficie hosted por la cobertura hosted_claims existente; no se afirma recorrido de navegador hosted.",
 	"Modo de un solo proyecto: la evidencia corre sobre el servidor workspace de tres proyectos; sin proyecto hermano no hay corpus transversal que probar.",
 	"Transporte de reserva entre actores (transfer): no existe operacion en el contrato Rust; el relevo real es liberar + reservar por el nuevo actor (ver EXCEPTIONS).",
 	"Correccion independiente del cotejo numerico: pendiente (revisor distinto del implementador); el arnes deja el metodo y el recibo para esa lectura.",
@@ -1424,7 +1492,7 @@ RISKS = [
 	"La seleccion de actor es contexto de coordinacion: en local el ?actor= nombra al titular que escriben los claims por contrato, y en hosted el servidor lo ignora en favor del principal verificado; ningun gate lee la seleccion del cliente como permiso (verificado por los negativos: perdedor 409, sin actor 400, lease vencido sin renovacion).",
 	"La competicion es real y de un solo ganador: el segundo claim recibe 409 y la UI al perdedor no le ofrece accion (solo el titular modifica la reserva); el titular y la vigencia se releyeron por CLI (task explain --json) y coinciden con la API.",
 	"Un lease vencido deja de renovar para su titular y la tarea vuelve a ser reservable (tomada en los negativos API con TTL de 1 s); el panel pinta «caducada <fecha>» desde el vencimiento servido.",
-	"Arrastres entre proyectos en Mi trabajo: el tablero mueve por el cliente del proyecto activo; abrir una tarea hermana navega a su ficha en el proyecto propietario (como en Flujo). El arrastre cruzado no se acredita como exito en este recorrido.",
+	"Arrastres entre proyectos en Mi trabajo: el tablero mueve por el cliente del proyecto activo (reorder/move del proyecto HOD); abrir una tarea hermana navega a su ficha en el proyecto propietario (como en Flujo). El recorrido arrastre_cruzado_mine arrastra ND-101 a otro carril con eventos reales de drag y comprueba el rechazo visible (alerta del tablero) con el arbol del workspace byte a byte sin cambios: no hay escritura cruzada silenciosa ni exito acreditado.",
 	"El heroe task.next lo ordena el motor Rust (prioridad, dependientes, ordinal); si ese orden difiere del calculo local del prototipo en otra semilla, manda Rust por contrato y la diferencia seria de dato (criterio), no de presentacion.",
 	"La capsula visible es una proyeccion de los datos servidos en la forma del prototipo; la capsula completa de Rust se sirve por GET /context y por el boton JSON, y puede diferir en forma (esquema Rust) siendo el mismo contenido sustantivo.",
 ]
@@ -1468,7 +1536,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is MINE_EDGE_KEYS / AGENTS_EDGE_KEYS only (agents scope label excluded: served wording, measured in its slice)",
 			"flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-			"journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy with two browser contexts competing for HOD-105 (winner claims in the UI; loser Ane sees holder-only and its direct claim/renew/release attempts are refused 409/non-200 without moving the lease); holder and lease re-read by CLI (task explain --json) and API after every claim step; actor switch empties the previous selection/context; claim on HOD-106 enters and leaves the Mi trabajo pool with its lock; evidence add/accept re-read by API with the evidence store diffed and the task tree unchanged; API negatives (next without actor 400, preview reserves nothing, wrong-generation renew, expired lease cannot renew and is taken over); classic-frame control renders MyWorkPage",
+			"journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy with two browser contexts competing for HOD-105 (winner claims in the UI; loser Ane sees holder-only and its direct claim/renew/release attempts are refused 409/non-200 without moving the lease); holder and lease re-read by CLI (task explain --json) and API after every claim step; actor switch empties the previous selection/context and closes the open detail panel (stash-and-close); cross-project drag of ND-101 in mine rejected visibly with the workspace tree unchanged; hosted /api/work/next covered by the persisted HTTP focal work-next-hosted.txt (not a browser journey); claim on HOD-106 enters and leaves the Mi trabajo pool with its lock; evidence add/accept re-read by API with the evidence store diffed and the task tree unchanged; API negatives (next without actor 400, preview reserves nothing, wrong-generation renew, expired lease cannot renew and is taken over); classic-frame control renders MyWorkPage",
 		},
 	}
 	user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")
