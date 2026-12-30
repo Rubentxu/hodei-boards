@@ -5,25 +5,38 @@ Veredicto de producto **PASS** e integridad del arnés **PASS**
 comprueba). Las seis superficies `plan`/`asignar` de `Visual.csv`
 (R9-15) quedan dentro de las tolerancias AC5 (bordes ≤4 px CSS,
 ≤6 en móvil; planos ±5 RGB; ≤1 % de píxeles con diferencia máxima
->32) en 1440×900, 1280×720 y 390×844, sin controles ausentes ni
-recortados (inventarios `control_inventory` del recibo). El suelo
+>32) en 1440×900, 1280×720 y 390×844, sin controles interactivos
+ausentes entre los medidos (inventarios `control_inventory` del
+recibo: en `asignar`, `check_2`–`check_10` constan como no medidos
+por limitación de los landmarks del candidato, que solo mide
+`check_1`/`check_last`, y no como ausencias interactivas; en
+`plan` a 1280/390 las cajas bajo el pliegue constan fuera de la
+región capturada, no recortadas). El suelo
 del rasterizador del kit medido sin candidato
 (`visual.same_rasterizer_kit_vs_local`) es **0 píxeles** sobre el
 umbral en los seis casos: no hay suelo atribuible al kit en R9-15.
 
 | Estado | Tamaño | píxeles >32 | % región | Borde máx | Plano máx |
 | --- | --- | ---: | ---: | ---: | ---: |
-| plan | 1440×900 | 3 852 | 0.355 % | 0.0 px | 0 |
+| plan | 1440×900 | 3 858 | 0.355 % | 0.0 px | 0 |
 | asignar | 1440×900 | 2 294 | 0.472 % | 0.0 px | 0 |
-| plan | 1280×720 | 3 759 | 0.499 % | 0.0 px | 0 |
+| plan | 1280×720 | 3 761 | 0.499 % | 0.0 px | 0 |
 | asignar | 1280×720 | 2 294 | 0.590 % | 0.0 px | 0 |
-| plan | 390×844 | 2 096 | 0.637 % | 0.0 px | 0 |
+| plan | 390×844 | 2 097 | 0.637 % | 0.0 px | 0 |
 | asignar | 390×844 | 2 294 | 0.697 % | 0.0 px | 0 |
 
-Las bandas y los `element_slices` de cada caso (suma + resto =
-total de la región, sin resto sin atribuir) descomponen el residuo:
-cabecera derivada (dato, ver excepciones), rótulo del selector de
-hito y texto de la iteración destino en `asignar`, y el rótulo
+Las bandas y los `element_slices` de cada caso (suma de los grupos
+más el resto = total de la región; el resto es 148 px en los tres
+casos `plan` y 0 en `asignar`, y el slicer no lo atribuye a ningún
+rect: queda declarado como inferencia causal —desplazamientos en
+huecos entre rects y la franja de la cabecera compartida (topbar)
+sobre el título, fuera de los rects de slice—, no como medición)
+descomponen el residuo:
+cabecera derivada (dato, ver excepciones), el residuo de iconos
+(ver excepciones: guiones del círculo discontinuo del icono de
+estado, iconos editar/archivar y punta de la barra de progreso),
+el rótulo del selector de hito y el texto de la iteración destino
+en `asignar`, y el rótulo
 `HOD-104.1` frente a `HOD-116` del prototipo (dato de la semilla:
 la subtarea de HOD-104 recibe el id con punto en Rust y conserva
 su sitio por ordinal, como ya miden HDB-311/322).
@@ -38,13 +51,18 @@ su sitio por ordinal, como ya miden HDB-311/322).
   estima nada en paralelo; solo cuenta el reparto por equipo de
   las entradas servidas), el omitir hito es `Keep` (conserva) y
   distinto de limpiar, y aplicar cerca cada tarea con la revisión
-  servida en la previsión. En el perfil hosted responden ausencia
-  uniforme, como el resto de edits locales. Focal persistido:
-  `capability-traversal.txt` (`tests/team_plan_http.rs`, 2
-  pruebas: la previsión no escribe y al aplicar se conserva el
-  hito omitido; la revisión obsoleta degrada a conflicto sin
-  escribir y el equipo vacío es 400).
-- **Web** (parches `0093`–`0098`, bundle `all_match: true`, 98
+  servida en la previsión (en la ruta HTTP, `expectedRevisions`
+  es obligatorio para todas las tareas del lote: si falta alguna,
+  400 y sin escritura; el fallback interno del motor a la
+  revisión de inicio del apply queda para usos no HTTP). En el
+  perfil hosted responden ausencia uniforme, como el resto de
+  edits locales. Focal persistido: `capability-traversal.txt`
+  (`tests/team_plan_http.rs`, 3 pruebas: la previsión no escribe
+  y al aplicar se conserva el hito omitido; la revisión obsoleta
+  degrada a conflicto sin escribir y el equipo vacío es 400; y
+  aplicar sin `expectedRevisions` para todas las tareas pedidas
+  es 400 sin escritura, también sobre una edición concurrente).
+- **Web** (parches `0093`–`0099`, bundle `all_match: true`, 99
   parches): la ruta `milestones` monta `StudioPlanning` con el
   marco Studio activo (con el marco desactivado renderiza intacta
   la página clásica `MilestonesPage` con las mismas props que ya
@@ -64,7 +82,7 @@ su sitio por ordinal, como ya miden HDB-311/322).
   página clásica sigue siendo la autoridad.
 - **Arnés**: `compat/runner/hdb323_receipt.py` (familia
   `hdb322_receipt.py`), esta evidencia y el conteo de parches del
-  focal `capability_traversal` (98, en verde en
+  focal `capability_traversal` (99, en verde en
   `capability-traversal.txt`).
 
 ## Decisiones de contrato (excepciones)
@@ -79,8 +97,14 @@ limpiaba); campo Equipo en la previsualización (AC1: la
 distribución por equipo se muestra antes de confirmar; el
 formulario no se desplaza); archivado honesto frente a la
 promesa del prototipo; id `HOD-104.1` de la semilla frente a
-`HOD-116` del prototipo. El suelo del kit medido es 0 píxeles en
-los seis casos.
+`HOD-116` del prototipo; e iconos (el icono de estado difiere en
+la geometría de guiones de su círculo discontinuo: 98–118 px por
+fila, con 98 px medidos en la fila `tarea_1`; editar/archivar
+suman 62 px —51 y 11 en sus slices—; la punta de la barra de
+progreso mide 22 px en 1440/1280 y 10 px en 390; residuo medido
+por slices y recomputado por la revisión independiente, contenido
+en los slices y sin ningún cambio visual forzado por él). El
+suelo del kit medido es 0 píxeles en los seis casos.
 
 ## Método de medida
 
@@ -121,8 +145,12 @@ completo persistidos por recorrido (`journeys`):
   dos ficheros.
 - `concurrencia_avisa` (AC3b): con la previsualización abierta
   para HOD-106 → «Ciclo 14», la CLI edita el título; al confirmar,
-  la entrada degrada a `conflict`, el panel avisa («cambió desde
-  la previsualización y no se aplicaron») sin éxito falso, el
+  la entrada degrada a `conflict`, el panel avisa con el conteo
+  y el id («1 tarea en conflicto no se aplicó — HOD-106 cambió
+  desde la previsualización. Ninguna otra tarea del lote se
+  aplicó», porque el lote de este recorrido es solo HOD-106; con
+  alguna tarea aplicada el aviso añade «El resto del lote sí se
+  aplicó») sin éxito falso, el
   disco conserva el título concurrente y la iteración anterior,
   y solo cambió el fichero editado por la CLI.
 - `tarea_desde_plan`: el título abre la ficha Studio y Escape
@@ -154,7 +182,7 @@ proyecto, corrección independiente de excepciones pendiente).
 ## Cómo reproducir
 
 ```sh
-python3 scripts/rebuild_web_bundle.py --oracle <lab/backlog-md-oracle>  # all_match: true, patches_count: 98
+python3 scripts/rebuild_web_bundle.py --oracle <lab/backlog-md-oracle>  # all_match: true, patches_count: 99
 cargo test -j2 -p hodei-boards --test team_plan_http
 cargo test -j2 -p hodei-boards --test capability_traversal s24
 cargo build --release -j2 --target x86_64-unknown-linux-gnu -p hodei-boards

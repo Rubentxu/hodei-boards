@@ -1128,6 +1128,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		notice_visible = page.locator('[data-testid="studio-plan-notice"]').count() > 0
 		assert apply_responses and apply_responses[0]["status"] == 200, apply_responses
 		apply_entry = entry_map(apply_responses[0]["json"]).get("HOD-106") or {}
+		applied_count = sum(1 for e in entry_map(apply_responses[0]["json"]).values() if e.get("action") == "applied")
 		backlog_item = _backlog_item(server, "HOD-106") or {}
 		task_after = _task_api(server, "HOD-106")
 		after = _tree_snapshot_workspace(workspace_copy)
@@ -1136,12 +1137,15 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 			"conflict_visible": conflict_visible, "conflict_text": " ".join(conflict_text.split()),
 			"false_success_notice_visible": notice_visible,
 			"apply_entry_hod106": apply_entry,
+			"apply_applied_count": applied_count,
 			"backlog_iteration_hod106": backlog_item.get("iteration"),
 			"api_title_hod106": task_after.get("title"),
 			"changed_keys": changed,
 		}
 		assert conflict_visible, detail
 		assert "HOD-106" in conflict_text and "previsualización" in conflict_text, detail
+		assert "no se aplic" in conflict_text, detail
+		assert applied_count == 0 and "Ninguna otra tarea del lote se aplicó" in conflict_text, detail
 		assert not notice_visible, detail
 		assert apply_entry.get("action") == "conflict", detail
 		assert backlog_item.get("iteration") != CYCLE_B, detail
@@ -1329,15 +1333,17 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 
 
 EXCEPTIONS = [
-	"Regiones entregadas = la pagina Planificacion (plan) y el panel Planificar un lote (asignar) de R9-15. El rail queda fuera (R9-02) y la cabecera transversal compartida se mide como resto de los slices.",
+	"Regiones entregadas = la pagina Planificacion (plan) y el panel Planificar un lote (asignar) de R9-15. El rail queda fuera (R9-02) y la cabecera transversal compartida queda como resto no atribuido por el slicer (148 px en los tres casos plan, 0 en asignar), declarado como inferencia causal (franja de la cabecera compartida/topbar sobre el titulo y huecos entre rects, fuera de los rects de slice), no como medicion.",
 	"Cabecera de iteracion y equipo (dato, no presentacion): el prototipo pinta campos de proyecto (Ciclo 12 / Plataforma) sin contrapartida en el modelo Rust, donde iteracion y equipo son etiquetas por tarea del bloque hodei.planning. El candidato deriva el valor dominante entre las tareas (en la semilla prístina, sin extensión de planificación, «Sin iteración · Sin equipo»). El ancho de la linea es por tanto un dato: por eso head_line queda fuera de PLAN_EDGE_KEYS y su coste vive en el slice linea_cabecera y en la banda cabecera.",
 	"Selector de hito del panel asignar (semántica del motor): el prototipo asigna siempre (Sin hito limpia la referencia). El contrato Rust separa conservar/limpiar/asignar y AC3 exige que omitir conserve: el candidato ofrece «Conservar hito actual» como opción por defecto junto a los hitos y «Sin hito». La diferencia de texto vive en el slice hito_select.",
 	"Campo Equipo (AC1) en el paso de previsualización: el prototipo no tiene selector de equipo y su confirmación no reparte por equipos; el motor sí admite team y AC1 exige la distribución por equipo antes de confirmar. El formulario asignar conserva la estructura del prototipo y el equipo se elige en la previsualización («Actualizar equipo» reejecuta la previsión del motor y refresca el reparto), así que ningún borde del formulario se desplaza por este campo. El diálogo de previsualización no forma parte de los casos visuales de R9-15.",
 	"Suelo del rasterizador del kit en plan/asignar medido en visual.same_rasterizer_kit_vs_local (PNG del kit contra el prototipo renderizado localmente en el mismo Chromium, misma mascara de region): 0 píxeles sobre el umbral en los seis casos. No hay suelo atribuible al kit en R9-15; todo exceso del candidato es presentación o dato y queda en sus slices.",
-	"Residuo de antialiasing en texto (plan y asignar, medido por slices): los glifos se rasterizan con cobertura distinta a la del kit en posiciones fraccionarias. Cualquier exceso sobre el 1 % queda descompuesto por elemento (element_slices, con resto reconciliado) sin controles ausentes ni recortados (inventarios en el recibo).",
+	"Residuo de antialiasing en texto (plan y asignar, medido por slices): los glifos se rasterizan con cobertura distinta a la del kit en posiciones fraccionarias. Cualquier exceso sobre el 1 % queda descompuesto por elemento (element_slices, con resto reconciliado) sin controles interactivos ausentes entre los medidos (inventarios control_inventory del recibo: en asignar, check_2-check_10 constan como no medidos por limitacion de los landmarks del candidato, que solo mide check_1/check_last, y no como ausencias interactivas; en plan a 1280 y 390 las cajas box1/box2 bajo el pliegue constan fuera de la region capturada en candidate_rects_outside_region, no como controles recortados).",
 	"Archivar hito (contrato Rust frente a prototipo): archive_milestone no toca las tareas («without touching tasks»); el prototipo pone milestone=0 y su confirmación promete «sin hito». El candidato confirma con el texto honesto del contrato (la referencia se conserva y el hito vuelve a mostrar las tareas si se restaura) y las agrupa en Sin hito vía los buckets canónicos con los archivados. El diálogo no forma parte de los casos visuales de R9-15.",
 	"Asignar un hito escribe su id en la tarea (no su título): la agrupación canónica compartida con la pagina clásica resuelve id y título, y renombrar un hito con actualización de tareas reescribe las referencias. Verificado por API en los recorridos.",
 	"Id de la última tarea (dato de la semilla): el prototipo la numera HOD-116; la semilla Rust la crea como subtarea de HOD-104 y el alta le asigna el id con punto HOD-104.1 (la misma numeración que ya miden HDB-311/322). La fila ocupa su sitio por ordinal y la diferencia de rótulo vive en el slice tarea_9.",
+	"Residuo de iconos en plan (medido por slices y recomputado por la revision independiente): el icono de estado difiere en la geometria de guiones de su circulo discontinuo y cuesta 98-118 px por fila (98 px medidos en la fila tarea_1); los iconos editar/archivar suman 62 px (51 y 11 en sus slices) y la punta de la barra de progreso mide 22 px en 1440/1280 y 10 px en 390 (slice progreso). No se fuerza ningun cambio visual por este residuo; queda contenido en los slices y bajo el umbral del 1 %.",
+	"Aviso de conflicto del panel (fuera de los casos visuales de R9-15; el prototipo no trae alerta de aplicado en conflicto, el texto es de la casa): desde el parche 0099 distingue las tareas en conflicto no aplicadas del resto del lote si aplicado, con el conteo de aplicadas calculado del informe de apply; si ninguna tarea entro, el aviso lo dice tambien (ninguna otra tarea del lote se aplico) en vez de prometer el resto. Tension declarada: el texto corto «no se aplicaron» a secas mentia cuando el resto del lote si entraba; la redaccion precisa manda sobre la brevedad.",
 ]
 
 NOT_RUN = [
