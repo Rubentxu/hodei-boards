@@ -1442,3 +1442,171 @@ async fn sync_gets_denied_uniformly_when_hosted_gated() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---- HDB-325 gated statistics endpoints ----
+
+/// HDB-325 focal (goldfish correction): the Studio statistics
+/// endpoints (`GET /api/work/statistics` and
+/// `GET /api/work/statistics/collection`) under the hosted gate.
+///
+/// Executed through the public gated router:
+/// - no credentials: the guard rejects with 401 before any handler
+///   runs, on both endpoints, without leaking corpus data;
+/// - a verified principal of another account (carol): uniform 404
+///   from the guard's tenant check, no corpus data;
+/// - alice (ReadWorkItem on TASK-1 only, per LOCAL_GATE_POLICY):
+///   summary and collection cover only the visible corpus — total
+///   1, buckets count TASK-1 alone, no withheld id (TASK-2/10/12)
+///   or title anywhere in the served bodies;
+/// - `?actor=<foreign>` changes nothing: the calculation runs
+///   against the verified principal (served `principal` stays the
+///   alice subject HRN, bodies identical with and without it).
+///
+/// Declared, not executed here: the handlers' own no-context
+/// branch (`error_response(NOT_FOUND, "task not found")` in
+/// `get_work_statistics` / `get_work_statistics_collection`,
+/// local_api.rs) is defense in depth for compositions without
+/// the guard; through `router()` the guard answers first (401
+/// unauthenticated, 404 tenant mismatch), so that exact body is
+/// unreachable via the public surface and is asserted by code
+/// inspection, not by this test.
+#[tokio::test]
+async fn hdb325_work_statistics_gated_scopes_corpus_and_ignores_actor_param() {
+    use hodei_boards::hosted::{HostedGate, TrustedScope};
+    use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
+    use std::net::IpAddr;
+
+    let root = copy_fixture("work-statistics-gated");
+    let project = ProjectContext::open(&root).expect("fixture project copy");
+    let scope =
+        TrustedScope::new("acme", None, source_hrn("acme", "src-main")).expect("trusted scope");
+    let authorizer = Arc::new(HostedAuthorizer::new(effective(
+        "local-rev1",
+        LOCAL_GATE_POLICY,
+    )));
+    let gate = Arc::new(HostedGate::new(
+        Arc::new(TestAuthenticator),
+        authorizer,
+        scope,
+    ));
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+        .with_hosted_gate(gate);
+    let app = local_router(state);
+
+    let summary_uri = "/api/work/statistics";
+    let collection_uri = "/api/work/statistics/collection?status=To%20Do";
+
+    // No credentials: 401 at the guard on both endpoints.
+    for uri in [summary_uri, collection_uri] {
+        let (status, body) = local_call(app.clone(), "GET", None, uri).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}: {body}");
+        assert!(!body.contains("TASK-1"), "{uri}: {body}");
+        assert!(!body.contains("Alpha"), "{uri}: {body}");
+    }
+
+    // Verified principal of another account: uniform 404, no data.
+    for uri in [summary_uri, collection_uri] {
+        let (status, body) = local_call(app.clone(), "GET", Some("carol"), uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+        assert!(!body.contains("TASK-1"), "{uri}: {body}");
+        assert!(!body.contains("Alpha"), "{uri}: {body}");
+    }
+
+    // Alice sees only TASK-1 (To Do, assignee ana, High, no deps).
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), summary_uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let summary: serde_json::Value = serde_json::from_str(&body).expect("summary json");
+    assert_eq!(
+        summary["principal"],
+        serde_json::json!("hrn:hodei:iam:global:acme:User/alice"),
+        "{body}"
+    );
+    assert_eq!(summary["total"], serde_json::json!(1), "{body}");
+    let bucket_count = |section: &str, key: &str| -> serde_json::Value {
+        summary[section]
+            .as_array()
+            .expect("section array")
+            .iter()
+            .find(|entry| entry["key"] == serde_json::json!(key))
+            .map(|entry| entry["count"].clone())
+            .unwrap_or(serde_json::Value::Null)
+    };
+    assert_eq!(bucket_count("statuses", "To Do"), serde_json::json!(1));
+    assert_eq!(bucket_count("statuses", "In Progress"), serde_json::json!(0));
+    assert_eq!(bucket_count("statuses", "Done"), serde_json::json!(0));
+    assert_eq!(bucket_count("assignees", "ana"), serde_json::json!(1));
+    assert_eq!(bucket_count("assignees", "bruno"), serde_json::Value::Null);
+    assert_eq!(bucket_count("priorities", "High"), serde_json::json!(1));
+    assert_eq!(bucket_count("priorities", "Medium"), serde_json::json!(0));
+    assert_eq!(bucket_count("priorities", "Low"), serde_json::json!(0));
+    assert!(
+        summary["attention"].as_array().expect("attention").is_empty(),
+        "{body}"
+    );
+    for withheld in ["TASK-2", "TASK-10", "TASK-12", "Beta", "Gamma", "Delta", "bruno"] {
+        assert!(!body.contains(withheld), "summary leaks {withheld}: {body}");
+    }
+
+    // A foreign ?actor= moves nothing: identical summary, and the
+    // served principal is still the verified alice subject.
+    let (status, foreign_body) =
+        local_call(app.clone(), "GET", Some("alice"), "/api/work/statistics?actor=bruno").await;
+    assert_eq!(status, StatusCode::OK, "{foreign_body}");
+    let foreign: serde_json::Value =
+        serde_json::from_str(&foreign_body).expect("foreign summary json");
+    assert_eq!(foreign, summary, "foreign actor param must not move the calculation");
+
+    // Explained collection over the visible corpus only.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), collection_uri).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let collection: serde_json::Value = serde_json::from_str(&body).expect("collection json");
+    assert_eq!(collection["total"], serde_json::json!(1), "{body}");
+    assert_eq!(
+        collection["principal"],
+        serde_json::json!("hrn:hodei:iam:global:acme:User/alice"),
+        "{body}"
+    );
+    let ids: Vec<&str> = collection["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["taskId"].as_str().expect("taskId"))
+        .collect();
+    assert_eq!(ids, ["TASK-1"], "{body}");
+    assert_eq!(collection["items"][0]["reason"], serde_json::json!("Estado: To Do"));
+    for withheld in ["TASK-2", "TASK-10", "TASK-12", "Beta", "Gamma", "Delta", "bruno"] {
+        assert!(!body.contains(withheld), "collection leaks {withheld}: {body}");
+    }
+
+    // Foreign actor on the collection: identical served body.
+    let (status, foreign_body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/work/statistics/collection?actor=bruno&status=To%20Do",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{foreign_body}");
+    let foreign: serde_json::Value =
+        serde_json::from_str(&foreign_body).expect("foreign collection json");
+    assert_eq!(foreign, collection, "foreign actor param must not move the collection");
+
+    // Blockers of a withheld task: empty collection (the origin
+    // label echoes the caller's own parameter; no item serves it).
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/work/statistics/collection?task=TASK-2",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let hidden: serde_json::Value = serde_json::from_str(&body).expect("hidden collection json");
+    assert_eq!(hidden["total"], serde_json::json!(0), "{body}");
+    assert!(
+        hidden["items"].as_array().expect("items").is_empty(),
+        "{body}"
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}

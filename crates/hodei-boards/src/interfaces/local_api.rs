@@ -5870,6 +5870,10 @@ async fn get_work_statistics(
 /// `status=`, `assignee=`, `priority=`, `attention=true` or
 /// `task=` origin filters over the same authorized corpus as the
 /// summary, each item carrying the served reason for belonging.
+/// `status=`, `assignee=`, `priority=` and `attention=true`
+/// compose conjunctively among themselves; `task=` selects the
+/// dependent task plus its blockers and takes precedence over
+/// the other filters, which it ignores (no caller combines them).
 async fn get_work_statistics_collection(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
