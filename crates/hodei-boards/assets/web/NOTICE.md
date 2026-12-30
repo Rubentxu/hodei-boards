@@ -669,6 +669,53 @@ a 7 376 255), correspondientes a la serie completa `0001..0045`; el
 CSS crece 1 911 bytes sobre la serie de HDB-312 (451 954 frente a
 450 043) por `studio-portfolio.css`.
 
+## Ajustes Studio con copia, diagnóstico y avisos (HDB-315 / R9-25)
+
+El parche `0046` entrega la página de Ajustes Studio por grupos
+(proyecto, preferencias, copia y recuperación y Acerca de y avisos
+legales) con la navegación Studio activa: el grupo de proyecto abre
+la configuración clásica y el alta de proyecto de HDB-313; el de
+preferencias usa los mismos almacenes del cliente ya entregados (tema
+`backlog-theme` de la píldora de la cabecera de HDB-310 y densidad
+`hodei.taskDensity` del tablero, sin segundo almacén); el de copia
+exporta solo el alcance de preferencias de este navegador (tema,
+densidad y actor local, esquema `hodei-boards/preferences` versión 1),
+diagnostica claves repetidas y títulos homónimos entre proyectos
+servidos sin escribir nada, y recupera una copia tras validación
+estricta y confirmación explícita, sin tocar los proyectos ni
+sustituir la copia de seguridad del servidor. La sección Acerca de
+conserva los avisos de HDB-277 con los mismos textos y `data-testid`
+entregados (la línea de `boolbase` sigue declarando ISC sin texto de
+licencia en el paquete fijado; no se inventa ninguno). Los componentes
+viven en `StudioSettings.tsx` y los estilos en
+`studio-settings.css`; sin la preferencia Studio, la página clásica
+queda intacta. Rust conserva la autoridad de datos, ámbito y
+persistencia del servidor.
+
+Con la serie `0001..0046`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 564 479 | `bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 641 | `616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 188 224 bytes sobre la referencia fijada (7 564 479 frente
+a 7 376 255), correspondientes a la serie completa `0001..0047`; el
+CSS crece 2 687 bytes sobre la serie de HDB-313 (454 641 frente a
+451 954) por `studio-settings.css` (parches `0046` y `0047`).
+
+Corrección `0047` (dictamen goldfish de HDB-315): el párrafo de
+alcance del grupo de copia se alarga con texto verdadero («los
+proyectos», «servidor local») para ocupar dos líneas a 1280×720
+como el prototipo sin cambiar a 1440×900 ni a 390×844; los botones
+«Diagnóstico local» y «Recuperar copia local» igualan las etiquetas
+del prototipo que ya describían el flujo real; el icono de densidad
+pasa a ser el `rows-3` del prototipo y el rojo de «Restablecer
+preferencias» se declara con especificidad sobre la regla base de
+botones para aplicar también en tema claro.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

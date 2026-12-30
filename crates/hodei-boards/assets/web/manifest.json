@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7550270,
-      "built_name": "chunk-tgc6dr0h.js",
-      "built_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
+      "built_bytes": 7564479,
+      "built_name": "chunk-pq4cc5wv.js",
+      "built_sha256": "bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d",
       "byte_identical": true,
-      "embedded_bytes": 7550270,
-      "embedded_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
+      "embedded_bytes": 7564479,
+      "embedded_sha256": "bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 174015,
+      "oracle_ref_delta_bytes": 188224,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 451954,
-      "built_name": "chunk-1be4wh0z.css",
-      "built_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
+      "built_bytes": 454641,
+      "built_name": "chunk-hsf0fpye.css",
+      "built_sha256": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
       "byte_identical": true,
-      "embedded_bytes": 451954,
-      "embedded_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
+      "embedded_bytes": 454641,
+      "embedded_sha256": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1243,9 +1243,19 @@
       "bytes": 38707,
       "file": "0045-feat-web-cartera-studio-tablero-conjunto-y-alta-HDB-313.patch",
       "sha256": "2dd6b4dcc8b9b845e77bb683f9da771864e3deeb331be341422930214460b0a4"
+    },
+    {
+      "bytes": 32033,
+      "file": "0046-feat-web-ajustes-studio-con-copia-diagnostico-y-avisos-HDB-315.patch",
+      "sha256": "92b6c584d0ff4af55a9d981ea3dd278f531dcfa0c5ba17936a01385620a1c63f"
+    },
+    {
+      "bytes": 2764,
+      "file": "0047-fix-web-parrafo-de-copia-a-dos-lineas-a-1280-etiquetas-e-icono-HDB-315.patch",
+      "sha256": "c4aaa637b5785715424ffd8d9f0c841a7809c7bfe1f1d88fa905b6b7792ef5a3"
     }
   ],
-  "patches_count": 45,
+  "patches_count": 47,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
