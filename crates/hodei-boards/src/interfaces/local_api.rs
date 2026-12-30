@@ -2035,6 +2035,7 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/changes/redo", post(post_task_changes_redo))
         .route("/api/tasks/changes/{token}", get(get_task_change))
         .route("/api/work/my-work", get(get_work_my_work))
+        .route("/api/work/next", get(get_work_next))
         .route("/api/work/shell", get(get_work_shell))
         .route("/api/work/scope", post(post_work_scope))
         .route("/api/work/sources", get(get_work_sources))
@@ -5670,6 +5671,122 @@ async fn get_work_my_work(
             )
         }
         Err(error) => work_error_response(error),
+    }
+}
+
+/// Next-work preview for the coordination panel (HDB-324 / R9-17):
+/// `GET /api/work/next?actor=<name>` serves the shared next-work
+/// selection (`preview_next`, the same motor behind CLI `task
+/// next` without `--claim`) so the browser never ranks candidates
+/// itself. Previewing never reserves (`reserved: false`). The
+/// local profile takes the actor as coordination context only —
+/// it grants no permission; the hosted profile ignores the
+/// parameter and composes the selection for the authenticated
+/// principal over its visible corpus (eligibility per task through
+/// the hosted claim service, or the fail-closed without-service
+/// explanation), then ranks with the same pure candidate core.
+async fn get_work_next(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let now = crate::task_claims::claim_now();
+        let mut reports = Vec::with_capacity(visible.len());
+        for task in &visible {
+            let report = match gate.claims() {
+                Some(claims) => {
+                    claims
+                        .explain_eligibility(
+                            ctx,
+                            gate.scope(),
+                            task,
+                            &visible,
+                            &project.config,
+                            now,
+                            hodei_boards_backlog::claims::task_revision(task),
+                        )
+                        .await
+                }
+                None => {
+                    let authorization = if gate.can_write_task(ctx, &task.id) {
+                        hodei_boards_backlog::claims::AuthorizationVerdict::Allowed
+                    } else {
+                        hodei_boards_backlog::claims::AuthorizationVerdict::Denied
+                    };
+                    crate::hosted_claims::HostedClaimService::explain_without_service(
+                        ctx,
+                        task,
+                        &visible,
+                        &project.config,
+                        authorization,
+                        now,
+                        hodei_boards_backlog::claims::task_revision(task),
+                    )
+                }
+            };
+            match report {
+                Ok(report) => reports.push(report),
+                Err(error) => return hosted_claim_error_response(error),
+            }
+        }
+        let candidates =
+            crate::task_claims::build_next_candidates(&visible, &reports, &project.config);
+        let explanations = crate::task_claims::build_why_reports(candidates.clone());
+        let ranked = crate::task_claims::rank_next_candidates(candidates);
+        let payload = json!({
+            "outcome": if ranked.is_empty() { "no-work" } else { "suggested" },
+            "reserved": false,
+            "suggestionDoesNotReserve": true,
+            "actor": principal,
+            "selected": ranked.first().map(crate::task_claims::next_candidate_json),
+            "coverage": {
+                "complete": true,
+                "coveredTasks": visible.len(),
+            },
+            "rankedEligible": ranked
+                .iter()
+                .map(crate::task_claims::next_candidate_json)
+                .collect::<Vec<_>>(),
+            "explanations": explanations
+                .iter()
+                .map(crate::task_claims::why_report_json)
+                .collect::<Vec<_>>(),
+        });
+        return json_response(StatusCode::OK, payload);
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let actor = actor.clone();
+    let visible = match work_visible_active(&state, &context, &project) {
+        Ok(visible) => visible,
+        Err(response) => return response,
+    };
+    match crate::task_claims::preview_next(
+        &project,
+        &visible,
+        Some(&actor),
+        crate::task_claims::claim_now(),
+    ) {
+        Ok(selection) => {
+            let mut payload = crate::task_claims::next_selection_json(&selection);
+            payload["actor"] = json!(actor);
+            json_response(StatusCode::OK, payload)
+        }
+        Err(error) => local_claim_error_response(&error),
     }
 }
 
