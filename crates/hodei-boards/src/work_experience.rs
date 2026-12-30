@@ -66,10 +66,13 @@ pub use queries::{
     execute_saved_query_local, guard_manual_reorder, list_saved_queries_for_actor_local,
     list_saved_queries_local, my_work_authorized, my_work_local, open_deep_link_local,
     open_deep_link_parallel_local, partition_selection, reopen_saved_query_for_actor_local,
-    reorder_task_guarded_local, save_query_for_actor_local, save_query_local, work_item_out,
-    BatchSelectionEntry, BatchSelectionReport, BatchSelectionRequest, BoardSortMode, MyWorkReport,
-    OpenedLink, SavedQueryExecution, SavedQueryStore, SearchParityReport, SelectionPartition,
-    WorkItemOut,
+    reorder_task_guarded_local, save_query_for_actor_local, save_query_local,
+    statistics_collection_authorized, statistics_collection_local, statistics_collection_unknown,
+    statistics_summary_authorized, statistics_summary_local, statistics_summary_unknown,
+    work_item_out, BatchSelectionEntry, BatchSelectionReport, BatchSelectionRequest, BoardSortMode,
+    MyWorkReport, OpenedLink, SavedQueryExecution, SavedQueryStore, SearchParityReport,
+    SelectionPartition, StatisticsAttentionOut, StatisticsBucketOut, StatisticsCollection,
+    StatisticsCollectionItem, StatisticsOrigin, StatisticsSummary, WorkItemOut,
 };
 pub use source_status::{
     boards_delivery_local, git_delivery_local, inspect_linked_repositories_local,

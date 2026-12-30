@@ -2036,6 +2036,11 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/changes/{token}", get(get_task_change))
         .route("/api/work/my-work", get(get_work_my_work))
         .route("/api/work/next", get(get_work_next))
+        .route("/api/work/statistics", get(get_work_statistics))
+        .route(
+            "/api/work/statistics/collection",
+            get(get_work_statistics_collection),
+        )
         .route("/api/work/shell", get(get_work_shell))
         .route("/api/work/scope", post(post_work_scope))
         .route("/api/work/sources", get(get_work_sources))
@@ -5787,6 +5792,171 @@ async fn get_work_next(
             json_response(StatusCode::OK, payload)
         }
         Err(error) => local_claim_error_response(&error),
+    }
+}
+
+/// Studio statistics summary (HDB-325 / R9-24):
+/// `GET /api/work/statistics?actor=<name>` serves totals, status /
+/// priority / assignee bars and the attention list computed in
+/// Rust over the authorized corpus, so the browser never
+/// aggregates. A scope mismatch answers declared unknown coverage
+/// with null totals, never a false zero.
+async fn get_work_statistics(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let (claims, known) =
+            work_claims_map(&state, &context, &project, &visible, &principal).await;
+        let priorities: Vec<String> =
+            hodei_boards_backlog::config::priority_options(&project.config)
+                .into_iter()
+                .map(|(_, value)| value.to_string())
+                .collect();
+        let summary = crate::work_experience::statistics_summary_authorized(
+            &visible,
+            &claims,
+            known,
+            &work_gate_scope(gate),
+            &principal,
+            &project.config.statuses,
+            &priorities,
+            task::terminal_status(&project.config),
+            crate::task_claims::claim_now(),
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&summary).unwrap_or(Value::Null),
+        );
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let actor = actor.clone();
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if let Some(shell_scope) = work_shell_scope_mismatch(&state, &scope) {
+        let summary =
+            crate::work_experience::statistics_summary_unknown(shell_scope, &actor);
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&summary).unwrap_or(Value::Null),
+        );
+    }
+    match crate::work_experience::statistics_summary_local(&project, &actor) {
+        Ok(summary) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&summary).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+/// Explained collection behind one statistics indicator (HDB-325 /
+/// R9-24): `GET /api/work/statistics/collection?actor=<name>` with
+/// `status=`, `assignee=`, `priority=`, `attention=true` or
+/// `task=` origin filters over the same authorized corpus as the
+/// summary, each item carrying the served reason for belonging.
+async fn get_work_statistics_collection(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let origin_filter = crate::work_experience::StatisticsOrigin {
+        status: params.get("status").cloned(),
+        assignee: params.get("assignee").cloned(),
+        priority: params.get("priority").cloned(),
+        attention: params
+            .get("attention")
+            .is_some_and(|value| value == "true" || value == "1"),
+        task: params.get("task").cloned(),
+    };
+    if let Some(gate) = &state.hosted {
+        let Some(ctx) = LocalApiState::hosted_context(&context) else {
+            return error_response(StatusCode::NOT_FOUND, "task not found");
+        };
+        let principal = ctx.principal().subject().as_str().to_string();
+        let visible = match work_visible_active(&state, &context, &project) {
+            Ok(visible) => visible,
+            Err(response) => return response,
+        };
+        let (claims, known) =
+            work_claims_map(&state, &context, &project, &visible, &principal).await;
+        let collection = crate::work_experience::statistics_collection_authorized(
+            &visible,
+            &claims,
+            known,
+            &work_gate_scope(gate),
+            &principal,
+            task::terminal_status(&project.config),
+            &origin_filter,
+            crate::task_claims::claim_now(),
+        );
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&collection).unwrap_or(Value::Null),
+        );
+    }
+    let Some(actor) = params.get("actor").filter(|value| !value.trim().is_empty()) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "actor is required; assignee, session and claim references do not substitute the acting principal",
+        );
+    };
+    let actor = actor.clone();
+    work_sync_principal(&state, &actor);
+    let scope = crate::work_experience::local_scope(&project);
+    if let Some(shell_scope) = work_shell_scope_mismatch(&state, &scope) {
+        let origin = origin_filter
+            .status
+            .as_deref()
+            .map(|value| format!("Estado: {value}"))
+            .or_else(|| {
+                origin_filter
+                    .assignee
+                    .as_deref()
+                    .map(|value| format!("Responsable: {value}"))
+            })
+            .or_else(|| {
+                origin_filter
+                    .priority
+                    .as_deref()
+                    .map(|value| format!("Prioridad: {value}"))
+            })
+            .or_else(|| {
+                origin_filter
+                    .task
+                    .as_deref()
+                    .map(|value| format!("Bloqueos de {value}"))
+            })
+            .unwrap_or_else(|| "Trabajo que requiere atención".to_string());
+        let collection =
+            crate::work_experience::statistics_collection_unknown(shell_scope, &actor, origin);
+        return json_response(
+            StatusCode::OK,
+            serde_json::to_value(&collection).unwrap_or(Value::Null),
+        );
+    }
+    match crate::work_experience::statistics_collection_local(&project, &actor, &origin_filter) {
+        Ok(collection) => json_response(
+            StatusCode::OK,
+            serde_json::to_value(&collection).unwrap_or(Value::Null),
+        ),
+        Err(error) => work_error_response(error),
     }
 }
 

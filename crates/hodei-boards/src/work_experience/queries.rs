@@ -950,3 +950,659 @@ where
         retained_selection,
     }
 }
+
+/// One breakdown row of the statistics summary (HDB-325 / R9-24):
+/// the count is computed in Rust over the authorized corpus and
+/// `share_percent` is the same single division the bars draw, so
+/// an empty corpus yields `0.0`, never NaN or infinity.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsBucketOut {
+    /// Stable bucket key (configured label, assignee name, or the
+    /// `unassigned` / `no-priority` sentinels).
+    pub key: String,
+    /// Display label served with the bucket.
+    pub label: String,
+    /// Tasks in the bucket over the authorized corpus.
+    pub count: usize,
+    /// `count * 100 / total` in Rust; `0.0` when `total` is zero.
+    pub share_percent: f64,
+}
+
+/// One task requiring attention (HDB-325): an unfinished task with
+/// served reasons, computed in Rust from its unfinished or missing
+/// dependencies, an active reservation held by another principal,
+/// or an unanswered question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsAttentionOut {
+    /// Task identifier as stored.
+    pub task_id: String,
+    /// Task title as stored.
+    pub title: String,
+    /// Task status as written.
+    pub status: String,
+    /// Dependency identifiers that block this task (unfinished or
+    /// absent from the authorized corpus), in stored order.
+    pub blockers: Vec<String>,
+    /// Human reasons served in Rust, in contract order.
+    pub reasons: Vec<String>,
+}
+
+/// Statistics summary for the Studio page (HDB-325 / R9-24): totals,
+/// per-status / per-priority / per-assignee bars and the attention
+/// list, all computed in Rust over one authorized corpus slice.
+/// `total` is `null` only when coverage is unknown (scope
+/// mismatch): unknown coverage is declared, never served as zero.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsSummary {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Scope the summary was assembled for.
+    pub scope: ExperienceScope,
+    /// Asking principal the attention reasons are projected for.
+    pub principal: String,
+    /// `complete`, `partial` or `unknown` coverage.
+    pub coverage_status: String,
+    /// True whenever coverage is not complete.
+    pub partial: bool,
+    /// Total tasks in the corpus slice; `null` when unknown.
+    pub total: Option<usize>,
+    /// Breakdown by configured status (extras appended).
+    pub statuses: Vec<StatisticsBucketOut>,
+    /// Breakdown by configured priority (extras, then no-priority).
+    pub priorities: Vec<StatisticsBucketOut>,
+    /// Workload by assignee (count descending, first-seen on ties).
+    pub assignees: Vec<StatisticsBucketOut>,
+    /// Unfinished tasks requiring attention, in corpus order.
+    pub attention: Vec<StatisticsAttentionOut>,
+}
+
+/// One explained-collection item (HDB-325): a concrete task that
+/// composes an indicator, with the served reason for its
+/// belonging according to the active origin filter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsCollectionItem {
+    /// Task identifier as stored.
+    pub task_id: String,
+    /// Task title as stored.
+    pub title: String,
+    /// Task status as written.
+    pub status: String,
+    /// Task priority as written, when any.
+    pub priority: Option<String>,
+    /// Assignees as stored.
+    pub assignees: Vec<String>,
+    /// Why this task belongs to the collection, served in Rust.
+    pub reason: String,
+}
+
+/// Explained collection behind one indicator (HDB-325 / R9-24).
+/// `total` equals `items.len()` by construction; when coverage is
+/// unknown `total` is `null` and `items` is empty (never a false
+/// zero collection).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatisticsCollection {
+    /// DTO schema version.
+    pub schema_version: u32,
+    /// Scope the collection was assembled for.
+    pub scope: ExperienceScope,
+    /// Asking principal the reasons are projected for.
+    pub principal: String,
+    /// `complete`, `partial` or `unknown` coverage.
+    pub coverage_status: String,
+    /// True whenever coverage is not complete.
+    pub partial: bool,
+    /// Origin filter description served for the header chips.
+    pub origin: String,
+    /// Number of items; `null` when coverage is unknown.
+    pub total: Option<usize>,
+    /// The concrete tasks composing the indicator.
+    pub items: Vec<StatisticsCollectionItem>,
+}
+
+/// Origin filter selecting one explained collection (HDB-325).
+/// Present fields compose conjunctively; `task` names the dependent
+/// task whose blockers (plus itself) form the collection.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StatisticsOrigin {
+    /// Required status (case-insensitive), when any.
+    pub status: Option<String>,
+    /// Required assignee (normalized comparison), when any.
+    pub assignee: Option<String>,
+    /// Required priority (case-insensitive), when any.
+    pub priority: Option<String>,
+    /// Only tasks requiring attention, when true.
+    pub attention: bool,
+    /// Dependent task for the blockers collection, when any.
+    pub task: Option<String>,
+}
+
+fn statistics_share(count: usize, total: usize) -> f64 {
+    if total == 0 {
+        0.0
+    } else {
+        count as f64 * 100.0 / total as f64
+    }
+}
+
+/// The statistics corpus slice: the authorized tasks without
+/// drafts, in stable task-id order. Drafts are working copies,
+/// not board work, mirroring the board counts.
+fn statistics_corpus(authorized: &[Task]) -> Vec<&Task> {
+    let mut corpus: Vec<&Task> = authorized
+        .iter()
+        .filter(|task| !task.status.trim().eq_ignore_ascii_case("draft"))
+        .collect();
+    corpus.sort_by(|left, right| task::compare_task_ids(&left.id, &right.id));
+    corpus
+}
+
+fn statistics_is_terminal(task: &Task, terminal: Option<&str>) -> bool {
+    terminal.is_some_and(|terminal| task.status.trim().eq_ignore_ascii_case(terminal.trim()))
+}
+
+/// Served attention reasons for one task over the corpus (HDB-325):
+/// unfinished or missing dependencies first in stored order, then
+/// an active reservation held by another principal, then an
+/// unanswered question. Returns `(blockers, reasons)`; both empty
+/// means the task requires no attention.
+fn statistics_attention_reasons(
+    task: &Task,
+    corpus: &[&Task],
+    claims: &BTreeMap<String, Option<ClaimRecord>>,
+    claims_known: bool,
+    principal: &str,
+    terminal: Option<&str>,
+    now_unix: i64,
+) -> (Vec<String>, Vec<String>) {
+    let mut blockers = Vec::new();
+    let mut reasons = Vec::new();
+    for dependency in &task.dependencies {
+        let blocker = corpus.iter().find(|candidate| {
+            task::task_ids_equal(dependency, &candidate.id, "task")
+                || normalize_principal(dependency) == normalize_principal(&candidate.id)
+        });
+        let unfinished = match blocker {
+            Some(found) => !statistics_is_terminal(found, terminal),
+            None => true,
+        };
+        if unfinished {
+            blockers.push(dependency.clone());
+            reasons.push(format!("Espera a {dependency}"));
+        }
+    }
+    if claims_known {
+        if let Some(Some(record)) = claims.get(&task.id) {
+            if record.status == "active" && record.lease_expires_at_unix > now_unix {
+                if let Some(holder) = &record.holder_subject {
+                    if normalize_principal(holder) != normalize_principal(principal)
+                        && !holder.trim().is_empty()
+                    {
+                        reasons.push(format!("Reserva de {holder}"));
+                    }
+                }
+            }
+        }
+    }
+    if task
+        .questions
+        .iter()
+        .any(|question| question.answer.is_none())
+    {
+        reasons.push("Falta respuesta".to_string());
+    }
+    (blockers, reasons)
+}
+
+fn statistics_coverage(claims_known: bool) -> (String, bool) {
+    if claims_known {
+        ("complete".to_string(), false)
+    } else {
+        ("partial".to_string(), true)
+    }
+}
+
+/// Builds the statistics summary over an explicit authorized corpus
+/// (HDB-325). Aggregation happens here, in Rust, never in the
+/// client: every bucket count and share is served ready to draw.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn statistics_summary_authorized(
+    authorized: &[Task],
+    claims: &BTreeMap<String, Option<ClaimRecord>>,
+    claims_known: bool,
+    scope: &ExperienceScope,
+    principal: &str,
+    configured_statuses: &[String],
+    configured_priorities: &[String],
+    terminal: Option<&str>,
+    now_unix: i64,
+) -> StatisticsSummary {
+    let corpus = statistics_corpus(authorized);
+    let total = corpus.len();
+    let (coverage_status, partial) = statistics_coverage(claims_known);
+
+    let canonical = |value: &str, configured: &[String]| -> String {
+        configured
+            .iter()
+            .find(|candidate| candidate.trim().eq_ignore_ascii_case(value.trim()))
+            .cloned()
+            .unwrap_or_else(|| value.to_string())
+    };
+
+    let mut status_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut status_seen: Vec<String> = Vec::new();
+    for task in &corpus {
+        let key = canonical(&task.status, configured_statuses);
+        if !status_counts.contains_key(&key) {
+            status_seen.push(key.clone());
+        }
+        *status_counts.entry(key).or_insert(0) += 1;
+    }
+    let mut statuses = Vec::new();
+    for status in configured_statuses {
+        let count = status_counts.get(status).copied().unwrap_or(0);
+        statuses.push(StatisticsBucketOut {
+            key: status.clone(),
+            label: status.clone(),
+            count,
+            share_percent: statistics_share(count, total),
+        });
+    }
+    for key in &status_seen {
+        if configured_statuses.contains(key) {
+            continue;
+        }
+        let count = status_counts[key];
+        statuses.push(StatisticsBucketOut {
+            key: key.clone(),
+            label: key.clone(),
+            count,
+            share_percent: statistics_share(count, total),
+        });
+    }
+
+    let mut priority_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut priority_seen: Vec<String> = Vec::new();
+    for task in &corpus {
+        let key = match task.priority.as_deref().map(str::trim) {
+            Some(value) if !value.is_empty() => canonical(value, configured_priorities),
+            _ => "no-priority".to_string(),
+        };
+        if !priority_counts.contains_key(&key) {
+            priority_seen.push(key.clone());
+        }
+        *priority_counts.entry(key).or_insert(0) += 1;
+    }
+    let mut priorities = Vec::new();
+    for priority in configured_priorities {
+        let count = priority_counts.get(priority).copied().unwrap_or(0);
+        priorities.push(StatisticsBucketOut {
+            key: priority.clone(),
+            label: priority.clone(),
+            count,
+            share_percent: statistics_share(count, total),
+        });
+    }
+    for key in &priority_seen {
+        if configured_priorities.contains(key) || key == "no-priority" {
+            continue;
+        }
+        let count = priority_counts[key];
+        priorities.push(StatisticsBucketOut {
+            key: key.clone(),
+            label: key.clone(),
+            count,
+            share_percent: statistics_share(count, total),
+        });
+    }
+    if let Some(count) = priority_counts.get("no-priority") {
+        let count = *count;
+        priorities.push(StatisticsBucketOut {
+            key: "no-priority".to_string(),
+            label: "Sin prioridad".to_string(),
+            count,
+            share_percent: statistics_share(count, total),
+        });
+    }
+
+    let mut assignee_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut assignee_seen: Vec<String> = Vec::new();
+    for task in &corpus {
+        for raw in &task.assignee {
+            let name = raw.trim();
+            if name.is_empty() {
+                continue;
+            }
+            if !assignee_counts.contains_key(name) {
+                assignee_seen.push(name.to_string());
+            }
+            *assignee_counts.entry(name.to_string()).or_insert(0) += 1;
+        }
+    }
+    let mut ordered_assignees: Vec<&String> = assignee_seen.iter().collect();
+    ordered_assignees.sort_by(|left, right| {
+        assignee_counts[*right]
+            .cmp(&assignee_counts[*left])
+            .then_with(|| {
+                assignee_seen
+                    .iter()
+                    .position(|name| name == *left)
+                    .cmp(&assignee_seen.iter().position(|name| name == *right))
+            })
+    });
+    let assignees = ordered_assignees
+        .into_iter()
+        .map(|name| {
+            let count = assignee_counts[name];
+            StatisticsBucketOut {
+                key: name.clone(),
+                label: name.clone(),
+                count,
+                share_percent: statistics_share(count, total),
+            }
+        })
+        .collect();
+
+    let mut attention = Vec::new();
+    for task in &corpus {
+        if statistics_is_terminal(task, terminal) {
+            continue;
+        }
+        let (blockers, reasons) = statistics_attention_reasons(
+            task,
+            &corpus,
+            claims,
+            claims_known,
+            principal,
+            terminal,
+            now_unix,
+        );
+        if reasons.is_empty() {
+            continue;
+        }
+        attention.push(StatisticsAttentionOut {
+            task_id: task.id.clone(),
+            title: task.title.clone(),
+            status: task.status.clone(),
+            blockers,
+            reasons,
+        });
+    }
+
+    StatisticsSummary {
+        schema_version: EXPERIENCE_SCHEMA_VERSION,
+        scope: scope.clone(),
+        principal: principal.to_string(),
+        coverage_status,
+        partial,
+        total: Some(total),
+        statuses,
+        priorities,
+        assignees,
+        attention,
+    }
+}
+
+/// Builds the explained collection for one origin filter over an
+/// explicit authorized corpus (HDB-325). Membership and the served
+/// reason follow the real contract fields of each task.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn statistics_collection_authorized(
+    authorized: &[Task],
+    claims: &BTreeMap<String, Option<ClaimRecord>>,
+    claims_known: bool,
+    scope: &ExperienceScope,
+    principal: &str,
+    terminal: Option<&str>,
+    origin_filter: &StatisticsOrigin,
+    now_unix: i64,
+) -> StatisticsCollection {
+    let corpus = statistics_corpus(authorized);
+    let (coverage_status, partial) = statistics_coverage(claims_known);
+
+    let describes = origin_filter.status.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| format!("Estado: {v}"))
+        .or_else(|| origin_filter.assignee.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| format!("Responsable: {v}")))
+        .or_else(|| origin_filter.priority.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| format!("Prioridad: {v}")))
+        .or_else(|| origin_filter.task.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| format!("Bloqueos de {v}")))
+        .unwrap_or_else(|| {
+            if origin_filter.attention {
+                "Trabajo que requiere atención".to_string()
+            } else {
+                "Todas las tareas".to_string()
+            }
+        });
+
+    let item = |task: &Task, reason: String| StatisticsCollectionItem {
+        task_id: task.id.clone(),
+        title: task.title.clone(),
+        status: task.status.clone(),
+        priority: task.priority.clone(),
+        assignees: task.assignee.clone(),
+        reason,
+    };
+
+    let mut items = Vec::new();
+    if let Some(task_ref) = origin_filter
+        .task
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if let Some(dependent) = corpus.iter().find(|task| {
+            normalize_principal(&task.id) == normalize_principal(task_ref)
+        }) {
+            let (blockers, reasons) = statistics_attention_reasons(
+                dependent,
+                &corpus,
+                claims,
+                claims_known,
+                principal,
+                terminal,
+                now_unix,
+            );
+            let own_reason = if reasons.is_empty() {
+                format!("Estado: {}", dependent.status)
+            } else {
+                reasons.join(" · ")
+            };
+            items.push(item(dependent, own_reason));
+            for blocker_id in &blockers {
+                if let Some(blocker) = corpus.iter().find(|task| {
+                    normalize_principal(&task.id) == normalize_principal(blocker_id)
+                }) {
+                    items.push(item(
+                        blocker,
+                        format!("Bloquea a {} · Estado: {}", dependent.id, blocker.status),
+                    ));
+                }
+            }
+        }
+    } else {
+        for task in &corpus {
+            if let Some(status) = origin_filter
+                .status
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                if !task.status.trim().eq_ignore_ascii_case(status) {
+                    continue;
+                }
+            }
+            if let Some(assignee) = origin_filter
+                .assignee
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                let wanted = normalize_principal(assignee);
+                if !task
+                    .assignee
+                    .iter()
+                    .any(|name| normalize_principal(name) == wanted)
+                {
+                    continue;
+                }
+            }
+            if let Some(priority) = origin_filter
+                .priority
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                let stored = task.priority.as_deref().unwrap_or("").trim();
+                let matches = if priority == "no-priority" {
+                    stored.is_empty()
+                } else {
+                    stored.eq_ignore_ascii_case(priority)
+                };
+                if !matches {
+                    continue;
+                }
+            }
+            let mut own_reasons: Vec<String> = Vec::new();
+            if origin_filter.status.is_some() {
+                own_reasons.push(format!("Estado: {}", task.status));
+            }
+            if origin_filter.assignee.is_some() {
+                own_reasons.push(format!("Responsable: {}", task.assignee.join(", ")));
+            }
+            if origin_filter.priority.is_some() {
+                own_reasons.push(format!(
+                    "Prioridad: {}",
+                    task.priority.as_deref().unwrap_or("Sin prioridad")
+                ));
+            }
+            if origin_filter.attention {
+                if statistics_is_terminal(task, terminal) {
+                    continue;
+                }
+                let (_, reasons) = statistics_attention_reasons(
+                    task,
+                    &corpus,
+                    claims,
+                    claims_known,
+                    principal,
+                    terminal,
+                    now_unix,
+                );
+                if reasons.is_empty() {
+                    continue;
+                }
+                own_reasons.extend(reasons);
+            }
+            let reason = if own_reasons.is_empty() {
+                format!("Estado: {}", task.status)
+            } else {
+                own_reasons.join(" · ")
+            };
+            items.push(item(task, reason));
+        }
+    }
+
+    let total = items.len();
+    StatisticsCollection {
+        schema_version: EXPERIENCE_SCHEMA_VERSION,
+        scope: scope.clone(),
+        principal: principal.to_string(),
+        coverage_status,
+        partial,
+        origin: describes,
+        total: Some(total),
+        items,
+    }
+}
+
+/// Unknown-coverage summary for a scope mismatch (HDB-325): totals
+/// are `null`, buckets and attention are empty, and coverage says
+/// `unknown` — incomplete is declared, never counted as zero.
+#[must_use]
+pub fn statistics_summary_unknown(
+    scope: ExperienceScope,
+    principal: &str,
+) -> StatisticsSummary {
+    StatisticsSummary {
+        schema_version: EXPERIENCE_SCHEMA_VERSION,
+        scope,
+        principal: principal.to_string(),
+        coverage_status: "unknown".to_string(),
+        partial: true,
+        total: None,
+        statuses: Vec::new(),
+        priorities: Vec::new(),
+        assignees: Vec::new(),
+        attention: Vec::new(),
+    }
+}
+
+/// Unknown-coverage collection for a scope mismatch (HDB-325):
+/// `total` is `null` with no items, never a false empty collection.
+#[must_use]
+pub fn statistics_collection_unknown(
+    scope: ExperienceScope,
+    principal: &str,
+    origin: String,
+) -> StatisticsCollection {
+    StatisticsCollection {
+        schema_version: EXPERIENCE_SCHEMA_VERSION,
+        scope,
+        principal: principal.to_string(),
+        coverage_status: "unknown".to_string(),
+        partial: true,
+        origin,
+        total: None,
+        items: Vec::new(),
+    }
+}
+
+/// Builds the statistics summary for the local profile.
+pub fn statistics_summary_local(
+    project: &ProjectContext,
+    actor: &str,
+) -> Result<StatisticsSummary, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let (claims, known) = claims_map_local(project, &tasks);
+    let scope = local_scope(project);
+    let priorities: Vec<String> = hodei_boards_backlog::config::priority_options(&project.config)
+        .into_iter()
+        .map(|(_, value)| value.to_string())
+        .collect();
+    Ok(statistics_summary_authorized(
+        &tasks,
+        &claims,
+        known,
+        &scope,
+        actor,
+        &project.config.statuses,
+        &priorities,
+        task::terminal_status(&project.config),
+        crate::task_claims::claim_now(),
+    ))
+}
+
+/// Builds an explained collection for the local profile.
+pub fn statistics_collection_local(
+    project: &ProjectContext,
+    actor: &str,
+    origin_filter: &StatisticsOrigin,
+) -> Result<StatisticsCollection, WorkError> {
+    let tasks = task::load_tasks(project).map_err(|error| WorkError::Io(error.to_string()))?;
+    let (claims, known) = claims_map_local(project, &tasks);
+    let scope = local_scope(project);
+    Ok(statistics_collection_authorized(
+        &tasks,
+        &claims,
+        known,
+        &scope,
+        actor,
+        task::terminal_status(&project.config),
+        origin_filter,
+        crate::task_claims::claim_now(),
+    ))
+}
