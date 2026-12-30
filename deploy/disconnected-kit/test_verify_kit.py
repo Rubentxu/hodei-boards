@@ -7,7 +7,10 @@ stub) and exercises the verifier's positive path plus its
 fail-closed negatives through the real CLI: tampered file,
 missing piece, tampered manifest signature, wrong trust root,
 wrong catalog digest (manifest resigned over the wrong catalog,
-the builder-bug shape), unlisted file and a ':latest' reference.
+the builder-bug shape), unlisted file, a ':latest' reference and
+the external fingerprint anchor (correct fingerprint passes; a
+wrong one and a fully substituted root fail -- the latter passes
+internal-only checks, which is exactly why the anchor exists).
 The happy path runs under a dead proxy, proving no network.
 
 Run: python3 deploy/disconnected-kit/test_verify_kit.py
@@ -237,9 +240,12 @@ class KitFactory:
                        self.kit / "kit-manifest.json.bundle.json")
 
 
-def run_verify(kit):
+def run_verify(kit, expected_fingerprint=None):
+    argv = [sys.executable, str(VERIFY), "--kit", str(kit)]
+    if expected_fingerprint is not None:
+        argv += ["--expected-fingerprint", expected_fingerprint]
     proc = subprocess.run(
-        [sys.executable, str(VERIFY), "--kit", str(kit)],
+        argv,
         env=dead_proxy_env(), stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, timeout=300)
     return proc.returncode, proc.stdout, proc.stderr
@@ -252,8 +258,9 @@ class VerifyKitTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         return KitFactory(Path(tmp), **kw)
 
-    def assertFails(self, kit, reason):
-        rc, _out, err = run_verify(kit)
+    def assertFails(self, kit, reason, expected_fingerprint=None):
+        rc, _out, err = run_verify(
+            kit, expected_fingerprint=expected_fingerprint)
         self.assertEqual(rc, 1, f"expected FAIL, got rc={rc}: {err}")
         self.assertIn(f"reason={reason}", err)
 
@@ -262,6 +269,35 @@ class VerifyKitTest(unittest.TestCase):
         rc, out, err = run_verify(factory.kit)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("HDB306-KIT-PASS", out)
+        self.assertIn("anchor=internal-only", out)
+
+    def test_expected_fingerprint_correct(self):
+        factory = self.make_kit()
+        rc, out, err = run_verify(
+            factory.kit,
+            expected_fingerprint=factory.fingerprint)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("anchor=external", out)
+
+    def test_expected_fingerprint_wrong(self):
+        factory = self.make_kit()
+        self.assertFails(factory.kit,
+                         "external-fingerprint-mismatch",
+                         expected_fingerprint="0" * 64)
+
+    def test_external_anchor_rejects_substituted_root(self):
+        # Goldfish HDB-306: a kit whose ENTIRE root (key pair, pin
+        # and signed manifest) was substituted is internally
+        # consistent and passes without an anchor; only the
+        # externally supplied fingerprint rejects it.
+        victim = self.make_kit()
+        attacker = self.make_kit()
+        self.assertNotEqual(victim.fingerprint, attacker.fingerprint)
+        rc, out, err = run_verify(attacker.kit)
+        self.assertEqual(rc, 0, out + err)
+        self.assertFails(attacker.kit,
+                         "external-fingerprint-mismatch",
+                         expected_fingerprint=victim.fingerprint)
 
     def test_tampered_file(self):
         factory = self.make_kit()

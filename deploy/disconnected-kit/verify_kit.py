@@ -5,9 +5,15 @@ Fail-closed, stdlib plus a local ``cosign`` binary; no network is
 needed or used (the caller may run it under a dead proxy or in a
 ``--network=none`` container, as the HDB-306 exercise does):
 
-1. Trust root: the public key inside the kit hashes to the
-   fingerprint pinned in the kit's ``trust-root.json`` and declared
-   in the kit manifest. A different root aborts first.
+1. Trust root: with ``--expected-fingerprint <sha256>`` the kit
+   public key must hash to that externally supplied fingerprint
+   (from the delivery receipt or another out-of-band channel),
+   checked BEFORE the kit's own pin. Without it, the key must
+   hash to the fingerprint pinned in the kit's ``trust-root.json``
+   and declared in the kit manifest -- internal consistency only:
+   a kit whose whole root (key pair, pin and manifest) was
+   substituted passes every internal check, so trust requires
+   the external anchor. A different root aborts first either way.
 2. Kit manifest signature: ``cosign verify-blob`` over
    ``kit-manifest.json`` against that key, Rekor/timestamp
    thresholds at 0 (offline local-key mode, same contract as
@@ -26,7 +32,9 @@ needed or used (the caller may run it under a dead proxy or in a
    manifest digest, and every blob the manifests reference
    (config and layers) is present under ``blobs/sha256/``.
 6. SBOM: the kit SBOM hashes to the manifest digest, parses as
-   SPDX JSON and names at least one package.
+   JSON, declares ``spdxVersion`` SPDX-2.3 and a non-empty package
+   list. That is a digest-bound SPDX-2.3-subset check, not a full
+   SBOM validation.
 7. Catalog metadata: ``catalog-metadata.json`` agrees with the
    manifest on every digest and exact version, declares the
    private and team profiles plus a support section, and does
@@ -87,9 +95,10 @@ def load_json(path, reason, what, check):
 
 
 class Verifier:
-    def __init__(self, kit, cosign):
+    def __init__(self, kit, cosign, expected_fingerprint=None):
         self.kit = Path(kit)
         self.cosign = cosign
+        self.expected_fingerprint = expected_fingerprint
         self.checks = []
         self.manifest = None
         self.fingerprint = None
@@ -124,17 +133,33 @@ class Verifier:
 
     def step_trust_root(self):
         check = "trust_root"
+        pubkey = self.kit / "trust-root.pub"
+        if not pubkey.is_file():
+            self.fail("piece-missing", "trust-root.pub absent from kit",
+                      check)
+        self.fingerprint = sha256_file(pubkey)
+        # External anchor first (goldfish HDB-306): when the
+        # operator supplies the expected fingerprint out-of-band,
+        # it is compared before the kit's own pin is even read.
+        if self.expected_fingerprint is not None:
+            if not SHA256_HEX.match(self.expected_fingerprint):
+                self.fail("external-fingerprint-invalid",
+                          "--expected-fingerprint is not SHA-256 hex",
+                          check)
+            if self.fingerprint != self.expected_fingerprint:
+                self.fail("external-fingerprint-mismatch",
+                          f"kit public key fingerprints to "
+                          f"{self.fingerprint[:12]}... but the "
+                          f"externally supplied fingerprint is "
+                          f"{self.expected_fingerprint[:12]}...; the "
+                          "kit root is not the anchored root",
+                          check)
         pin = load_json(self.kit / "trust-root.json", "pin-unreadable",
                         "trust-root pin", check)
         expected = pin.get("public_key_sha256") or ""
         if not SHA256_HEX.match(expected):
             self.fail("pin-invalid", "pin public_key_sha256 is not "
                     "SHA-256 hex", check)
-        pubkey = self.kit / "trust-root.pub"
-        if not pubkey.is_file():
-            self.fail("piece-missing", "trust-root.pub absent from kit",
-                      check)
-        self.fingerprint = sha256_file(pubkey)
         if self.fingerprint != expected:
             self.fail("root-fingerprint-mismatch",
                       f"kit public key fingerprints to "
@@ -148,8 +173,10 @@ class Verifier:
         if manifest_root.get("issuer") != pin.get("issuer"):
             self.fail("root-issuer-mismatch",
                       "kit manifest issuer != pin issuer", check)
+        anchor = "external" if self.expected_fingerprint \
+            else "internal-only"
         self.ok(check, f"fingerprint={self.fingerprint[:12]}... "
-                       f"issuer={pin.get('issuer')!r}")
+                       f"issuer={pin.get('issuer')!r} anchor={anchor}")
 
     def step_manifest_signature(self):
         check = "manifest_signature"
@@ -294,8 +321,8 @@ class Verifier:
         if doc.get("spdxVersion") != "SPDX-2.3" or not packages:
             self.fail("sbom-invalid", "SBOM is not an SPDX-2.3 document "
                       "with packages", check)
-        self.ok(check, f"SPDX-2.3, {len(packages)} package entries, "
-                       "digest-bound to the manifest")
+        self.ok(check, f"SPDX-2.3 subset check, {len(packages)} "
+                       "package entries, digest-bound to the manifest")
 
     def step_catalog(self):
         check = "catalog_metadata"
@@ -396,6 +423,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0])
     parser.add_argument("--kit", required=True, help="kit directory")
+    parser.add_argument("--expected-fingerprint", default=None,
+                        help="SHA-256 hex fingerprint of the kit "
+                             "public key, supplied out-of-band "
+                             "(delivery receipt); compared before "
+                             "the kit pin. Without it only internal "
+                             "consistency is checked")
     parser.add_argument("--cosign", default=None,
                         help="cosign binary (default: PATH lookup)")
     parser.add_argument("--json-out", default=None,
@@ -406,7 +439,8 @@ def main(argv=None):
         print("HDB306-KIT-TOOL-FAIL detail=cosign not found on PATH",
               file=sys.stderr)
         return 2
-    verifier = Verifier(args.kit, cosign)
+    verifier = Verifier(args.kit, cosign,
+                        expected_fingerprint=args.expected_fingerprint)
     try:
         report = verifier.run()
     except KitFail as exc:

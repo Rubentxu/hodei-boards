@@ -10,5 +10,7 @@ compat/evidence/hdb-42/receipt.json
 # HDB-306: generated disconnected kits are export artifacts, not
 # source (regenerate with deploy/disconnected-kit/build_kit.py;
 # the scripts, catalog metadata and evidence are versioned).
-/hodei-boards-kit*/
-/hodei-boards-kit*.tar.gz
+# Unanchored on purpose: a kit generated in any subdirectory of
+# the tree stays out of git (goldfish HDB-306).
+hodei-boards-kit*/
+hodei-boards-kit*.tar.gz
