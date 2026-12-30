@@ -1056,10 +1056,10 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 			targetLane.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
 			card.dispatchEvent(new DragEvent('dragend', {bubbles: true, cancelable: true, dataTransfer: dt}));
 			return {droppedTaskId: dt.getData('text/plain'), sourceStatus: dt.getData('text/status'),
-				targetLaneTitle: (targetLane.querySelector('h3')?.textContent || '').trim()};
+				targetLaneTitle: (targetLane.querySelector('.studio-board-lane-head span[id]')?.textContent || '').trim()};
 		}""")
 		assert drag.get("droppedTaskId") == "ND-101", drag
-		assert drag.get("sourceStatus") and drag.get("sourceStatus") != drag.get("targetLaneTitle"), drag
+		assert drag.get("sourceStatus") and drag.get("targetLaneTitle") and drag.get("sourceStatus") != drag.get("targetLaneTitle"), drag
 		page.wait_for_selector('.studio-board-error', timeout=15000)
 		error_text = page.locator('.studio-board-error').first.inner_text().strip()
 		page.wait_for_timeout(700)
