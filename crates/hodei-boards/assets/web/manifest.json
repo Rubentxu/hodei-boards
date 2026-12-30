@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483451,
-      "built_name": "chunk-k0sxstxv.css",
-      "built_sha256": "e8f2fde9e380b07800cca8b8a058cf7dab43e395235a76fd9695808a0bada725",
+      "built_bytes": 483397,
+      "built_name": "chunk-mq26xhgk.css",
+      "built_sha256": "89ea47c5ffa442c439f0735a586ce87fa3a18d315ee9cf28ab488df7bd469db9",
       "byte_identical": true,
-      "embedded_bytes": 483451,
-      "embedded_sha256": "e8f2fde9e380b07800cca8b8a058cf7dab43e395235a76fd9695808a0bada725",
+      "embedded_bytes": 483397,
+      "embedded_sha256": "89ea47c5ffa442c439f0735a586ce87fa3a18d315ee9cf28ab488df7bd469db9",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1642,9 +1642,14 @@
       "bytes": 755,
       "file": "0123-fix-web-acciones-del-lector-envueltas-por-boton-en-movil-HDB-326.patch",
       "sha256": "7f473d5c3fb593c165d121350965c5fa034f5b00fa12938d73fa27a06978deec"
+    },
+    {
+      "bytes": 672,
+      "file": "0124-fix-web-padding-movil-del-lector-heredado-de-Documentos-HDB-326.patch",
+      "sha256": "64cfb7b919ca1255235c556d615f38fa665de4ad7f7f50757aec933a1f150cbc"
     }
   ],
-  "patches_count": 123,
+  "patches_count": 124,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
