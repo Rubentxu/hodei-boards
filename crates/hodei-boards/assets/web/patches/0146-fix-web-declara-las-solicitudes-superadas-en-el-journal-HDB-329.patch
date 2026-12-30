@@ -1,0 +1,46 @@
+From 013300d807af927201a8fe8b5930cf45b21650bf Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 23:09:59 +0100
+Subject: [PATCH] fix(web): declara en el registro las solicitudes superadas
+ que siguen en el journal (HDB-329)
+
+---
+ src/web/components/StudioExecutions.tsx | 3 +++
+ src/web/styles/studio-executions.css    | 7 +++++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/src/web/components/StudioExecutions.tsx b/src/web/components/StudioExecutions.tsx
+index f1cb621..d63592b 100644
+--- a/src/web/components/StudioExecutions.tsx
++++ b/src/web/components/StudioExecutions.tsx
+@@ -583,6 +583,9 @@ export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
+ 				)}
+ 
+ 				<h2 className="studio-executions-register">Registro de entregas</h2>
++				<p className="studio-executions-register-note" data-testid="studio-executions-register-note">
++					Las solicitudes de revisiones anteriores ya entregadas permanecen en el journal; consúltalas por CLI con su requestId.
++				</p>
+ 				{loading && <p className="studio-executions-muted">Cargando ejecuciones…</p>}
+ 				{!loading && !loadError && executions.length === 0 && (
+ 					<div className="studio-box studio-executions-empty" data-testid="studio-executions-empty">
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index 7045e65..94f54dd 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -81,6 +81,13 @@
+ 	color: var(--studio-ink);
+ }
+ 
++.studio-executions-register-note {
++	margin: 2px 0 0;
++	font-size: 12px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
+ .studio-executions-empty {
+ 	padding: 20px;
+ 	font-size: 14px;
+-- 
+2.56.1
+

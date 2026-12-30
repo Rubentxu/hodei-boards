@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 106732,
+      "built_bytes": 107002,
       "built_name": "NOTICE.md",
-      "built_sha256": "f9b274b852a8f4e1b9290e6e0e90ce377929706d64e0a4d53231b9da029db252",
+      "built_sha256": "bb19ebd7d4e9317d5c056570e92fb07e5cf47d36da60b65279dbce14dc474701",
       "byte_identical": true,
-      "embedded_bytes": 106732,
-      "embedded_sha256": "f9b274b852a8f4e1b9290e6e0e90ce377929706d64e0a4d53231b9da029db252",
+      "embedded_bytes": 107002,
+      "embedded_sha256": "bb19ebd7d4e9317d5c056570e92fb07e5cf47d36da60b65279dbce14dc474701",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7782388,
-      "built_name": "chunk-3v1qe28e.js",
-      "built_sha256": "e5fa332fcb78b275e03d24fdf647e65204b1fadb98ed58164f7808493810f681",
+      "built_bytes": 7782620,
+      "built_name": "chunk-aq22k2b8.js",
+      "built_sha256": "0cdbf5c257564c60bc0308b43c1abaa80d4a3c70721ee618dacdb0826ddf8177",
       "byte_identical": true,
-      "embedded_bytes": 7782388,
-      "embedded_sha256": "e5fa332fcb78b275e03d24fdf647e65204b1fadb98ed58164f7808493810f681",
+      "embedded_bytes": 7782620,
+      "embedded_sha256": "0cdbf5c257564c60bc0308b43c1abaa80d4a3c70721ee618dacdb0826ddf8177",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 406133,
+      "oracle_ref_delta_bytes": 406365,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 494717,
-      "built_name": "chunk-6h61x5xr.css",
-      "built_sha256": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef",
+      "built_bytes": 494823,
+      "built_name": "chunk-dsnwka6n.css",
+      "built_sha256": "e5b12254a6a2cbe01d38dd694820dd50a4f1894c268b7cfe5b756315b36c9c66",
       "byte_identical": true,
-      "embedded_bytes": 494717,
-      "embedded_sha256": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef",
+      "embedded_bytes": 494823,
+      "embedded_sha256": "e5b12254a6a2cbe01d38dd694820dd50a4f1894c268b7cfe5b756315b36c9c66",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1752,9 +1752,14 @@
       "bytes": 764,
       "file": "0145-fix-web-selectores-a-13px-y-peso-550-del-prototipo-HDB-329.patch",
       "sha256": "a7496878a9a97e99e652abc9322e8a962d5c9cfd43efe4060be02a6fe78398f4"
+    },
+    {
+      "bytes": 1732,
+      "file": "0146-fix-web-declara-las-solicitudes-superadas-en-el-journal-HDB-329.patch",
+      "sha256": "5ebd793b7435b03e5857867692077d920a1c1813fa4cc4c7cef28af385987ac2"
     }
   ],
-  "patches_count": 145,
+  "patches_count": 146,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

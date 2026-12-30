@@ -1424,13 +1424,18 @@ acredita el criterio por sí solo. Sin proveedor Fabric
 configurado en el servidor (endpoint y transporte wire), el
 centro declara la indisponibilidad en lugar de fabricar una
 publicación. Con la serie de HDB-329 el conteo de parches pasa
-a 139, y a 145 con los ajustes medidos en la evidencia R9-22
+a 139, a 145 con los ajustes medidos en la evidencia R9-22
 (padding del workspace, parche `0140`; ritmo del prototipo
 a 12 px con h2 a 19 px, parche `0141`; hueco título-caja
 de 20 px, parche `0142`; peso de selectores y margen del
 registro, parche `0143`; iconos del prototipo, píldora
 corta en móvil y padding de selectores, parche `0144`; y
-selectores a 13px/550 del prototipo, parche `0145`).
+selectores a 13px/550 del prototipo, parche `0145`) y a 146
+con el corrector de HDB-329 (parche `0146`: línea honesta
+bajo «Registro de entregas» que declara que las solicitudes
+de revisiones anteriores ya entregadas permanecen en el
+journal y se consultan por CLI con su requestId, visible en
+cada tarjeta del registro).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 
