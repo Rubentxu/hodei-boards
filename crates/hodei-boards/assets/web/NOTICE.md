@@ -1351,7 +1351,7 @@ editor por secciones, las métricas del cuerpo y del panel medidas
 en el prototipo local —márgenes de párrafo del contenedor flex,
 ritmo de secciones y paddings del panel y del lector—
 y la envoltura por botón de las acciones en móvil); el `0127` de
-la corrección suma 711 bytes de JS sin CSS.
+la corrección suma 683 bytes de JS sin CSS.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

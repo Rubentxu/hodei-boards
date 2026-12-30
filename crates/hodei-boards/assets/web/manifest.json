@@ -4,21 +4,21 @@
     "NOTICE.md": {
       "built_bytes": 102056,
       "built_name": "NOTICE.md",
-      "built_sha256": "c3a449af0b3ea309f0bacf703d7199b009b35228d083bd5669c6f80caa0779b4",
+      "built_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
       "byte_identical": true,
       "embedded_bytes": 102056,
-      "embedded_sha256": "c3a449af0b3ea309f0bacf703d7199b009b35228d083bd5669c6f80caa0779b4",
+      "embedded_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7730976,
-      "built_name": "chunk-zhdzxtxy.js",
-      "built_sha256": "fe1fc64f1d7ff9e0f4da2b43839bd71e701a0559fe6a0f2de0af16a3a7d02edd",
+      "built_bytes": 7730948,
+      "built_name": "chunk-j55hsh2m.js",
+      "built_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
       "byte_identical": true,
-      "embedded_bytes": 7730976,
-      "embedded_sha256": "fe1fc64f1d7ff9e0f4da2b43839bd71e701a0559fe6a0f2de0af16a3a7d02edd",
+      "embedded_bytes": 7730948,
+      "embedded_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 354721,
+      "oracle_ref_delta_bytes": 354693,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1659,9 +1659,9 @@
       "sha256": "4b08813dc968de4f201a9ec3bdc5c8f8c68369e28cbcebe0ebad9d9919d0ec1b"
     },
     {
-      "bytes": 10030,
+      "bytes": 10010,
       "file": "0127-fix-web-cerca-de-revision-candidatas-con-estado-conteo-de-relaciones-y-foco-HDB-326.patch",
-      "sha256": "315e801adcbbab571f13ddb97521f255cec687f9fd0920baffecfedafb344de3"
+      "sha256": "02fa3e5b184f1ba92d46cd471d587bf007bc7c80b62e4cc7d2bb22080c35319b"
     }
   ],
   "patches_count": 127,

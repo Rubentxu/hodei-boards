@@ -1,10 +1,10 @@
-From 7aabd9dc0040a89518a52ca222fc4006d506167d Mon Sep 17 00:00:00 2001
+From 784494a8c0be6467c4363d30e0ccd6e004e16c8b Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
-Date: Wed, 30 Dec 2026 18:54:17 +0100
+Date: Wed, 30 Dec 2026 19:02:17 +0100
 Subject: [PATCH] fix(web): cerca de revision en Decisiones, candidatas con
  estado, conteo acotado y foco (HDB-326)
 
-El panel de revision y el editor envian siempre la revision servida capturada al abrir (expectedRevision) y se niegan fail-closed si falta: un cambio concurrente entre abrir y confirmar responde 409 visible, conserva el texto concurrente y el del panel, y nunca sale un PUT legacy desde esta pagina. Las opciones de sustitucion muestran el estado de cada candidata y el aviso sin candidatas dice la regla real (basta otra decision activa distinta de la propia). El titulo de relaciones declara su alcance (corpus visible) y una sucesora fuera del corpus se nombra como tal en vez de fingir totalidad. Se restaura el auto-foco a la nota al abrir el panel, retirado por 0116.
+El panel de revision y el editor envian siempre la revision servida capturada al abrir (expectedRevision) y se niegan fail-closed si falta: un cambio concurrente entre abrir y confirmar responde 409 visible, conserva el texto concurrente y el del panel, y nunca sale un PUT legacy desde esta pagina. Las opciones de sustitucion muestran el estado de cada candidata y el aviso sin candidatas dice la regla real en una linea (basta otra decision activa distinta de esta). El titulo de relaciones declara su alcance (corpus visible) y una sucesora fuera del corpus se nombra como tal en vez de fingir totalidad. Se restaura el auto-foco a la nota al abrir el panel, retirado por 0116.
 ---
  src/types/index.ts                     |  4 ++
  src/web/components/StudioDecisions.tsx | 64 ++++++++++++++++++++++----
@@ -33,7 +33,7 @@ index 3598e8e..2c6be6f 100644
  	context: string;
  	decision: string;
 diff --git a/src/web/components/StudioDecisions.tsx b/src/web/components/StudioDecisions.tsx
-index bfdcef6..3aa5e1d 100644
+index bfdcef6..4e5eb40 100644
 --- a/src/web/components/StudioDecisions.tsx
 +++ b/src/web/components/StudioDecisions.tsx
 @@ -21,9 +21,13 @@ import DecisionDetail from "./DecisionDetail";
@@ -61,7 +61,7 @@ index bfdcef6..3aa5e1d 100644
 +	revision: string;
  }
  
-+const NO_CANDIDATE_TEXT = "Hace falta otra decisión activa distinta de esta para poder sustituirla.";
++const NO_CANDIDATE_TEXT = "Basta otra decisión activa distinta de esta.";
 +const NO_REVISION_TEXT =
 +	"Esta decisión no trae la revisión servida necesaria para guardar sin sobrescribir un cambio concurrente. Recarga la página y vuelve a intentarlo; no se ha escrito nada.";
 +
