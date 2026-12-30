@@ -1,0 +1,42 @@
+From 8e706a2063d61748c91f3bfdfa01870868afd510 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 08:22:37 +0100
+Subject: fix(web): casilla de promocion en flujo y salto de Responder en movil
+ (HDB-319)
+
+---
+ src/web/styles/studio-board.css | 6 ++++++
+ src/web/styles/studio-task.css  | 3 ---
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index d139cdf..f26217f 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -529,3 +529,9 @@
+ .studio-feedback-empty {
+ 	color: var(--studio-muted);
+ }
++
++@media (max-width: 760px) {
++	.studio-feedback-box .studio-row {
++		flex-wrap: wrap;
++	}
++}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 2c5bbda..541b0b6 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -348,9 +348,6 @@
+ }
+ 
+ .studio-task-promote {
+-	display: flex;
+-	align-items: center;
+-	gap: 7px;
+ 	margin: 0;
+ 	font-weight: 460;
+ 	font-size: 14px;
+-- 
+2.56.1
+

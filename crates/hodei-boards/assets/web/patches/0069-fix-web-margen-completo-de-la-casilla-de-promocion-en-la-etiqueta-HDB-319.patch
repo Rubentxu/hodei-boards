@@ -1,0 +1,31 @@
+From 9cb13b1025e9a3e54882b87525381900fb42bb9a Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 08:30:58 +0100
+Subject: fix(web): margen completo de la casilla de promocion en la etiqueta
+ (HDB-319)
+
+---
+ src/web/styles/studio-task.css | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 541b0b6..045c120 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -354,6 +354,13 @@
+ 	line-height: 1.45;
+ }
+ 
++/* The prototype's checkbox carries a 3px margin on every side inside
++   the inline label flow (measured: input +3px down, label 3px taller);
++   the sheet-wide checkbox rule only sets the inline margins. */
++.studio-task-promote input[type="checkbox"] {
++	margin: 3px;
++}
++
+ .studio-task-conv-empty {
+ 	font-size: 12px;
+ 	color: #58667b;
+-- 
+2.56.1
+
