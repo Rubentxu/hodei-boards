@@ -81,12 +81,25 @@ del kit.
   dentro de la tolerancia numérica y cumplen bordes y colores
   planos. La tabla cita la **corrida persistida (run2)** de este
   recibo: las PNG `drafts-*` y `archive-*` guardadas aquí son la
-  corrida 2, y run1 mide idéntico en los seis (determinismo Δ 0,0).
+  corrida 2, y run1 mide idéntico en los seis (determinismo
+  Δ 0,0 en el recibo). Las PNG de run1 **no** están persistidas
+  en esta carpeta: el runner solo copia a la evidencia las PNG
+  de run2, y las de run1 quedaron en el directorio temporal de
+  la corrida, ya retirado. El Δ 0,0 descansa, por tanto, solo
+  en el recibo (`visual.determinism` de `receipt.json`), no en
+  PNG conservadas de run1; no se afirma lo contrario.
 
 | Estado | 1440×900 | 1280×720 | 390×844 |
 | --- | --- | --- | --- |
 | drafts | 0,137 % (1485 px) PASS | 0,197 % (1486 px) PASS | 0,451 % (1485 px) PASS |
 | archive | 0,014 % (148 px) PASS | 0,020 % (148 px) PASS | 0,045 % (148 px) PASS |
+
+Nota de terminología: el «PASS» de la tabla es el veredicto
+agregado de producto definido en el arnés (los seis casos en
+`REQUIERE_REVISION`, sin fallos de recorridos y con el árbol
+limpio), no el veredicto por caso del arnés, que es
+`REQUIERE_REVISION` en los seis casos y en ambas corridas por
+diseño (exceso ≤ 1 % con bordes y planos en tolerancia).
 
 Bordes máximos: 0,0 px en los seis casos (tolerancia 4/6). Planos:
 0 en los seis. Slices con suma y resto que cuadran en los seis
@@ -101,13 +114,19 @@ recibo):
   de borradores (`DRAFT-1`), no la clave de semilla `HOD-114` del
   prototipo (que nombra el registro sin asignarle una tarea). La
   diferencia de glifos de esa ID y el desplazamiento del texto que
-  la sigue viven en ese slice; título, botón «Nuevo borrador» y
-  «Editar borrador» miden 0. Rust conserva la autoridad de la ID
-  asignada.
+  la sigue viven en ese slice; título y «Editar borrador»
+  miden 0 en los tres tamaños, y «Nuevo borrador» mide 0 en
+  1440 y 390 (1 px en 1280; véase el resto). Rust conserva la
+  autoridad de la ID asignada.
 - **Resto: 148 px en los seis casos**, fuera de todo rect medido:
-  el residuo es la píldora del topbar compartido («Modo local»
-  servido frente a «Demo local» de demostración). Las bandas
+  son 118 px de la píldora del topbar compartido («Modo local»
+  servido frente a «Demo local» de demostración) más 30 px en
+  los bordes de los botones-icono del topbar (deshacer, rehacer
+  y luna aparecen enmarcados en el candidato). Las bandas
   «resto» miden 0 tras el fondo del workspace del parche `0149`.
+  En drafts-1280 el total es 1486 px y no 1485 porque el slice
+  «nuevo» mide 1 px allí (0 en 1440 y 390); el resto sigue
+  siendo 148 px también en ese caso.
 - Archivo mide solo ese resto de 148 px: limpieza, insignia,
   «Restaurar» y tarjeta miden 0 a 1440×900.
 
@@ -186,9 +205,11 @@ con `all_match` (`capability-traversal.txt`).
   los tres tamaños) es la ID asignada `DRAFT-1` frente a la clave
   de semilla `HOD-114` del prototipo; nada convierte ese coste en
   otro veredicto: los tres tamaños quedan dentro del 1 %.
-- **Resto de 148 px:** píldora del topbar compartido («Modo local»
-  frente a «Demo local»), fuera de los rects medidos, idéntico en
-  los seis casos.
+- **Resto de 148 px:** 118 px de la píldora del topbar compartido
+  («Modo local» frente a «Demo local») más 30 px en los bordes
+  de los botones-icono del topbar (deshacer, rehacer y luna
+  enmarcados en el candidato), fuera de los rects medidos e
+  idéntico en los seis casos.
 
 ## NOT_RUN
 
