@@ -1,0 +1,28 @@
+From 3dada749ab1d88df2c119482519b9456a83861d3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 08:38:03 +0100
+Subject: fix(web): oculta el contador del rail Studio a cero (HDB-319)
+
+---
+ src/web/components/SideNavigation.tsx | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 460c57c..b5f5765 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -527,7 +527,10 @@ const SideNavigation = memo(function SideNavigation({
+ 		};
+ 		const studioChip = (dest: StudioDestination) => {
+ 			const value = studioCounts[dest.key];
+-			if (value === undefined && !isLoading && !error) return null;
++			// The prototype hides the rail counter at zero (its nav() only
++			// renders the count span for a truthy count, HDB-319): resolving
++			// the last pending question removes the Preguntas counter.
++			if ((value === undefined || value === 0) && !isLoading && !error) return null;
+ 			const label = `${dest.label} count`;
+ 			if (isLoading) return <span className="studio-nav-count studio-nav-count-loading" aria-label={`Loading ${label}`} />;
+ 			if (error) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
+-- 
+2.56.1
+

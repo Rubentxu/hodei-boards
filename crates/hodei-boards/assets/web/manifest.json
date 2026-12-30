@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7600524,
-      "built_name": "chunk-mk9h6at7.js",
-      "built_sha256": "79ca3f88275c96c960454125187ca57da8b8be13e5a5ea4f5e6af25ddfd9c832",
+      "built_bytes": 7606405,
+      "built_name": "chunk-04rwaffy.js",
+      "built_sha256": "e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9",
       "byte_identical": true,
-      "embedded_bytes": 7600524,
-      "embedded_sha256": "79ca3f88275c96c960454125187ca57da8b8be13e5a5ea4f5e6af25ddfd9c832",
+      "embedded_bytes": 7606405,
+      "embedded_sha256": "e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 224269,
+      "oracle_ref_delta_bytes": 230150,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 460536,
-      "built_name": "chunk-b86eg53k.css",
-      "built_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
+      "built_bytes": 461385,
+      "built_name": "chunk-1z2vsjs1.css",
+      "built_sha256": "197ccd8ed33fd6e21f4b1935c381ab65901f37fea316df36a0eda8e55159d2a9",
       "byte_identical": true,
-      "embedded_bytes": 460536,
-      "embedded_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
+      "embedded_bytes": 461385,
+      "embedded_sha256": "197ccd8ed33fd6e21f4b1935c381ab65901f37fea316df36a0eda8e55159d2a9",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1343,9 +1343,39 @@
       "bytes": 1354,
       "file": "0065-fix-web-sangria-de-la-leyenda-y-metricas-de-titulares-del-flujo-HDB-318.patch",
       "sha256": "e1e77c2f1682a5e0c051d220cf7977500cd93d80605544ac24f54bbacadfb19c"
+    },
+    {
+      "bytes": 19820,
+      "file": "0066-feat-web-pestana-Conversacion-de-la-ficha-HDB-319.patch",
+      "sha256": "c312d6f04d78b48b3562d4dcca42eff50900f4f1e3e8a6133c939b6d35d9a598"
+    },
+    {
+      "bytes": 3794,
+      "file": "0067-feat-web-cola-Preguntas-de-Studio-con-Responder-HDB-319.patch",
+      "sha256": "b226b8cd9c68ef064bf0a4c337e44cf5c9837b8026bee76ffc1d6f5e0e07edff"
+    },
+    {
+      "bytes": 1071,
+      "file": "0068-fix-web-casilla-de-promocion-en-flujo-y-salto-de-Responder-en-movil-HDB-319.patch",
+      "sha256": "f2273bdde8e511e23063af0afb10a33ca92fe10556d23c17bd35a4a75402ce10"
+    },
+    {
+      "bytes": 887,
+      "file": "0069-fix-web-margen-completo-de-la-casilla-de-promocion-en-la-etiqueta-HDB-319.patch",
+      "sha256": "c973fe26c0493876d9a1694f903de49cfb8a46fc5a13c708ece4f787b8c1b12e"
+    },
+    {
+      "bytes": 1325,
+      "file": "0070-fix-web-oculta-el-contador-del-rail-Studio-a-cero-HDB-319.patch",
+      "sha256": "0b24f1bac374d5a5291c48c628c16af5685857bab683603af1c0eca8c8291c0c"
+    },
+    {
+      "bytes": 6758,
+      "file": "0071-fix-web-el-reintento-tras-una-promocion-fallida-no-reenvia-la-respuesta-HDB-319.patch",
+      "sha256": "28f3a9e4436cf7c6bf7553bdbeb0d8ebc490994ab0daa52d988c4ce2fbb7239b"
     }
   ],
-  "patches_count": 65,
+  "patches_count": 71,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

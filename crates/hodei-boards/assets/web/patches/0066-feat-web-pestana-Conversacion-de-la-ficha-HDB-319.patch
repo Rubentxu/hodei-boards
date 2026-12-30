@@ -1,0 +1,457 @@
+From 5c84d5ce4d93732396be4b0bf635fcc1878e4b5e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 08:12:10 +0100
+Subject: [1/2] feat(web): pestana Conversacion de la ficha (HDB-319)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 109 ++++++++++++++++-
+ src/web/components/TaskDetails.tsx     | 158 +++++++++++++++++++++++--
+ src/web/styles/studio-task.css         |  36 ++++++
+ 3 files changed, 289 insertions(+), 14 deletions(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index d527c2c..e106d2c 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -1,5 +1,5 @@
+ import React, { useEffect, useRef } from "react";
+-import type { AcceptanceCriterion } from "../../types";
++import type { AcceptanceCriterion, TaskComment, TaskQuestion } from "../../types";
+ 
+ /**
+  * Studio task sheet (HDB-314 / R9-07): the wide right panel over the
+@@ -7,9 +7,10 @@ import type { AcceptanceCriterion } from "../../types";
+  * writes and the conflict handling. The Detalle tab is the delivered form,
+  * Ejecución edits the definition of done, the implementation plan, the
+  * execution notes, the final summary and the modified files over the
+- * same form state, and
+- * Conversación and Expediente are reserved slots naming the task that
+- * builds them. Relaciones edits the parent display, subtasks,
++ * same form state, Conversación lists the questions and decisions and
++ * drafts answers, promotions, a new question and a comment over the
++ * same save (HDB-319), and Expediente is a reserved slot naming the
++ * task that builds it. Relaciones edits the parent display, subtasks,
+  * dependencies over every workspace project, linked documents and
+  * references over the same form state (HDB-318); the server owns
+  * dependency existence, ambiguity and cycle validation.
+@@ -79,6 +80,18 @@ export interface StudioTaskPanelProps {
+ 	childTitle: string;
+ 	onChildTitleChange: (value: string) => void;
+ 	onOpenSubtask: (id: string) => void;
++	questions: TaskQuestion[];
++	comments: TaskComment[];
++	commentActor: string;
++	conversationReadOnly: boolean;
++	answerDrafts: Record<number, string>;
++	onAnswerDraftChange: (index: number, value: string) => void;
++	promoteDrafts: Record<number, boolean>;
++	onPromoteDraftChange: (index: number, checked: boolean) => void;
++	newQuestion: string;
++	onNewQuestionChange: (value: string) => void;
++	newComment: string;
++	onNewCommentChange: (value: string) => void;
+ 	readOnly: boolean;
+ 	error: string | null;
+ 	conflict: boolean;
+@@ -569,6 +582,92 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		</div>
+ 	);
+ 
++	const conversacion = (
++		<div className="studio-task-stack">
++			<strong>Preguntas y decisiones</strong>
++			{props.questions.length > 0 ? (
++				props.questions.map((question, position) => (
++					<div className="studio-task-qcard" key={question.index} data-testid={`studio-question-${question.index}`}>
++						<strong>
++							{position + 1}. {question.body}
++						</strong>
++						{question.answer ? (
++							<div className="studio-task-qanswer">{question.answer.body}</div>
++						) : (
++							<label className="studio-task-field">
++								Respuesta
++								<textarea
++									rows={2}
++									data-testid={`studio-answer-${question.index}`}
++									aria-label={`Respuesta a la pregunta ${question.index}`}
++									value={props.answerDrafts[question.index] ?? ""}
++									disabled={props.conversationReadOnly}
++									onChange={(e) => props.onAnswerDraftChange(question.index, e.target.value)}
++								/>
++							</label>
++						)}
++						{question.decisionId ? (
++							<small>Decisión vinculada · {question.decisionId}</small>
++						) : (
++							!props.conversationReadOnly && (
++								<label className="studio-task-promote">
++									<input
++										type="checkbox"
++										data-testid={`studio-promote-${question.index}`}
++										aria-label={`Crear decisión a partir de la respuesta a la pregunta ${question.index}`}
++										checked={Boolean(props.promoteDrafts[question.index])}
++										onChange={(e) => props.onPromoteDraftChange(question.index, e.target.checked)}
++									/>
++									Crear decisión a partir de la respuesta al guardar
++								</label>
++							)
++						)}
++					</div>
++				))
++			) : (
++				<small className="studio-task-conv-empty">No hay preguntas todavía.</small>
++			)}
++			<label className="studio-task-field">
++				Nueva pregunta
++				<textarea
++					rows={2}
++					data-testid="studio-new-question"
++					aria-label="Nueva pregunta"
++					value={props.newQuestion}
++					disabled={props.conversationReadOnly}
++					onChange={(e) => props.onNewQuestionChange(e.target.value)}
++				/>
++			</label>
++			<strong>Comentarios</strong>
++			{props.comments.length > 0 ? (
++				props.comments.map((comment) => (
++					<div className="studio-task-qanswer" key={`${comment.index}-${comment.createdDate}`}>
++						{comment.author ? (
++							<>
++								<b>{comment.author}</b> · {comment.body}
++							</>
++						) : (
++							comment.body
++						)}
++					</div>
++				))
++			) : (
++				<small className="studio-task-conv-empty">Sin comentarios.</small>
++			)}
++			<label className="studio-task-field">
++				Añadir comentario como {props.commentActor}
++				<textarea
++					rows={3}
++					data-testid="studio-new-comment"
++					aria-label="Añadir comentario"
++					value={props.newComment}
++					disabled={props.conversationReadOnly}
++					onChange={(e) => props.onNewCommentChange(e.target.value)}
++				/>
++			</label>
++		</div>
++	);
++
+ 	const slot = (testid: string, text: string) => (
+ 		<p className="studio-task-slot" data-testid={testid} style={{ margin: 0 }}>
+ 			{text}
+@@ -579,7 +678,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		detalle,
+ 		ejecucion,
+ 		relaciones,
+-		slot("studio-slot-conversacion", "Las preguntas, las decisiones y los comentarios llegan con R9-10. Este espacio queda reservado en el marco de la ficha."),
++		conversacion,
+ 		slot("studio-slot-expediente", "Las pruebas, los archivos y las referencias reunidas llegan con R9-11. Este espacio queda reservado en el marco de la ficha."),
+ 	];
+ 
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index a7e5979..ae7cfc7 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -8,7 +8,7 @@ import { ApiError, type TaskUpdateRequest, NetworkError, readDemotionFailureCaus
+ import { useTheme } from "../contexts/ThemeContext";
+ import { useBrowserAccess, useTaskProjectLabel } from "../contexts/BrowserAccessContext";
+ import { usePageOwner } from "../contexts/ProjectContext";
+-import { readStoredLocalActor } from "../lib/local-actor";
++import { loadLocalActor, readStoredLocalActor } from "../lib/local-actor";
+ import AcceptanceCriteriaEditor from "./AcceptanceCriteriaEditor";
+ import { ProgressRing } from "./AcceptanceCriteriaProgress";
+ import ActionsMenu, { type MenuAction } from "./ActionsMenu";
+@@ -118,7 +118,15 @@ const LEAVE_WITH_UNSAVED_EDITS = "Discard unsaved changes and leave this task?";
+ 
+ /** Studio draft buffers (HDB-314): Escape closes the sheet but keeps the
+  * edition in this tab, keyed by record identity, until save or discard. */
+-type StudioDraftBuffer = { form: TaskDetailsFormState; tab: number; childTitle: string };
++type StudioDraftBuffer = {
++  form: TaskDetailsFormState;
++  tab: number;
++  childTitle: string;
++  questionDraft: string;
++  answerDrafts: Record<number, string>;
++  promoteDrafts: Record<number, boolean>;
++  commentDraft: string;
++};
+ const studioDraftBuffers = new Map<string, StudioDraftBuffer>();
+ 
+ // An intent to leave this task while it has unsaved edits (HDB-64): kept until the confirmation
+@@ -278,6 +286,13 @@ export default function TaskDetails({
+   // text (the comma input is the source while typing) and buffer restore guard.
+   const [studioTab, setStudioTab] = useState(0);
+   const [studioChildTitle, setStudioChildTitle] = useState("");
++  // Conversación drafts (HDB-319): answers, promotions, the new question
++  // and the new comment ride the same Guardar as the sheet form; each
++  // piece clears only after its revision-checked write lands.
++  const [studioQuestionDraft, setStudioQuestionDraft] = useState("");
++  const [studioAnswerDrafts, setStudioAnswerDrafts] = useState<Record<number, string>>({});
++  const [studioPromoteDrafts, setStudioPromoteDrafts] = useState<Record<number, boolean>>({});
++  const [studioCommentDraft, setStudioCommentDraft] = useState("");
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+   const [studioModifiedFilesText, setStudioModifiedFilesText] = useState(() => (task?.modifiedFiles || []).join("\n"));
+@@ -612,6 +627,10 @@ export default function TaskDetails({
+     setModifiedFiles(next.modifiedFiles);
+     setMilestone(next.milestone);
+     setDueDate(next.dueDate);
++    setStudioQuestionDraft("");
++    setStudioAnswerDrafts({});
++    setStudioPromoteDrafts({});
++    setStudioCommentDraft("");
+     formBaselineRef.current = next;
+     formRevisionRef.current = revision;
+     setNewVersionAvailable(false);
+@@ -891,13 +910,20 @@ export default function TaskDetails({
+       setModifiedFiles(buffer.form.modifiedFiles);
+       setMilestone(buffer.form.milestone);
+       setDueDate(buffer.form.dueDate);
+-      setStudioTab(buffer.tab);
++      // Opening from the Preguntas queue (HDB-319) lands on Conversación,
++      // even over a stashed tab, like the prototype's Responder action.
++      setStudioTab(fromFeedback ? 3 : buffer.tab);
+       setStudioChildTitle(buffer.childTitle);
++      setStudioQuestionDraft(buffer.questionDraft);
++      setStudioAnswerDrafts(buffer.answerDrafts);
++      setStudioPromoteDrafts(buffer.promoteDrafts);
++      setStudioCommentDraft(buffer.commentDraft);
+       studioTouchedRef.current = true;
+       modeRef.current = "edit";
+       setMode("edit");
+       return;
+     }
++    if (fromFeedback) setStudioTab(3);
+     if (isCreateMode && assignee.length === 0) {
+       // Same default as the Studio frame actor: the stored local actor, or
+       // the first assignee in corpus order when none was stored.
+@@ -941,7 +967,7 @@ export default function TaskDetails({
+ 
+   // The sheet edits every Detalle field as a draft until Guardar, so its
+   // dirty check covers the property fields the classic isDirty omits.
+-  const studioIsDirty = useMemo(() => {
++  const studioFormIsDirty = useMemo(() => {
+     if (!baseline) return false;
+     return (
+       title !== baseline.title ||
+@@ -966,6 +992,12 @@ export default function TaskDetails({
+       studioChildTitle.trim() !== ""
+     );
+   }, [title, description, plan, notes, finalSummary, dueDate, status, priority, milestone, taskType, project, criteria, definitionOfDone, assignee, labels, dependencies, references, documentation, modifiedFiles, studioChildTitle, baseline]);
++  const studioConversationIsDirty =
++    studioQuestionDraft.trim() !== "" ||
++    studioCommentDraft.trim() !== "" ||
++    Object.values(studioAnswerDrafts).some((value) => value.trim() !== "") ||
++    Object.values(studioPromoteDrafts).some(Boolean);
++  const studioIsDirty = studioFormIsDirty || studioConversationIsDirty;
+   const studioDirtyDisplay = studioIsDirty || (isCreateMode && hasCreateModeEntries);
+ 
+   // Every way out of this task asks this before it leaves unsaved edits behind: closing it, a subtask row, and any
+@@ -1213,9 +1245,16 @@ export default function TaskDetails({
+     taskType, project, dependencies, references, documentation, modifiedFiles, milestone, dueDate,
+   });
+ 
++  const studioConversationSnapshot = () => ({
++    questionDraft: studioQuestionDraft,
++    answerDrafts: studioAnswerDrafts,
++    promoteDrafts: studioPromoteDrafts,
++    commentDraft: studioCommentDraft,
++  });
++
+   const studioStashAndClose = () => {
+     if (demoting) return;
+-    studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle });
++    studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle, ...studioConversationSnapshot() });
+     editSessionRef.current += 1;
+     refreshAfterCommentChange();
+     onClose();
+@@ -1253,8 +1292,97 @@ export default function TaskDetails({
+       });
+       return;
+     }
+-    const ok = await handleSave(statusOverride);
+-    if (!ok) return;
++    // Conversación (HDB-319): the drafts flush through the same
++    // revision-checked writes as the classic questions section, each
++    // piece clearing only after its write lands, so a conflict or a
++    // failed step keeps the typed text for a retry. Promotion reuses
++    // the idempotent promote-answer contract: a retry returns the
++    // linked decision instead of duplicating it.
++    let conversationSavedTask: Task | null = null;
++    if (!isCreateMode && task && !isReadOnly && studioConversationIsDirty) {
++      const actor = loadLocalActor();
++      const ordered = [...(task.questions ?? [])].sort((a, b) => a.index - b.index);
++      const missingAnswer = ordered.find(
++        (question) => !question.answer && studioPromoteDrafts[question.index] && !studioAnswerDrafts[question.index]?.trim(),
++      );
++      if (missingAnswer) {
++        setStudioTab(3);
++        setError("Escribe una respuesta para convertirla en decisión.");
++        window.requestAnimationFrame(() => {
++          document.querySelector<HTMLElement>(`[data-testid="studio-answer-${missingAnswer.index}"]`)?.focus();
++        });
++        return;
++      }
++      try {
++        for (const question of ordered) {
++          const draft = studioAnswerDrafts[question.index]?.trim();
++          if (!question.answer && draft) {
++            conversationSavedTask = await persistTaskUpdates({
++              answerQuestion: { index: question.index, body: draft, author: actor },
++            });
++            setStudioAnswerDrafts((current) => {
++              const next = { ...current };
++              delete next[question.index];
++              return next;
++            });
++          }
++          if (studioPromoteDrafts[question.index]) {
++            const decision = await apiClient.promoteTaskAnswer(task.id, question.index, {
++              title: (question.body.split("\n")[0] ?? question.body).trim(),
++              decision: draft || question.answer?.body || "",
++            });
++            const decisionError = (decision as { error?: unknown } | null)?.error;
++            if (!decision || typeof (decision as { id?: unknown }).id !== "string") {
++              throw new Error(typeof decisionError === "string" ? decisionError : "Unable to create the project decision.");
++            }
++            setStudioPromoteDrafts((current) => {
++              const next = { ...current };
++              delete next[question.index];
++              return next;
++            });
++          }
++        }
++        if (studioQuestionDraft.trim()) {
++          conversationSavedTask = await persistTaskUpdates({
++            askQuestion: { body: studioQuestionDraft.trim(), author: actor },
++          });
++          setStudioQuestionDraft("");
++        }
++        if (studioCommentDraft.trim()) {
++          conversationSavedTask = await persistTaskUpdates({
++            commentsAppend: [studioCommentDraft.trim()],
++            commentAuthor: actor,
++          });
++          setStudioCommentDraft("");
++          setDisplayComments(conversationSavedTask.comments ?? []);
++        }
++      } catch (err) {
++        if (isTaskChangedError(err)) {
++          setNewVersionAvailable(true);
++          return;
++        }
++        setError(err instanceof Error ? err.message : String(err));
++        return;
++      }
++      if (onSaved) {
++        try { await onSaved(); } catch { /* the writes already landed; the next refresh resyncs */ }
++      }
++    }
++    if (isCreateMode || studioFormIsDirty) {
++      const ok = await handleSave(statusOverride);
++      if (!ok) return;
++    } else if (task && conversationSavedTask) {
++      resetForm(
++        buildTaskDetailsFormState({
++          task: conversationSavedTask, isCreateMode: false, isDraftMode, availableStatuses,
++          defaultDefinitionOfDone, createModeAssignee,
++        }),
++        conversationSavedTask.revision,
++      );
++      modeRef.current = "preview";
++      setMode("preview");
++      setCommentsChanged(false);
++    }
+     if (!isCreateMode && task && studioChildTitle.trim()) {
+       try {
+         await apiClient.createTask({
+@@ -1307,7 +1435,7 @@ export default function TaskDetails({
+ 
+   const handleStudioDownloadDraft = () => {
+     const payload = JSON.stringify(
+-      { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle },
++      { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle, ...studioConversationSnapshot() },
+       null,
+       2,
+     );
+@@ -2303,10 +2431,22 @@ export default function TaskDetails({
+           subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
+           childTitle={studioChildTitle}
+           onChildTitleChange={(value) => { studioTouchedRef.current = true; setStudioChildTitle(value); }}
++          questions={task?.questions ?? []}
++          comments={displayComments}
++          commentActor={loadLocalActor()}
++          conversationReadOnly={isReadOnly || isCreateMode}
++          answerDrafts={studioAnswerDrafts}
++          onAnswerDraftChange={(index, value) => { studioTouchedRef.current = true; setStudioAnswerDrafts((current) => ({ ...current, [index]: value })); }}
++          promoteDrafts={studioPromoteDrafts}
++          onPromoteDraftChange={(index, checked) => { studioTouchedRef.current = true; setStudioPromoteDrafts((current) => ({ ...current, [index]: checked })); }}
++          newQuestion={studioQuestionDraft}
++          onNewQuestionChange={(value) => { studioTouchedRef.current = true; setStudioQuestionDraft(value); }}
++          newComment={studioCommentDraft}
++          onNewCommentChange={(value) => { studioTouchedRef.current = true; setStudioCommentDraft(value); }}
+           onOpenSubtask={(id) => {
+             const target = availableTasks.find((candidate) => candidate.id === id);
+             if (!target) return;
+-            studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle });
++            studioDraftBuffers.set(recordIdentity, { form: studioSnapshotForm(), tab: studioTab, childTitle: studioChildTitle, ...studioConversationSnapshot() });
+             editSessionRef.current += 1;
+             openTask(target);
+           }}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index d353911..2c5bbda 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -326,6 +326,42 @@
+ 	padding-top: 3px;
+ }
+ 
++/* Conversación cards (HDB-319): the prototype's .box.tiList question
++   cards and .tiText message blocks. */
++.studio-task-qcard {
++	display: grid;
++	gap: 9px;
++	justify-items: stretch;
++	border: 1px solid #dfe3ed;
++	padding: 16px;
++	background: #ffffff;
++	border-radius: 13px;
++	box-shadow: 0 2px 3px rgba(22, 38, 69, 0.04);
++}
++
++.studio-task-qanswer {
++	padding: 12px;
++	border-radius: 9px;
++	line-height: 1.5;
++	white-space: pre-wrap;
++	background: #f6f7fb;
++}
++
++.studio-task-promote {
++	display: flex;
++	align-items: center;
++	gap: 7px;
++	margin: 0;
++	font-weight: 460;
++	font-size: 14px;
++	line-height: 1.45;
++}
++
++.studio-task-conv-empty {
++	font-size: 12px;
++	color: #58667b;
++}
++
+ .studio-task-slot {
+ 	padding: 12px;
+ 	border-radius: 9px;
+-- 
+2.56.1
+
