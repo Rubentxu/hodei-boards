@@ -1,0 +1,28 @@
+From 0df4d74d79347a3edc2a1cd476b46dd42a7654e8 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:11:06 +0100
+Subject: [PATCH] fix(web): padding movil del lector heredado de Documentos
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index 9380394..0240b5a 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -113,10 +113,6 @@
+ }
+ 
+ @media (max-width: 640px) {
+-	.studio-adr-root .studio-docs-reader {
+-		padding-top: 22px;
+-	}
+-
+ 	.studio-adr-root .studio-adr-date {
+ 		display: none;
+ 	}
+-- 
+2.56.1
+

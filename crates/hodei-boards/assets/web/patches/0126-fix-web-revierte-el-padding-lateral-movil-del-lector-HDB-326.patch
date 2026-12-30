@@ -1,0 +1,28 @@
+From 87f2597b8e49eea076f2e9dfe0904887e308fec8 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:18:40 +0100
+Subject: [PATCH] fix(web): revierte el padding lateral movil del lector
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 4 ----
+ 1 file changed, 4 deletions(-)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index e79e913..59ad823 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -113,10 +113,6 @@
+ }
+ 
+ @media (max-width: 640px) {
+-	.studio-adr-root .studio-docs-reader {
+-		padding-inline: 15px;
+-	}
+-
+ 	.studio-adr-root .studio-adr-date {
+ 		display: none;
+ 	}
+-- 
+2.56.1
+

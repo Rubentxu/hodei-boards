@@ -1,0 +1,26 @@
+From c275af611c5bc66f78307e9db574bef381a54ae1 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 17:59:07 +0100
+Subject: [PATCH] fix(web): margen de Relaciones tras el cuerpo por secciones
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index fb81f26..b961ac3 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -100,7 +100,7 @@
+ }
+ 
+ .studio-adr-root .studio-docs-relations {
+-	margin-top: 24px;
++	margin-top: 16px;
+ }
+ 
+ .studio-adr-panel-body .studio-docs-field {
+-- 
+2.56.1
+

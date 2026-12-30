@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 99439,
+      "built_bytes": 102056,
       "built_name": "NOTICE.md",
-      "built_sha256": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
+      "built_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
       "byte_identical": true,
-      "embedded_bytes": 99439,
-      "embedded_sha256": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
+      "embedded_bytes": 102056,
+      "embedded_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7709620,
-      "built_name": "chunk-1jdx5b5d.js",
-      "built_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
+      "built_bytes": 7730948,
+      "built_name": "chunk-j55hsh2m.js",
+      "built_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
       "byte_identical": true,
-      "embedded_bytes": 7709620,
-      "embedded_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
+      "embedded_bytes": 7730948,
+      "embedded_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 333365,
+      "oracle_ref_delta_bytes": 354693,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 481577,
-      "built_name": "chunk-6hefs0zg.css",
-      "built_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
+      "built_bytes": 483437,
+      "built_name": "chunk-mqnv7ayg.css",
+      "built_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
       "byte_identical": true,
-      "embedded_bytes": 481577,
-      "embedded_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
+      "embedded_bytes": 483437,
+      "embedded_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1597,9 +1597,74 @@
       "bytes": 2636,
       "file": "0114-fix-web-latentes-de-Estadisticas-total-desconocido-y-chip-servido-HDB-325.patch",
       "sha256": "9029395d42d6434b2929912f31500e8fc9b5dc08346b5a38c2ac47cc16817819"
+    },
+    {
+      "bytes": 42268,
+      "file": "0115-feat-web-pagina-Decisiones-Studio-con-revision-y-procedencia-HDB-326.patch",
+      "sha256": "a6e24a51dc4ff517849dd732ec76325ba4622f6ffe158510b5fa1b6aa753b5be"
+    },
+    {
+      "bytes": 2027,
+      "file": "0116-fix-web-metricas-del-cuerpo-y-del-panel-de-revision-HDB-326.patch",
+      "sha256": "bc6c3b311fcc67ab8cb5b1a9961993e924a4424909f97ee653c16ff99c696533"
+    },
+    {
+      "bytes": 2229,
+      "file": "0117-fix-web-candidatos-de-sustitucion-del-modelo-y-margenes-del-cuerpo-HDB-326.patch",
+      "sha256": "5326ba0f34eefe3760dc1fea2af4ef6ab1459af25cce85658dd66a2084182411"
+    },
+    {
+      "bytes": 817,
+      "file": "0118-fix-web-margenes-de-parrafo-del-cuerpo-en-la-capa-utilities-HDB-326.patch",
+      "sha256": "316eb519a4fb2c34362deeb269bea5ae4fa78443212e26de4b45019c5bf0c52a"
+    },
+    {
+      "bytes": 1083,
+      "file": "0119-fix-web-ritmo-de-secciones-del-cuerpo-por-el-contenedor-flex-HDB-326.patch",
+      "sha256": "bf84848026c6dbf121bd9ac7d0cc90fce358aa02ebbf3d77fc1b4f9dc58b9618"
+    },
+    {
+      "bytes": 661,
+      "file": "0120-fix-web-margen-de-Relaciones-tras-el-cuerpo-por-secciones-HDB-326.patch",
+      "sha256": "d2027adcb6ad7c30ce84c8d2672a0372c5a22c5a2e6390e6ffb6a4c90642fa05"
+    },
+    {
+      "bytes": 654,
+      "file": "0121-fix-web-titulo-del-lector-sin-margen-superior-en-escritorio-HDB-326.patch",
+      "sha256": "823bbcef712424b91dcb8662ea92648bb8cae09b0bdcc3450faece8954040bf9"
+    },
+    {
+      "bytes": 666,
+      "file": "0122-fix-web-fecha-del-lector-oculta-en-movil-como-la-revision-HDB-326.patch",
+      "sha256": "4b0cd479b37a546084ace53074e6c28820a79c07532c579c6c0a5833f3ed1c47"
+    },
+    {
+      "bytes": 755,
+      "file": "0123-fix-web-acciones-del-lector-envueltas-por-boton-en-movil-HDB-326.patch",
+      "sha256": "7f473d5c3fb593c165d121350965c5fa034f5b00fa12938d73fa27a06978deec"
+    },
+    {
+      "bytes": 672,
+      "file": "0124-fix-web-padding-movil-del-lector-heredado-de-Documentos-HDB-326.patch",
+      "sha256": "64cfb7b919ca1255235c556d615f38fa665de4ad7f7f50757aec933a1f150cbc"
+    },
+    {
+      "bytes": 818,
+      "file": "0125-fix-web-paddings-del-panel-de-revision-y-del-lector-movil-HDB-326.patch",
+      "sha256": "fa945d460a58a44e47fc75cbe9f09edf94128d7ffbec1824f504c296b4797266"
+    },
+    {
+      "bytes": 672,
+      "file": "0126-fix-web-revierte-el-padding-lateral-movil-del-lector-HDB-326.patch",
+      "sha256": "4b08813dc968de4f201a9ec3bdc5c8f8c68369e28cbcebe0ebad9d9919d0ec1b"
+    },
+    {
+      "bytes": 10010,
+      "file": "0127-fix-web-cerca-de-revision-candidatas-con-estado-conteo-de-relaciones-y-foco-HDB-326.patch",
+      "sha256": "02fa3e5b184f1ba92d46cd471d587bf007bc7c80b62e4cc7d2bb22080c35319b"
     }
   ],
-  "patches_count": 114,
+  "patches_count": 127,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

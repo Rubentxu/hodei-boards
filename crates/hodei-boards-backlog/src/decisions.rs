@@ -126,6 +126,12 @@ pub struct DecisionUpdateInput {
     pub consequences: Option<String>,
     /// Replacement Alternatives body.
     pub alternatives: Option<String>,
+    /// Expected SHA-256 hex revision of the stored file before editing.
+    /// When provided and the file changed concurrently, the update fails
+    /// with [`DecisionError::Conflict`] without overwriting the file or
+    /// discarding the caller's draft. Absent keeps the legacy unfenced
+    /// write (HDB-326 fence, mirroring documents/HDB-322).
+    pub expected_revision: Option<String>,
 }
 
 /// One link in a decision's forward supersession chain.
@@ -188,6 +194,15 @@ pub enum DecisionError {
         /// Taken project-relative path.
         path: String,
     },
+    /// The decision changed on disk since the caller loaded its revision.
+    Conflict {
+        /// Decision ID.
+        id: String,
+        /// Revision expected by the caller.
+        expected_revision: String,
+        /// Current revision stored on disk.
+        current_revision: String,
+    },
     /// Validation or frontmatter refusal.
     Validation(String),
     /// A lock operation failed.
@@ -245,6 +260,14 @@ impl fmt::Display for DecisionError {
                     )
                 }
             }
+            Self::Conflict {
+                id,
+                expected_revision,
+                current_revision,
+            } => write!(
+                f,
+                "Decision {id} changed concurrently (expected revision {expected_revision}, current revision {current_revision}). Refresh before saving; your draft was preserved."
+            ),
             Self::Validation(message) => f.write_str(message),
             Self::Lock(error) => error.fmt(f),
             Self::Io { path, message } => write!(f, "Cannot access {path}: {message}"),
@@ -265,9 +288,15 @@ impl From<MutationError> for DecisionError {
         match error {
             MutationError::Validation(message)
             | MutationError::FrontmatterReference { message, .. } => Self::Validation(message),
-            MutationError::TaskChanged { id } => Self::Validation(format!(
-                "Decision {id} has changed. Refresh and discard your edits before saving."
-            )),
+            // Late CAS race in the atomic write: the stored bytes changed
+            // after the fence check above. That is a conflict (409), not a
+            // validation refusal; `MutationError::TaskChanged` carries no
+            // revisions, so both stay empty here (mirrors documents).
+            MutationError::TaskChanged { id } => Self::Conflict {
+                id,
+                expected_revision: String::new(),
+                current_revision: String::new(),
+            },
             MutationError::Lock(error) => Self::Lock(error),
             MutationError::Io { path, message } => Self::Io { path, message },
             other => Self::Validation(other.to_string()),

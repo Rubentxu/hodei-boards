@@ -2748,6 +2748,7 @@ fn decision_update(project: &ProjectContext, args: &Map<String, Value>) -> Value
         decision: str_arg(args, "decision"),
         consequences: str_arg(args, "consequences"),
         alternatives: str_arg(args, "alternatives"),
+        expected_revision: None,
     };
     match store.update_decision(input) {
         Ok(decision) => structured_result(

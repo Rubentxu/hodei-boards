@@ -1523,3 +1523,103 @@ async fn ac2_gitmode_create_lock_escape_denied_hosted() {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+// ---- HDB-326: a hosted principal with read-only access to a
+// decision keeps reading it but every review write (accept,
+// reject, substitute) is denied with 403 Forbidden by the
+// route-level WriteDecision gate before the store is touched,
+// so the record on disk never changes. ----
+
+#[tokio::test]
+async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
+    let root = copy_fixture("decision-readonly-review");
+    let decisions_dir = root.join("backlog/decisions");
+    let decision_file = std::fs::read_dir(&decisions_dir)
+        .expect("decisions dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("decision-1"))
+        })
+        .expect("seed decision file");
+    let bytes_before = std::fs::read(&decision_file).expect("decision bytes");
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let app = gated_app(
+        &root,
+        "acme",
+        POLICY,
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    // Reading is preserved for the read-only principal.
+    let (status, _, body) = call(
+        app.clone(),
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/api/decisions/decision-1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Fuse"), "{body}");
+    // Accept, reject and substitute answer the real denial for a
+    // principal who can read the record but cannot write it: 403
+    // Forbidden from the hosted guard, before the store is touched.
+    let mut denied_body = String::new();
+    for payload in [
+        r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#,
+        r#"{"status":"rejected","resolutionReason":"Sin permiso HDB-326"}"#,
+        r#"{"status":"superseded","supersededBy":"decision-1","resolutionReason":"Sin permiso HDB-326"}"#,
+    ] {
+        let (status, _, body) = call(
+            app.clone(),
+            "PUT",
+            Some("tok-alice-SECRET"),
+            "/api/decisions/decision-1",
+            Some(payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        denied_body = body;
+    }
+    // No existence oracle (HDB-326 correction): a nonexistent
+    // decision answers the same route-gate 403 with the same body
+    // as an existing decision the principal may not write, and no
+    // file appears for the invented ID.
+    let (status, _, body) = call(
+        app.clone(),
+        "PUT",
+        Some("tok-alice-SECRET"),
+        "/api/decisions/decision-9999",
+        Some(r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body, denied_body, "missing decision must not differ");
+    assert!(
+        !std::fs::read_dir(&decisions_dir)
+            .expect("decisions dir")
+            .filter_map(Result::ok)
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("decision-9999")),
+        "403 must not create the invented decision"
+    );
+    // A principal without decision write access at all (bob has no
+    // ReadDecision either) is denied by the same route-level write
+    // gate with the same 403; neither response touches the store.
+    let (status, _, body) = call(
+        app.clone(),
+        "PUT",
+        Some("tok-bob-SECRET"),
+        "/api/decisions/decision-1",
+        Some(r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let bytes_after = std::fs::read(&decision_file).expect("decision bytes after");
+    assert_eq!(bytes_before, bytes_after);
+    let _ = std::fs::remove_dir_all(&root);
+}

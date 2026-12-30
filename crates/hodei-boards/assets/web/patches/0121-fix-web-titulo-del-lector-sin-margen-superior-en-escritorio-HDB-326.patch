@@ -1,0 +1,27 @@
+From c8e875e43d00d959be6ff674fb21d8f06dda2187 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:03:09 +0100
+Subject: [PATCH] fix(web): titulo del lector sin margen superior en escritorio
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index b961ac3..2a3a3a9 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -128,3 +128,9 @@
+ 		margin-top: 0 !important;
+ 	}
+ }
++
++@media (min-width: 641px) {
++	.studio-adr-root .studio-docs-reader-title {
++		margin-top: 0;
++	}
++}
+-- 
+2.56.1
+
