@@ -14,8 +14,8 @@ use hodei_authz::VerifiedContext;
 use serde_json::Value;
 
 use super::task_read::{
-    read_archived_tasks, read_drafts, read_task_detail, read_task_list, TaskCollectionRead,
-    TaskDetailRead, TaskListRead, TaskListRequest,
+    read_archived_tasks, read_drafts, read_task_detail, read_task_list, TaskClaimSummary,
+    TaskCollectionRead, TaskDetailRead, TaskListRead, TaskListRequest,
 };
 use super::{
     attach_task_readiness, collect_delimited_query, json_response, query_all, query_first,
@@ -88,6 +88,9 @@ fn render_task_list(state: &super::LocalApiState, read: TaskListRead) -> Respons
                 read.metadata.get(&task.id).map(String::as_str),
             );
             attach_task_readiness(&mut value, task, &read.corpus, &read.config);
+            if let Some(summary) = read.claims.get(&task.id) {
+                attach_task_claim(&mut value, summary);
+            }
             state.hosted_scrub_task_value(
                 &mut value,
                 &read.corpus,
@@ -98,6 +101,39 @@ fn render_task_list(state: &super::LocalApiState, read: TaskListRead) -> Respons
         })
         .collect();
     json_response(StatusCode::OK, Value::Array(body))
+}
+
+/// Adds the claim dimension to one serialized list task (HDB-336),
+/// under the same field names and null semantics as
+/// `GET /api/tasks/{id}/eligibility`: `claimState` plus null-or-value
+/// `claimHolderSubject`, `claimGeneration` and `leaseExpiresAtUnix`.
+/// Additive only; consumers that ignore unknown keys are unaffected.
+fn attach_task_claim(value: &mut Value, summary: &TaskClaimSummary) {
+    if let Value::Object(map) = value {
+        map.insert(
+            "claimState".to_string(),
+            Value::String(summary.claim_state.clone()),
+        );
+        map.insert(
+            "claimHolderSubject".to_string(),
+            match &summary.holder_subject {
+                Some(holder) => Value::String(holder.clone()),
+                None => Value::Null,
+            },
+        );
+        map.insert(
+            "claimGeneration".to_string(),
+            summary
+                .generation
+                .map_or(Value::Null, |generation| generation.into()),
+        );
+        map.insert(
+            "leaseExpiresAtUnix".to_string(),
+            summary
+                .lease_expires_at_unix
+                .map_or(Value::Null, |lease| lease.into()),
+        );
+    }
 }
 
 /// Reads one task or draft.

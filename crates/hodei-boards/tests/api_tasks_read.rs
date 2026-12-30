@@ -358,3 +358,90 @@ async fn task_read_content_is_identical_after_a_service_restart() {
 
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// HDB-336 AC1: the list payload carries the claim dimension of
+/// every task under the eligibility field names and null
+/// semantics, read through the same eligibility source as
+/// `GET /api/tasks/{id}/eligibility` — a live reservation reports
+/// the same holder, generation and lease there and in the list, a
+/// task without a record reports `free` with declared nulls (no
+/// invented holder), and an expired reservation keeps its
+/// generation with `claimState: expired` in both reads.
+#[tokio::test(flavor = "multi_thread")]
+async fn task_list_claim_matches_eligibility_for_reserved_free_and_expired() {
+    let root = fixture_root();
+    seed(&root);
+
+    let project = ProjectContext::open(&root).expect("project");
+    let tasks = hodei_boards_backlog::task::load_tasks(&project).expect("tasks");
+    let task = |id: &str| {
+        tasks
+            .iter()
+            .find(|candidate| candidate.id == id)
+            .expect("seeded task")
+            .clone()
+    };
+    let now = hodei_boards::task_claims::claim_now();
+    let live = hodei_boards::task_claims::claim_task(&project, &task("TASK-1"), "Ada", 3_600, now)
+        .expect("live claim");
+    // Already expired at read time, without sleeping the lease.
+    let expired =
+        hodei_boards::task_claims::claim_task(&project, &task("TASK-3"), "Ada", 1, now - 60)
+            .expect("expired claim");
+    drop(project);
+
+    let address = start_server(state_for(&root)).await;
+    let (status, _, body) = request(address, "GET", "/api/tasks", None, &[]);
+    assert_eq!(status, 200, "{body}");
+    let listed: Value = serde_json::from_str(&body).expect("list json");
+    let listed = listed.as_array().expect("task array");
+    let by_id = |id: &str| {
+        listed
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .unwrap_or_else(|| panic!("{id} in list: {listed:?}"))
+            .clone()
+    };
+    let claim_fields = |value: &Value| {
+        (
+            value["claimState"].clone(),
+            value["claimHolderSubject"].clone(),
+            value["claimGeneration"].clone(),
+            value["leaseExpiresAtUnix"].clone(),
+        )
+    };
+
+    let live_listed = by_id("TASK-1");
+    assert_eq!(live_listed["claimState"], "held-by-other", "{live_listed}");
+    assert_eq!(live_listed["claimHolderSubject"], "Ada", "{live_listed}");
+    assert_eq!(live_listed["claimGeneration"], live.generation, "{live_listed}");
+    assert_eq!(
+        live_listed["leaseExpiresAtUnix"], live.lease_expires_at_unix,
+        "{live_listed}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/tasks/TASK-1/eligibility", None, &[]);
+    assert_eq!(status, 200, "{body}");
+    let eligibility: Value = serde_json::from_str(&body).expect("eligibility json");
+    assert_eq!(claim_fields(&live_listed), claim_fields(&eligibility));
+
+    let free_listed = by_id("TASK-2");
+    assert_eq!(free_listed["claimState"], "free", "{free_listed}");
+    for field in ["claimHolderSubject", "claimGeneration", "leaseExpiresAtUnix"] {
+        assert_eq!(free_listed[field], Value::Null, "{field}: {free_listed}");
+        assert!(free_listed.get(field).is_some(), "{field} declared: {free_listed}");
+    }
+
+    let expired_listed = by_id("TASK-3");
+    assert_eq!(expired_listed["claimState"], "expired", "{expired_listed}");
+    assert_eq!(expired_listed["claimHolderSubject"], "Ada", "{expired_listed}");
+    assert_eq!(
+        expired_listed["claimGeneration"], expired.generation,
+        "{expired_listed}"
+    );
+    let (status, _, body) = request(address, "GET", "/api/tasks/TASK-3/eligibility", None, &[]);
+    assert_eq!(status, 200, "{body}");
+    let eligibility: Value = serde_json::from_str(&body).expect("eligibility json");
+    assert_eq!(claim_fields(&expired_listed), claim_fields(&eligibility));
+
+    std::fs::remove_dir_all(&root).ok();
+}

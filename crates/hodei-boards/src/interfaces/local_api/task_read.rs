@@ -38,10 +38,39 @@ impl TaskReadError {
     }
 }
 
+/// Claim dimension of one listed task (HDB-336): the same fields
+/// and semantics `GET /api/tasks/{id}/eligibility` reports
+/// (`claimState`, `claimHolderSubject`, `claimGeneration`,
+/// `leaseExpiresAtUnix`). No record reads as `free` with null
+/// holder, generation and lease — never an invented empty holder;
+/// an unconsultable provider reads as `unknown` with nulls, the
+/// fail-closed eligibility state, never as free.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct TaskClaimSummary {
+    pub(super) claim_state: String,
+    pub(super) holder_subject: Option<String>,
+    pub(super) generation: Option<u64>,
+    pub(super) lease_expires_at_unix: Option<i64>,
+}
+
+impl TaskClaimSummary {
+    fn unknown() -> Self {
+        Self {
+            claim_state: "unknown".to_string(),
+            holder_subject: None,
+            generation: None,
+            lease_expires_at_unix: None,
+        }
+    }
+}
+
 /// Owned snapshot of a filtered task list read.
 pub(super) struct TaskListRead {
     /// Selected tasks, in board order.
     pub(super) selected: Vec<Task>,
+    /// Claim summary per selected task id (HDB-336), from the same
+    /// eligibility source as `GET /api/tasks/{id}/eligibility`.
+    pub(super) claims: HashMap<String, TaskClaimSummary>,
     /// Cached last-modified stamps of the service read.
     pub(super) metadata: Arc<HashMap<String, String>>,
     /// Visible corpus (active plus archived) readiness resolves over.
@@ -262,8 +291,10 @@ pub(super) fn read_task_list(
         state.hosted_visible_tasks(context, load_archived_tasks(&project).unwrap_or_default());
     let mut corpus = tasks;
     corpus.extend(archived);
+    let claims = list_claim_summaries(state, &project, &selected, &corpus);
     Ok(TaskListRead {
         selected,
+        claims,
         metadata,
         corpus,
         config: project.config.clone(),
@@ -271,6 +302,46 @@ pub(super) fn read_task_list(
         visible_documents,
         prefix,
     })
+}
+
+/// Claim summary of every selected task (HDB-336), read through
+/// the same local eligibility source as the per-task eligibility
+/// endpoint (`explain_task` over the visible corpus, no actor:
+/// the list carries no requesting principal, so a live record
+/// reads `held-by-other` here exactly as eligibility without an
+/// `actor` parameter reports it). One read per selected identity;
+/// a failed read degrades that task to `unknown`, never to
+/// `free`. The hosted profile composes its claims through the
+/// asynchronous journal service, which this synchronous read
+/// cannot consult per task, so hosted lists declare `unknown`
+/// with nulls instead of guessing or leaking a holder.
+fn list_claim_summaries(
+    state: &LocalApiState,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    selected: &[Task],
+    corpus: &[Task],
+) -> HashMap<String, TaskClaimSummary> {
+    if state.hosted_gate().is_some() {
+        return selected
+            .iter()
+            .map(|task| (task.id.clone(), TaskClaimSummary::unknown()))
+            .collect();
+    }
+    let now = crate::task_claims::claim_now();
+    selected
+        .iter()
+        .map(|task| {
+            let summary = crate::task_claims::explain_task(project, task, corpus, None, now)
+                .map(|report| TaskClaimSummary {
+                    claim_state: report.claim_state,
+                    holder_subject: report.claim_holder_subject,
+                    generation: report.claim_generation,
+                    lease_expires_at_unix: report.lease_expires_at_unix,
+                })
+                .unwrap_or_else(|_| TaskClaimSummary::unknown());
+            (task.id.clone(), summary)
+        })
+        .collect()
 }
 
 /// Reads one visible task, archived task or draft by id.
