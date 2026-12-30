@@ -11,25 +11,25 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7730294,
-      "built_name": "chunk-axs8vxmk.js",
-      "built_sha256": "9cc037f1350b91996fc00c6e7a7445f5d7fd1e5afde63cd232385e7fa51bc5df",
+      "built_bytes": 7730265,
+      "built_name": "chunk-h0e9zw4p.js",
+      "built_sha256": "f4321cbf40d7c4548e3026a1204bc6d9a4e52da641ce9ea3c2bf4796bd73268a",
       "byte_identical": true,
-      "embedded_bytes": 7730294,
-      "embedded_sha256": "9cc037f1350b91996fc00c6e7a7445f5d7fd1e5afde63cd232385e7fa51bc5df",
+      "embedded_bytes": 7730265,
+      "embedded_sha256": "f4321cbf40d7c4548e3026a1204bc6d9a4e52da641ce9ea3c2bf4796bd73268a",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 354039,
+      "oracle_ref_delta_bytes": 354010,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 482843,
-      "built_name": "chunk-pcpj0dse.css",
-      "built_sha256": "9661833eee3e09eb53f044244e7ea3f5201d099aef97a773e97f1b0b59d4e22f",
+      "built_bytes": 482992,
+      "built_name": "chunk-mp8evc86.css",
+      "built_sha256": "a08908992aa8acea4a6e1b9fc2accd1869407dabfdc5f92f407fbf43786b0851",
       "byte_identical": true,
-      "embedded_bytes": 482843,
-      "embedded_sha256": "9661833eee3e09eb53f044244e7ea3f5201d099aef97a773e97f1b0b59d4e22f",
+      "embedded_bytes": 482992,
+      "embedded_sha256": "a08908992aa8acea4a6e1b9fc2accd1869407dabfdc5f92f407fbf43786b0851",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1607,9 +1607,14 @@
       "bytes": 2027,
       "file": "0116-fix-web-metricas-del-cuerpo-y-del-panel-de-revision-HDB-326.patch",
       "sha256": "bc6c3b311fcc67ab8cb5b1a9961993e924a4424909f97ee653c16ff99c696533"
+    },
+    {
+      "bytes": 2229,
+      "file": "0117-fix-web-candidatos-de-sustitucion-del-modelo-y-margenes-del-cuerpo-HDB-326.patch",
+      "sha256": "5326ba0f34eefe3760dc1fea2af4ef6ab1459af25cce85658dd66a2084182411"
     }
   ],
-  "patches_count": 116,
+  "patches_count": 117,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1,0 +1,71 @@
+From ed59ac7549f984250f44a52924cd19632e7fc9b0 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 17:49:56 +0100
+Subject: [PATCH] fix(web): candidatos de sustitucion del modelo y margenes del
+ cuerpo (HDB-326)
+
+---
+ src/web/components/StudioDecisions.tsx | 14 +++++++-------
+ src/web/styles/studio-adr.css          |  9 ++++++++-
+ 2 files changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/src/web/components/StudioDecisions.tsx b/src/web/components/StudioDecisions.tsx
+index cb9c00d..bfdcef6 100644
+--- a/src/web/components/StudioDecisions.tsx
++++ b/src/web/components/StudioDecisions.tsx
+@@ -263,14 +263,14 @@ function StudioDecisionsContent() {
+ 	const relationCount =
+ 		linkedTasks.length + predecessors.length + (successor ? 1 : 0) + (hasOrigin ? 1 : 0);
+ 
+-	// Substitution candidates mirror the prototype: accepted, active, not this one.
++	// Substitution candidates: every active decision except this one.
++	// The prototype restricts the list to accepted decisions, but the
++	// Rust store admits any active replacement (archived and self are
++	// refused server-side) — and a supersession cycle can only be
++	// attempted, and refused, if an already-superseded ancestor stays
++	// selectable. The server remains the authority on cycles.
+ 	const candidates = useMemo(
+-		() =>
+-			selected
+-				? decisions.filter(
+-						(d) => standardKey(d.status) === "accepted" && !sameId(d.id, selected.id),
+-					)
+-				: [],
++		() => (selected ? decisions.filter((d) => !sameId(d.id, selected.id)) : []),
+ 		[decisions, selected],
+ 	);
+ 
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index 7971836..add9573 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -56,6 +56,7 @@
+ 
+ .studio-adr-no-candidate {
+ 	font-size: 14px;
++	margin: 6px 0 12px;
+ 	color: var(--studio-ink);
+ }
+ 
+@@ -92,7 +93,7 @@
+ 	margin: 0;
+ }
+ 
+-.studio-adr-root .studio-docs-prose p {
++.studio-adr-root .studio-docs-prose .wmde-markdown p {
+ 	font-size: 15px;
+ 	line-height: 24px;
+ 	margin: 8px 0;
+@@ -110,3 +111,9 @@
+ 	height: 90px;
+ 	font-weight: 400;
+ }
++
++@media (max-width: 640px) {
++	.studio-adr-root .studio-docs-reader {
++		padding-top: 22px;
++	}
++}
+-- 
+2.56.1
+
