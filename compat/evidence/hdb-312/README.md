@@ -48,8 +48,12 @@ distinción sin responsable/sin iteración, `work_experience` 14/14 y
 
 - Rust (`fix(work)`): `WorkFilter.without_assignee_only` ejecutado
   en `matches`, parseado en la API (`withoutAssigneeOnly`) y en la
-  CLI (`work saved-queries save --without-assignee`, con rechazo de
-  la combinación con `--assignee`); `GET /work/saved-queries`
+  CLI (`work saved-queries save --without-assignee`; el rechazo de
+  la combinación con `--assignee` vive solo en la rama save: en
+  `my-work` la combinación casa vacío sin rechazo, y el flag de
+  guardado directo no se ejercita en este arnés — lo ejercitado es
+  execute sobre el filtro conservado más `task list --unassigned`
+  como oráculo sin responsable); `GET /work/saved-queries`
   acepta `?actor=` con comparación normalizada (sin parámetro
   devuelve la lista completa, como antes).
 
@@ -114,9 +118,14 @@ Descomposición por slices con unión candidato/prototipo
   `other_cards` 113/0/0 y `gaps_entre_tarjetas` 0 en los tres
   tamaños; resto 0 medido por columnas (left/middle/right). Δ exactos
   frente a HDB-311 según dictamen (unión): HOD-104 +738/+638,
-  HOD-105 +1208/+1058, HOD-106 +1167/+379, resto previo +599/+612
-  a 1440/1280. Causa medida: banda perimetral del borde marcado
-  sobre las tarjetas desplazadas −1,7 px (ver excepción 2).
+  HOD-105 +1208/+1058, HOD-106 +1167/+379 a 1440/1280; el «resto
+  +599/+612» es la diferencia entre el resto de la corrida 312
+  anterior (712/612) y el resto del slicer de HDB-311 (113 a 1440:
+  contenido 8310 − suma 8197; 0 a 1280 y a 390), no un delta de
+  tarjetas. La atribución por banda perimetral procede del análisis
+  del dictamen goldfish, no de una medición propia persistida (ver
+  excepción 2); lo persistido aquí es la cascada de −1,66 px (altura
+  de HOD-104 y dy de HOD-105/106 en los landmarks).
 
 El mismo rasterizador (kit contra prototipo local en este Chromium)
 mide 816 px constantes dentro del cajón en todos los tamaños: es
@@ -146,7 +155,8 @@ Los nueve en PASS, con la salida CLI/API persistida en el recibo:
    (`work saved-queries execute`) = `task list --unassigned` =
    tablero (HOD-116, orden exacto al reabrir), y la consulta
    «sin iteración» devuelve un conjunto distinto y superconjunto
-   (11 tareas).
+   (11 tareas). El flag directo de guardado CLI no se ejercita en
+   este recorrido (ver Superficie).
 5. `slug_colision`: guardar dos veces «Colision R9-05» desde la UI
    produce `colision-r9-05` y `colision-r9-05-2` (sufijo contra el
    registro global); un POST directo con el mismo id como Ane
@@ -193,15 +203,22 @@ parciales de otra superficie.
 2. **«Lote» en escritorio heredado (causa: dato)**: 1,198 %/1,460 %
    con `pestanas`/`resumen` a 0 y resto 0 medido por columnas. Δ
    exactos frente a HDB-311 (dictamen, unión): HOD-104 +738/+638,
-   HOD-105 +1208/+1058, HOD-106 +1167/+379, resto previo +599/+612
-   a 1440/1280; `lane_heads` y tarjetas HOD-101/HOD-102 sí son
-   idénticos a HDB-311 en escritorio (en móvil el rect difiere por
-   ser otra pantalla del prototipo). Causa medida: en HDB-311 la
-   banda perimetral de HOD-104/105/106 mide 0 px y en «lote»
-   +721/+777/+777 px a 1440 (interior solo +17/+75/+42), porque las
-   tarjetas van desplazadas −1,7 px en ambos estados (déficit de
-   altura de HOD-104 por pill «Revisión» R9-20 y candado HDB-336) y
-   el borde marcado duplica la diferencia en el perímetro; con la
+   HOD-105 +1208/+1058, HOD-106 +1167/+379 a 1440/1280;
+   `lane_heads` y tarjetas HOD-101/HOD-102 sí son idénticos a
+   HDB-311 en escritorio (en móvil el rect difiere por ser otra
+   pantalla del prototipo). El «resto +599/+612» del dictamen es la
+   diferencia entre el resto de la corrida 312 anterior (712/612)
+   y el resto del slicer de HDB-311 (113 a 1440: 8310−8197; 0 a
+   1280 y a 390): un delta de restos entre corridas y slicers, no
+   de tarjetas. La atribución por banda perimetral (+721/+777/+777
+   a 1440, interior +17/+75/+42) procede del análisis del dictamen
+   goldfish y no es medición propia persistida (sin clave ni
+   código; tampoco cierra solo con banda más interior:
+   777+75+352=1204≠1208 y 777+42+360=1179≠1167). La excepción se
+   apoya en lo persistido: cascada de −1,66 px en los landmarks
+   (altura de HOD-104, dy de HOD-105/106 en ambos tamaños),
+   slices por zona con resto 0 e identidad acotada en escritorio;
+   con la
    unión actual esos píxeles caen en `hod105_card`/`hod106_card` y
    `gaps_entre_tarjetas` mide 0. Pills de dependencia entre
    proyectos ausentes por semilla NOT_IMPORTED e id punteado
