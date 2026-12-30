@@ -1098,6 +1098,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         page.locator('[data-testid="studio-adr-review-candidate"]').select_option(value=dec_accept)
         confirm_review(NOTE_CHAIN)
         page.wait_for_selector('[data-testid="studio-adr-review-panel"]', state="detached", timeout=15000)
+        page.wait_for_selector('[data-testid="studio-adr-notice"]', timeout=15000)
         assert status_text() == "Sustituida", status_text()
         chain_detail = cli_contrast(dec_candidate, "superseded", NOTE_CHAIN, expect_superseded_by=dec_accept)
         # Now try to close the cycle: accepted -> superseded by the seed decision.
@@ -1184,7 +1185,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
             mctx.close()
 
     def journey_clasico() -> dict[str, Any]:
-        page.evaluate("localStorage.setItem('hodei.studioNavigation', 'off')")
+        page.evaluate("localStorage.setItem('hodei.studioNavigation', 'false')")
         page.goto(server.address + "/projects/hod/decisions")
         page.wait_for_selector('section[aria-label="Decision log"]', timeout=30000)
         page.wait_for_timeout(900)
@@ -1208,7 +1209,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
     record("cancelar_sin_escritura", journey_cancelar)
     record("movil_lectura", journey_movil)
     record("clasico_renderiza", journey_clasico)
-    results["extra_decisions"] = {
+    results["_extra_decisions"] = {
         "accepted_via_ui": dec_accept, "rejected_via_ui": dec_reject, "candidate": dec_candidate,
     }
     results["_page_errors"] = page_errors
