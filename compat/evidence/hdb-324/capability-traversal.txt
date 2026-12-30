@@ -1,0 +1,18 @@
+$ cargo test -j2 -p hodei-boards --test work_next_http
+running 1 test
+test next_preview_reserves_nothing_and_claim_competition_is_fenced ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+$ cargo test -j2 -p hodei-boards --test capability_traversal s24
+running 1 test
+test s24_studio_continuity_52_catalog_and_negative_controls ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.90s
+HDB324-SELFTEST genuine-receipt-verifies: PASS
+HDB324-SELFTEST forged-receipt-detected: PASS receipt_sha256 mismatch: stored=961f0e8814b5dce8 recomputed=b14074e83127b41e
+HDB324-SELFTEST reference-verifies: PASS
+HDB324-SELFTEST substituted-reference-detected: PASS ['referencia/pantallas/mine-1440.png: file sha 2a84ea0dfdf6201a != Visual.csv']
+HDB324-SELFTEST region-identical-passes: PASS 0.0
+HDB324-SELFTEST region-shift-detected: PASS 4.5
+HDB324-SELFTEST element-slices-title: PASS 800
+HDB324-SELFTEST element-slices-reconcile: PASS sum=800 rem=0
+HDB324-SELFTEST result: PASS
