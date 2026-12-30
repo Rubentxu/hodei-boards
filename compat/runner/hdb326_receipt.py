@@ -178,16 +178,11 @@ def _slice_groups(state: str, proto: dict[str, Any], cand: dict[str, Any]) -> li
             ("panel", _one(proto, "panel"), _one(cand, "panel")),
             (
                 "fondo",
-                [_one(proto, "page_title"), _one(proto, "index_box"), _one(proto, "reader_box")],
-                [_one(cand, "page_title"), _one(cand, "index_box"), _one(cand, "reader_box")],
+                _one(proto, "page_title") + _one(proto, "index_box") + _one(proto, "reader_box"),
+                _one(cand, "page_title") + _one(cand, "index_box") + _one(cand, "reader_box"),
             ),
         ]
-        flat_groups = []
-        for name, proto_rects, cand_rects in groups:
-            merged_proto = [r for sub in proto_rects for r in sub if r]
-            merged_cand = [r for sub in cand_rects for r in sub if r]
-            flat_groups.append((name, merged_proto, merged_cand))
-        return flat_groups
+        return [(name, [r for r in rects if r], [r for r in cand_rects if r]) for name, rects, cand_rects in groups]
     groups = [
         ("titulo", _one(proto, "title"), _one(cand, "title")),
         ("buscador", _one(proto, "search"), _one(cand, "search")),
