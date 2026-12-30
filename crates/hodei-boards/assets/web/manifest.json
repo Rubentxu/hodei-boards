@@ -15,12 +15,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 454500,
-      "built_name": "chunk-ccjkhmqs.css",
-      "built_sha256": "74779f9630f7e62508ecb6807993444a3a18745d91d12bd2051c11d20175e933",
+      "built_bytes": 454619,
+      "built_name": "chunk-bcfxvt9y.css",
+      "built_sha256": "50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06",
       "byte_identical": true,
-      "embedded_bytes": 454500,
-      "embedded_sha256": "74779f9630f7e62508ecb6807993444a3a18745d91d12bd2051c11d20175e933",
+      "embedded_bytes": 454619,
+      "embedded_sha256": "50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1245,9 +1245,9 @@
       "sha256": "2dd6b4dcc8b9b845e77bb683f9da771864e3deeb331be341422930214460b0a4"
     },
     {
-      "bytes": 31892,
+      "bytes": 32033,
       "file": "0046-feat-web-ajustes-studio-con-copia-diagnostico-y-avisos-HDB-315.patch",
-      "sha256": "0b15eaef0a2f1b0285700aabbf20efda8ca8c9cc1a71b563808cc77516706087"
+      "sha256": "92b6c584d0ff4af55a9d981ea3dd278f531dcfa0c5ba17936a01385620a1c63f"
     }
   ],
   "patches_count": 46,

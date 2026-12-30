@@ -698,12 +698,12 @@ Con la serie `0001..0046`, el manifiesto registra (Bun `1.3.13`):
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
 | `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 564 445 | `eb4c8d8980d78c3f409c8eda86ca2970ea882047b6fec1998f5158f8add33115` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 500 | `74779f9630f7e62508ecb6807993444a3a18745d91d12bd2051c11d20175e933` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 619 | `50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 El JS crece 188 190 bytes sobre la referencia fijada (7 564 445 frente
 a 7 376 255), correspondientes a la serie completa `0001..0046`; el
-CSS crece 546 bytes sobre la serie de HDB-313 (454 500 frente a
+CSS crece 665 bytes sobre la serie de HDB-313 (454 619 frente a
 451 954) por `studio-settings.css`.
 
 ## Avisos transitivos del grafo JS (HDB-277)

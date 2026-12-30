@@ -1,4 +1,4 @@
-From ef901a99c95b748112d0f7f5048b6d3815a0b59b Mon Sep 17 00:00:00 2001
+From 5478b7f7b6f107a6ce90a266bf1ebe61780c0ad2 Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
 Date: Wed, 30 Dec 2026 03:19:54 +0100
 Subject: [PATCH] feat(web): ajustes studio con copia, diagnostico y avisos
@@ -9,8 +9,8 @@ Subject: [PATCH] feat(web): ajustes studio con copia, diagnostico y avisos
  src/web/components/StudioPortfolio.tsx |   2 +-
  src/web/components/StudioSettings.tsx  | 671 +++++++++++++++++++++++++
  src/web/styles/source.css              |   1 +
- src/web/styles/studio-settings.css     | 183 +++++++
- 5 files changed, 890 insertions(+), 5 deletions(-)
+ src/web/styles/studio-settings.css     | 190 +++++++
+ 5 files changed, 897 insertions(+), 5 deletions(-)
  create mode 100644 src/web/components/StudioSettings.tsx
  create mode 100644 src/web/styles/studio-settings.css
 
@@ -789,10 +789,10 @@ index 1a62752..53f98bf 100644
  
 diff --git a/src/web/styles/studio-settings.css b/src/web/styles/studio-settings.css
 new file mode 100644
-index 0000000..ade18b4
+index 0000000..6c4b4ae
 --- /dev/null
 +++ b/src/web/styles/studio-settings.css
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,190 @@
 +/* Studio settings (HDB-315 / R9-25): grouped settings boxes, the
 +   preferences copy group and the key-diagnostic panel. Metrics follow
 +   the prototype (`#workspace` padding, `.box` padding from `--gap`,
@@ -812,6 +812,10 @@ index 0000000..ade18b4
 +	padding: 23px 2vw;
 +	max-width: 1880px;
 +	margin: auto;
++}
++
++.studio-settings-workspace .studio-settings-title {
++	margin-bottom: 20px;
 +}
 +
 +.studio-settings-title {
@@ -971,9 +975,12 @@ index 0000000..ade18b4
 +		padding: 14px;
 +	}
 +
++	.studio-settings-workspace .studio-settings-title {
++		margin-bottom: 12px;
++	}
++
 +	.studio-settings-title {
 +		font-size: 22px;
-+		margin-bottom: 12px;
 +	}
 +}
 -- 
