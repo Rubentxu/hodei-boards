@@ -315,7 +315,7 @@ pub(super) fn read_task_list(
 /// asynchronous journal service, which this synchronous read
 /// cannot consult per task, so hosted lists declare `unknown`
 /// with nulls instead of guessing or leaking a holder.
-fn list_claim_summaries(
+pub(super) fn list_claim_summaries(
     state: &LocalApiState,
     project: &hodei_boards_backlog::project::ProjectContext,
     selected: &[Task],

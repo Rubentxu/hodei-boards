@@ -443,5 +443,26 @@ async fn task_list_claim_matches_eligibility_for_reserved_free_and_expired() {
     let eligibility: Value = serde_json::from_str(&body).expect("eligibility json");
     assert_eq!(claim_fields(&expired_listed), claim_fields(&eligibility));
 
+    // The web board and list tiles read their tasks from the search
+    // payload, so its task values carry the same claim fields.
+    let (status, _, body) = request(
+        address,
+        "GET",
+        "/api/search?includeReadiness=true",
+        None,
+        &[],
+    );
+    assert_eq!(status, 200, "{body}");
+    let results: Value = serde_json::from_str(&body).expect("search json");
+    let searched = results
+        .as_array()
+        .expect("search array")
+        .iter()
+        .filter(|entry| entry["type"] == "task")
+        .map(|entry| entry["task"].clone())
+        .find(|task| task["id"] == "TASK-1")
+        .expect("TASK-1 in search results");
+    assert_eq!(claim_fields(&searched), claim_fields(&live_listed), "{searched}");
+
     std::fs::remove_dir_all(&root).ok();
 }
