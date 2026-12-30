@@ -874,6 +874,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		page.wait_for_selector('[data-testid="studio-stats-status-card"]', timeout=20000)
 		assert page.locator('[data-testid="studio-stats-collection"]').count() == 0
 		assert status_counts() == ["4", "3", "3"], status_counts()
+		counts_after_back = status_counts()
 		# Reopening the same indicator re-serves the same origin
 		# filters and ids after the return.
 		page.locator('[data-testid="studio-stats-assignee-row"][data-assignee="Ilargia"]').click(timeout=10000)
@@ -892,7 +893,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		assert sorted(collection_ids()) == cli_ids, (collection_ids(), cli_ids)
 		assert chips()["origin"] == "Estado: Pendiente", chips()
 		return {"first_ids": first_ids, "status_pendiente_cli_ids": cli_ids,
-				"counts_after_back": status_counts()}
+				"counts_after_back": counts_after_back}
 
 	def journey_cero_datos() -> dict[str, Any]:
 		goto_stats("vac")

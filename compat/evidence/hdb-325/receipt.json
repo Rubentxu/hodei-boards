@@ -20,9 +20,9 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "efb9a6f09eabf825f362eb4caf217a5d7b2fd1ea31549a9e09c517e2db50fc19",
+    "sha256": "6c56db44c9462f257532dcdc0fcf46759649d63f199c90c5fda3e7a1c74b5a89",
     "size_bytes": 38223704,
-    "version_line": "hodei-boards 0.1.0 (revision c32bd6292fe1, profile release)",
+    "version_line": "hodei-boards 0.1.0 (revision 9821e7f63d0a, profile release)",
     "build_once_receipt_sha256": "c766623b0e29e78e67a55a5f83ee8bf4a6085f2314e53771ebf0ac151913d888",
     "build_once_source_sha": "52f68ea78261b0b642d4258a0098cdc10f522a4a",
     "build_once_artifact_matches": false
@@ -33,10 +33,10 @@
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
       "NOTICE.md": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
       "chunk-sv6qq5ky.js": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
-      "chunk-t03whq8k.css": "a63ff7d4e1415823183233ab86a1e706cedb531deae00cd3894c0d0631103833",
+      "chunk-t03whq8k.css": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "2cd2869998cf463be03738f0a358ab8d766f2e173a72e705d04e2acadabe88b9",
+      "manifest.json": "48d7b01cbcbfa53f78ad7d743141c82afe0cda865ded06f03d5ee48242691524",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -416,7 +416,7 @@
         "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
         "bytes": 49084,
         "css_asset": "chunk-t03whq8k.css",
-        "css_sha256": "a63ff7d4e1415823183233ab86a1e706cedb531deae00cd3894c0d0631103833"
+        "css_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767"
       }
     },
     "run1": [
@@ -425,10 +425,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run5/runs/run1/stats-1440.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.736,
-        "pixels_over": 18845,
+        "candidate": "/tmp/hdb325-run6/runs/run1/stats-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.968,
+        "pixels_over": 10509,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -440,14 +440,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 0.885,
-            "pixels_over": 2829
+            "pct_over_threshold": 0.26,
+            "pixels_over": 831
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 1.607,
-            "pixels_over": 6338
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
           },
           "atencion": {
             "y0": 592,
@@ -502,7 +502,7 @@
                     634,
                     265
                   ],
-                  "pixels_over": 1069
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -513,7 +513,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 1069
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -530,7 +530,7 @@
                     1022,
                     265
                   ],
-                  "pixels_over": 598
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -541,7 +541,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 598
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -558,7 +558,7 @@
                     1411,
                     265
                   ],
-                  "pixels_over": 1014
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -569,7 +569,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 1014
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -642,7 +642,7 @@
                     831,
                     592
                   ],
-                  "pixels_over": 3158
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -653,7 +653,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 3158
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -698,7 +698,7 @@
                     1411,
                     592
                   ],
-                  "pixels_over": 3180
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -709,7 +709,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 3180
+              "pixels_over": 0
             },
             "prioridad_fila_1": {
               "rects": [
@@ -852,8 +852,8 @@
               "pixels_over": 2692
             }
           },
-          "sum_pixels_over": 18697,
-          "region_pixels_over": 18845,
+          "sum_pixels_over": 10361,
+          "region_pixels_over": 10509,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -864,7 +864,7 @@
             1322,
             853
           ],
-          "pixels": 18845
+          "pixels": 10509
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -955,8 +955,8 @@
             "max": 0.0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -982,11 +982,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               284.796875,
               244.65625
@@ -1119,10 +1119,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run5/runs/run1/stats-1280.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.517,
-        "pixels_over": 11422,
+        "candidate": "/tmp/hdb325-run6/runs/run1/stats-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.575,
+        "pixels_over": 4328,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -1134,14 +1134,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 0.908,
-            "pixels_over": 2517
+            "pct_over_threshold": 0.3,
+            "pixels_over": 831
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 1.581,
-            "pixels_over": 5408
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
           },
           "atencion": {
             "y0": 592,
@@ -1196,7 +1196,7 @@
                     579,
                     265
                   ],
-                  "pixels_over": 943
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -1207,7 +1207,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 943
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -1224,7 +1224,7 @@
                     917,
                     265
                   ],
-                  "pixels_over": 508
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -1235,7 +1235,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 508
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -1252,7 +1252,7 @@
                     1254,
                     265
                   ],
-                  "pixels_over": 918
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -1263,7 +1263,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 918
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -1336,7 +1336,7 @@
                     751,
                     592
                   ],
-                  "pixels_over": 2690
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -1347,7 +1347,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 2690
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -1392,7 +1392,7 @@
                     1254,
                     592
                   ],
-                  "pixels_over": 2718
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -1403,7 +1403,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 2718
+              "pixels_over": 0
             },
             "prioridad_fila_1": {
               "rects": [
@@ -1536,8 +1536,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11274,
-          "region_pixels_over": 11422,
+          "sum_pixels_over": 4180,
+          "region_pixels_over": 4328,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -1548,7 +1548,7 @@
             1165,
             687
           ],
-          "pixels": 11422
+          "pixels": 4328
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -1639,8 +1639,8 @@
             "max": 0.0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -1666,11 +1666,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               281.59375,
               244.65625
@@ -1806,10 +1806,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run5/runs/run1/stats-390.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.427,
-        "pixels_over": 4697,
+        "candidate": "/tmp/hdb325-run6/runs/run1/stats-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.252,
+        "pixels_over": 831,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -1821,14 +1821,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 274,
-            "pct_over_threshold": 1.116,
-            "pixels_over": 1193
+            "pct_over_threshold": 0.388,
+            "pixels_over": 415
           },
           "carga_y_prioridad": {
             "y0": 274,
             "y1": 857,
-            "pct_over_threshold": 1.576,
-            "pixels_over": 3504
+            "pct_over_threshold": 0.187,
+            "pixels_over": 416
           },
           "atencion": {
             "y0": 857,
@@ -1883,7 +1883,7 @@
                     376,
                     274
                   ],
-                  "pixels_over": 1045
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -1894,7 +1894,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 1045
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -1911,7 +1911,7 @@
                     376,
                     402
                   ],
-                  "pixels_over": 580
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -1922,7 +1922,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 580
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -1939,7 +1939,7 @@
                     376,
                     529
                   ],
-                  "pixels_over": 996
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -1950,7 +1950,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 996
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -2023,7 +2023,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 1928
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -2034,7 +2034,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 1928
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -2203,8 +2203,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 4549,
-          "region_pixels_over": 4697,
+          "sum_pixels_over": 683,
+          "region_pixels_over": 831,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -2213,9 +2213,9 @@
             31,
             23,
             261,
-            839
+            444
           ],
-          "pixels": 4697
+          "pixels": 831
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -2306,8 +2306,8 @@
             "max": 0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -2333,11 +2333,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               36.0,
               254.5
@@ -2480,10 +2480,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run5/runs/run2/stats-1440.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.736,
-        "pixels_over": 18845,
+        "candidate": "/tmp/hdb325-run6/runs/run2/stats-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.968,
+        "pixels_over": 10509,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -2495,14 +2495,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 0.885,
-            "pixels_over": 2829
+            "pct_over_threshold": 0.26,
+            "pixels_over": 831
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 1.607,
-            "pixels_over": 6338
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
           },
           "atencion": {
             "y0": 592,
@@ -2557,7 +2557,7 @@
                     634,
                     265
                   ],
-                  "pixels_over": 1069
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -2568,7 +2568,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 1069
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -2585,7 +2585,7 @@
                     1022,
                     265
                   ],
-                  "pixels_over": 598
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -2596,7 +2596,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 598
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -2613,7 +2613,7 @@
                     1411,
                     265
                   ],
-                  "pixels_over": 1014
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -2624,7 +2624,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 1014
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -2697,7 +2697,7 @@
                     831,
                     592
                   ],
-                  "pixels_over": 3158
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -2708,7 +2708,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 3158
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -2753,7 +2753,7 @@
                     1411,
                     592
                   ],
-                  "pixels_over": 3180
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -2764,7 +2764,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 3180
+              "pixels_over": 0
             },
             "prioridad_fila_1": {
               "rects": [
@@ -2907,8 +2907,8 @@
               "pixels_over": 2692
             }
           },
-          "sum_pixels_over": 18697,
-          "region_pixels_over": 18845,
+          "sum_pixels_over": 10361,
+          "region_pixels_over": 10509,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -2919,7 +2919,7 @@
             1322,
             853
           ],
-          "pixels": 18845
+          "pixels": 10509
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3010,8 +3010,8 @@
             "max": 0.0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -3037,11 +3037,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               284.796875,
               244.65625
@@ -3174,10 +3174,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run5/runs/run2/stats-1280.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.517,
-        "pixels_over": 11422,
+        "candidate": "/tmp/hdb325-run6/runs/run2/stats-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.575,
+        "pixels_over": 4328,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -3189,14 +3189,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 0.908,
-            "pixels_over": 2517
+            "pct_over_threshold": 0.3,
+            "pixels_over": 831
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 1.581,
-            "pixels_over": 5408
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
           },
           "atencion": {
             "y0": 592,
@@ -3251,7 +3251,7 @@
                     579,
                     265
                   ],
-                  "pixels_over": 943
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -3262,7 +3262,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 943
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -3279,7 +3279,7 @@
                     917,
                     265
                   ],
-                  "pixels_over": 508
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -3290,7 +3290,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 508
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -3307,7 +3307,7 @@
                     1254,
                     265
                   ],
-                  "pixels_over": 918
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -3318,7 +3318,7 @@
                   "h": 123.1875
                 }
               ],
-              "pixels_over": 918
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -3391,7 +3391,7 @@
                     751,
                     592
                   ],
-                  "pixels_over": 2690
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -3402,7 +3402,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 2690
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -3447,7 +3447,7 @@
                     1254,
                     592
                   ],
-                  "pixels_over": 2718
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -3458,7 +3458,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 2718
+              "pixels_over": 0
             },
             "prioridad_fila_1": {
               "rects": [
@@ -3591,8 +3591,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11274,
-          "region_pixels_over": 11422,
+          "sum_pixels_over": 4180,
+          "region_pixels_over": 4328,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -3603,7 +3603,7 @@
             1165,
             687
           ],
-          "pixels": 11422
+          "pixels": 4328
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3694,8 +3694,8 @@
             "max": 0.0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -3721,11 +3721,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               281.59375,
               244.65625
@@ -3861,10 +3861,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run5/runs/run2/stats-390.png",
-        "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.427,
-        "pixels_over": 4697,
+        "candidate": "/tmp/hdb325-run6/runs/run2/stats-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.252,
+        "pixels_over": 831,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -3876,14 +3876,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 274,
-            "pct_over_threshold": 1.116,
-            "pixels_over": 1193
+            "pct_over_threshold": 0.388,
+            "pixels_over": 415
           },
           "carga_y_prioridad": {
             "y0": 274,
             "y1": 857,
-            "pct_over_threshold": 1.576,
-            "pixels_over": 3504
+            "pct_over_threshold": 0.187,
+            "pixels_over": 416
           },
           "atencion": {
             "y0": 857,
@@ -3938,7 +3938,7 @@
                     376,
                     274
                   ],
-                  "pixels_over": 1045
+                  "pixels_over": 267
                 }
               ],
               "candidate_rects": [
@@ -3949,7 +3949,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 1045
+              "pixels_over": 267
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -3966,7 +3966,7 @@
                     376,
                     402
                   ],
-                  "pixels_over": 580
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -3977,7 +3977,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 580
+              "pixels_over": 0
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -3994,7 +3994,7 @@
                     376,
                     529
                   ],
-                  "pixels_over": 996
+                  "pixels_over": 416
                 }
               ],
               "candidate_rects": [
@@ -4005,7 +4005,7 @@
                   "h": 117.265625
                 }
               ],
-              "pixels_over": 996
+              "pixels_over": 416
             },
             "contador_1": {
               "rects": [
@@ -4078,7 +4078,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 1928
+                  "pixels_over": 0
                 }
               ],
               "candidate_rects": [
@@ -4089,7 +4089,7 @@
                   "h": 315.703125
                 }
               ],
-              "pixels_over": 1928
+              "pixels_over": 0
             },
             "responsable_fila_1": {
               "rects": [
@@ -4258,8 +4258,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 4549,
-          "region_pixels_over": 4697,
+          "sum_pixels_over": 683,
+          "region_pixels_over": 831,
           "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -4268,9 +4268,9 @@
             31,
             23,
             261,
-            839
+            444
           ],
-          "pixels": 4697
+          "pixels": 831
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -4361,8 +4361,8 @@
             "max": 0
           }
         },
-        "flat_max_delta": 52,
-        "flat_pass": false,
+        "flat_max_delta": 0,
+        "flat_pass": true,
         "flat_points": {
           "card1_paper": {
             "ref": [
@@ -4388,11 +4388,11 @@
               140
             ],
             "cand": [
-              16,
-              120,
-              93
+              32,
+              172,
+              140
             ],
-            "max_delta": 52,
+            "max_delta": 0,
             "point": [
               36.0,
               254.5
@@ -4533,22 +4533,22 @@
       {
         "case": "stats-1440",
         "ok": true,
-        "verdict_run1": "DIFERENCIA",
-        "verdict_run2": "DIFERENCIA",
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
         "pct_delta": 0.0
       },
       {
         "case": "stats-1280",
         "ok": true,
-        "verdict_run1": "DIFERENCIA",
-        "verdict_run2": "DIFERENCIA",
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
         "pct_delta": 0.0
       },
       {
         "case": "stats-390",
         "ok": true,
-        "verdict_run1": "DIFERENCIA",
-        "verdict_run2": "DIFERENCIA",
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
         "pct_delta": 0.0
       }
     ],
@@ -4599,7 +4599,7 @@
                   634,
                   265
                 ],
-                "pixels_over": 1069
+                "pixels_over": 267
               }
             ],
             "candidate_rects": [
@@ -4610,7 +4610,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 1069
+            "pixels_over": 267
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -4627,7 +4627,7 @@
                   1022,
                   265
                 ],
-                "pixels_over": 598
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -4638,7 +4638,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 598
+            "pixels_over": 0
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -4655,7 +4655,7 @@
                   1411,
                   265
                 ],
-                "pixels_over": 1014
+                "pixels_over": 416
               }
             ],
             "candidate_rects": [
@@ -4666,7 +4666,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 1014
+            "pixels_over": 416
           },
           "contador_1": {
             "rects": [
@@ -4739,7 +4739,7 @@
                   831,
                   592
                 ],
-                "pixels_over": 3158
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -4750,7 +4750,7 @@
                 "h": 315.703125
               }
             ],
-            "pixels_over": 3158
+            "pixels_over": 0
           },
           "responsable_fila_1": {
             "rects": [
@@ -4795,7 +4795,7 @@
                   1411,
                   592
                 ],
-                "pixels_over": 3180
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -4806,7 +4806,7 @@
                 "h": 315.703125
               }
             ],
-            "pixels_over": 3180
+            "pixels_over": 0
           },
           "prioridad_fila_1": {
             "rects": [
@@ -4949,8 +4949,8 @@
             "pixels_over": 2692
           }
         },
-        "sum_pixels_over": 18697,
-        "region_pixels_over": 18845,
+        "sum_pixels_over": 10361,
+        "region_pixels_over": 10509,
         "remainder_pixels_over": 148,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
@@ -5000,7 +5000,7 @@
                   579,
                   265
                 ],
-                "pixels_over": 943
+                "pixels_over": 267
               }
             ],
             "candidate_rects": [
@@ -5011,7 +5011,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 943
+            "pixels_over": 267
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -5028,7 +5028,7 @@
                   917,
                   265
                 ],
-                "pixels_over": 508
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -5039,7 +5039,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 508
+            "pixels_over": 0
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -5056,7 +5056,7 @@
                   1254,
                   265
                 ],
-                "pixels_over": 918
+                "pixels_over": 416
               }
             ],
             "candidate_rects": [
@@ -5067,7 +5067,7 @@
                 "h": 123.1875
               }
             ],
-            "pixels_over": 918
+            "pixels_over": 416
           },
           "contador_1": {
             "rects": [
@@ -5140,7 +5140,7 @@
                   751,
                   592
                 ],
-                "pixels_over": 2690
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -5151,7 +5151,7 @@
                 "h": 315.703125
               }
             ],
-            "pixels_over": 2690
+            "pixels_over": 0
           },
           "responsable_fila_1": {
             "rects": [
@@ -5196,7 +5196,7 @@
                   1254,
                   592
                 ],
-                "pixels_over": 2718
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -5207,7 +5207,7 @@
                 "h": 315.703125
               }
             ],
-            "pixels_over": 2718
+            "pixels_over": 0
           },
           "prioridad_fila_1": {
             "rects": [
@@ -5340,8 +5340,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 11274,
-        "region_pixels_over": 11422,
+        "sum_pixels_over": 4180,
+        "region_pixels_over": 4328,
         "remainder_pixels_over": 148,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
@@ -5391,7 +5391,7 @@
                   376,
                   274
                 ],
-                "pixels_over": 1045
+                "pixels_over": 267
               }
             ],
             "candidate_rects": [
@@ -5402,7 +5402,7 @@
                 "h": 117.265625
               }
             ],
-            "pixels_over": 1045
+            "pixels_over": 267
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -5419,7 +5419,7 @@
                   376,
                   402
                 ],
-                "pixels_over": 580
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -5430,7 +5430,7 @@
                 "h": 117.265625
               }
             ],
-            "pixels_over": 580
+            "pixels_over": 0
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -5447,7 +5447,7 @@
                   376,
                   529
                 ],
-                "pixels_over": 996
+                "pixels_over": 416
               }
             ],
             "candidate_rects": [
@@ -5458,7 +5458,7 @@
                 "h": 117.265625
               }
             ],
-            "pixels_over": 996
+            "pixels_over": 416
           },
           "contador_1": {
             "rects": [
@@ -5531,7 +5531,7 @@
                   376,
                   844
                 ],
-                "pixels_over": 1928
+                "pixels_over": 0
               }
             ],
             "candidate_rects": [
@@ -5542,7 +5542,7 @@
                 "h": 315.703125
               }
             ],
-            "pixels_over": 1928
+            "pixels_over": 0
           },
           "responsable_fila_1": {
             "rects": [
@@ -5711,8 +5711,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 4549,
-        "region_pixels_over": 4697,
+        "sum_pixels_over": 683,
+        "region_pixels_over": 831,
         "remainder_pixels_over": 148,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       }
@@ -6130,8 +6130,8 @@
     "La seleccion de actor es contexto de coordinacion para las razones de reserva ajena: en local el ?actor= nombra al principal consultado y en hosted el servidor lo sustituye por el principal verificado; ningun agregado concede permiso.",
     "Las barras dibujan el sharePercent servido por Rust (division unica count*100/total); un redondeo de presentacion del servidor no puede producir NaN porque el cero se sirve como 0.0 explicito."
   ],
-  "verdict": "FAIL",
-  "verdict_detail": "the stats region diverges from Studio or a journey failed; see visual cases, journeys and exceptions (excess decomposed in element_slices)",
+  "verdict": "PASS",
+  "verdict_detail": "stats region within R9-24 tolerances and journeys pass",
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
@@ -6147,5 +6147,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "7be05628df76c2cfa13b11e1129b232a9acbbc12ce108eae7c9b8a0bc340a176"
+  "receipt_sha256": "be018da9ae2af274140615bda2c615b749f95d2225633436137df1f54c5e0471"
 }
