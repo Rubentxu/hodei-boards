@@ -5,8 +5,9 @@ preferencias, copia y recuperación y Acerca de y avisos legales),
 tema, densidad, recuperación optativa acotada a preferencias y
 diagnóstico de claves sin escribir, sobre el binario Rust, con el
 arnés [`compat/runner/hdb315_receipt.py`](../../runner/hdb315_receipt.py)
-(derivado de HDB-313). Sin push, sin merge y sin cierre de la tarea:
-la revisión independiente decide sobre las excepciones.
+(derivado de HDB-313; corrección `0047` tras el dictamen goldfish).
+Sin push, sin merge y sin cierre de la tarea: la revisión
+independiente decide sobre las excepciones.
 
 ## Veredictos separados
 
@@ -18,41 +19,42 @@ la revisión independiente decide sobre las excepciones.
   `--verify` y `--self-test` en verde. Salida de la corrida final:
 
   ```text
-  HDB315 visual settings 1440x900: DIFERENCIA pct=1.409 edge_max=0.0 flat_max=0
+  HDB315 visual settings 1440x900: DIFERENCIA pct=1.196 edge_max=0.0 flat_max=0
   HDB315 visual diagnostico 1440x900: REQUIERE_REVISION pct=0.57 edge_max=0.0 flat_max=0
-  HDB315 visual oscuro 1440x900: DIFERENCIA pct=1.401 edge_max=0.0 flat_max=0
-  HDB315 visual compacto 1440x900: DIFERENCIA pct=1.572 edge_max=0.0 flat_max=0
-  HDB315 visual settings 1280x720: DIFERENCIA pct=1.656 edge_max=20.72 flat_max=0
+  HDB315 visual oscuro 1440x900: DIFERENCIA pct=1.204 edge_max=0.0 flat_max=0
+  HDB315 visual compacto 1440x900: DIFERENCIA pct=1.359 edge_max=0.0 flat_max=0
+  HDB315 visual settings 1280x720: DIFERENCIA pct=1.293 edge_max=0.0 flat_max=0
   HDB315 visual diagnostico 1280x720: REQUIERE_REVISION pct=0.713 edge_max=0.0 flat_max=0
-  HDB315 visual oscuro 1280x720: DIFERENCIA pct=2.469 edge_max=20.72 flat_max=0
-  HDB315 visual compacto 1280x720: DIFERENCIA pct=1.923 edge_max=20.72 flat_max=0
-  HDB315 visual settings 390x844: DIFERENCIA pct=4.178 edge_max=0.0 flat_max=0
+  HDB315 visual oscuro 1280x720: DIFERENCIA pct=1.296 edge_max=0.0 flat_max=0
+  HDB315 visual compacto 1280x720: DIFERENCIA pct=1.462 edge_max=0.0 flat_max=0
+  HDB315 visual settings 390x844: DIFERENCIA pct=3.527 edge_max=0.0 flat_max=0
   HDB315 visual diagnostico 390x844: REQUIERE_REVISION pct=0.72 edge_max=0.0 flat_max=0
-  HDB315 visual oscuro 390x844: DIFERENCIA pct=4.191 edge_max=0.0 flat_max=0
-  HDB315 visual compacto 390x844: DIFERENCIA pct=4.165 edge_max=0.0 flat_max=0
+  HDB315 visual oscuro 390x844: DIFERENCIA pct=3.537 edge_max=0.0 flat_max=0
+  HDB315 visual compacto 390x844: DIFERENCIA pct=3.51 edge_max=0.0 flat_max=0
   HDB315 product verdict: FAIL (...)
   HDB315 harness integrity: PASS failures=[]
   ```
 
 - **Producto: FAIL numérico en `settings`/`oscuro`/`compacto`;
   `diagnostico` PASS en los tres tamaños.** Bordes DOM a 0,0 px en
-  9 de 12 casos y planos a 0 en los 12; el único borde fuera de
-  tolerancia es el desplazamiento de 20,72 px de los botones de la
-  caja de copia a 1280×720 (salto de línea del párrafo honesto,
-  medido abajo). El exceso sobre el 1 % es texto honesto y datos
-  reales frente al laboratorio (descompuesto por slices), no
-  geometría. Veredicto de producto en el recibo: `FAIL`, pendiente
-  de la revisión independiente como excepción justificada por
-  alcance honesto.
+  los 12 casos y planos a 0 en los 12 (tras el parche `0047`, el
+  párrafo de copia ocupa el mismo número de líneas que el del
+  prototipo en cada tamaño). El exceso sobre el 1 % es texto
+  honesto y datos reales frente al laboratorio (descompuesto por
+  slices por debajo): caja de copia, línea de proyecto y etiquetas
+  de alcance real. Veredicto de producto en el recibo: `FAIL`,
+  pendiente de la revisión independiente como excepción justificada
+  por alcance honesto.
 
 ## Superficie entregada
 
-Parche `0046` sobre la serie `0001..0045`, bundle reconstruido con
-`all_match: true` (46 parches; focal persistido en
-`capability-traversal.txt`: `capability_traversal` 9/9 con el conteo
-actualizado a 46 en `crates/hodei-boards/tests/capability_traversal.rs`).
-Sin cambios en el backend Rust: la superficie reutiliza los
-contratos ya entregados.
+Parches `0046` (entrega) y `0047` (corrección del dictamen) sobre la
+serie `0001..0045`, bundle reconstruido con `all_match: true` (47
+parches; focal persistido en `capability-traversal.txt`:
+`capability_traversal` 9/9 con el conteo actualizado a 47 en
+`crates/hodei-boards/tests/capability_traversal.rs`). Sin cambios
+en el backend Rust: la superficie reutiliza los contratos ya
+entregados.
 
 - `StudioSettings.tsx`: con la navegación Studio, Ajustes se
   renderiza por grupos — proyecto (nombre y prefijo reales, línea
@@ -77,31 +79,40 @@ contratos ya entregados.
 - Alcance de preferencias exportable (esquema
   `hodei-boards/preferences`, versión 1): `theme`, `density` y
   `actor` locales. Nada más viaja en la copia.
+- Corrección `0047`: el párrafo de alcance se alarga con texto
+  verdadero («los proyectos», «servidor local») para ocupar dos
+  líneas a 1280×720 como el prototipo sin cambiar a 1440×900
+  (1 línea) ni a 390×844 (4 líneas); «Diagnóstico local» y
+  «Recuperar copia local» igualan las etiquetas del prototipo que
+  ya describían el flujo real; el icono de densidad pasa a ser el
+  `rows-3` del prototipo (recto y separadores en 9/15) y el rojo
+  de «Restablecer preferencias» se declara con especificidad sobre
+  la regla base de botones para aplicar también en tema claro
+  (`#c63d47` = (198,61,71): 437 px rojizos candidatos frente a 391
+  de la referencia en claro).
 
 ## Regiones entregadas y medidas (AC4/AC5)
 
 - `settings`/`oscuro`/`compacto`: el rect `#workspace` del
   prototipo (área principal bajo la cabecera Studio). El grupo
   Acerca de y el formulario clásico quedan bajo los tres grupos
-  del prototipo, fuera de la región.
+  del prototipo, fuera de la región, salvo en `compacto` a
+  1440×900, donde la caja Acerca de asoma al pie de la región
+  (ver excepciones).
 - `diagnostico`: el panel lateral medido del prototipo
   (`x=[W-540,W)` en escritorio; viewport completo en móvil). La
   página atenuada no entra.
 
 | Caso | 1440×900 | 1280×720 | 390×844 |
 | --- | --- | --- | --- |
-| settings | 1,409 % DIFERENCIA | 1,656 % DIFERENCIA | 4,178 % DIFERENCIA |
-| oscuro | 1,401 % DIFERENCIA | 2,469 % DIFERENCIA | 4,191 % DIFERENCIA |
-| compacto | 1,572 % DIFERENCIA | 1,923 % DIFERENCIA | 4,165 % DIFERENCIA |
+| settings | 1,196 % DIFERENCIA | 1,293 % DIFERENCIA | 3,527 % DIFERENCIA |
+| oscuro | 1,204 % DIFERENCIA | 1,296 % DIFERENCIA | 3,537 % DIFERENCIA |
+| compacto | 1,359 % DIFERENCIA | 1,462 % DIFERENCIA | 3,510 % DIFERENCIA |
 | diagnostico | 0,570 % REQUIERE | 0,713 % REQUIERE | 0,720 % REQUIERE |
 
-Bordes DOM: Δ máx. 0,0 px en 9 de 12 casos (todos los de
-1440×900 y 390×844, y `diagnostico` en los tres tamaños). En
-1280×720 los botones de la caja de copia se desplazan 20,72 px
-en `settings`/`oscuro`/`compacto` (ver excepción de salto de
-línea). Planos: Δ máx. 0 en los 12 casos. Sin controles
-interactivos ausentes en las regiones (`absent_interactive_controls`
-vacío en los 12 casos del recibo).
+Bordes DOM: Δ máx. 0,0 px en los 12 casos. Planos: Δ máx. 0 en los
+12 casos. Sin controles interactivos ausentes en las regiones
+(`absent_interactive_controls` vacío en los 12 casos del recibo).
 
 Descomposición por slices con unión candidato/prototipo
 (run1 = run2). El último grupo de cada estado, `resto_region`,
@@ -113,21 +124,30 @@ la suma de grupos cuadra con el total de la región:
 
 - `settings` 1440: cabecera 0, linea_proyecto 1186
   («project-hod» frente a «Rubentxu/hodei-boards · Plataforma»),
-  btn_densidad 211 (icono), botones de la caja de copia
-  diagnostico 883 / guardar_copia 1168 / recuperar 1012 /
-  exportar 976 / restablecer 1221 (etiquetas honestas de
-  preferencias frente a laboratorio/espacio) y caja_copia 7621
-  (título «Copia y recuperación» y párrafo de alcance honesto
-  frente a «Datos del laboratorio»); total 14 278 px = 1,409 %.
-  `oscuro` 1440 repite los mismos grupos (caja_copia 7652;
-  total 1,401 %). `compacto` 1440 suma resto_region 1648 (total
-  1,572 %). A 1280×720: caja_copia 7609, linea_proyecto 1186,
-  btn_densidad 211, btn_diagnostico 1375 y btn_guardar_copia
-  1049 en settings (el resto de botones de la caja queda bajo el
-  pliegue en ambos lados); en oscuro 1280 btn_diagnostico sube a
-  6091 por el desplazamiento de 20,72 px. En móvil (390×844):
-  caja_copia 7699, linea_proyecto 1186 y etiquetas ~1000 px por
-  botón; total 4,178 % sobre la región menor.
+  btn_densidad 0 (icono `rows-3` ya igualado), btn_diagnostico 30
+  (residuo de icono; la etiqueta «Diagnóstico local» ya es la del
+  prototipo), btn_guardar_copia 1168, btn_recuperar 4 (etiqueta
+  «Recuperar copia local» ya igualada), btn_exportar 976,
+  btn_restablecer 1039 (glifos de la etiqueta honesta; el rojo
+  (198,61,71) ya aplica en claro) y caja_copia 7715 (título
+  «Copia y recuperación» y párrafo de alcance honesto frente a
+  «Datos del laboratorio»); total 1,196 %. `oscuro` 1440 repite
+  los mismos grupos (caja_copia 7737, linea_proyecto 1206,
+  btn_restablecer 1083; total 1,204 %). `compacto` 1440 suma
+  resto_region 1648, que es la caja Acerca de asomando al pie de
+  la región (ver excepción de región); total 1,359 %. A
+  1280×720 el párrafo ocupa 2 líneas en ambos lados (41,44 px
+  medidos) y solo entra completo el botón de diagnóstico de la
+  caja (30 px): guardar asoma 6,8 px de borde sin glifos
+  (y=713,2–750 frente al corte en 720) y recuperar/exportar/
+  restablecer quedan bajo el pliegue (slices 0); settings suma
+  linea_proyecto 1186 + btn_diagnostico 30 + caja_copia 7708
+  (1,293 %). En móvil (390×844): caja_copia 7863,
+  linea_proyecto 1186, btn_guardar_copia 1168 y btn_diagnostico
+  30; recuperar entra parcialmente (y=819,2–856,1 frente al
+  corte en 844) con slice 0 porque su etiqueta ya iguala a la
+  del prototipo, y exportar/restablecer quedan bajo el pliegue
+  (0 px). Total 3,527 % sobre la región menor.
 - `diagnostico` (PASS): resumen 58 px (las cifras reales de
   claves «14» frente a «16» del laboratorio), hallazgos 741 px
   (texto vacío honesto «Sin incidencias en las claves revisadas.»
@@ -218,31 +238,45 @@ con relectura CLI de las tareas homónimas.
 1. **Regiones**: `settings`/`oscuro`/`compacto` terminan en el
    rect `#workspace` del prototipo; Acerca de y el formulario
    clásico se renderizan bajo los grupos con datos reales pero
-   no se comparan. `diagnostico` sí incluye todo el contenido
-   visible de su panel.
+   no se comparan, salvo en `compacto` a 1440×900, donde la
+   caja Acerca de asoma al pie de la región: la caja de copia
+   compacta termina en y=835,83 y la región en y=900, así que
+   el borde superior y el título de Acerca de (desde y≈847,8)
+   se comparan contra el fondo del prototipo; ese resto es el
+   `resto_region` de 1648 px medido por slices (en
+   `settings`/`oscuro` a 1440 la caja queda bajo el pliegue y
+   el resto es 0). A 390×844 entran en región «Diagnóstico
+   local» y «Guardar copia de preferencias» completos y
+   «Recuperar copia local» parcialmente (empieza en y=819,2 y
+   la región termina en 844); «Exportar preferencias» y
+   «Restablecer preferencias» quedan bajo el pliegue en ambos
+   lados (0 px medidos), y a 1280×720 solo entra completo el
+   botón de diagnóstico de la caja. `diagnostico` sí incluye
+   todo el contenido visible de su panel.
 2. **Dato frente a laboratorio (proyecto)**: la línea real es el
    directorio servido (`project-hod`) sin equipo, porque Rust no
    persiste un campo de equipo por proyecto. El slice
-   `linea_proyecto` la mide por separado (1186 px en todos los
-   casos).
-3. **Grupo de copia honesto**: título, párrafo y etiquetas
-   declaran el alcance real de preferencias (solo este
+   `linea_proyecto` la mide por separado (1186 px en claro y
+   1206 px en oscuro en todos los tamaños).
+3. **Grupo de copia honesto**: título, párrafo y las etiquetas
+   que declaran el alcance real de preferencias (solo este
    navegador, sin tocar proyectos ni sustituir la copia de
    seguridad del servidor) frente al espacio completo del
    laboratorio del prototipo. Es el grueso del exceso numérico
-   (caja_copia 7621 px y ~1000 px por etiqueta en 1440; ver
-   descomposición). Copiar el texto del laboratorio cerraría el
+   (caja_copia 7715 px a 1440 y ~1000–1170 px en las etiquetas
+   «Guardar copia de preferencias», «Exportar preferencias» y
+   «Restablecer preferencias»; ver descomposición). Las
+   etiquetas igualables sin mentir ya igualan al prototipo
+   («Diagnóstico local»: 30 px residuales de icono; «Recuperar
+   copia local»: 4 px), el icono de densidad es el `rows-3` del
+   prototipo (slice 0) y el rojo de restablecer aplica en claro
+   y en oscuro. Copiar el texto del laboratorio cerraría el
    numérico a costa de mentir sobre el alcance: no se hace.
-4. **Salto de línea a 1280×720**: el párrafo honesto ocupa 1
-   línea donde el del prototipo ocupa 2 (20,72 frente a
-   41,44 px), y los botones de la caja de copia se desplazan
-   20,72 px en los tres estados a 1280 (único borde fuera de
-   tolerancia; en 1440 y 390 el número de líneas coincide).
-5. **Hover en `oscuro`**: la referencia lleva el hover de la
+4. **Hover en `oscuro`**: la referencia lleva el hover de la
    activación del tema sobre «Cambiar tema»; la captura
    candidata lo reproduce con hover real (slice `btn_tema` a
    0 px, planos a 0; medido, no presupuesto).
-6. **Panel de recuperación sin referencia**: ningún estado de
+5. **Panel de recuperación sin referencia**: ningún estado de
    Visual.csv compara el panel de recuperación (archivo,
    contenido pegado y copia guardada); se ejercita en los
    recorridos 2–4 y no entra en ninguna región.
@@ -280,7 +314,7 @@ python3 compat/runner/hdb315_receipt.py --self-test
 cargo test -p hodei-boards --test capability_traversal -j2
 ```
 
-El focal pasó: `capability_traversal` 9/9 con 46 parches (salida
+El focal pasó: `capability_traversal` 9/9 con 47 parches (salida
 en `capability-traversal.txt`). Las capturas candidatas
 `settings|diagnostico|oscuro|compacto-{1440,1280,390}.png`, el
 manifiesto de referencias y el recibo con digest están en esta

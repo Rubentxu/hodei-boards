@@ -1,5 +1,5 @@
 {
-  "tarea": "HDB-313",
+  "tarea": "HDB-315",
   "alcance": "R9-25 conservar preferencias, diagnostico y avisos legales Studio (ajustes por grupos, copia de preferencias validada y diagnostico de claves sin escribir)",
   "metodo": {
     "regions": "settings/oscuro/compacto = prototype #workspace rect (main area below the Studio topbar: desktop x from rail edge, mobile full width from y=100) cut from measured prototype rects; diagnostico = measured prototype side-panel rect (desktop x from panel edge, mobile full viewport; dimmed settings excluded)",
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "77af068ff965e962b2d9c0de742a796e255120384b051b037861ac6d4bef4d26",
+    "sha256": "d92b512bf3dedeebfca73cccf380557e4ff8d6920ec55cb36b4bbda567a63c41",
     "size_bytes": 37461336,
-    "version_line": "hodei-boards 0.1.0 (revision d75b077f9663-dirty, profile release)",
+    "version_line": "hodei-boards 0.1.0 (revision 1a2bff2fa921-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "6760ed489193b26f08f3462c88f586497f6cd4c462742ca40d91ff8d12b95c09",
-      "chunk-sv6qq5ky.js": "eb4c8d8980d78c3f409c8eda86ca2970ea882047b6fec1998f5158f8add33115",
-      "chunk-t03whq8k.css": "50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06",
+      "NOTICE.md": "70c3d56cd6315e6ebc0136ea8ffe8a5e9b4f0e4b3e48c58e1f667f941de3b364",
+      "chunk-sv6qq5ky.js": "bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d",
+      "chunk-t03whq8k.css": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "3e752f2d4d74f5734848f7e1aa7bd81f8fde1f4b5cbc0fc317c5cd0a7af04f73",
+      "manifest.json": "d1ab51893a01d055a83c902663b96c87967238a1754be54dc4d056cace425bd2",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -1430,7 +1430,7 @@
         "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
         "bytes": 49084,
         "css_asset": "chunk-t03whq8k.css",
-        "css_sha256": "50d69dabc11adab173a78febbaa772ae7a34d83d8a915355b8ba92eb78fbad06"
+        "css_sha256": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f"
       },
       "prototype_styles_board_1440": {},
       "candidate_styles_board_1440": {
@@ -1446,10 +1446,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/settings-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/settings-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/settings-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.409,
-        "pixels_over": 14278,
+        "pct_over_threshold": 1.196,
+        "pixels_over": 12118,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -1662,7 +1662,7 @@
                     1394,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -1681,7 +1681,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -1699,7 +1699,7 @@
                     1394,
                     680
                   ],
-                  "pixels_over": 883
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -1718,7 +1718,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 883
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -1773,7 +1773,7 @@
                     1394,
                     778
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 4
                 },
                 {
                   "rect": {
@@ -1792,7 +1792,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 4
             },
             "btn_exportar": {
               "rects": [
@@ -1847,7 +1847,7 @@
                     1394,
                     876
                   ],
-                  "pixels_over": 1221
+                  "pixels_over": 1039
                 },
                 {
                   "rect": {
@@ -1866,7 +1866,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1221
+              "pixels_over": 1039
             },
             "caja_proyecto": {
               "rects": [
@@ -2022,7 +2022,7 @@
                     1411,
                     893
                   ],
-                  "pixels_over": 7621
+                  "pixels_over": 7715
                 },
                 {
                   "rect": {
@@ -2105,7 +2105,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7621
+              "pixels_over": 7715
             },
             "resto_region": {
               "rects": [
@@ -2145,8 +2145,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 14278,
-          "region_pixels_over": 14278,
+          "sum_pixels_over": 12118,
+          "region_pixels_over": 12118,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -2157,7 +2157,7 @@
             1344,
             864
           ],
-          "pixels": 14278
+          "pixels": 12118
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -2448,7 +2448,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/diagnostico-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/diagnostico-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/diagnostico-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.57,
         "pixels_over": 2772,
@@ -2926,10 +2926,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/oscuro-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/oscuro-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/oscuro-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.401,
-        "pixels_over": 14192,
+        "pct_over_threshold": 1.204,
+        "pixels_over": 12197,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -3142,7 +3142,7 @@
                     1394,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -3161,7 +3161,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -3179,7 +3179,7 @@
                     1394,
                     680
                   ],
-                  "pixels_over": 879
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
@@ -3198,7 +3198,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 879
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -3253,7 +3253,7 @@
                     1394,
                     778
                   ],
-                  "pixels_over": 1019
+                  "pixels_over": 3
                 },
                 {
                   "rect": {
@@ -3272,7 +3272,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1019
+              "pixels_over": 3
             },
             "btn_exportar": {
               "rects": [
@@ -3502,7 +3502,7 @@
                     1411,
                     893
                   ],
-                  "pixels_over": 7652
+                  "pixels_over": 7737
                 },
                 {
                   "rect": {
@@ -3585,7 +3585,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7652
+              "pixels_over": 7737
             },
             "resto_region": {
               "rects": [
@@ -3625,8 +3625,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 14192,
-          "region_pixels_over": 14192,
+          "sum_pixels_over": 12197,
+          "region_pixels_over": 12197,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -3637,7 +3637,7 @@
             1344,
             864
           ],
-          "pixels": 14192
+          "pixels": 12197
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3928,10 +3928,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/compacto-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/compacto-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/compacto-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.572,
-        "pixels_over": 15926,
+        "pct_over_threshold": 1.359,
+        "pixels_over": 13766,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -4144,7 +4144,7 @@
                     1400,
                     468
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -4163,7 +4163,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -4181,7 +4181,7 @@
                     1400,
                     629
                   ],
-                  "pixels_over": 883
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -4200,7 +4200,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 883
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -4255,7 +4255,7 @@
                     1400,
                     727
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 4
                 },
                 {
                   "rect": {
@@ -4274,7 +4274,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 4
             },
             "btn_exportar": {
               "rects": [
@@ -4329,7 +4329,7 @@
                     1400,
                     825
                   ],
-                  "pixels_over": 1221
+                  "pixels_over": 1039
                 },
                 {
                   "rect": {
@@ -4348,7 +4348,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1221
+              "pixels_over": 1039
             },
             "caja_proyecto": {
               "rects": [
@@ -4504,7 +4504,7 @@
                     1411,
                     836
                   ],
-                  "pixels_over": 7621
+                  "pixels_over": 7715
                 },
                 {
                   "rect": {
@@ -4587,7 +4587,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7621
+              "pixels_over": 7715
             },
             "resto_region": {
               "rects": [
@@ -4627,8 +4627,8 @@
               "pixels_over": 1648
             }
           },
-          "sum_pixels_over": 15926,
-          "region_pixels_over": 15926,
+          "sum_pixels_over": 13766,
+          "region_pixels_over": 13766,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -4639,7 +4639,7 @@
             1338,
             882
           ],
-          "pixels": 15926
+          "pixels": 13766
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -4930,10 +4930,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/settings-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/settings-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/settings-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.656,
-        "pixels_over": 11430,
+        "pct_over_threshold": 1.293,
+        "pixels_over": 8924,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -5146,7 +5146,7 @@
                     1237,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -5165,7 +5165,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -5183,26 +5183,26 @@
                     1237,
                     701
                   ],
-                  "pixels_over": 922
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 643.609375,
+                    "y": 664.328125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    644,
+                    664,
                     1237,
-                    680
+                    701
                   ],
-                  "pixels_over": 453
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1375
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -5220,26 +5220,26 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 314
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 692.453125,
+                    "y": 713.171875,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    692,
+                    713,
                     1237,
                     720
                   ],
-                  "pixels_over": 735
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1049
+              "pixels_over": 0
             },
             "btn_recuperar": {
               "rects": [
@@ -5257,7 +5257,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 741.296875,
+                    "y": 762.015625,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -5284,7 +5284,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 790.140625,
+                    "y": 810.859375,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -5311,7 +5311,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 838.984375,
+                    "y": 859.703125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -5476,7 +5476,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7609
+                  "pixels_over": 7708
                 },
                 {
                   "rect": {
@@ -5515,7 +5515,7 @@
                     "x": 259.59375,
                     "y": 535.78125,
                     "w": 994.8125,
-                    "h": 357.046875
+                    "h": 377.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -5547,19 +5547,19 @@
                     "x": 276.59375,
                     "y": 598.890625,
                     "w": 960.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
                     599,
                     1237,
-                    620
+                    640
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7609
+              "pixels_over": 7708
             },
             "resto_region": {
               "rects": [
@@ -5584,7 +5584,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 2021.703125
+                    "h": 2042.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -5599,8 +5599,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11430,
-          "region_pixels_over": 11430,
+          "sum_pixels_over": 8924,
+          "region_pixels_over": 8924,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -5608,14 +5608,14 @@
           "bbox_region": [
             277,
             209,
-            1230,
-            717
+            1220,
+            690
           ],
-          "pixels": 11430
+          "pixels": 8924
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -5661,38 +5661,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -5712,8 +5712,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -5776,7 +5776,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 2021.703125
+            "h": 2042.421875
           },
           "title": {
             "x": 259.59375,
@@ -5800,7 +5800,7 @@
             "x": 259.59375,
             "y": 535.78125,
             "w": 994.8125,
-            "h": 357.046875
+            "h": 377.765625
           },
           "head_project": {
             "x": 276.59375,
@@ -5830,7 +5830,7 @@
             "x": 276.59375,
             "y": 598.890625,
             "w": 960.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 276.59375,
@@ -5858,31 +5858,31 @@
           },
           "btn_diagnose": {
             "x": 276.59375,
-            "y": 643.609375,
+            "y": 664.328125,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 276.59375,
-            "y": 692.453125,
+            "y": 713.171875,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 276.59375,
-            "y": 741.296875,
+            "y": 762.015625,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 276.59375,
-            "y": 790.140625,
+            "y": 810.859375,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 276.59375,
-            "y": 838.984375,
+            "y": 859.703125,
             "w": 960.8125,
             "h": 36.84375
           }
@@ -5907,7 +5907,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/diagnostico-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/diagnostico-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/diagnostico-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.713,
         "pixels_over": 2772,
@@ -6385,10 +6385,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/oscuro-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/oscuro-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/oscuro-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.469,
-        "pixels_over": 17042,
+        "pct_over_threshold": 1.296,
+        "pixels_over": 8948,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -6601,7 +6601,7 @@
                     1237,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -6620,7 +6620,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -6638,26 +6638,26 @@
                     1237,
                     701
                   ],
-                  "pixels_over": 4647
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 643.609375,
+                    "y": 664.328125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    644,
+                    664,
                     1237,
-                    680
+                    701
                   ],
-                  "pixels_over": 1444
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 6091
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -6675,26 +6675,26 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 1117
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 692.453125,
+                    "y": 713.171875,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    692,
+                    713,
                     1237,
                     720
                   ],
-                  "pixels_over": 782
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1899
+              "pixels_over": 0
             },
             "btn_recuperar": {
               "rects": [
@@ -6712,7 +6712,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 741.296875,
+                    "y": 762.015625,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -6739,7 +6739,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 790.140625,
+                    "y": 810.859375,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -6766,7 +6766,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 838.984375,
+                    "y": 859.703125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -6931,7 +6931,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7635
+                  "pixels_over": 7716
                 },
                 {
                   "rect": {
@@ -6970,7 +6970,7 @@
                     "x": 259.59375,
                     "y": 535.78125,
                     "w": 994.8125,
-                    "h": 357.046875
+                    "h": 377.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -7002,19 +7002,19 @@
                     "x": 276.59375,
                     "y": 598.890625,
                     "w": 960.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
                     599,
                     1237,
-                    620
+                    640
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7635
+              "pixels_over": 7716
             },
             "resto_region": {
               "rects": [
@@ -7039,7 +7039,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 2021.703125
+                    "h": 2042.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -7054,8 +7054,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 17042,
-          "region_pixels_over": 17042,
+          "sum_pixels_over": 8948,
+          "region_pixels_over": 8948,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -7063,14 +7063,14 @@
           "bbox_region": [
             277,
             209,
-            1236,
-            717
+            1220,
+            690
           ],
-          "pixels": 17042
+          "pixels": 8948
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -7116,38 +7116,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -7167,8 +7167,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -7231,7 +7231,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 2021.703125
+            "h": 2042.421875
           },
           "title": {
             "x": 259.59375,
@@ -7255,7 +7255,7 @@
             "x": 259.59375,
             "y": 535.78125,
             "w": 994.8125,
-            "h": 357.046875
+            "h": 377.765625
           },
           "head_project": {
             "x": 276.59375,
@@ -7285,7 +7285,7 @@
             "x": 276.59375,
             "y": 598.890625,
             "w": 960.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 276.59375,
@@ -7313,31 +7313,31 @@
           },
           "btn_diagnose": {
             "x": 276.59375,
-            "y": 643.609375,
+            "y": 664.328125,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 276.59375,
-            "y": 692.453125,
+            "y": 713.171875,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 276.59375,
-            "y": 741.296875,
+            "y": 762.015625,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 276.59375,
-            "y": 790.140625,
+            "y": 810.859375,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 276.59375,
-            "y": 838.984375,
+            "y": 859.703125,
             "w": 960.8125,
             "h": 36.84375
           }
@@ -7362,10 +7362,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/compacto-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/compacto-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/compacto-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.923,
-        "pixels_over": 13277,
+        "pct_over_threshold": 1.462,
+        "pixels_over": 10092,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -7578,7 +7578,7 @@
                     1243,
                     468
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -7597,7 +7597,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -7615,26 +7615,26 @@
                     1243,
                     650
                   ],
-                  "pixels_over": 922
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 592.609375,
+                    "y": 613.328125,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    593,
+                    613,
                     1243,
-                    629
+                    650
                   ],
-                  "pixels_over": 453
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1375
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -7652,26 +7652,26 @@
                     1243,
                     699
                   ],
-                  "pixels_over": 1354
+                  "pixels_over": 1168
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 641.453125,
+                    "y": 662.171875,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    641,
+                    662,
                     1243,
-                    678
+                    699
                   ],
-                  "pixels_over": 735
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 2089
+              "pixels_over": 1168
             },
             "btn_recuperar": {
               "rects": [
@@ -7689,26 +7689,26 @@
                     1243,
                     720
                   ],
-                  "pixels_over": 232
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 690.296875,
+                    "y": 711.015625,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    690,
+                    711,
                     1243,
                     720
                   ],
-                  "pixels_over": 575
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 807
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -7726,7 +7726,7 @@
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 739.140625,
+                    "y": 759.859375,
                     "w": 972.8125,
                     "h": 36.84375
                   },
@@ -7753,7 +7753,7 @@
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 787.984375,
+                    "y": 808.703125,
                     "w": 972.8125,
                     "h": 36.84375
                   },
@@ -7918,7 +7918,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7609
+                  "pixels_over": 7708
                 },
                 {
                   "rect": {
@@ -7957,7 +7957,7 @@
                     "x": 259.59375,
                     "y": 490.78125,
                     "w": 994.8125,
-                    "h": 345.046875
+                    "h": 365.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -7989,19 +7989,19 @@
                     "x": 270.59375,
                     "y": 547.890625,
                     "w": 972.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
                     548,
                     1243,
-                    569
+                    589
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7609
+              "pixels_over": 7708
             },
             "resto_region": {
               "rects": [
@@ -8026,7 +8026,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 1952.703125
+                    "h": 1973.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -8041,8 +8041,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 13277,
-          "region_pixels_over": 13277,
+          "sum_pixels_over": 10092,
+          "region_pixels_over": 10092,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -8050,14 +8050,14 @@
           "bbox_region": [
             271,
             182,
-            1224,
-            715
+            1214,
+            687
           ],
-          "pixels": 13277
+          "pixels": 10092
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -8103,38 +8103,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -8154,8 +8154,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -8218,7 +8218,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 1952.703125
+            "h": 1973.421875
           },
           "title": {
             "x": 259.59375,
@@ -8242,7 +8242,7 @@
             "x": 259.59375,
             "y": 490.78125,
             "w": 994.8125,
-            "h": 345.046875
+            "h": 365.765625
           },
           "head_project": {
             "x": 270.59375,
@@ -8272,7 +8272,7 @@
             "x": 270.59375,
             "y": 547.890625,
             "w": 972.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 270.59375,
@@ -8300,31 +8300,31 @@
           },
           "btn_diagnose": {
             "x": 270.59375,
-            "y": 592.609375,
+            "y": 613.328125,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 270.59375,
-            "y": 641.453125,
+            "y": 662.171875,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 270.59375,
-            "y": 690.296875,
+            "y": 711.015625,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 270.59375,
-            "y": 739.140625,
+            "y": 759.859375,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 270.59375,
-            "y": 787.984375,
+            "y": 808.703125,
             "w": 972.8125,
             "h": 36.84375
           }
@@ -8348,10 +8348,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/settings-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/settings-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/settings-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.178,
-        "pixels_over": 12140,
+        "pct_over_threshold": 3.527,
+        "pixels_over": 10247,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -8564,7 +8564,7 @@
                     359,
                     523
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -8583,7 +8583,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -8601,7 +8601,7 @@
                     359,
                     758
                   ],
-                  "pixels_over": 878
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -8620,7 +8620,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 878
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -8675,7 +8675,7 @@
                     359,
                     844
                   ],
-                  "pixels_over": 998
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -8694,7 +8694,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 998
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -8904,7 +8904,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7699
+                  "pixels_over": 7863
                 },
                 {
                   "rect": {
@@ -8987,7 +8987,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7699
+              "pixels_over": 7863
             },
             "resto_region": {
               "rects": [
@@ -9027,8 +9027,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12140,
-          "region_pixels_over": 12140,
+          "sum_pixels_over": 10247,
+          "region_pixels_over": 10247,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -9036,10 +9036,10 @@
           "bbox_region": [
             31,
             224,
-            354,
-            843
+            356,
+            795
           ],
-          "pixels": 12140
+          "pixels": 10247
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -9317,7 +9317,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/diagnostico-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/diagnostico-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/diagnostico-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.72,
         "pixels_over": 2370,
@@ -9795,10 +9795,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/oscuro-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/oscuro-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/oscuro-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.191,
-        "pixels_over": 12178,
+        "pct_over_threshold": 3.537,
+        "pixels_over": 10276,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -10011,7 +10011,7 @@
                     359,
                     523
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -10030,7 +10030,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -10048,7 +10048,7 @@
                     359,
                     758
                   ],
-                  "pixels_over": 875
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
@@ -10067,7 +10067,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 875
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -10122,7 +10122,7 @@
                     359,
                     844
                   ],
-                  "pixels_over": 1004
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -10141,7 +10141,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1004
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -10351,7 +10351,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7716
+                  "pixels_over": 7878
                 },
                 {
                   "rect": {
@@ -10434,7 +10434,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7716
+              "pixels_over": 7878
             },
             "resto_region": {
               "rects": [
@@ -10474,8 +10474,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12178,
-          "region_pixels_over": 12178,
+          "sum_pixels_over": 10276,
+          "region_pixels_over": 10276,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -10483,10 +10483,10 @@
           "bbox_region": [
             31,
             224,
-            354,
-            843
+            356,
+            795
           ],
-          "pixels": 12178
+          "pixels": 10276
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -10764,10 +10764,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/compacto-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run1/compacto-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run1/compacto-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.165,
-        "pixels_over": 12102,
+        "pct_over_threshold": 3.51,
+        "pixels_over": 10198,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -10980,7 +10980,7 @@
                     365,
                     501
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -10999,7 +10999,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -11017,7 +11017,7 @@
                     365,
                     724
                   ],
-                  "pixels_over": 878
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -11036,7 +11036,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 878
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -11091,7 +11091,7 @@
                     365,
                     822
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -11110,7 +11110,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -11330,7 +11330,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7647
+                  "pixels_over": 7814
                 },
                 {
                   "rect": {
@@ -11413,7 +11413,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7647
+              "pixels_over": 7814
             },
             "resto_region": {
               "rects": [
@@ -11453,8 +11453,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12102,
-          "region_pixels_over": 12102,
+          "sum_pixels_over": 10198,
+          "region_pixels_over": 10198,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -11463,9 +11463,9 @@
             25,
             214,
             355,
-            810
+            761
           ],
-          "pixels": 12102
+          "pixels": 10198
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -11744,10 +11744,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/settings-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/settings-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/settings-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.409,
-        "pixels_over": 14278,
+        "pct_over_threshold": 1.196,
+        "pixels_over": 12118,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -11960,7 +11960,7 @@
                     1394,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -11979,7 +11979,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -11997,7 +11997,7 @@
                     1394,
                     680
                   ],
-                  "pixels_over": 883
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -12016,7 +12016,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 883
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -12071,7 +12071,7 @@
                     1394,
                     778
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 4
                 },
                 {
                   "rect": {
@@ -12090,7 +12090,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 4
             },
             "btn_exportar": {
               "rects": [
@@ -12145,7 +12145,7 @@
                     1394,
                     876
                   ],
-                  "pixels_over": 1221
+                  "pixels_over": 1039
                 },
                 {
                   "rect": {
@@ -12164,7 +12164,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1221
+              "pixels_over": 1039
             },
             "caja_proyecto": {
               "rects": [
@@ -12320,7 +12320,7 @@
                     1411,
                     893
                   ],
-                  "pixels_over": 7621
+                  "pixels_over": 7715
                 },
                 {
                   "rect": {
@@ -12403,7 +12403,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7621
+              "pixels_over": 7715
             },
             "resto_region": {
               "rects": [
@@ -12443,8 +12443,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 14278,
-          "region_pixels_over": 14278,
+          "sum_pixels_over": 12118,
+          "region_pixels_over": 12118,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -12455,7 +12455,7 @@
             1344,
             864
           ],
-          "pixels": 14278
+          "pixels": 12118
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -12746,7 +12746,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/diagnostico-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/diagnostico-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/diagnostico-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.57,
         "pixels_over": 2772,
@@ -13224,10 +13224,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/oscuro-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/oscuro-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/oscuro-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.401,
-        "pixels_over": 14192,
+        "pct_over_threshold": 1.204,
+        "pixels_over": 12197,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -13440,7 +13440,7 @@
                     1394,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -13459,7 +13459,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -13477,7 +13477,7 @@
                     1394,
                     680
                   ],
-                  "pixels_over": 879
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
@@ -13496,7 +13496,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 879
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -13551,7 +13551,7 @@
                     1394,
                     778
                   ],
-                  "pixels_over": 1019
+                  "pixels_over": 3
                 },
                 {
                   "rect": {
@@ -13570,7 +13570,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1019
+              "pixels_over": 3
             },
             "btn_exportar": {
               "rects": [
@@ -13800,7 +13800,7 @@
                     1411,
                     893
                   ],
-                  "pixels_over": 7652
+                  "pixels_over": 7737
                 },
                 {
                   "rect": {
@@ -13883,7 +13883,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7652
+              "pixels_over": 7737
             },
             "resto_region": {
               "rects": [
@@ -13923,8 +13923,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 14192,
-          "region_pixels_over": 14192,
+          "sum_pixels_over": 12197,
+          "region_pixels_over": 12197,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -13935,7 +13935,7 @@
             1344,
             864
           ],
-          "pixels": 14192
+          "pixels": 12197
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -14226,10 +14226,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/compacto-1440.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/compacto-1440.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/compacto-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.572,
-        "pixels_over": 15926,
+        "pct_over_threshold": 1.359,
+        "pixels_over": 13766,
         "region_pixels": 1013040,
         "region_box": [
           234,
@@ -14442,7 +14442,7 @@
                     1400,
                     468
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -14461,7 +14461,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -14479,7 +14479,7 @@
                     1400,
                     629
                   ],
-                  "pixels_over": 883
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -14498,7 +14498,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 883
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -14553,7 +14553,7 @@
                     1400,
                     727
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 4
                 },
                 {
                   "rect": {
@@ -14572,7 +14572,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 4
             },
             "btn_exportar": {
               "rects": [
@@ -14627,7 +14627,7 @@
                     1400,
                     825
                   ],
-                  "pixels_over": 1221
+                  "pixels_over": 1039
                 },
                 {
                   "rect": {
@@ -14646,7 +14646,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1221
+              "pixels_over": 1039
             },
             "caja_proyecto": {
               "rects": [
@@ -14802,7 +14802,7 @@
                     1411,
                     836
                   ],
-                  "pixels_over": 7621
+                  "pixels_over": 7715
                 },
                 {
                   "rect": {
@@ -14885,7 +14885,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7621
+              "pixels_over": 7715
             },
             "resto_region": {
               "rects": [
@@ -14925,8 +14925,8 @@
               "pixels_over": 1648
             }
           },
-          "sum_pixels_over": 15926,
-          "region_pixels_over": 15926,
+          "sum_pixels_over": 13766,
+          "region_pixels_over": 13766,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -14937,7 +14937,7 @@
             1338,
             882
           ],
-          "pixels": 15926
+          "pixels": 13766
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -15228,10 +15228,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/settings-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/settings-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/settings-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.656,
-        "pixels_over": 11430,
+        "pct_over_threshold": 1.293,
+        "pixels_over": 8924,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -15444,7 +15444,7 @@
                     1237,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -15463,7 +15463,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -15481,26 +15481,26 @@
                     1237,
                     701
                   ],
-                  "pixels_over": 922
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 643.609375,
+                    "y": 664.328125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    644,
+                    664,
                     1237,
-                    680
+                    701
                   ],
-                  "pixels_over": 453
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1375
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -15518,26 +15518,26 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 314
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 692.453125,
+                    "y": 713.171875,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    692,
+                    713,
                     1237,
                     720
                   ],
-                  "pixels_over": 735
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1049
+              "pixels_over": 0
             },
             "btn_recuperar": {
               "rects": [
@@ -15555,7 +15555,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 741.296875,
+                    "y": 762.015625,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -15582,7 +15582,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 790.140625,
+                    "y": 810.859375,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -15609,7 +15609,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 838.984375,
+                    "y": 859.703125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -15774,7 +15774,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7609
+                  "pixels_over": 7708
                 },
                 {
                   "rect": {
@@ -15813,7 +15813,7 @@
                     "x": 259.59375,
                     "y": 535.78125,
                     "w": 994.8125,
-                    "h": 357.046875
+                    "h": 377.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -15845,19 +15845,19 @@
                     "x": 276.59375,
                     "y": 598.890625,
                     "w": 960.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
                     599,
                     1237,
-                    620
+                    640
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7609
+              "pixels_over": 7708
             },
             "resto_region": {
               "rects": [
@@ -15882,7 +15882,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 2021.703125
+                    "h": 2042.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -15897,8 +15897,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11430,
-          "region_pixels_over": 11430,
+          "sum_pixels_over": 8924,
+          "region_pixels_over": 8924,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -15906,14 +15906,14 @@
           "bbox_region": [
             277,
             209,
-            1230,
-            717
+            1220,
+            690
           ],
-          "pixels": 11430
+          "pixels": 8924
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -15959,38 +15959,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -16010,8 +16010,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -16074,7 +16074,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 2021.703125
+            "h": 2042.421875
           },
           "title": {
             "x": 259.59375,
@@ -16098,7 +16098,7 @@
             "x": 259.59375,
             "y": 535.78125,
             "w": 994.8125,
-            "h": 357.046875
+            "h": 377.765625
           },
           "head_project": {
             "x": 276.59375,
@@ -16128,7 +16128,7 @@
             "x": 276.59375,
             "y": 598.890625,
             "w": 960.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 276.59375,
@@ -16156,31 +16156,31 @@
           },
           "btn_diagnose": {
             "x": 276.59375,
-            "y": 643.609375,
+            "y": 664.328125,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 276.59375,
-            "y": 692.453125,
+            "y": 713.171875,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 276.59375,
-            "y": 741.296875,
+            "y": 762.015625,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 276.59375,
-            "y": 790.140625,
+            "y": 810.859375,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 276.59375,
-            "y": 838.984375,
+            "y": 859.703125,
             "w": 960.8125,
             "h": 36.84375
           }
@@ -16205,7 +16205,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/diagnostico-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/diagnostico-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/diagnostico-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.713,
         "pixels_over": 2772,
@@ -16683,10 +16683,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/oscuro-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/oscuro-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/oscuro-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.469,
-        "pixels_over": 17042,
+        "pct_over_threshold": 1.296,
+        "pixels_over": 8948,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -16899,7 +16899,7 @@
                     1237,
                     507
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -16918,7 +16918,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -16936,26 +16936,26 @@
                     1237,
                     701
                   ],
-                  "pixels_over": 4647
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 643.609375,
+                    "y": 664.328125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    644,
+                    664,
                     1237,
-                    680
+                    701
                   ],
-                  "pixels_over": 1444
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 6091
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -16973,26 +16973,26 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 1117
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 692.453125,
+                    "y": 713.171875,
                     "w": 960.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
-                    692,
+                    713,
                     1237,
                     720
                   ],
-                  "pixels_over": 782
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1899
+              "pixels_over": 0
             },
             "btn_recuperar": {
               "rects": [
@@ -17010,7 +17010,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 741.296875,
+                    "y": 762.015625,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -17037,7 +17037,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 790.140625,
+                    "y": 810.859375,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -17064,7 +17064,7 @@
                 {
                   "rect": {
                     "x": 276.59375,
-                    "y": 838.984375,
+                    "y": 859.703125,
                     "w": 960.8125,
                     "h": 36.84375
                   },
@@ -17229,7 +17229,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7635
+                  "pixels_over": 7716
                 },
                 {
                   "rect": {
@@ -17268,7 +17268,7 @@
                     "x": 259.59375,
                     "y": 535.78125,
                     "w": 994.8125,
-                    "h": 357.046875
+                    "h": 377.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -17300,19 +17300,19 @@
                     "x": 276.59375,
                     "y": 598.890625,
                     "w": 960.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     277,
                     599,
                     1237,
-                    620
+                    640
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7635
+              "pixels_over": 7716
             },
             "resto_region": {
               "rects": [
@@ -17337,7 +17337,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 2021.703125
+                    "h": 2042.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -17352,8 +17352,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 17042,
-          "region_pixels_over": 17042,
+          "sum_pixels_over": 8948,
+          "region_pixels_over": 8948,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -17361,14 +17361,14 @@
           "bbox_region": [
             277,
             209,
-            1236,
-            717
+            1220,
+            690
           ],
-          "pixels": 17042
+          "pixels": 8948
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -17414,38 +17414,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -17465,8 +17465,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -17529,7 +17529,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 2021.703125
+            "h": 2042.421875
           },
           "title": {
             "x": 259.59375,
@@ -17553,7 +17553,7 @@
             "x": 259.59375,
             "y": 535.78125,
             "w": 994.8125,
-            "h": 357.046875
+            "h": 377.765625
           },
           "head_project": {
             "x": 276.59375,
@@ -17583,7 +17583,7 @@
             "x": 276.59375,
             "y": 598.890625,
             "w": 960.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 276.59375,
@@ -17611,31 +17611,31 @@
           },
           "btn_diagnose": {
             "x": 276.59375,
-            "y": 643.609375,
+            "y": 664.328125,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 276.59375,
-            "y": 692.453125,
+            "y": 713.171875,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 276.59375,
-            "y": 741.296875,
+            "y": 762.015625,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 276.59375,
-            "y": 790.140625,
+            "y": 810.859375,
             "w": 960.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 276.59375,
-            "y": 838.984375,
+            "y": 859.703125,
             "w": 960.8125,
             "h": 36.84375
           }
@@ -17660,10 +17660,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/compacto-1280.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/compacto-1280.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/compacto-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.923,
-        "pixels_over": 13277,
+        "pct_over_threshold": 1.462,
+        "pixels_over": 10092,
         "region_pixels": 690360,
         "region_box": [
           234,
@@ -17876,7 +17876,7 @@
                     1243,
                     468
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -17895,7 +17895,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -17913,26 +17913,26 @@
                     1243,
                     650
                   ],
-                  "pixels_over": 922
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 592.609375,
+                    "y": 613.328125,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    593,
+                    613,
                     1243,
-                    629
+                    650
                   ],
-                  "pixels_over": 453
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 1375
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -17950,26 +17950,26 @@
                     1243,
                     699
                   ],
-                  "pixels_over": 1354
+                  "pixels_over": 1168
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 641.453125,
+                    "y": 662.171875,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    641,
+                    662,
                     1243,
-                    678
+                    699
                   ],
-                  "pixels_over": 735
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 2089
+              "pixels_over": 1168
             },
             "btn_recuperar": {
               "rects": [
@@ -17987,26 +17987,26 @@
                     1243,
                     720
                   ],
-                  "pixels_over": 232
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 690.296875,
+                    "y": 711.015625,
                     "w": 972.8125,
                     "h": 36.84375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
-                    690,
+                    711,
                     1243,
                     720
                   ],
-                  "pixels_over": 575
+                  "pixels_over": 0
                 }
               ],
-              "pixels_over": 807
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -18024,7 +18024,7 @@
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 739.140625,
+                    "y": 759.859375,
                     "w": 972.8125,
                     "h": 36.84375
                   },
@@ -18051,7 +18051,7 @@
                 {
                   "rect": {
                     "x": 270.59375,
-                    "y": 787.984375,
+                    "y": 808.703125,
                     "w": 972.8125,
                     "h": 36.84375
                   },
@@ -18216,7 +18216,7 @@
                     1254,
                     720
                   ],
-                  "pixels_over": 7609
+                  "pixels_over": 7708
                 },
                 {
                   "rect": {
@@ -18255,7 +18255,7 @@
                     "x": 259.59375,
                     "y": 490.78125,
                     "w": 994.8125,
-                    "h": 345.046875
+                    "h": 365.765625
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -18287,19 +18287,19 @@
                     "x": 270.59375,
                     "y": 547.890625,
                     "w": 972.8125,
-                    "h": 20.71875
+                    "h": 41.4375
                   },
                   "source": "candidate",
                   "pixel_box": [
                     271,
                     548,
                     1243,
-                    569
+                    589
                   ],
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7609
+              "pixels_over": 7708
             },
             "resto_region": {
               "rects": [
@@ -18324,7 +18324,7 @@
                     "x": 234,
                     "y": 60,
                     "w": 1046,
-                    "h": 1952.703125
+                    "h": 1973.421875
                   },
                   "source": "candidate",
                   "pixel_box": [
@@ -18339,8 +18339,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 13277,
-          "region_pixels_over": 13277,
+          "sum_pixels_over": 10092,
+          "region_pixels_over": 10092,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -18348,14 +18348,14 @@
           "bbox_region": [
             271,
             182,
-            1224,
-            715
+            1214,
+            687
           ],
-          "pixels": 13277
+          "pixels": 10092
         },
-        "edge_max_delta": 20.72,
+        "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
-        "edge_pass": false,
+        "edge_pass": true,
         "edge_deltas": {
           "title": {
             "dx": 0.0,
@@ -18401,38 +18401,38 @@
           },
           "btn_diagnose": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_copy_save": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_recover": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_export": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "btn_reset": {
             "dx": 0.0,
-            "dy": 20.72,
+            "dy": 0.0,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 20.72
+            "max": 0.0
           },
           "box_project": {
             "dx": 0.0,
@@ -18452,8 +18452,8 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 20.72,
-            "max": 20.72
+            "dh": 0.0,
+            "max": 0.0
           }
         },
         "flat_max_delta": 0,
@@ -18516,7 +18516,7 @@
             "x": 234,
             "y": 60,
             "w": 1046,
-            "h": 1952.703125
+            "h": 1973.421875
           },
           "title": {
             "x": 259.59375,
@@ -18540,7 +18540,7 @@
             "x": 259.59375,
             "y": 490.78125,
             "w": 994.8125,
-            "h": 345.046875
+            "h": 365.765625
           },
           "head_project": {
             "x": 270.59375,
@@ -18570,7 +18570,7 @@
             "x": 270.59375,
             "y": 547.890625,
             "w": 972.8125,
-            "h": 20.71875
+            "h": 41.4375
           },
           "btn_project": {
             "x": 270.59375,
@@ -18598,31 +18598,31 @@
           },
           "btn_diagnose": {
             "x": 270.59375,
-            "y": 592.609375,
+            "y": 613.328125,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_copy_save": {
             "x": 270.59375,
-            "y": 641.453125,
+            "y": 662.171875,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_recover": {
             "x": 270.59375,
-            "y": 690.296875,
+            "y": 711.015625,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_export": {
             "x": 270.59375,
-            "y": 739.140625,
+            "y": 759.859375,
             "w": 972.8125,
             "h": 36.84375
           },
           "btn_reset": {
             "x": 270.59375,
-            "y": 787.984375,
+            "y": 808.703125,
             "w": 972.8125,
             "h": 36.84375
           }
@@ -18646,10 +18646,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/settings-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/settings-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/settings-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.178,
-        "pixels_over": 12140,
+        "pct_over_threshold": 3.527,
+        "pixels_over": 10247,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -18862,7 +18862,7 @@
                     359,
                     523
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -18881,7 +18881,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -18899,7 +18899,7 @@
                     359,
                     758
                   ],
-                  "pixels_over": 878
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -18918,7 +18918,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 878
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -18973,7 +18973,7 @@
                     359,
                     844
                   ],
-                  "pixels_over": 998
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -18992,7 +18992,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 998
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -19202,7 +19202,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7699
+                  "pixels_over": 7863
                 },
                 {
                   "rect": {
@@ -19285,7 +19285,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7699
+              "pixels_over": 7863
             },
             "resto_region": {
               "rects": [
@@ -19325,8 +19325,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12140,
-          "region_pixels_over": 12140,
+          "sum_pixels_over": 10247,
+          "region_pixels_over": 10247,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -19334,10 +19334,10 @@
           "bbox_region": [
             31,
             224,
-            354,
-            843
+            356,
+            795
           ],
-          "pixels": 12140
+          "pixels": 10247
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -19615,7 +19615,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/diagnostico-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/diagnostico-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/diagnostico-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.72,
         "pixels_over": 2370,
@@ -20093,10 +20093,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/oscuro-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/oscuro-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/oscuro-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.191,
-        "pixels_over": 12178,
+        "pct_over_threshold": 3.537,
+        "pixels_over": 10276,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -20309,7 +20309,7 @@
                     359,
                     523
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -20328,7 +20328,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -20346,7 +20346,7 @@
                     359,
                     758
                   ],
-                  "pixels_over": 875
+                  "pixels_over": 26
                 },
                 {
                   "rect": {
@@ -20365,7 +20365,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 875
+              "pixels_over": 26
             },
             "btn_guardar_copia": {
               "rects": [
@@ -20420,7 +20420,7 @@
                     359,
                     844
                   ],
-                  "pixels_over": 1004
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -20439,7 +20439,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1004
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -20649,7 +20649,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7716
+                  "pixels_over": 7878
                 },
                 {
                   "rect": {
@@ -20732,7 +20732,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7716
+              "pixels_over": 7878
             },
             "resto_region": {
               "rects": [
@@ -20772,8 +20772,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12178,
-          "region_pixels_over": 12178,
+          "sum_pixels_over": 10276,
+          "region_pixels_over": 10276,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -20781,10 +20781,10 @@
           "bbox_region": [
             31,
             224,
-            354,
-            843
+            356,
+            795
           ],
-          "pixels": 12178
+          "pixels": 10276
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -21062,10 +21062,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/compacto-390.png",
-        "candidate": "/tmp/hdb315-h1e38e5b/runs/run2/compacto-390.png",
+        "candidate": "/tmp/hdb315-8v_yq479/runs/run2/compacto-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.165,
-        "pixels_over": 12102,
+        "pct_over_threshold": 3.51,
+        "pixels_over": 10198,
         "region_pixels": 290550,
         "region_box": [
           0,
@@ -21278,7 +21278,7 @@
                     365,
                     501
                   ],
-                  "pixels_over": 211
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -21297,7 +21297,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 211
+              "pixels_over": 0
             },
             "btn_diagnostico": {
               "rects": [
@@ -21315,7 +21315,7 @@
                     365,
                     724
                   ],
-                  "pixels_over": 878
+                  "pixels_over": 30
                 },
                 {
                   "rect": {
@@ -21334,7 +21334,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 878
+              "pixels_over": 30
             },
             "btn_guardar_copia": {
               "rects": [
@@ -21389,7 +21389,7 @@
                     365,
                     822
                   ],
-                  "pixels_over": 1012
+                  "pixels_over": 0
                 },
                 {
                   "rect": {
@@ -21408,7 +21408,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 1012
+              "pixels_over": 0
             },
             "btn_exportar": {
               "rects": [
@@ -21628,7 +21628,7 @@
                     376,
                     844
                   ],
-                  "pixels_over": 7647
+                  "pixels_over": 7814
                 },
                 {
                   "rect": {
@@ -21711,7 +21711,7 @@
                   "pixels_over": 0
                 }
               ],
-              "pixels_over": 7647
+              "pixels_over": 7814
             },
             "resto_region": {
               "rects": [
@@ -21751,8 +21751,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 12102,
-          "region_pixels_over": 12102,
+          "sum_pixels_over": 10198,
+          "region_pixels_over": 10198,
           "remainder_pixels_over": 0,
           "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
         },
@@ -21761,9 +21761,9 @@
             25,
             214,
             355,
-            810
+            761
           ],
-          "pixels": 12102
+          "pixels": 10198
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -22327,7 +22327,7 @@
                   1394,
                   507
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -22346,7 +22346,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -22364,7 +22364,7 @@
                   1394,
                   680
                 ],
-                "pixels_over": 883
+                "pixels_over": 30
               },
               {
                 "rect": {
@@ -22383,7 +22383,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 883
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -22438,7 +22438,7 @@
                   1394,
                   778
                 ],
-                "pixels_over": 1012
+                "pixels_over": 4
               },
               {
                 "rect": {
@@ -22457,7 +22457,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1012
+            "pixels_over": 4
           },
           "btn_exportar": {
             "rects": [
@@ -22512,7 +22512,7 @@
                   1394,
                   876
                 ],
-                "pixels_over": 1221
+                "pixels_over": 1039
               },
               {
                 "rect": {
@@ -22531,7 +22531,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1221
+            "pixels_over": 1039
           },
           "caja_proyecto": {
             "rects": [
@@ -22687,7 +22687,7 @@
                   1411,
                   893
                 ],
-                "pixels_over": 7621
+                "pixels_over": 7715
               },
               {
                 "rect": {
@@ -22770,7 +22770,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7621
+            "pixels_over": 7715
           },
           "resto_region": {
             "rects": [
@@ -22810,8 +22810,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 14278,
-        "region_pixels_over": 14278,
+        "sum_pixels_over": 12118,
+        "region_pixels_over": 12118,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -23314,7 +23314,7 @@
                   1394,
                   507
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -23333,7 +23333,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -23351,7 +23351,7 @@
                   1394,
                   680
                 ],
-                "pixels_over": 879
+                "pixels_over": 26
               },
               {
                 "rect": {
@@ -23370,7 +23370,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 879
+            "pixels_over": 26
           },
           "btn_guardar_copia": {
             "rects": [
@@ -23425,7 +23425,7 @@
                   1394,
                   778
                 ],
-                "pixels_over": 1019
+                "pixels_over": 3
               },
               {
                 "rect": {
@@ -23444,7 +23444,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1019
+            "pixels_over": 3
           },
           "btn_exportar": {
             "rects": [
@@ -23674,7 +23674,7 @@
                   1411,
                   893
                 ],
-                "pixels_over": 7652
+                "pixels_over": 7737
               },
               {
                 "rect": {
@@ -23757,7 +23757,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7652
+            "pixels_over": 7737
           },
           "resto_region": {
             "rects": [
@@ -23797,8 +23797,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 14192,
-        "region_pixels_over": 14192,
+        "sum_pixels_over": 12197,
+        "region_pixels_over": 12197,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -24006,7 +24006,7 @@
                   1400,
                   468
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -24025,7 +24025,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -24043,7 +24043,7 @@
                   1400,
                   629
                 ],
-                "pixels_over": 883
+                "pixels_over": 30
               },
               {
                 "rect": {
@@ -24062,7 +24062,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 883
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -24117,7 +24117,7 @@
                   1400,
                   727
                 ],
-                "pixels_over": 1012
+                "pixels_over": 4
               },
               {
                 "rect": {
@@ -24136,7 +24136,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1012
+            "pixels_over": 4
           },
           "btn_exportar": {
             "rects": [
@@ -24191,7 +24191,7 @@
                   1400,
                   825
                 ],
-                "pixels_over": 1221
+                "pixels_over": 1039
               },
               {
                 "rect": {
@@ -24210,7 +24210,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1221
+            "pixels_over": 1039
           },
           "caja_proyecto": {
             "rects": [
@@ -24366,7 +24366,7 @@
                   1411,
                   836
                 ],
-                "pixels_over": 7621
+                "pixels_over": 7715
               },
               {
                 "rect": {
@@ -24449,7 +24449,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7621
+            "pixels_over": 7715
           },
           "resto_region": {
             "rects": [
@@ -24489,8 +24489,8 @@
             "pixels_over": 1648
           }
         },
-        "sum_pixels_over": 15926,
-        "region_pixels_over": 15926,
+        "sum_pixels_over": 13766,
+        "region_pixels_over": 13766,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -24698,7 +24698,7 @@
                   1237,
                   507
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -24717,7 +24717,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -24735,26 +24735,26 @@
                   1237,
                   701
                 ],
-                "pixels_over": 922
+                "pixels_over": 30
               },
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 643.609375,
+                  "y": 664.328125,
                   "w": 960.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
-                  644,
+                  664,
                   1237,
-                  680
+                  701
                 ],
-                "pixels_over": 453
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 1375
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -24772,26 +24772,26 @@
                   1237,
                   720
                 ],
-                "pixels_over": 314
+                "pixels_over": 0
               },
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 692.453125,
+                  "y": 713.171875,
                   "w": 960.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
-                  692,
+                  713,
                   1237,
                   720
                 ],
-                "pixels_over": 735
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 1049
+            "pixels_over": 0
           },
           "btn_recuperar": {
             "rects": [
@@ -24809,7 +24809,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 741.296875,
+                  "y": 762.015625,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -24836,7 +24836,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 790.140625,
+                  "y": 810.859375,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -24863,7 +24863,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 838.984375,
+                  "y": 859.703125,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -25028,7 +25028,7 @@
                   1254,
                   720
                 ],
-                "pixels_over": 7609
+                "pixels_over": 7708
               },
               {
                 "rect": {
@@ -25067,7 +25067,7 @@
                   "x": 259.59375,
                   "y": 535.78125,
                   "w": 994.8125,
-                  "h": 357.046875
+                  "h": 377.765625
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -25099,19 +25099,19 @@
                   "x": 276.59375,
                   "y": 598.890625,
                   "w": 960.8125,
-                  "h": 20.71875
+                  "h": 41.4375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
                   599,
                   1237,
-                  620
+                  640
                 ],
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7609
+            "pixels_over": 7708
           },
           "resto_region": {
             "rects": [
@@ -25136,7 +25136,7 @@
                   "x": 234,
                   "y": 60,
                   "w": 1046,
-                  "h": 2021.703125
+                  "h": 2042.421875
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -25151,8 +25151,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 11430,
-        "region_pixels_over": 11430,
+        "sum_pixels_over": 8924,
+        "region_pixels_over": 8924,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -25655,7 +25655,7 @@
                   1237,
                   507
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -25674,7 +25674,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -25692,26 +25692,26 @@
                   1237,
                   701
                 ],
-                "pixels_over": 4647
+                "pixels_over": 26
               },
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 643.609375,
+                  "y": 664.328125,
                   "w": 960.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
-                  644,
+                  664,
                   1237,
-                  680
+                  701
                 ],
-                "pixels_over": 1444
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 6091
+            "pixels_over": 26
           },
           "btn_guardar_copia": {
             "rects": [
@@ -25729,26 +25729,26 @@
                   1237,
                   720
                 ],
-                "pixels_over": 1117
+                "pixels_over": 0
               },
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 692.453125,
+                  "y": 713.171875,
                   "w": 960.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
-                  692,
+                  713,
                   1237,
                   720
                 ],
-                "pixels_over": 782
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 1899
+            "pixels_over": 0
           },
           "btn_recuperar": {
             "rects": [
@@ -25766,7 +25766,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 741.296875,
+                  "y": 762.015625,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -25793,7 +25793,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 790.140625,
+                  "y": 810.859375,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -25820,7 +25820,7 @@
               {
                 "rect": {
                   "x": 276.59375,
-                  "y": 838.984375,
+                  "y": 859.703125,
                   "w": 960.8125,
                   "h": 36.84375
                 },
@@ -25985,7 +25985,7 @@
                   1254,
                   720
                 ],
-                "pixels_over": 7635
+                "pixels_over": 7716
               },
               {
                 "rect": {
@@ -26024,7 +26024,7 @@
                   "x": 259.59375,
                   "y": 535.78125,
                   "w": 994.8125,
-                  "h": 357.046875
+                  "h": 377.765625
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -26056,19 +26056,19 @@
                   "x": 276.59375,
                   "y": 598.890625,
                   "w": 960.8125,
-                  "h": 20.71875
+                  "h": 41.4375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   277,
                   599,
                   1237,
-                  620
+                  640
                 ],
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7635
+            "pixels_over": 7716
           },
           "resto_region": {
             "rects": [
@@ -26093,7 +26093,7 @@
                   "x": 234,
                   "y": 60,
                   "w": 1046,
-                  "h": 2021.703125
+                  "h": 2042.421875
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -26108,8 +26108,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 17042,
-        "region_pixels_over": 17042,
+        "sum_pixels_over": 8948,
+        "region_pixels_over": 8948,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -26317,7 +26317,7 @@
                   1243,
                   468
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -26336,7 +26336,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -26354,26 +26354,26 @@
                   1243,
                   650
                 ],
-                "pixels_over": 922
+                "pixels_over": 30
               },
               {
                 "rect": {
                   "x": 270.59375,
-                  "y": 592.609375,
+                  "y": 613.328125,
                   "w": 972.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   271,
-                  593,
+                  613,
                   1243,
-                  629
+                  650
                 ],
-                "pixels_over": 453
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 1375
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -26391,26 +26391,26 @@
                   1243,
                   699
                 ],
-                "pixels_over": 1354
+                "pixels_over": 1168
               },
               {
                 "rect": {
                   "x": 270.59375,
-                  "y": 641.453125,
+                  "y": 662.171875,
                   "w": 972.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   271,
-                  641,
+                  662,
                   1243,
-                  678
+                  699
                 ],
-                "pixels_over": 735
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 2089
+            "pixels_over": 1168
           },
           "btn_recuperar": {
             "rects": [
@@ -26428,26 +26428,26 @@
                   1243,
                   720
                 ],
-                "pixels_over": 232
+                "pixels_over": 0
               },
               {
                 "rect": {
                   "x": 270.59375,
-                  "y": 690.296875,
+                  "y": 711.015625,
                   "w": 972.8125,
                   "h": 36.84375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   271,
-                  690,
+                  711,
                   1243,
                   720
                 ],
-                "pixels_over": 575
+                "pixels_over": 0
               }
             ],
-            "pixels_over": 807
+            "pixels_over": 0
           },
           "btn_exportar": {
             "rects": [
@@ -26465,7 +26465,7 @@
               {
                 "rect": {
                   "x": 270.59375,
-                  "y": 739.140625,
+                  "y": 759.859375,
                   "w": 972.8125,
                   "h": 36.84375
                 },
@@ -26492,7 +26492,7 @@
               {
                 "rect": {
                   "x": 270.59375,
-                  "y": 787.984375,
+                  "y": 808.703125,
                   "w": 972.8125,
                   "h": 36.84375
                 },
@@ -26657,7 +26657,7 @@
                   1254,
                   720
                 ],
-                "pixels_over": 7609
+                "pixels_over": 7708
               },
               {
                 "rect": {
@@ -26696,7 +26696,7 @@
                   "x": 259.59375,
                   "y": 490.78125,
                   "w": 994.8125,
-                  "h": 345.046875
+                  "h": 365.765625
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -26728,19 +26728,19 @@
                   "x": 270.59375,
                   "y": 547.890625,
                   "w": 972.8125,
-                  "h": 20.71875
+                  "h": 41.4375
                 },
                 "source": "candidate",
                 "pixel_box": [
                   271,
                   548,
                   1243,
-                  569
+                  589
                 ],
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7609
+            "pixels_over": 7708
           },
           "resto_region": {
             "rects": [
@@ -26765,7 +26765,7 @@
                   "x": 234,
                   "y": 60,
                   "w": 1046,
-                  "h": 1952.703125
+                  "h": 1973.421875
                 },
                 "source": "candidate",
                 "pixel_box": [
@@ -26780,8 +26780,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 13277,
-        "region_pixels_over": 13277,
+        "sum_pixels_over": 10092,
+        "region_pixels_over": 10092,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -26989,7 +26989,7 @@
                   359,
                   523
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -27008,7 +27008,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -27026,7 +27026,7 @@
                   359,
                   758
                 ],
-                "pixels_over": 878
+                "pixels_over": 30
               },
               {
                 "rect": {
@@ -27045,7 +27045,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 878
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -27100,7 +27100,7 @@
                   359,
                   844
                 ],
-                "pixels_over": 998
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -27119,7 +27119,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 998
+            "pixels_over": 0
           },
           "btn_exportar": {
             "rects": [
@@ -27329,7 +27329,7 @@
                   376,
                   844
                 ],
-                "pixels_over": 7699
+                "pixels_over": 7863
               },
               {
                 "rect": {
@@ -27412,7 +27412,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7699
+            "pixels_over": 7863
           },
           "resto_region": {
             "rects": [
@@ -27452,8 +27452,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 12140,
-        "region_pixels_over": 12140,
+        "sum_pixels_over": 10247,
+        "region_pixels_over": 10247,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -27956,7 +27956,7 @@
                   359,
                   523
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -27975,7 +27975,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -27993,7 +27993,7 @@
                   359,
                   758
                 ],
-                "pixels_over": 875
+                "pixels_over": 26
               },
               {
                 "rect": {
@@ -28012,7 +28012,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 875
+            "pixels_over": 26
           },
           "btn_guardar_copia": {
             "rects": [
@@ -28067,7 +28067,7 @@
                   359,
                   844
                 ],
-                "pixels_over": 1004
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -28086,7 +28086,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1004
+            "pixels_over": 0
           },
           "btn_exportar": {
             "rects": [
@@ -28296,7 +28296,7 @@
                   376,
                   844
                 ],
-                "pixels_over": 7716
+                "pixels_over": 7878
               },
               {
                 "rect": {
@@ -28379,7 +28379,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7716
+            "pixels_over": 7878
           },
           "resto_region": {
             "rects": [
@@ -28419,8 +28419,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 12178,
-        "region_pixels_over": 12178,
+        "sum_pixels_over": 10276,
+        "region_pixels_over": 10276,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       },
@@ -28628,7 +28628,7 @@
                   365,
                   501
                 ],
-                "pixels_over": 211
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -28647,7 +28647,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 211
+            "pixels_over": 0
           },
           "btn_diagnostico": {
             "rects": [
@@ -28665,7 +28665,7 @@
                   365,
                   724
                 ],
-                "pixels_over": 878
+                "pixels_over": 30
               },
               {
                 "rect": {
@@ -28684,7 +28684,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 878
+            "pixels_over": 30
           },
           "btn_guardar_copia": {
             "rects": [
@@ -28739,7 +28739,7 @@
                   365,
                   822
                 ],
-                "pixels_over": 1012
+                "pixels_over": 0
               },
               {
                 "rect": {
@@ -28758,7 +28758,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 1012
+            "pixels_over": 0
           },
           "btn_exportar": {
             "rects": [
@@ -28978,7 +28978,7 @@
                   376,
                   844
                 ],
-                "pixels_over": 7647
+                "pixels_over": 7814
               },
               {
                 "rect": {
@@ -29061,7 +29061,7 @@
                 "pixels_over": 0
               }
             ],
-            "pixels_over": 7647
+            "pixels_over": 7814
           },
           "resto_region": {
             "rects": [
@@ -29101,8 +29101,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 12102,
-        "region_pixels_over": 12102,
+        "sum_pixels_over": 10198,
+        "region_pixels_over": 10198,
         "remainder_pixels_over": 0,
         "remainder_note": "El ultimo grupo (resto_region) cubre el rect completo de la region por construccion, asi que remainder_pixels_over es 0 por construccion y no una medicion independiente: el residuo medido es el conteo de pixels del propio grupo resto_region (fondo y huecos no contenidos en ningun rect de elemento), y la suma de todos los grupos cuadra con el total de la region."
       }
@@ -29206,8 +29206,8 @@
         "densityToggleState": "comfortable"
       },
       "confirm_text": "Recuperar preferencias×Se aplicarán estas preferencias en este navegador: tema dark, densidad compact, actor Ilargia. Los proyectos y datos del servidor no se modificarán.CancelarAplicar",
-      "live_store_hash_before": "6a70706f485126027acc41e859163ddf348c7137c81177e3d0e3ff972205b641",
-      "live_store_hash_after": "6a70706f485126027acc41e859163ddf348c7137c81177e3d0e3ff972205b641",
+      "live_store_hash_before": "74dac88760a7d435e2b0b7c9007a8ace487aacb623f5365bd797024d451d97a9",
+      "live_store_hash_after": "74dac88760a7d435e2b0b7c9007a8ace487aacb623f5365bd797024d451d97a9",
       "live_store_unchanged": true
     },
     "copia_guardada_local": {
@@ -29367,8 +29367,8 @@
           }
         }
       },
-      "live_store_hash_before": "6a70706f485126027acc41e859163ddf348c7137c81177e3d0e3ff972205b641",
-      "live_store_hash_after": "6a70706f485126027acc41e859163ddf348c7137c81177e3d0e3ff972205b641",
+      "live_store_hash_before": "74dac88760a7d435e2b0b7c9007a8ace487aacb623f5365bd797024d451d97a9",
+      "live_store_hash_after": "74dac88760a7d435e2b0b7c9007a8ace487aacb623f5365bd797024d451d97a9",
       "live_store_unchanged": true
     },
     "diagnostico_homonimas_sin_escribir": {
@@ -29390,8 +29390,8 @@
           "HOD-116, PK-103 · título repetido entre proyectos: Clave homonima R925"
         ]
       },
-      "live_store_hash_before": "7f86ac4a46fc33a2de0681eeac876d3d102bdcccb7777ba431184cc4dd84e51e",
-      "live_store_hash_after": "7f86ac4a46fc33a2de0681eeac876d3d102bdcccb7777ba431184cc4dd84e51e",
+      "live_store_hash_before": "24a82680b8ab289e843593d2ecfb31036cd484fae9f976d033d69506586735a1",
+      "live_store_hash_after": "24a82680b8ab289e843593d2ecfb31036cd484fae9f976d033d69506586735a1",
       "live_store_unchanged": true,
       "cli_readback": {
         "HOD": {
@@ -29461,18 +29461,17 @@
     },
     "legal_notice": {
       "http_status": 200,
-      "size_bytes": 62468,
-      "sha256": "6760ed489193b26f08f3462c88f586497f6cd4c462742ca40d91ff8d12b95c09",
+      "size_bytes": 63083,
+      "sha256": "70c3d56cd6315e6ebc0136ea8ffe8a5e9b4f0e4b3e48c58e1f667f941de3b364",
       "contains": true
     },
     "legal_ofl_matches_embedded": true
   },
   "exceptions": [
-    "Regiones: settings/oscuro/compacto cortan el area de trabajo del prototipo (#workspace) bajo la cabecera Studio; diagnostico corta solo el panel lateral medido. El grupo Acerca de y avisos legales y el formulario clasico de configuracion se renderizan bajo los tres grupos del prototipo (fuera de la region visual) y su acceso se ejercita en el recorrido acerca_avisos_y_clasico; el rail (R9-02) y la cabecera (R9-03) no entran. La altura de #workspace del prototipo es la del contenido visible del laboratorio y la del candidato incluye Acerca de y el formulario clasico, asi que workspace no entra en el cotejo de bordes (como en HDB-313 multi).",
-    "Dato honesto frente a laboratorio (grupo de proyecto): la linea real es el directorio del proyecto servido (project-hod, slice linea_proyecto: 1186 px en los tres tamanos y estados) sin equipo, porque el servidor Rust no guarda un campo de equipo por proyecto; el prototipo muestra Rubentxu/hodei-boards y Plataforma.",
-    "Grupo de copia honesto (principal causa numerica en settings/oscuro/compacto): el prototipo habla de datos del laboratorio (Datos del laboratorio, Guardar punto de restauracion, Recuperar copia local, Exportar espacio JSON, Restablecer ejemplos); el candidato declara el alcance real de preferencias de este navegador (Copia y recuperacion, Guardar copia de preferencias, Recuperar preferencias, Exportar preferencias, Restablecer preferencias) y declara que recuperar no sustituye la copia de seguridad del servidor. Descomposicion medida en 1440x900 (settings): caja_copia 7621 px (titulo y parrafo), botones de la caja 883/1168/1012/976/1221 px (diagnostico/guardar/recuperar/exportar/restablecer), linea_proyecto 1186 px y btn_densidad 211 px (icono de densidad); total 1,409 %. En oscuro 1440: 1,401 % con los mismos grupos (caja_copia 7652). En compacto 1440: 1,572 % (los mismos grupos mas resto_region 1648). En 390x844 la misma descomposicion sobre una region menor da 4,178 % en settings (caja_copia 7699, linea_proyecto 1186, etiquetas ~1000 px por boton). Bordes a 0,0 px y planos a 0 en estos casos: el exceso es texto honesto, no geometria.",
-    "Salto de linea del parrafo de copia a 1280x720 (unico borde fuera de tolerancia): el parrafo honesto del candidato ocupa 1 linea a 1280 (20,72 px) donde el del prototipo ocupa 2 (41,44 px), asi que los botones de la caja de copia se desplazan 20,72 px en settings/oscuro/compacto a 1280 (en 1440 y 390 ambos ocupan el mismo numero de lineas: 1 y 4). Medido: en settings 1280 btn_diagnostico suma 1375 px por el desplazamiento y en oscuro 1280 6091 px; en compacto 1280 el desplazamiento es 20,72 px con dy 0 en el resto de la pagina.",
-    "Hover en la captura oscura del prototipo: la referencia oscuro muestra el boton Cambiar tema con fondo tint (estado hover al activar el tema). La captura candidata reproduce ese estado con hover real sobre el boton antes de capturar; el slice btn_tema queda a 0 px en oscuro 1440 y los planos a 0 en los tres tamanos (medido, no presupuesto).",
+    "Regiones: settings/oscuro/compacto cortan el area de trabajo del prototipo (#workspace) bajo la cabecera Studio; diagnostico corta solo el panel lateral medido. El grupo Acerca de y avisos legales y el formulario clasico de configuracion se renderizan bajo los tres grupos del prototipo; su acceso se ejercita en el recorrido acerca_avisos_y_clasico. El rail (R9-02) y la cabecera (R9-03) no entran, y workspace no entra en el cotejo de bordes porque su altura difiere por construccion (como en HDB-313 multi). En compacto a 1440x900 el grupo resto_region (1648 px) es la caja Acerca de asomando al pie de la region: la caja de copia termina en y=835,83 y la region en y=900, asi que el borde superior y el titulo de Acerca de se comparan contra el fondo del prototipo (medido por landmarks; en settings/oscuro a 1440 la caja queda bajo el pliegue y resto_region es 0). A 390x844 entran en region los botones Diagnostico local y Guardar copia de preferencias completos y Recuperar copia local parcialmente (su rect empieza en y=819,2 y la region termina en 844); Exportar preferencias y Restablecer preferencias quedan bajo el pliegue (0 px).",
+    "Dato honesto frente a laboratorio (grupo de proyecto): la linea real es el directorio del proyecto servido (project-hod, slice linea_proyecto: 1186 px en claro y 1206 px en oscuro en los tres tamanos) sin equipo, porque el servidor Rust no guarda un campo de equipo por proyecto; el prototipo muestra Rubentxu/hodei-boards y Plataforma.",
+    "Grupo de copia honesto (principal causa numerica en settings/oscuro/compacto): el prototipo habla de datos del laboratorio (Datos del laboratorio, Guardar punto de restauracion, Exportar espacio JSON, Restablecer ejemplos); el candidato declara el alcance real de preferencias de este navegador (Copia y recuperacion, Guardar copia de preferencias, Exportar preferencias, Restablecer preferencias) y declara que recuperar no sustituye la copia de seguridad del servidor. Las etiquetas igualables sin mentir ya igualan al prototipo (Diagnostico local: slice residual de icono 30 px; Recuperar copia local: 4 px) y el icono de densidad es el rows-3 del prototipo (slice 0, antes 211 px). Descomposicion medida en 1440x900 (settings): caja_copia 7715 px (titulo y parrafo), btn_guardar_copia 1168, btn_exportar 976, btn_restablecer 1039 (glifos; el color rojo claro (198,61,71) ya aplica, 437 px rojizos candidatos frente a 391 de la referencia) y linea_proyecto 1186; total 1,196 %. En oscuro 1440: 1,204 % con los mismos grupos. En compacto 1440: 1,359 % (los mismos grupos mas resto_region 1648 de la excepcion de region). En 390x844 la misma descomposicion sobre una region menor da 3,527 % en settings (caja_copia 7863, linea_proyecto 1186, btn_guardar_copia 1168; exportar y restablecer bajo el pliegue a 0 px). Bordes a 0,0 px y planos a 0 en los 12 casos: el exceso es texto honesto, no geometria. El parrafo de alcance ocupa 1 linea a 1440, 2 a 1280 y 4 a 390 en ambos lados (copy_line 20,72/41,44/82,88 px medidos tras el parche 0047).",
+    "Hover en la captura oscura del prototipo: la referencia oscuro muestra el boton Cambiar tema con fondo tint (estado hover de la captura de referencia, al activar el tema). El candidato reproduce ese estado con hover real sobre el boton antes de capturar; el slice btn_tema queda a 0 px en oscuro 1440 y los planos a 0 en los tres tamanos (medido, no presupuesto).",
     "Paneles sin referencia en Visual.csv: el panel de recuperacion (selector de archivo, contenido y copia guardada) no tiene estado R9-25 comparable y no entra en ninguna region; se ejercita en los recorridos de exportacion, copia guardada y copias invalidas. El panel de diagnostico si compara (estado diagnostico, PASS en los tres tamanos: resumen 58 px por las cifras reales de claves, hallazgos 741 px por el texto vacio honesto y nota 1973/1571 px por el texto de lectura)."
   ],
   "not_run": [
@@ -29494,8 +29493,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "?? compat/runner/hdb315_receipt.py",
-      "repo_status_after_excluding_evidence": "?? compat/runner/hdb315_receipt.py",
+      "repo_status_before_excluding_evidence": "M compat/runner/hdb315_receipt.py",
+      "repo_status_after_excluding_evidence": "M compat/runner/hdb315_receipt.py",
       "ok": true
     }
   },
@@ -29503,5 +29502,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "dd28f1c751c58be1fff332c6819028d8d1fdea2a211f8d4f0d4579821ea3c1b8"
+  "receipt_sha256": "84450084aa5418d59e1f02fb7d47dee21a79857b9d213ee736509df8af1646db"
 }
