@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7516340,
-      "built_name": "chunk-9cn9f6ga.js",
-      "built_sha256": "f665aa53e47454ed04eb46a82b25a149d12797718db3561d1a347cbf6923863a",
+      "built_bytes": 7530522,
+      "built_name": "chunk-det70dp4.js",
+      "built_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
       "byte_identical": true,
-      "embedded_bytes": 7516340,
-      "embedded_sha256": "f665aa53e47454ed04eb46a82b25a149d12797718db3561d1a347cbf6923863a",
+      "embedded_bytes": 7530522,
+      "embedded_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 140085,
+      "oracle_ref_delta_bytes": 154267,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 448600,
-      "built_name": "chunk-vwmsh15f.css",
-      "built_sha256": "04842eee84fdd085fa0ef54b40b7524288d8343497cb58fb87f2ef8e20ce8b17",
+      "built_bytes": 450043,
+      "built_name": "chunk-fnr4bebn.css",
+      "built_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
       "byte_identical": true,
-      "embedded_bytes": 448600,
-      "embedded_sha256": "04842eee84fdd085fa0ef54b40b7524288d8343497cb58fb87f2ef8e20ce8b17",
+      "embedded_bytes": 450043,
+      "embedded_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1223,9 +1223,24 @@
       "bytes": 1432,
       "file": "0041-fix-web-nombra-el-motivo-en-los-aria-label-de-deshacer-y-rehacer-HDB-310.patch",
       "sha256": "ed51176e018362d856e7d5836d0c44ae835549f1d83dc7794b89c8acdccddaf0"
+    },
+    {
+      "bytes": 53683,
+      "file": "0042-feat-web-cajon-de-filtros-vistas-por-actor-y-lote-visible-HDB-312.patch",
+      "sha256": "932cbca136670e0750ee6826947955d26bae571aa5874db2bb041babf37e2fce"
+    },
+    {
+      "bytes": 2789,
+      "file": "0043-fix-web-paddings-moviles-del-cajon-y-foco-del-dialogo-HDB-312.patch",
+      "sha256": "dd226d9c5e930bf3b926ef9793514877676973a1cd950d5088d0ca8536269413"
+    },
+    {
+      "bytes": 5870,
+      "file": "0044-fix-web-sin-asignar-real-en-servidor-y-vistas-filtradas-por-actor-HDB-312.patch",
+      "sha256": "6bb4ed33e059d1af3cec67c8fd2c315502238a769a3f116ef4a531dbdd6e87e4"
     }
   ],
-  "patches_count": 41,
+  "patches_count": 44,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

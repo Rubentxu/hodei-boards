@@ -4961,6 +4961,9 @@ fn work_filter_from_params(
         unassigned_iteration_only: params
             .get("unassigned")
             .is_some_and(|value| value == "true" || value == "1"),
+        without_assignee_only: params
+            .get("withoutAssignee")
+            .is_some_and(|value| value == "true" || value == "1"),
     }
 }
 
@@ -4992,6 +4995,14 @@ fn work_filter_from_value(value: &Value) -> hodei_boards_core::WorkFilter {
             .get("unassigned")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        without_assignee_only: value
+            .get("withoutAssigneeOnly")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || value
+                .get("withoutAssignee")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
     }
 }
 
@@ -5369,6 +5380,7 @@ impl WorkProjectsQuery {
                 .unassigned
                 .as_deref()
                 .is_some_and(|value| value == "true" || value == "1"),
+            without_assignee_only: false,
         }
     }
 }
@@ -6030,13 +6042,33 @@ async fn post_work_scope(State(state): State<LocalApiState>, body: Bytes) -> Res
     )
 }
 
-async fn get_work_saved_queries(State(state): State<LocalApiState>) -> Response {
+async fn get_work_saved_queries(
+    State(state): State<LocalApiState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
     let project = state.project.read().expect("project lock").clone();
     match crate::work_experience::list_saved_queries_local(&project) {
-        Ok(queries) => json_response(
-            StatusCode::OK,
-            json!({ "savedQueries": serde_json::to_value(&queries).unwrap_or(Value::Null) }),
-        ),
+        Ok(queries) => {
+            // Optional actor filter (HDB-312): `?actor=` lists only that
+            // owner's views (normalized comparison); without it the full
+            // list is returned, as before, for the My Work surface.
+            let queries: Vec<_> = match params.get("actor").filter(|value| !value.trim().is_empty()) {
+                Some(actor) => {
+                    let wanted = hodei_boards_core::normalize_principal(actor);
+                    queries
+                        .into_iter()
+                        .filter(|query| {
+                            hodei_boards_core::normalize_principal(&query.owner) == wanted
+                        })
+                        .collect()
+                }
+                None => queries,
+            };
+            json_response(
+                StatusCode::OK,
+                json!({ "savedQueries": serde_json::to_value(&queries).unwrap_or(Value::Null) }),
+            )
+        }
         Err(error) => work_error_response(error),
     }
 }

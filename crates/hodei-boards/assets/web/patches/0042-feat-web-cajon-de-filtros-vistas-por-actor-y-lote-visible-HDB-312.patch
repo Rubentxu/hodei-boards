@@ -1,0 +1,1522 @@
+From 866360a3604f57f83a5013b6d918cd9ba890edd3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:33:28 +0100
+Subject: [PATCH] feat(web): cajon de filtros, vistas por actor y lote visible
+ studio (HDB-312)
+
+Cajon Organizar tareas con borrador y Aplicar sobre los filtros URL
+existentes, Mis vistas por actor sobre /api/work/saved-queries y el
+cajon Edicion por lotes visible-only con confirmacion, motivo por
+tarea y reintento solo de fallidas. En Studio el lote ya no usa la
+barra en linea y la seleccion sobrevive al ocultar; el clasico queda
+intacto. (HDB-312)
+---
+ src/web/components/Board.tsx              |  56 +--
+ src/web/components/StudioBatchDrawer.tsx  | 219 ++++++++++++
+ src/web/components/StudioFilterDrawer.tsx | 187 ++++++++++
+ src/web/components/StudioViewsDrawer.tsx  | 195 ++++++++++
+ src/web/components/TaskList.tsx           |  79 +---
+ src/web/components/TasksPage.tsx          | 417 ++++++++++++++++++++--
+ src/web/styles/source.css                 |   1 +
+ src/web/styles/studio-organize.css        | 109 ++++++
+ 8 files changed, 1128 insertions(+), 135 deletions(-)
+ create mode 100644 src/web/components/StudioBatchDrawer.tsx
+ create mode 100644 src/web/components/StudioFilterDrawer.tsx
+ create mode 100644 src/web/components/StudioViewsDrawer.tsx
+ create mode 100644 src/web/styles/studio-organize.css
+
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 778d7a9..9fc2276 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -50,6 +50,8 @@ interface BoardProps {
+   studio?: boolean;
+   controlledSelectedTaskIds?: string[];
+   onControlledSelectionChange?: (taskIds: string[]) => void;
++  /** Opens the page-level Studio batch drawer (HDB-312) from the summary row. */
++  onStudioBatchOpen?: () => void;
+   isFiltered?: boolean;
+   onClearFilters?: () => void;
+   onNewTaskInStatus?: (status: string) => void;
+@@ -83,6 +85,7 @@ const Board: React.FC<BoardProps> = ({
+   studio = false,
+   controlledSelectedTaskIds,
+   onControlledSelectionChange,
++  onStudioBatchOpen,
+   isFiltered = false,
+   onClearFilters,
+   onNewTaskInStatus,
+@@ -107,7 +110,6 @@ const Board: React.FC<BoardProps> = ({
+     },
+     [controlledSelectedTaskIds, onControlledSelectionChange]
+   );
+-  const [showStudioBatch, setShowStudioBatch] = useState(false);
+   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+   // True while a drag that moves the whole selection is in flight, so every selected card can
+   // carry the same dragging treatment as the grabbed one.
+@@ -134,7 +136,6 @@ const Board: React.FC<BoardProps> = ({
+ 
+   const clearSelection = React.useCallback(() => {
+     setSelectedTaskIds([]);
+-    setShowStudioBatch(false);
+     setSelectionAnchorId(null);
+     // A completed batch drop can unmount the grabbed card before its dragend fires, so the
+     // selection-drag state resets here rather than trusting that event.
+@@ -189,10 +190,17 @@ const Board: React.FC<BoardProps> = ({
+       sortTasksForStatus(selectedTasks.filter((task) => resolveStatus(task.status) === status), status, statuses)
+     );
+     const orderedIds = new Set(orderedTasks.map((task) => task.id));
+-    const taskIds = [
++    let taskIds = [
+       ...orderedTasks.map((task) => task.id),
+       ...resolutions.filter(({ task }) => !task || !orderedIds.has(task.id)).map(({ taskId }) => taskId),
+     ];
++    // Studio (HDB-312): a selection drag moves only the visible part. Hidden
++    // selected tasks stay selected and untouched; the batch drawer counts them.
++    if (studio) {
++      const visibleIdSet = new Set(visibleTasks.map((task) => task.id));
++      taskIds = taskIds.filter((taskId) => visibleIdSet.has(taskId));
++      if (taskIds.length === 0) return;
++    }
+ 
+     // Dropping the selection back where it already sits changes nothing, so it stays a pure no-op:
+     // no request, no refresh, and the selection survives so the drag can be retried.
+@@ -354,8 +362,11 @@ const Board: React.FC<BoardProps> = ({
+ 
+   // A card hidden by a filter or a collapsed lane is no longer part of what the user sees, so it
+   // must not ride along in a batch move. Pruning here keeps the selection equal to the visible cards.
++  // Studio (HDB-312) keeps the selection across hiding instead: the batch drawer counts the
++  // hidden part and mutates only the visible one, so pruning would destroy the selection the
++  // person is about to act on in parts.
+   useEffect(() => {
+-    if (!canWrite) return;
++    if (!canWrite || studio) return;
+     const visibleIds = new Set(visibleTasks.map((task) => task.id));
+     if (laneMode === 'milestone') {
+       for (const lane of lanes) {
+@@ -373,7 +384,7 @@ const Board: React.FC<BoardProps> = ({
+     });
+     setSelectionAnchorId((previous) => (previous && visibleIds.has(previous) ? previous : null));
+     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
+-  }, [canWrite, visibleTasks, laneMode, lanes, visibleTasksByLane, collapsedLanes]);
++  }, [canWrite, studio, visibleTasks, laneMode, lanes, visibleTasksByLane, collapsedLanes]);
+ 
+   const handleQuickMove = async (task: Task, targetStatus: string, targetMilestone?: string | null) => {
+     if (!targetStatus) return;
+@@ -491,43 +502,10 @@ const Board: React.FC<BoardProps> = ({
+           isFiltered={isFiltered}
+           onClearFilters={onClearFilters}
+           selectedCount={selectedTaskIds.length}
+-          onToggleBatch={() => setShowStudioBatch((previous) => !previous)}
++          onToggleBatch={() => onStudioBatchOpen?.()}
+           onClearSelection={clearSelection}
+           onSelectVisible={() => setSelectedTaskIds(visibleTasks.map((task) => task.id))}
+         />
+-        {showStudioBatch && selectedTaskIds.length > 0 && (
+-          <div className="studio-board-batch-bar" role="toolbar" aria-label="Task selection">
+-            <span>
+-              <span>{selectedTaskIds.length}</span> seleccionadas
+-            </span>
+-            <label className="sr-only" htmlFor="batch-move-status">
+-              Mover seleccionadas a
+-            </label>
+-            <select
+-              id="batch-move-status"
+-              value={batchMoveStatus}
+-              onChange={(event) => setBatchMoveStatus(event.target.value)}
+-            >
+-              <option value="">Mover a…</option>
+-              {statuses.map((status) => (
+-                <option key={status} value={status}>
+-                  {status}
+-                </option>
+-              ))}
+-            </select>
+-            <button
+-              type="button"
+-              className="studio-main"
+-              disabled={!batchMoveStatus}
+-              onClick={() => void handleBatchMove(batchMoveStatus)}
+-            >
+-              Mover
+-            </button>
+-            <button type="button" className="studio-flat" onClick={clearSelection}>
+-              Limpiar
+-            </button>
+-          </div>
+-        )}
+         {isLoading ? <BoardLoadingSkeleton columnCount={statuses.length} /> : renderColumns(DEFAULT_LANE_KEY)}
+       </div>
+     );
+diff --git a/src/web/components/StudioBatchDrawer.tsx b/src/web/components/StudioBatchDrawer.tsx
+new file mode 100644
+index 0000000..0615c76
+--- /dev/null
++++ b/src/web/components/StudioBatchDrawer.tsx
+@@ -0,0 +1,219 @@
++import { useEffect, useState } from "react";
++import type { Task } from "../../types";
++import Modal from "./Modal";
++
++/** What the batch drawer asks to apply to the visible selection. */
++export interface StudioBatchIntent {
++	status: string;
++	assignee: string;
++	archive: boolean;
++}
++
++/** The per-task outcome of a batch execution, kept in the drawer. */
++export interface StudioBatchResult {
++	taskId: string;
++	ok: boolean;
++	reason?: string;
++}
++
++interface StudioBatchDrawerProps {
++	open: boolean;
++	onClose: () => void;
++	/** Selected tasks the current filters keep, in board order. Hidden selected tasks never appear here. */
++	visibleTasks: Task[];
++	/** Selected tasks the current filters hide; counted, never mutated. */
++	hiddenCount: number;
++	statuses: string[];
++	assignees: string[];
++	busy: boolean;
++	results: StudioBatchResult[] | null;
++	onExecute: (intent: StudioBatchIntent) => void;
++	onRetry: () => void;
++}
++
++const CheckIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M20 6 9 17l-5-5" />
++	</svg>
++);
++
++const ArchiveIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<rect width="20" height="5" x="2" y="3" rx="1" />
++		<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
++		<path d="M10 12h4" />
++	</svg>
++);
++
++/**
++ * The Studio batch drawer (HDB-312 / R9-05), the prototype's
++ * «Edición por lotes» panel: the visible selection is listed with
++ * the hidden count excluded, a state and/or responsible change (or
++ * archiving) is chosen, and applying always asks for confirmation
++ * («Confirmar lote») naming the IDs and the change before anything
++ * is sent. Results stay in the drawer per task: a partial rejection
++ * keeps the failed tasks selected with their server motive and
++ * offers to retry only those. Hidden selected tasks are counted
++ * here and never mutated.
++ */
++export default function StudioBatchDrawer({
++	open,
++	onClose,
++	visibleTasks,
++	hiddenCount,
++	statuses,
++	assignees,
++	busy,
++	results,
++	onExecute,
++	onRetry,
++}: StudioBatchDrawerProps) {
++	const [phase, setPhase] = useState<"form" | "confirm">("form");
++	const [statusSelection, setStatusSelection] = useState("");
++	const [assigneeSelection, setAssigneeSelection] = useState("");
++	const [archiveIntent, setArchiveIntent] = useState(false);
++	const [intentError, setIntentError] = useState<string | null>(null);
++
++	useEffect(() => {
++		if (open) {
++			setPhase("form");
++			setStatusSelection("");
++			setAssigneeSelection("");
++			setArchiveIntent(false);
++			setIntentError(null);
++		}
++	}, [open]);
++
++	const intent: StudioBatchIntent = { status: statusSelection, assignee: assigneeSelection, archive: archiveIntent };
++	const confirmSummary = `${visibleTasks.map((task) => task.id).join(", ")} · ${`${statusSelection} ${assigneeSelection}`.trim()}`;
++
++	const requestApply = (archive: boolean) => {
++		if (visibleTasks.length === 0 || (!archive && !statusSelection && !assigneeSelection)) {
++			setIntentError("Selecciona un cambio y tareas visibles");
++			return;
++		}
++		setIntentError(null);
++		setArchiveIntent(archive);
++		setPhase("confirm");
++	};
++
++	const failedCount = results ? results.filter((result) => !result.ok).length : 0;
++
++	return (
++		<Modal
++			isOpen={open}
++			onClose={onClose}
++			title="Edición por lotes"
++			testId="studio-organize-batch-dialog"
++			placement="side"
++			closeLabel="Cerrar"
++			overlayClassName="studio-organize-overlay"
++			dialogClassName="studio-organize-panel"
++			maxWidthClass="max-w-full"
++			disableEscapeClose={busy}
++		>
++			{results ? (
++				<div className="studio-organize-stack" data-testid="studio-batch-results">
++					<p role="status">{failedCount > 0 ? "Rechazo parcial" : "Lote completado"}</p>
++					{results.map((result) => (
++						<div key={result.taskId} className={result.ok ? undefined : "studio-organize-result-failed"}>
++							{result.taskId} · {result.ok ? "Aplicado" : `Rechazado: ${result.reason ?? "sin motivo del servidor"}`}
++						</div>
++					))}
++					{failedCount > 0 && (
++						<button type="button" className="studio-main" data-testid="studio-batch-retry" disabled={busy} onClick={onRetry}>
++							<CheckIcon />
++							Reintentar solo fallidas
++						</button>
++					)}
++					<button type="button" data-testid="studio-batch-close" disabled={busy} onClick={onClose}>
++						Cerrar
++					</button>
++				</div>
++			) : phase === "confirm" ? (
++				<div className="studio-organize-stack">
++					<p data-testid="studio-batch-confirm-summary">
++						{intent.archive ? `${visibleTasks.map((task) => task.id).join(", ")} · Archivar` : confirmSummary}
++					</p>
++					<hr className="studio-organize-rule" />
++					<div className="studio-organize-row">
++						<button type="button" data-testid="studio-batch-confirm-cancel" disabled={busy} onClick={() => setPhase("form")}>
++							Cancelar
++						</button>
++						<button
++							type="button"
++							className="studio-main"
++							data-testid="studio-batch-confirm"
++							disabled={busy}
++							onClick={() => onExecute(intent)}
++						>
++							<CheckIcon />
++							Confirmar
++						</button>
++					</div>
++				</div>
++			) : (
++				<div className="studio-organize-stack">
++					<p>
++						{visibleTasks.length} visibles · {hiddenCount} ocultas excluidas
++					</p>
++					{visibleTasks.map((task) => (
++						<div key={task.id}>
++							{task.id} · {task.title}
++						</div>
++					))}
++					<label className="studio-organize-field">
++						Estado
++						<select
++							data-testid="studio-batch-status"
++							aria-label="Estado del lote"
++							value={statusSelection}
++							onChange={(event) => setStatusSelection(event.target.value)}
++						>
++							<option value="">Mantener estado</option>
++							{statuses.map((status) => (
++								<option key={status} value={status}>
++									{status}
++								</option>
++							))}
++						</select>
++					</label>
++					<label className="studio-organize-field">
++						Responsable
++						<select
++							data-testid="studio-batch-assignee"
++							aria-label="Responsable del lote"
++							value={assigneeSelection}
++							onChange={(event) => setAssigneeSelection(event.target.value)}
++						>
++							<option value="">Mantener responsable</option>
++							{assignees.map((assignee) => (
++								<option key={assignee} value={assignee}>
++									{assignee}
++								</option>
++							))}
++						</select>
++					</label>
++					{intentError && (
++						<p className="studio-organize-status" role="status" data-testid="studio-batch-status-message">
++							{intentError}
++						</p>
++					)}
++					<button type="button" className="studio-main" data-testid="studio-batch-apply" disabled={busy} onClick={() => requestApply(false)}>
++						<CheckIcon />
++						Aplicar a visibles
++					</button>
++					<button
++						type="button"
++						data-testid="studio-batch-archive"
++						disabled={busy}
++						onClick={() => requestApply(true)}
++					>
++						<ArchiveIcon />
++						Archivar visibles
++					</button>
++				</div>
++			)}
++		</Modal>
++	);
++}
+diff --git a/src/web/components/StudioFilterDrawer.tsx b/src/web/components/StudioFilterDrawer.tsx
+new file mode 100644
+index 0000000..697fef4
+--- /dev/null
++++ b/src/web/components/StudioFilterDrawer.tsx
+@@ -0,0 +1,187 @@
++import { useEffect, useRef, useState } from "react";
++import type { LaneMode } from "../lib/lanes.ts";
++import { UNASSIGNED } from "../lib/task-filters.ts";
++import type { TaskDensity } from "../lib/task-density.ts";
++import Modal from "./Modal";
++
++/** The draft of the Studio filter drawer: text, responsible, milestone and board grouping. */
++export interface StudioFilterDraft {
++	search: string;
++	/** An assignee, UNASSIGNED, or "" for every assignee. */
++	assignee: string;
++	/** A milestone ID, NO_MILESTONE, or "" for every milestone. */
++	milestone: string;
++	lane: LaneMode;
++}
++
++interface StudioFilterDrawerProps {
++	open: boolean;
++	onClose: () => void;
++	/** The filters currently in the URL; the draft starts from these on every open. */
++	initial: StudioFilterDraft;
++	assignees: string[];
++	milestoneOptions: Array<{ value: string; label: string }>;
++	density: TaskDensity;
++	onApply: (draft: StudioFilterDraft) => void;
++	onClear: () => void;
++	onToggleDensity: () => void;
++}
++
++const CheckIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M20 6 9 17l-5-5" />
++	</svg>
++);
++
++const Rows3Icon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<rect width="18" height="18" x="3" y="3" rx="2" />
++		<path d="M21 9H3" />
++		<path d="M21 15H3" />
++	</svg>
++);
++
++/**
++ * The Studio filter drawer (HDB-312 / R9-05), the prototype's
++ * «Organizar tareas» panel: text, responsible, milestone, board
++ * grouping and order are edited as a draft and reach the URL only on
++ * Apply, so the board does not change while the drawer is open.
++ * Grouping offers the lane modes the client really has (none and
++ * milestone); project and assignee grouping name future surfaces as
++ * disabled options instead of simulating them. Order keeps the
++ * server board order (Manual); priority and due-date ordering have
++ * no engine in Rust and stay disabled. The classic filter panel
++ * keeps every filter for the classic presentation and the URL.
++ */
++export default function StudioFilterDrawer({
++	open,
++	onClose,
++	initial,
++	assignees,
++	milestoneOptions,
++	density,
++	onApply,
++	onClear,
++	onToggleDensity,
++}: StudioFilterDrawerProps) {
++	const [draft, setDraft] = useState<StudioFilterDraft>(initial);
++	const textRef = useRef<HTMLInputElement | null>(null);
++
++	useEffect(() => {
++		if (open) setDraft(initial);
++	}, [open, initial]);
++
++	return (
++		<Modal
++			isOpen={open}
++			onClose={onClose}
++			title="Organizar tareas"
++			testId="studio-organize-filters-dialog"
++			placement="side"
++			closeLabel="Cerrar"
++			overlayClassName="studio-organize-overlay"
++			dialogClassName="studio-organize-panel"
++			maxWidthClass="max-w-full"
++			initialFocusRef={textRef}
++		>
++			<div className="studio-organize-stack">
++				<label className="studio-organize-field">
++					Texto
++					<input
++						ref={textRef}
++						type="text"
++						data-testid="studio-filter-text"
++						aria-label="Texto"
++						value={draft.search}
++						onChange={(event) => setDraft((prev) => ({ ...prev, search: event.target.value }))}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Responsable
++					<select
++						data-testid="studio-filter-assignee"
++						aria-label="Responsable"
++						value={draft.assignee}
++						onChange={(event) => setDraft((prev) => ({ ...prev, assignee: event.target.value }))}
++					>
++						<option value="">Cualquiera</option>
++						<option value={UNASSIGNED}>Sin asignar</option>
++						{assignees.map((assignee) => (
++							<option key={assignee} value={assignee}>
++								{assignee}
++							</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-organize-field">
++					Hito
++					<select
++						data-testid="studio-filter-milestone"
++						aria-label="Hito"
++						value={draft.milestone}
++						onChange={(event) => setDraft((prev) => ({ ...prev, milestone: event.target.value }))}
++					>
++						{milestoneOptions.map((option) => (
++							<option key={option.value} value={option.value}>
++								{option.label}
++							</option>
++						))}
++					</select>
++				</label>
++				<label className="studio-organize-field">
++					Agrupar tablero
++					<select
++						data-testid="studio-filter-group"
++						aria-label="Agrupar tablero"
++						value={draft.lane}
++						onChange={(event) =>
++							setDraft((prev) => ({ ...prev, lane: event.target.value === "milestone" ? "milestone" : "none" }))
++						}
++					>
++						<option value="none">Sin grupos</option>
++						<option value="milestone">Hito</option>
++						<option value="project" disabled>
++							Proyecto
++						</option>
++						<option value="assignee" disabled>
++							Responsable
++						</option>
++					</select>
++				</label>
++				<label className="studio-organize-field">
++					Orden
++					<select
++						data-testid="studio-filter-order"
++						aria-label="Orden"
++						value="manual"
++						onChange={() => undefined}
++					>
++						<option value="manual">Manual</option>
++						<option value="priority" disabled>
++							Prioridad
++						</option>
++						<option value="due" disabled>
++							Vencimiento
++						</option>
++					</select>
++				</label>
++				<button type="button" className="studio-main" data-testid="studio-filter-apply" onClick={() => onApply(draft)}>
++					<CheckIcon />
++					Aplicar
++				</button>
++				<button type="button" data-testid="studio-filter-clear" onClick={onClear}>
++					Limpiar
++				</button>
++				<button
++					type="button"
++					data-testid="studio-filter-density"
++					aria-pressed={density === "compact"}
++					onClick={onToggleDensity}
++				>
++					<Rows3Icon />
++					Alternar densidad
++				</button>
++			</div>
++		</Modal>
++	);
++}
+diff --git a/src/web/components/StudioViewsDrawer.tsx b/src/web/components/StudioViewsDrawer.tsx
+new file mode 100644
+index 0000000..55c4344
+--- /dev/null
++++ b/src/web/components/StudioViewsDrawer.tsx
+@@ -0,0 +1,195 @@
++import { useEffect, useState } from "react";
++import type { SavedQuery } from "../lib/api";
++import Modal from "./Modal";
++
++interface StudioViewsDrawerProps {
++	open: boolean;
++	onClose: () => void;
++	/** The shared local actor whose views are listed. */
++	actor: string;
++	/** Saved queries owned by `actor` in this project. */
++	views: SavedQuery[];
++	loading: boolean;
++	error: string | null;
++	status: string | null;
++	/** True when active board filters cannot round-trip through a saved query. */
++	unrepresentableNote: boolean;
++	onSave: (name: string) => void;
++	onLoad: (query: SavedQuery) => void;
++	onDelete: (query: SavedQuery) => void;
++}
++
++const BookmarkIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />
++	</svg>
++);
++
++const TrashIcon = () => (
++	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<path d="M10 11v6" />
++		<path d="M14 11v6" />
++		<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
++		<path d="M3 6h18" />
++		<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
++	</svg>
++);
++
++/**
++ * The Studio views drawer (HDB-312 / R9-05), the prototype's
++ * «Mis vistas» panel: save the current filters and presentation as a
++ * named view of the shared local actor, reopen one (the page runs it
++ * against the server and applies its filters), or delete it after an
++ * in-drawer confirmation. Only the actor's own views are listed, as
++ * in the prototype; the definitions themselves live in Rust
++ * (`/api/work/saved-queries`, HDB-62) and grant no data by being
++ * listed. The empty list is the reference state: nothing renders
++ * under the rule until the actor saves a view.
++ */
++export default function StudioViewsDrawer({
++	open,
++	onClose,
++	actor,
++	views,
++	loading,
++	error,
++	status,
++	unrepresentableNote,
++	onSave,
++	onLoad,
++	onDelete,
++}: StudioViewsDrawerProps) {
++	const [name, setName] = useState("");
++	const [nameError, setNameError] = useState<string | null>(null);
++	const [pendingDelete, setPendingDelete] = useState<SavedQuery | null>(null);
++
++	useEffect(() => {
++		if (open) {
++			setName("");
++			setNameError(null);
++			setPendingDelete(null);
++		}
++	}, [open]);
++
++	const handleSave = () => {
++		const trimmed = name.trim();
++		if (!trimmed) {
++			setNameError("Indica un nombre");
++			return;
++		}
++		setNameError(null);
++		onSave(trimmed);
++	};
++
++	return (
++		<Modal
++			isOpen={open}
++			onClose={onClose}
++			title="Mis vistas"
++			testId="studio-organize-views-dialog"
++			placement="side"
++			closeLabel="Cerrar"
++			overlayClassName="studio-organize-overlay"
++			dialogClassName="studio-organize-panel"
++			maxWidthClass="max-w-full"
++		>
++			{pendingDelete ? (
++				<div className="studio-organize-stack">
++					<p>
++						¿Eliminar la vista «{pendingDelete.title}» de {actor}?
++					</p>
++					<hr className="studio-organize-rule" />
++					<div className="studio-organize-row">
++						<button type="button" data-testid="studio-view-delete-cancel" onClick={() => setPendingDelete(null)}>
++							Cancelar
++						</button>
++						<button
++							type="button"
++							className="studio-main"
++							data-testid="studio-view-delete-confirm"
++							onClick={() => {
++								const query = pendingDelete;
++								setPendingDelete(null);
++								onDelete(query);
++							}}
++						>
++							Confirmar
++						</button>
++					</div>
++				</div>
++			) : (
++				<div className="studio-organize-stack">
++					<label className="studio-organize-field">
++						Guardar filtros y presentación actuales
++						<input
++							type="text"
++							data-testid="studio-view-name"
++							aria-label="Nombre de vista"
++							placeholder="Nombre de vista"
++							value={name}
++							onChange={(event) => {
++								setName(event.target.value);
++								setNameError(null);
++							}}
++						/>
++					</label>
++					<button type="button" className="studio-main" data-testid="studio-view-save" onClick={handleSave}>
++						<BookmarkIcon />
++						Guardar vista
++					</button>
++					{nameError && (
++						<p className="studio-organize-status" role="status" data-testid="studio-view-status">
++							{nameError}
++						</p>
++					)}
++					{!nameError && status && (
++						<p className="studio-organize-status" role="status" data-testid="studio-view-status">
++							{status}
++						</p>
++					)}
++					{error && (
++						<p className="studio-organize-status" role="alert" data-testid="studio-view-error">
++							{error}
++						</p>
++					)}
++					<hr className="studio-organize-rule" />
++					{unrepresentableNote && (
++						<p className="studio-organize-note">
++							Algunos filtros actuales no se guardan en la consulta (etiquetas múltiples, tipo, proyecto,
++							prioridad, estados excluidos, listas para empezar, preguntas o «sin hito»).
++						</p>
++					)}
++					{loading && (
++						<p role="status" data-testid="studio-view-loading">
++							Cargando vistas…
++						</p>
++					)}
++					{!loading &&
++						views.map((query) => (
++							<div className="studio-organize-viewrow" key={query.id}>
++								<button
++									type="button"
++									data-testid="studio-view-load"
++									aria-label={`Abrir vista ${query.title}`}
++									onClick={() => onLoad(query)}
++								>
++									<BookmarkIcon />
++									{query.title}
++								</button>
++								<button
++									type="button"
++									className="studio-flat"
++									data-testid="studio-view-delete"
++									aria-label={`Eliminar vista ${query.title}`}
++									onClick={() => setPendingDelete(query)}
++								>
++									<TrashIcon />
++									Eliminar
++								</button>
++							</div>
++						))}
++				</div>
++			)}
++		</Modal>
++	);
++}
+diff --git a/src/web/components/TaskList.tsx b/src/web/components/TaskList.tsx
+index a3bab61..2195b49 100644
+--- a/src/web/components/TaskList.tsx
++++ b/src/web/components/TaskList.tsx
+@@ -61,6 +61,8 @@ interface TaskListProps {
+ 	studio?: boolean;
+ 	studioSelectedIds?: string[];
+ 	onStudioSelectionChange?: (taskIds: string[]) => void;
++	/** Opens the page-level Studio batch drawer (HDB-312) from the summary row. */
++	onStudioBatchOpen?: () => void;
+ 	isFiltered?: boolean;
+ 	onClearFilters?: () => void;
+ 	onTasksUpdated?: (tasks: Task[], requestTask: Task) => void;
+@@ -89,6 +91,7 @@ export default function TaskList({
+ 	studio = false,
+ 	studioSelectedIds,
+ 	onStudioSelectionChange,
++	onStudioBatchOpen,
+ 	isFiltered = false,
+ 	onClearFilters,
+ 	onTasksUpdated,
+@@ -98,8 +101,6 @@ export default function TaskList({
+ 	const [openByStatus, setOpenByStatus] = useState<Record<string, boolean>>({});
+ 	const subtaskLevels = useSubtaskLevels();
+ 	const { apiClient } = useBrowserAccess();
+-	const [studioBatchOpen, setStudioBatchOpen] = useState(false);
+-	const [studioBatchStatus, setStudioBatchStatus] = useState("");
+ 	const [studioMoveError, setStudioMoveError] = useState<string | null>(null);
+ 	const [internalStudioSelected, setInternalStudioSelected] = useState<string[]>([]);
+ 
+@@ -183,33 +184,6 @@ export default function TaskList({
+ 			ids.splice(ids.indexOf(target.id), 0, draggedId);
+ 			void handleStudioReorder({ taskId: draggedId, targetStatus, orderedTaskIds: ids }, dragged);
+ 		};
+-		const handleStudioBatchApply = async () => {
+-			const visibleSelected = ordered.filter((task) => selected.includes(task.id));
+-			if (!studioBatchStatus || visibleSelected.length === 0) return;
+-			try {
+-				const result = await apiClient.moveTasks({
+-					taskIds: visibleSelected.map((task) => task.id),
+-					targetStatus: studioBatchStatus,
+-				});
+-				setStudioMoveError(
+-					result.failures.length > 0
+-						? `Could not move ${result.failures.length} of ${visibleSelected.length} tasks. ${result.failures.map((failure) => `${failure.taskId}: ${failure.reason}`).join(" ")}`
+-						: null
+-				);
+-				const movedTasks = result.changedTasks ?? result.tasks;
+-				const movedIds = new Set(movedTasks.map((task) => task.id));
+-				if (movedIds.size > 0) {
+-					setSelected(selected.filter((id) => !movedIds.has(id)));
+-					setStudioBatchOpen(false);
+-					if (onTasksUpdated) onTasksUpdated(movedTasks, visibleSelected[0]);
+-					else if (onRefreshData) await onRefreshData();
+-				} else if (onRefreshData) {
+-					await onRefreshData();
+-				}
+-			} catch (err) {
+-				setStudioMoveError(err instanceof Error ? err.message : "Failed to move tasks");
+-			}
+-		};
+ 		const completedCount = terminalStatus
+ 			? ordered.filter((task) => resolveStatus(task.status) === terminalStatus).length
+ 			: 0;
+@@ -226,53 +200,10 @@ export default function TaskList({
+ 					isFiltered={isFiltered}
+ 					onClearFilters={onClearFilters}
+ 					selectedCount={selected.length}
+-					onToggleBatch={() => setStudioBatchOpen((previous) => !previous)}
+-					onClearSelection={() => {
+-						setSelected([]);
+-						setStudioBatchOpen(false);
+-					}}
++					onToggleBatch={() => onStudioBatchOpen?.()}
++					onClearSelection={() => setSelected([])}
+ 					onSelectVisible={() => setSelected(ordered.map((task) => task.id))}
+ 				/>
+-				{studioBatchOpen && selected.length > 0 && (
+-					<div className="studio-board-batch-bar" role="toolbar" aria-label="Task selection">
+-						<span>
+-							<span>{selected.length}</span> seleccionadas
+-						</span>
+-						<label className="sr-only" htmlFor="batch-move-status">
+-							Mover seleccionadas a
+-						</label>
+-						<select
+-							id="batch-move-status"
+-							value={studioBatchStatus}
+-							onChange={(event) => setStudioBatchStatus(event.target.value)}
+-						>
+-							<option value="">Mover a…</option>
+-							{statuses.map((status) => (
+-								<option key={status} value={status}>
+-									{status}
+-								</option>
+-							))}
+-						</select>
+-						<button
+-							type="button"
+-							className="studio-main"
+-							disabled={!studioBatchStatus}
+-							onClick={() => void handleStudioBatchApply()}
+-						>
+-							Mover
+-						</button>
+-						<button
+-							type="button"
+-							className="studio-flat"
+-							onClick={() => {
+-								setSelected([]);
+-								setStudioBatchOpen(false);
+-							}}
+-						>
+-							Limpiar
+-						</button>
+-					</div>
+-				)}
+ 				{ordered.map((task) => {
+ 					const ids = columnIds(resolveStatus(task.status));
+ 					const index = ids.indexOf(task.id);
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 19d7f8b..99af240 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -5,7 +5,10 @@ import { collectAvailableLabels } from "../../utils/label-filter.ts";
+ import { resolveTaskById } from "../../utils/task-id.ts";
+ import { applyTaskFilters, createTaskSearchIndex } from "../../utils/task-search.ts";
+ import { createTaskHierarchy } from "../../utils/task-subtasks.ts";
+-import { isTerminalStatus } from "../../utils/terminal-status.ts";
++import { createStatusResolver, isTerminalStatus } from "../../utils/terminal-status.ts";
++import { ApiError, type SavedQuery, type WorkFilterInput } from "../lib/api";
++import { LOCAL_ACTOR_CHANGED_EVENT, readStoredLocalActor } from "../lib/local-actor";
++import { getMilestoneLabel } from "../utils/milestones";
+ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext.tsx";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+ import { usePageOwner } from "../contexts/ProjectContext";
+@@ -15,10 +18,12 @@ import { createLaneMilestoneResolver, type LaneMode } from "../lib/lanes.ts";
+ import {
+ 	countActiveFilters,
+ 	isFiltered,
++	NO_MILESTONE,
+ 	NO_TASK_FILTERS,
+ 	readTaskFilters,
+ 	type TaskPageFilters,
+ 	toTaskFilterOptions,
++	UNASSIGNED,
+ 	writeTaskFilters,
+ } from "../lib/task-filters.ts";
+ import { taskRouteOf } from "../lib/task-links.ts";
+@@ -27,6 +32,9 @@ import { readTaskDensity, writeTaskDensity, type TaskDensity } from "../lib/task
+ import { readLaneMode, rememberLaneMode, rememberTaskLayout, TASK_LAYOUT_PATHS, type TaskLayout } from "../lib/task-view.ts";
+ import Board from "./Board";
+ import CleanupModal from "./CleanupModal";
++import StudioBatchDrawer, { type StudioBatchIntent, type StudioBatchResult } from "./StudioBatchDrawer";
++import StudioFilterDrawer, { type StudioFilterDraft } from "./StudioFilterDrawer";
++import StudioViewsDrawer from "./StudioViewsDrawer";
+ import { PageHeader } from "./PageHeader";
+ import { SuccessToast } from "./SuccessToast";
+ import TaskFilterPanel from "./TaskFilterPanel";
+@@ -144,6 +152,62 @@ function collectAssignees(tasks: Task[]): string[] {
+ 	return [...namesByKey.values()].sort((left, right) => left.localeCompare(right));
+ }
+ 
++function errorMessageOf(error: unknown, fallback: string): string {
++	if (error instanceof ApiError) return error.message;
++	if (error instanceof Error) return error.message;
++	return fallback;
++}
++
++/** The actor comparison of the work experience: trim, drop one leading `@`, lowercase. */
++function normalizeActorKey(value: string): string {
++	return value.trim().replace(/^@/, "").toLowerCase();
++}
++
++/** A saved-view identifier derived from its display name (no whitespace, `/` or `@`). */
++function slugifyViewId(name: string): string {
++	const slug = name
++		.normalize("NFD")
++		.replace(/[\u0300-\u036f]/g, "")
++		.toLowerCase()
++		.replace(/[^a-z0-9]+/g, "-")
++		.replace(/^-+|-+$/g, "")
++		.slice(0, 60)
++		.replace(/-+$/g, "");
++	return slug || "vista";
++}
++
++/**
++ * The saved-query filter the current board filters round-trip to
++ * (WorkFilter): statuses, assignee (or unassigned), one label,
++ * milestone and text. Board-only dimensions (several labels, type,
++ * project, priority, excluded statuses, ready, needs-feedback and
++ * «no milestone») have no WorkFilter field and are reported by
++ * `boardFiltersNeedNote` instead of being silently dropped.
++ */
++function workFilterFromBoardFilters(board: TaskPageFilters): WorkFilterInput {
++	const filter: WorkFilterInput = {};
++	if (board.statuses.length > 0) filter.statuses = board.statuses;
++	if (board.assignee === UNASSIGNED) filter.unassigned = true;
++	else if (board.assignee) filter.assignee = board.assignee;
++	if (board.labels.length === 1) filter.label = board.labels[0];
++	if (board.milestone && board.milestone !== NO_MILESTONE) filter.milestone = board.milestone;
++	if (board.search.trim()) filter.text = board.search.trim();
++	return filter;
++}
++
++function boardFiltersNeedNote(board: TaskPageFilters): boolean {
++	return (
++		board.labels.length > 1 ||
++		board.type !== "" ||
++		board.project !== "" ||
++		board.priority !== "" ||
++		board.excludedStatuses.length > 0 ||
++		board.ready ||
++		board.needsFeedback ||
++		board.milestone === NO_MILESTONE
++	);
++}
++
+ /**
+  * The Tasks page: one set of filters in the URL and two layouts, List (/tasks) and Board (/board), that show the
+  * tasks those filters keep. This component owns the filters and the data flow; TaskList shows the tasks, and Board
+@@ -169,7 +233,7 @@ export default function TasksPage({
+ 	onRefreshData,
+ 	onTasksUpdated,
+ }: TasksPageProps) {
+-	const { canWrite } = useBrowserAccess();
++	const { apiClient, canWrite } = useBrowserAccess();
+ 	const [searchParams, setSearchParams] = useSearchParams();
+ 	// While a task is open over this page, the address bar belongs to the task: setSearchParams here acts on this page's
+ 	// own location, so a write would replace the task's address and close it. The page tidies its query once it is the
+@@ -334,6 +398,288 @@ export default function TasksPage({
+ 		setTimeout(() => setCleanupMessage(null), 4000);
+ 	};
+ 
++	// Studio organize drawers (HDB-312 / R9-05): filters as a draft applied
++	// on demand, saved views of the shared local actor over the work API,
++	// and the visible-only batch drawer. The page owns the selection, so
++	// all three drawers act on the same state in both layouts.
++	const [organizeDrawer, setOrganizeDrawer] = useState<"filters" | "views" | "batch" | null>(null);
++	const [localActor, setLocalActor] = useState(() => readStoredLocalActor() ?? "local");
++	useEffect(() => {
++		const syncActor = () => setLocalActor(readStoredLocalActor() ?? "local");
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncActor);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncActor);
++	}, []);
++	const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([]);
++	const [savedQueriesLoading, setSavedQueriesLoading] = useState(false);
++	const [savedQueryError, setSavedQueryError] = useState<string | null>(null);
++	const [savedQueryStatus, setSavedQueryStatus] = useState<string | null>(null);
++	const [batchBusy, setBatchBusy] = useState(false);
++	const [batchResults, setBatchResults] = useState<StudioBatchResult[] | null>(null);
++	const batchIntentRef = useRef<StudioBatchIntent | null>(null);
++
++	const studioVisibleSelected = useMemo(
++		() => visibleTasks.filter((task) => studioSelectedIds.includes(task.id)),
++		[visibleTasks, studioSelectedIds],
++	);
++	const studioHiddenSelectedCount = studioSelectedIds.length - studioVisibleSelected.length;
++	const studioMilestoneOptions = useMemo(
++		() => [
++			{ value: "", label: "Todos" },
++			{ value: NO_MILESTONE, label: "Sin hito" },
++			...milestones.map((id) => ({ value: id, label: getMilestoneLabel(id, milestoneEntities) })),
++		],
++		[milestones, milestoneEntities],
++	);
++	const ownSavedQueries = useMemo(
++		() => savedQueries.filter((query) => normalizeActorKey(query.owner) === normalizeActorKey(localActor)),
++		[savedQueries, localActor],
++	);
++
++	const applyStudioFilters = useCallback(
++		(draft: StudioFilterDraft) => {
++			rememberLaneMode(draft.lane);
++			setSearchParams(
++				(params) => {
++					const next = writeTaskFilters(params, {
++						search: draft.search,
++						assignee: draft.assignee,
++						milestone: draft.milestone,
++					});
++					if (draft.lane === "none") next.delete("lane");
++					else next.set("lane", draft.lane);
++					return next;
++				},
++				{ replace: true },
++			);
++			setOrganizeDrawer(null);
++		},
++		[setSearchParams],
++	);
++
++	const clearStudioFilters = useCallback(() => {
++		rememberLaneMode("none");
++		setSearchParams(
++			(params) => {
++				const next = writeTaskFilters(params, { search: "", assignee: "", milestone: "" });
++				next.delete("lane");
++				return next;
++			},
++			{ replace: true },
++		);
++		setStudioSelectedIds([]);
++		setOrganizeDrawer(null);
++	}, [setSearchParams]);
++
++	const loadSavedQueries = useCallback(async () => {
++		setSavedQueriesLoading(true);
++		try {
++			setSavedQueries(await apiClient.fetchSavedQueries());
++			setSavedQueryError(null);
++		} catch (error) {
++			setSavedQueryError(errorMessageOf(error, "No se pudieron cargar las vistas"));
++		} finally {
++			setSavedQueriesLoading(false);
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		if (organizeDrawer === "views") {
++			setSavedQueryStatus(null);
++			void loadSavedQueries();
++		}
++	}, [organizeDrawer, loadSavedQueries]);
++
++	const handleSaveView = useCallback(
++		async (name: string) => {
++			setSavedQueryError(null);
++			setSavedQueryStatus(null);
++			try {
++				const taken = new Set(savedQueries.map((query) => query.id));
++				const base = slugifyViewId(name);
++				let id = base;
++				let suffix = 2;
++				while (taken.has(id)) {
++					id = `${base}-${suffix}`;
++					suffix += 1;
++				}
++				const saved = await apiClient.createSavedQuery({
++					id,
++					title: name,
++					actor: localActor,
++					filter: workFilterFromBoardFilters(filters),
++				});
++				setSavedQueryStatus(`Vista guardada: ${saved.title}`);
++				await loadSavedQueries();
++			} catch (error) {
++				setSavedQueryError(errorMessageOf(error, "No se pudo guardar la vista"));
++			}
++		},
++		[apiClient, filters, loadSavedQueries, localActor, savedQueries],
++	);
++
++	const handleLoadView = useCallback(
++		async (query: SavedQuery) => {
++			setSavedQueryError(null);
++			setSavedQueryStatus(null);
++			try {
++				const execution = await apiClient.executeSavedQuery(query.id, localActor);
++				if (!execution.scopeMatches) {
++					setSavedQueryError("La vista guardada no corresponde a este proyecto.");
++					return;
++				}
++				const conserved = execution.query.filter ?? {};
++				changeFilters({
++					...NO_TASK_FILTERS,
++					search: conserved.text ?? "",
++					statuses: conserved.statuses ?? [],
++					assignee: conserved.assignee ?? (conserved.unassignedIterationOnly ? UNASSIGNED : ""),
++					labels: conserved.label ? [conserved.label] : [],
++					milestone: conserved.milestone ?? "",
++				});
++				setStudioSelectedIds([]);
++				setOrganizeDrawer(null);
++			} catch (error) {
++				setSavedQueryError(errorMessageOf(error, "No se pudo abrir la vista"));
++			}
++		},
++		[apiClient, changeFilters, localActor],
++	);
++
++	const handleDeleteView = useCallback(
++		async (query: SavedQuery) => {
++			setSavedQueryError(null);
++			setSavedQueryStatus(null);
++			try {
++				await apiClient.deleteSavedQuery(query.id);
++				setSavedQueryStatus(`Vista eliminada: ${query.title}`);
++				await loadSavedQueries();
++			} catch (error) {
++				setSavedQueryError(errorMessageOf(error, "No se pudo eliminar la vista"));
++			}
++		},
++		[apiClient, loadSavedQueries],
++	);
++
++	const runStudioBatch = useCallback(
++		async (intent: StudioBatchIntent, onlyIds: string[] | null, refetch: boolean) => {
++			setBatchBusy(true);
++			try {
++				const source = refetch ? await apiClient.fetchTasks() : tasks;
++				const byId = new Map(source.map((task) => [task.id, task]));
++				const resolveStatus = createStatusResolver(statuses);
++				const wanted = new Set(onlyIds ?? studioVisibleSelected.map((task) => task.id));
++				const columnTasks = statuses.flatMap((status) =>
++					source.filter((task) => wanted.has(task.id) && resolveStatus(task.status) === status),
++				);
++				const seen = new Set(columnTasks.map((task) => task.id));
++				const orderedTasks = [
++					...columnTasks,
++					...source.filter((task) => wanted.has(task.id) && !seen.has(task.id)),
++				];
++				const failures = new Map<string, string>();
++				const applied = new Set<string>();
++				if (intent.archive) {
++					for (const task of orderedTasks) {
++						try {
++							await apiClient.archiveTask(task.id);
++							applied.add(task.id);
++						} catch (error) {
++							failures.set(task.id, errorMessageOf(error, "No se pudo archivar"));
++						}
++					}
++				} else {
++					let candidates = orderedTasks;
++					if (intent.status) {
++						try {
++							const result = await apiClient.moveTasks({
++								taskIds: orderedTasks.map((task) => task.id),
++								targetStatus: intent.status,
++							});
++							for (const failure of result.failures) failures.set(failure.taskId, failure.reason);
++							candidates = orderedTasks.filter((task) => !failures.has(task.id));
++							for (const task of candidates) applied.add(task.id);
++						} catch (error) {
++							const reason = errorMessageOf(error, "No se pudieron mover las tareas");
++							for (const task of orderedTasks) failures.set(task.id, reason);
++							candidates = [];
++						}
++					}
++					if (intent.assignee && candidates.length > 0) {
++						let freshById = byId;
++						if (intent.status) {
++							try {
++								freshById = new Map((await apiClient.fetchTasks()).map((task) => [task.id, task]));
++							} catch {
++								// Keep the loaded revisions; the PUTs below report conflicts honestly.
++							}
++						}
++						for (const task of candidates) {
++							const fresh = freshById.get(task.id) ?? task;
++							try {
++								await apiClient.updateTask(task.id, {
++									assignee: [intent.assignee],
++									expectedRevision: fresh.revision,
++								});
++								applied.add(task.id);
++							} catch (error) {
++								applied.delete(task.id);
++								failures.set(task.id, errorMessageOf(error, "No se pudo cambiar el responsable"));
++							}
++						}
++					}
++				}
++				const results: StudioBatchResult[] = orderedTasks.map((task) =>
++					failures.has(task.id)
++						? { taskId: task.id, ok: false, reason: failures.get(task.id) }
++						: { taskId: task.id, ok: true },
++				);
++				setBatchResults(results);
++				if (applied.size > 0) {
++					setStudioSelectedIds((previous) => previous.filter((id) => !applied.has(id)));
++				}
++				await onRefreshData();
++			} catch (error) {
++				setBatchResults(
++					studioVisibleSelected.map((task) => ({
++						taskId: task.id,
++						ok: false,
++						reason: errorMessageOf(error, "El lote no se pudo ejecutar"),
++					})),
++				);
++			} finally {
++				setBatchBusy(false);
++			}
++		},
++		[apiClient, onRefreshData, statuses, studioVisibleSelected, tasks],
++	);
++
++	const handleExecuteBatch = useCallback(
++		(intent: StudioBatchIntent) => {
++			batchIntentRef.current = intent;
++			void runStudioBatch(intent, null, false);
++		},
++		[runStudioBatch],
++	);
++
++	const handleRetryBatch = useCallback(() => {
++		const intent = batchIntentRef.current;
++		if (!intent || !batchResults) return;
++		const failedIds = batchResults.filter((result) => !result.ok).map((result) => result.taskId);
++		if (failedIds.length === 0) return;
++		void runStudioBatch(intent, failedIds, true);
++	}, [batchResults, runStudioBatch]);
++
++	const openBatchDrawer = useCallback(() => {
++		setBatchResults(null);
++		setOrganizeDrawer("batch");
++	}, []);
++
++	const closeBatchDrawer = useCallback(() => {
++		if (batchBusy) return;
++		setOrganizeDrawer(null);
++		setBatchResults(null);
++	}, [batchBusy]);
++
+ 	if (studioEnabled) {
+ 		const studioTitle = filters.needsFeedback
+ 			? "Preguntas"
+@@ -406,18 +752,22 @@ export default function TasksPage({
+ 						<span className="studio-row studio-push studio-wrap">
+ 							<button
+ 								type="button"
+-								aria-expanded={isFilterPanelOpen}
+-								aria-controls={FILTER_PANEL_ID}
++								aria-expanded={organizeDrawer === "filters"}
++								aria-haspopup="dialog"
+ 								data-testid="task-filter-open"
+-								className={isFilterPanelOpen ? "studio-on" : undefined}
+-								onClick={() => setIsFilterPanelOpen((open) => !open)}
++								className={organizeDrawer === "filters" ? "studio-on" : undefined}
++								onClick={() => setOrganizeDrawer(organizeDrawer === "filters" ? null : "filters")}
+ 							>
+ 								<StudioSlidersIcon />
+ 								{activeFilterCount > 0 ? "Filtros · activos" : "Filtros"}
+ 							</button>
+ 							<button
+ 								type="button"
+-								onClick={() => setStudioDeclaredNotice("Vistas: las consultas guardadas llegan con R9-05.")}
++								aria-expanded={organizeDrawer === "views"}
++								aria-haspopup="dialog"
++								data-testid="studio-views-open"
++								className={organizeDrawer === "views" ? "studio-on" : undefined}
++								onClick={() => setOrganizeDrawer(organizeDrawer === "views" ? null : "views")}
+ 							>
+ 								<StudioBookmarkIcon />
+ 								Vistas
+@@ -432,22 +782,43 @@ export default function TasksPage({
+ 							</button>
+ 						</p>
+ 					)}
+-					{isFilterPanelOpen && (
+-						<TaskFilterPanel
+-							id={FILTER_PANEL_ID}
+-							filters={filters}
+-							onChange={changeFilters}
+-							statuses={statuses}
+-							assignees={assignees}
+-							labels={labels}
+-							types={availableTypes}
+-							projects={availableProjects}
+-							priorities={availablePriorities}
+-							milestones={milestones}
+-							milestoneEntities={milestoneEntities}
+-						/>
+-					)}
+ 				</div>
++				<StudioFilterDrawer
++					open={organizeDrawer === "filters"}
++					onClose={() => setOrganizeDrawer(null)}
++					initial={{ search: filters.search, assignee: filters.assignee, milestone: filters.milestone, lane: laneMode }}
++					assignees={assignees}
++					milestoneOptions={studioMilestoneOptions}
++					density={density}
++					onApply={applyStudioFilters}
++					onClear={clearStudioFilters}
++					onToggleDensity={() => changeDensity(density === "compact" ? "comfortable" : "compact")}
++				/>
++				<StudioViewsDrawer
++					open={organizeDrawer === "views"}
++					onClose={() => setOrganizeDrawer(null)}
++					actor={localActor}
++					views={ownSavedQueries}
++					loading={savedQueriesLoading}
++					error={savedQueryError}
++					status={savedQueryStatus}
++					unrepresentableNote={boardFiltersNeedNote(filters)}
++					onSave={(name) => void handleSaveView(name)}
++					onLoad={(query) => void handleLoadView(query)}
++					onDelete={(query) => void handleDeleteView(query)}
++				/>
++				<StudioBatchDrawer
++					open={organizeDrawer === "batch"}
++					onClose={closeBatchDrawer}
++					visibleTasks={studioVisibleSelected}
++					hiddenCount={studioHiddenSelectedCount}
++					statuses={statuses}
++					assignees={assignees}
++					busy={batchBusy}
++					results={batchResults}
++					onExecute={handleExecuteBatch}
++					onRetry={handleRetryBatch}
++				/>
+ 				<div
+ 					ref={studioScrollRef}
+ 					className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto"
+@@ -493,6 +864,7 @@ export default function TasksPage({
+ 											studio
+ 											studioSelectedIds={studioSelectedIds}
+ 											onStudioSelectionChange={setStudioSelectedIds}
++											onStudioBatchOpen={openBatchDrawer}
+ 											isFiltered={filtered}
+ 											onClearFilters={clearAllFilters}
+ 											onTasksUpdated={onTasksUpdated}
+@@ -520,6 +892,7 @@ export default function TasksPage({
+ 											studio
+ 											controlledSelectedTaskIds={studioSelectedIds}
+ 											onControlledSelectionChange={setStudioSelectedIds}
++											onStudioBatchOpen={openBatchDrawer}
+ 											isFiltered={filtered}
+ 											onClearFilters={clearAllFilters}
+ 											onNewTaskInStatus={() => onNewTask()}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index c603e29..356fa99 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -104,6 +104,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-task.css";
+ @import "./studio-topbar.css";
+ @import "./studio-search.css";
++@import "./studio-organize.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-organize.css b/src/web/styles/studio-organize.css
+new file mode 100644
+index 0000000..cd684e3
+--- /dev/null
++++ b/src/web/styles/studio-organize.css
+@@ -0,0 +1,109 @@
++/* Studio organize drawers (HDB-312 / R9-05): the filter drawer
++   («Organizar tareas»), the actor views drawer («Mis vistas») and the
++   batch drawer («Edición por lotes») flush to the right edge at the
++   prototype width (`min(540px, 100%)`), mirroring the prototype
++   `#panel` / `#modalhead` / `#modalbody` / `.field` / `.stack` rules
++   and the search panel's metrics (patch 0039). Buttons, inputs and
++   selects inside keep the `.studio-board-root` base metrics from
++   studio-board.css (13px, 8px radius, #dfe3ed border), which match
++   the prototype base controls. The classic presentation is untouched:
++   these classes only render inside the Studio drawers. */
++
++.studio-organize-overlay {
++	background: rgba(17, 27, 55, 0.34);
++}
++
++.studio-organize-panel {
++	width: min(540px, 100%);
++	max-width: 100%;
++	height: 100dvh;
++	border: 0;
++	border-radius: 0;
++	box-shadow: -8px 0 50px rgba(20, 22, 46, 0.13);
++	font-family: Inter, Arial, sans-serif;
++	-webkit-font-smoothing: auto;
++	font-feature-settings: normal;
++}
++
++.studio-organize-panel > div:first-child {
++	padding: 15px 20px;
++	border-bottom: 1px solid #dfe3ed;
++	align-items: center;
++}
++
++.studio-organize-panel > div:first-child h2 {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.475px;
++	line-height: 1.48;
++	flex: 0 0 auto;
++	color: #172239;
++}
++
++.studio-organize-panel > div:last-child {
++	padding: 20px;
++}
++
++.studio-organize-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-organize-field {
++	display: flex;
++	flex-direction: column;
++	gap: 5px;
++	font-weight: 550;
++	font-size: 13px;
++	color: #172239;
++}
++
++.studio-organize-field > * {
++	font-weight: 400;
++}
++
++.studio-organize-field input,
++.studio-organize-field select {
++	width: 100%;
++}
++
++.studio-organize-rule {
++	border: 0;
++	border-top: 1px solid #dfe3ed;
++	margin: 14px 0;
++}
++
++.studio-organize-status {
++	margin: 0;
++	font-size: 13px;
++	color: #994511;
++}
++
++.studio-organize-note {
++	margin: 0;
++	font-size: 12px;
++	color: #58667b;
++}
++
++.studio-organize-viewrow {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-organize-viewrow > button:first-child {
++	flex: 1;
++	justify-content: flex-start;
++}
++
++.studio-organize-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-organize-result-failed {
++	color: #994511;
++}
+-- 
+2.56.1
+

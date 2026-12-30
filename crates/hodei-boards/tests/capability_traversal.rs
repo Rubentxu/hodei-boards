@@ -1768,7 +1768,7 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
     let in_proc_hosted = discover_with_registry(&hosted_req, &registry);
     assert_eq!(cap_id_set(&in_proc_hosted), cap_id_set(&hosted_doc));
 
-    // AC1: Studio web bundle manifest verification (41 patches, real SHA-256 + size).
+    // AC1: Studio web bundle manifest verification (44 patches, real SHA-256 + size).
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/web");
     let manifest_raw = fs::read_to_string(web_dir.join("manifest.json")).expect("read manifest");
     let manifest: Value = serde_json::from_str(&manifest_raw).expect("parse manifest json");
@@ -1777,8 +1777,8 @@ fn s24_studio_continuity_52_catalog_and_negative_controls() {
         json!("hodei-boards/web-bundle-manifest@1")
     );
     assert_eq!(manifest["all_match"], json!(true));
-    assert_eq!(manifest["patches_count"], json!(41));
-    assert_eq!(manifest["patches"].as_array().expect("patches").len(), 41);
+    assert_eq!(manifest["patches_count"], json!(44));
+    assert_eq!(manifest["patches"].as_array().expect("patches").len(), 44);
     for (asset_name, meta) in manifest["assets"].as_object().expect("assets map") {
         assert_eq!(
             meta["byte_identical"],

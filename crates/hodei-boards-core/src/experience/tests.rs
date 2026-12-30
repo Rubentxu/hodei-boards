@@ -586,3 +586,58 @@ fn tenant_switch_purges_derived_state_but_focus_survives_refresh_within_scope() 
     assert_eq!(shell.get("my-work"), None);
     assert_eq!(shell.focus().state(), NavState::Loading);
 }
+
+#[test]
+fn without_assignee_only_is_distinct_from_iteration_only() {
+    let here = scope("local", Some("proj-a"), "src-a");
+    let mut assigned_planned = task("TASK-A", &["alice"], &here);
+    assigned_planned.iteration = Some("2026-12".to_string());
+    let mut unassigned_planned = task("TASK-B", &[], &here);
+    unassigned_planned.iteration = Some("2026-12".to_string());
+    let assigned_plain = task("TASK-C", &["bob"], &here);
+    let unassigned_plain = task("TASK-D", &[], &here);
+    let blank_assignee = task("TASK-E", &["  "], &here);
+    let corpus = vec![
+        assigned_planned,
+        unassigned_planned,
+        assigned_plain,
+        unassigned_plain,
+        blank_assignee,
+    ];
+    let hits = |filter: &WorkFilter| -> Vec<&str> {
+        corpus
+            .iter()
+            .filter(|entry| filter.matches(entry))
+            .map(|entry| entry.id.as_str())
+            .collect()
+    };
+    assert_eq!(
+        hits(&WorkFilter {
+            without_assignee_only: true,
+            ..WorkFilter::default()
+        }),
+        vec!["TASK-B", "TASK-D", "TASK-E"]
+    );
+    assert_eq!(
+        hits(&WorkFilter {
+            unassigned_iteration_only: true,
+            ..WorkFilter::default()
+        }),
+        vec!["TASK-C", "TASK-D", "TASK-E"]
+    );
+    assert_eq!(
+        hits(&WorkFilter {
+            without_assignee_only: true,
+            unassigned_iteration_only: true,
+            ..WorkFilter::default()
+        }),
+        vec!["TASK-D", "TASK-E"]
+    );
+    // An assignee clause and the no-assignee clause together match nobody.
+    assert!(hits(&WorkFilter {
+        assignee: Some("alice".to_string()),
+        without_assignee_only: true,
+        ..WorkFilter::default()
+    })
+    .is_empty());
+}
