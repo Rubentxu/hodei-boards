@@ -1124,7 +1124,7 @@ visualmente el enlace ganador. Sin paquetes nuevos. Nuevos `data-testid`:
 `studio-docs-notice`.
 
 La página Planificación Studio (HDB-323, R9-15; parches `0093` a
-`0098`) sustituye la ruta `milestones` del proyecto cuando el marco
+`0099`) sustituye la ruta `milestones` del proyecto cuando el marco
 Studio está activo (con el marco desactivado renderiza intacta la
 página clásica `MilestonesPage` por las mismas props) y muestra los
 hitos con su progreso (hechas/total y barra), su fecha de entrega y
@@ -1160,9 +1160,12 @@ equipo» reejecuta la previsión del motor y refresca el reparto),
 sin desplazar ningún borde del formulario. Confirmar aplica con
 las revisiones servidas en la previsión como cerca
 (`expectedRevisions`): una tarea cambiada entre medias degrada a
-entrada `conflict` sin escribirla, el panel avisa con sus
-identificadores («cambió/cambiaron desde la previsualización y no
-se aplicaron») y no anuncia éxito; una previsualización sin
+entrada `conflict` sin escribirla, el panel avisa con el conteo
+y sus identificadores («N tarea(s) en conflicto no se aplicó/
+aplicaron — ids cambió/cambiaron desde la previsualización», y
+además «el resto del lote sí se aplicó» cuando alguna tarea sí
+entró, o «ninguna otra tarea del lote se aplicó» cuando ninguna
+entró) y no anuncia éxito; una previsualización sin
 conflictos se anuncia («Plan actualizado») solo tras releer el
 estado. Nuevos `data-testid`: `studio-plan`,
 `studio-plan-new-milestone`, `studio-plan-assign-open`,
@@ -1182,21 +1185,23 @@ estado. Nuevos `data-testid`: `studio-plan`,
 `studio-plan-ms-name`, `studio-plan-ms-due`, `studio-plan-ms-save` y
 `studio-plan-archive-confirm`.
 
-Con la serie `0001..0098`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0099`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 675 670 | `073a9e9363e417900e72ee1f8e7e5acdd98f9c865b6f9c97b5564c809d3923ad` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 675 942 | `4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 477 970 | `be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 17 838 bytes y el CSS 3 538 sobre la serie de HDB-322
-por los parches `0093` a `0098` (la página Planificación y el panel
+El JS crece 18 110 bytes y el CSS 3 538 sobre la serie de HDB-322
+por los parches `0093` a `0099` (la página Planificación y el panel
 de asignación con la previsualización del motor, el equipo elegido
-en la previsualización y las métricas finas medidas en el
-prototipo local: cabecera, peso de la clave, casillas en flujo con
-márgenes nativos y orden por ordinal).
+en la previsualización, las métricas finas medidas en el
+prototipo local —cabecera, peso de la clave, casillas en flujo con
+márgenes nativos y orden por ordinal— y el aviso de conflicto
+preciso, que distingue las tareas en conflicto no aplicadas del
+resto del lote sí aplicado).
 Con la serie de HDB-322 el JS crecía 18 928 bytes y el CSS 9 935
 por los parches `0080` a `0092` (el `0081` fija las métricas de
 Documentos medidas en el prototipo local, el `0082` el padding

@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 14:40:00 +0100
+Subject: [PATCH] fix(web): aviso de conflicto preciso en Planificacion (HDB-323)
+
+---
+ src/web/components/StudioPlanning.tsx | 19 ++++++++++++++++---
+ 1 file changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/components/StudioPlanning.tsx b/src/web/components/StudioPlanning.tsx
+index b7439dd..2610090 100644
+--- a/src/web/components/StudioPlanning.tsx
++++ b/src/web/components/StudioPlanning.tsx
+@@ -206,6 +206,7 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 	const [baseRequest, setBaseRequest] = useState<TeamPlanRequestInput | null>(null);
+ 	const [previewReport, setPreviewReport] = useState<TeamPlanReportView | null>(null);
+ 	const [applyConflicts, setApplyConflicts] = useState<string[]>([]);
++	const [applyAppliedCount, setApplyAppliedCount] = useState(0);
+ 	const [assignError, setAssignError] = useState("");
+ 	const [busy, setBusy] = useState(false);
+ 
+@@ -419,9 +420,13 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 			const conflicts = report.entries
+ 				.filter((entry) => entry.action === "conflict")
+ 				.map((entry) => entry.taskId);
++			const appliedCount = report.entries.filter(
++				(entry) => entry.action === "applied",
++			).length;
+ 			await loadAll();
+ 			if (conflicts.length > 0) {
+ 				setApplyConflicts(conflicts);
++				setApplyAppliedCount(appliedCount);
+ 				return;
+ 			}
+ 			setAssignOpen(false);
+@@ -822,9 +827,17 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 									{applyConflicts.length > 0 && (
+ 										<div role="alert" className="studio-plan-alert" data-testid="studio-plan-conflict">
+ 											<p>
+-												Aviso: {applyConflicts.join(", ")}{" "}
+-												{applyConflicts.length === 1 ? "cambió" : "cambiaron"} desde la previsualización y no se
+-												aplicaron. Revisa los cambios y vuelve a previsualizar antes de confirmar.
++												Aviso: {applyConflicts.length}{" "}
++												{applyConflicts.length === 1
++													? "tarea en conflicto no se aplicó"
++													: "tareas en conflicto no se aplicaron"}
++												{" — "}
++												{applyConflicts.join(", ")}{" "}
++												{applyConflicts.length === 1 ? "cambió" : "cambiaron"} desde la previsualización.{" "}
++												{applyAppliedCount > 0
++													? "El resto del lote sí se aplicó."
++													: "Ninguna otra tarea del lote se aplicó."}{" "}
++												Revisa los cambios y vuelve a previsualizar antes de confirmar.
+ 											</p>
+ 										</div>
+ 									)}
+-- 
+2.56.1
