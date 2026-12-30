@@ -4,21 +4,21 @@
     "NOTICE.md": {
       "built_bytes": 99011,
       "built_name": "NOTICE.md",
-      "built_sha256": "f46d0596aa23a0a52fa895aceb0a17747762cd4589b14404bb17508a590cc123",
+      "built_sha256": "9310d109b8fb93f8e44465df7b3b2daf9214569fb3d09b5eddd8784ad2f9a00d",
       "byte_identical": true,
       "embedded_bytes": 99011,
-      "embedded_sha256": "f46d0596aa23a0a52fa895aceb0a17747762cd4589b14404bb17508a590cc123",
+      "embedded_sha256": "9310d109b8fb93f8e44465df7b3b2daf9214569fb3d09b5eddd8784ad2f9a00d",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7698003,
-      "built_name": "chunk-0b1kba8y.js",
-      "built_sha256": "1d0d5b6f4246c535865e16b2c08cc8b01999f78ceb927038608c73a91481ef5e",
+      "built_bytes": 7698097,
+      "built_name": "chunk-w8zjwypv.js",
+      "built_sha256": "8307db81375f09f11d97ed6f4008c45614af4e8bdb9996cc4a982cb3da95e559",
       "byte_identical": true,
-      "embedded_bytes": 7698003,
-      "embedded_sha256": "1d0d5b6f4246c535865e16b2c08cc8b01999f78ceb927038608c73a91481ef5e",
+      "embedded_bytes": 7698097,
+      "embedded_sha256": "8307db81375f09f11d97ed6f4008c45614af4e8bdb9996cc4a982cb3da95e559",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 321748,
+      "oracle_ref_delta_bytes": 321842,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1547,9 +1547,14 @@
       "bytes": 1032,
       "file": "0104-fix-web-ajusta-un-pixel-el-margen-del-titulo-de-Agentes-HDB-324.patch",
       "sha256": "78b1c653823ae38bb5341760cf8aa2b71b8aa9d3148bc3f53dcc73257afd077a"
+    },
+    {
+      "bytes": 1345,
+      "file": "0105-fix-web-icono-sparkles-de-Agentes-segun-lucide-HDB-324.patch",
+      "sha256": "b333d105755ff2aad9df46763b097f11256d92aaaf460d23081f9c0430599f97"
     }
   ],
-  "patches_count": 104,
+  "patches_count": 105,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
