@@ -1834,8 +1834,9 @@ fn checklist_empty_hint(kind: ChecklistKind) -> &'static str {
 
 fn normalize_checklist_text(value: &str, kind: ChecklistKind) -> Result<String, MutationError> {
     match kind {
-        ChecklistKind::AcceptanceCriteria => normalize_criteria(value),
-        ChecklistKind::DefinitionOfDone => Ok(value.trim().to_string()),
+        ChecklistKind::AcceptanceCriteria | ChecklistKind::DefinitionOfDone => {
+            normalize_criteria(value)
+        }
     }
 }
 

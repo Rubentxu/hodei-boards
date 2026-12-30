@@ -1,0 +1,320 @@
+    Blocking waiting for file lock on build directory
+   Compiling hodei-boards-backlog v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-317/crates/hodei-boards-backlog)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-317/crates/hodei-boards)
+warning: unnecessary parentheses around pattern
+   --> crates/hodei-boards-backlog/src/extension/planning_patch.rs:630:13
+    |
+630 |         for (line_indexes) in existing.values() {
+    |             ^            ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+630 -         for (line_indexes) in existing.values() {
+630 +         for line_indexes in existing.values() {
+    |
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/decisions/parse.rs:385:13
+    |
+385 |         let mut names: Vec<String> = fs::read_dir(directory)
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/evidence.rs:355:13
+    |
+355 |         let mut records = self.load(destination_task_id)?;
+    |             ----^^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards-backlog/src/extension/planning_patch.rs:485:9
+    |
+485 |     let mut lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:420:10
+    |
+420 |     Task(Arc<TaskLockGuard>),
+    |     ---- ^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+420 -     Task(Arc<TaskLockGuard>),
+420 +     Task(()),
+    |
+
+warning: field `0` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:421:11
+    |
+421 |     Draft(Arc<ContentRecordLockGuard>),
+    |     ----- ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |     |
+    |     field in this variant
+    |
+    = note: `RecordLockGuard` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+help: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field
+    |
+421 -     Draft(Arc<ContentRecordLockGuard>),
+421 +     Draft(()),
+    |
+
+warning: field `lock_guard` is never read
+   --> crates/hodei-boards-backlog/src/mutate.rs:440:16
+    |
+434 | pub struct MutatedTask {
+    |            ----------- field in this struct
+...
+440 |     pub(crate) lock_guard: Option<RecordLockGuard>,
+    |                ^^^^^^^^^^
+    |
+    = note: `MutatedTask` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: field `start` is never read
+  --> crates/hodei-boards-backlog/src/structured/criteria.rs:71:16
+   |
+70 | pub(super) struct SentinelPair {
+   |                   ------------ field in this struct
+71 |     pub(super) start: usize,
+   |                ^^^^^
+   |
+   = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: `hodei-boards-backlog` (lib) generated 8 warnings (run `cargo fix --lib -p hodei-boards-backlog` to apply 4 suggestions)
+warning: unused imports: `format_decision_plain_text` and `render_decision_view_json`
+  --> crates/hodei-boards/src/cli.rs:37:5
+   |
+37 |     format_decision_plain_text, render_decision_list_json, render_decision_view_json,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^                             ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `summary_of`
+  --> crates/hodei-boards/src/cli.rs:72:67
+   |
+72 |     render_task_view_json, render_task_view_plain, sort_for_list, summary_of, summary_with_index,
+   |                                                                   ^^^^^^^^^^
+
+warning: unused import: `task_readiness`
+  --> crates/hodei-boards/src/cli.rs:83:81
+   |
+83 |     perf_load_split_ms, perf_timing_enabled, resolve_task_for_view, sort_tasks, task_readiness,
+   |                                                                                 ^^^^^^^^^^^^^^
+
+warning: unused imports: `HashMap` and `HashSet`
+  --> crates/hodei-boards/src/daemon/mod.rs:35:24
+   |
+35 | use std::collections::{HashMap, HashSet};
+   |                        ^^^^^^^  ^^^^^^^
+
+warning: unused import: `std::path::PathBuf`
+  --> crates/hodei-boards/src/daemon/mod.rs:37:5
+   |
+37 | use std::path::PathBuf;
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `AtomicU64`, `AtomicUsize`, and `Ordering`
+  --> crates/hodei-boards/src/daemon/mod.rs:39:25
+   |
+39 | use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+   |                         ^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^
+
+warning: unused imports: `Arc` and `Mutex`
+  --> crates/hodei-boards/src/daemon/mod.rs:40:17
+   |
+40 | use std::sync::{Arc, Mutex};
+   |                 ^^^  ^^^^^
+
+warning: unused import: `hodei_boards_store::daemon::DaemonMetrics`
+  --> crates/hodei-boards/src/daemon/mod.rs:44:5
+   |
+44 | use hodei_boards_store::daemon::DaemonMetrics;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `hodei_boards_store::SqliteOperationStore`
+  --> crates/hodei-boards/src/daemon/mod.rs:45:5
+   |
+45 | use hodei_boards_store::SqliteOperationStore;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovery::SystemClock`
+  --> crates/hodei-boards/src/daemon/mod.rs:48:5
+   |
+48 | use recovery::SystemClock;
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/interfaces/remote_cli.rs:1120:9
+     |
+1120 |     let mut profile = RemoteProfile {
+     |         ----^^^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9346:13
+     |
+9346 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hodei-boards/src/cli.rs:9869:13
+     |
+9869 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+     --> crates/hodei-boards/src/cli.rs:10161:17
+      |
+10161 |             let mut assign_slot = |slot: &mut Option<Option<String>>,
+      |                 ----^^^^^^^^^^^
+      |                 |
+      |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+     --> crates/hodei-boards/src/cli.rs:10280:13
+      |
+10280 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+      |             ----^^^^
+      |             |
+      |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+     --> crates/hodei-boards/src/cli.rs:11529:13
+      |
+11529 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
+      |             ----^^^^
+      |             |
+      |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/hodei-boards/src/code_mode_worker.rs:892:19
+    |
+892 |         if let Ok(mut slot) = self.process.get_mut() {
+    |                   ----^^^^
+    |                   |
+    |                   help: remove this `mut`
+
+warning: type `WorkerRequest` is more private than the item `daemon::lifecycle::Shared::workers`
+  --> crates/hodei-boards/src/daemon/lifecycle.rs:38:5
+   |
+38 |     pub(crate) workers: Arc<Mutex<HashMap<String, tokio::sync::mpsc::Sender<WorkerRequest>>>>,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `daemon::lifecycle::Shared::workers` is reachable at visibility `pub(crate)`
+   |
+note: but type `WorkerRequest` is only usable at visibility `pub(in crate::daemon)`
+  --> crates/hodei-boards/src/daemon/transport.rs:24:1
+   |
+24 | pub(super) enum WorkerRequest {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `WorkerRequest` is more private than the item `workers::<impl daemon::lifecycle::Shared>::worker_for`
+  --> crates/hodei-boards/src/daemon/workers.rs:13:5
+   |
+13 | /     pub(crate) async fn worker_for(
+14 | |         self: &Arc<Self>,
+15 | |         project: &str,
+16 | |     ) -> tokio::sync::mpsc::Sender<WorkerRequest> {
+   | |_________________________________________________^ method `workers::<impl daemon::lifecycle::Shared>::worker_for` is reachable at visibility `pub(crate)`
+   |
+note: but type `WorkerRequest` is only usable at visibility `pub(in crate::daemon)`
+  --> crates/hodei-boards/src/daemon/transport.rs:24:1
+   |
+24 | pub(super) enum WorkerRequest {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `Transport` is more private than the item `mcp::serve`
+   --> crates/hodei-boards/src/mcp/mod.rs:395:1
+    |
+395 | pub(crate) fn serve(server: &mut Server, transport: &mut Transport) -> ExitCode {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ function `mcp::serve` is reachable at visibility `pub(crate)`
+    |
+note: but type `Transport` is only usable at visibility `pub(in crate::mcp)`
+   --> crates/hodei-boards/src/mcp/transport.rs:9:1
+    |
+  9 | pub(super) struct Transport {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::view`
+    --> crates/hodei-boards/src/tui.rs:1370:5
+     |
+1370 |     pub(crate) view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^ field `tui::App::view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1095:1
+     |
+1095 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::return_view`
+    --> crates/hodei-boards/src/tui.rs:1372:5
+     |
+1372 |     pub(crate) return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::return_view` is reachable at visibility `pub(crate)`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1095:1
+     |
+1095 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::records_return`
+    --> crates/hodei-boards/src/tui.rs:1424:5
+     |
+1424 |     pub records_return: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::records_return` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1095:1
+     |
+1095 | enum View {
+     | ^^^^^^^^^
+
+warning: type `tui::View` is more private than the item `tui::App::work_return_view`
+    --> crates/hodei-boards/src/tui.rs:1437:5
+     |
+1437 |     pub work_return_view: View,
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^ field `tui::App::work_return_view` is reachable at visibility `pub`
+     |
+note: but type `tui::View` is only usable at visibility `pub(self)`
+    --> crates/hodei-boards/src/tui.rs:1095:1
+     |
+1095 | enum View {
+     | ^^^^^^^^^
+
+warning: missing documentation for an enum
+   --> crates/hodei-boards/src/hosted_isolation.rs:133:1
+    |
+133 | pub enum QuotaError {
+    | ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 53.22s
+     Running tests/task_content_edit.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/task_content_edit-0eb72abf1b233ebf)
+
+running 1 test
+test edit_multiline_definition_of_done_is_rejected_without_mutating ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.06s
+
