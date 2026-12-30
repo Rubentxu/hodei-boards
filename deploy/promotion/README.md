@@ -130,6 +130,7 @@ sin destino autorizado es `NOT_RUN`: no se simula éxito.
 ## Paso 3 — Render previo desde el chart OCI
 
 ```sh
+NS='boards-priv'   # namespace nuevo de esta promoción (pasos 4-9)
 helm template boards "$stage/pulled/hodei-boards-$CHART_VERSION.tgz" \
   --namespace "$NS" \
   --set image.repository="$REGISTRY/hodei-boards/image" \
