@@ -1353,6 +1353,32 @@ ritmo de secciones y paddings del panel y del lector—
 y la envoltura por botón de las acciones en móvil); el `0127` de
 la corrección suma 683 bytes de JS sin CSS.
 
+La página Agentes Studio (HDB-327, R9-18; parches `0128` a
+`0131`) completa su pestaña Catálogo sobre el contrato de
+capacidades existente (`capabilities.rs`): la lista declarada
+sale del `GET /api/capabilities/discover` local sin filtrar, el
+conjunto disponible de `discover` bajo el perfil elegido
+(local completo o local de solo lectura) y la superficie
+(todas, CLI, MCP o WebMCP), y el contrato de la operación
+seleccionada de `GET /api/capabilities/describe` (resultado,
+campos obligatorios y resto de campos, condicionales si los
+hay, permiso, efecto, versión, idempotencia, conexión y
+aliases por superficie). El conteo visible —en la pestaña, en
+«N capacidades» y en el drawer— sale siempre de esos documentos
+servidos, nunca de una constante: las operaciones denegadas o
+ausentes en el contexto elegido se conservan visibles con el
+distintivo «No disponible», y su detalle muestra el motivo y la
+alternativa que responde el servidor (403
+`permission-denied`, 404 `not-on-surface`, entre otros), sin
+botón de acción que finja ejecutarlas; la ejecución desde la
+consola JSON es R9-19 y esa pestaña queda declarada. El botón
+API local abre un drawer lateral con los extremos reales y sus
+límites (parámetros válidos y 400, versión no soportada con
+lista vacía, veredictos 200/403/404 de `describe`, perfil local
+siempre en este servidor y áreas sin catalogar), con el foco en
+su botón de cierre al abrir y restaurado al botón API local al
+cerrar. Con la serie de HDB-327 el conteo de parches pasa a 131.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye
