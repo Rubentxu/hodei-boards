@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483397,
-      "built_name": "chunk-mq26xhgk.css",
-      "built_sha256": "89ea47c5ffa442c439f0735a586ce87fa3a18d315ee9cf28ab488df7bd469db9",
+      "built_bytes": 483524,
+      "built_name": "chunk-c4m4ccgn.css",
+      "built_sha256": "774e0dde7ae37a6c53bdd2229042a13addced06e0edd121983acea3aa485999a",
       "byte_identical": true,
-      "embedded_bytes": 483397,
-      "embedded_sha256": "89ea47c5ffa442c439f0735a586ce87fa3a18d315ee9cf28ab488df7bd469db9",
+      "embedded_bytes": 483524,
+      "embedded_sha256": "774e0dde7ae37a6c53bdd2229042a13addced06e0edd121983acea3aa485999a",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1647,9 +1647,14 @@
       "bytes": 672,
       "file": "0124-fix-web-padding-movil-del-lector-heredado-de-Documentos-HDB-326.patch",
       "sha256": "64cfb7b919ca1255235c556d615f38fa665de4ad7f7f50757aec933a1f150cbc"
+    },
+    {
+      "bytes": 818,
+      "file": "0125-fix-web-paddings-del-panel-de-revision-y-del-lector-movil-HDB-326.patch",
+      "sha256": "fa945d460a58a44e47fc75cbe9f09edf94128d7ffbec1824f504c296b4797266"
     }
   ],
-  "patches_count": 124,
+  "patches_count": 125,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
