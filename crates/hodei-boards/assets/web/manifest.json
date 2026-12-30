@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 107002,
+      "built_bytes": 107229,
       "built_name": "NOTICE.md",
-      "built_sha256": "bb19ebd7d4e9317d5c056570e92fb07e5cf47d36da60b65279dbce14dc474701",
+      "built_sha256": "afb4212400c48814347293257a80d8d876155455a1e93d008be79ef8c62435e3",
       "byte_identical": true,
-      "embedded_bytes": 107002,
-      "embedded_sha256": "bb19ebd7d4e9317d5c056570e92fb07e5cf47d36da60b65279dbce14dc474701",
+      "embedded_bytes": 107229,
+      "embedded_sha256": "afb4212400c48814347293257a80d8d876155455a1e93d008be79ef8c62435e3",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7782620,
-      "built_name": "chunk-aq22k2b8.js",
-      "built_sha256": "0cdbf5c257564c60bc0308b43c1abaa80d4a3c70721ee618dacdb0826ddf8177",
+      "built_bytes": 7782867,
+      "built_name": "chunk-rwf1vqk9.js",
+      "built_sha256": "fd1db43a18e84e39175764731dfb8b50a860097cc8cdd115527737dfb8c6c64c",
       "byte_identical": true,
-      "embedded_bytes": 7782620,
-      "embedded_sha256": "0cdbf5c257564c60bc0308b43c1abaa80d4a3c70721ee618dacdb0826ddf8177",
+      "embedded_bytes": 7782867,
+      "embedded_sha256": "fd1db43a18e84e39175764731dfb8b50a860097cc8cdd115527737dfb8c6c64c",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 406365,
+      "oracle_ref_delta_bytes": 406612,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
       "built_bytes": 494823,
-      "built_name": "chunk-dsnwka6n.css",
-      "built_sha256": "e5b12254a6a2cbe01d38dd694820dd50a4f1894c268b7cfe5b756315b36c9c66",
+      "built_name": "chunk-57aynh5f.css",
+      "built_sha256": "944ca2606005c245f5baa28568282e23223d78568be3754a8dbb2d6dae06ab49",
       "byte_identical": true,
       "embedded_bytes": 494823,
-      "embedded_sha256": "e5b12254a6a2cbe01d38dd694820dd50a4f1894c268b7cfe5b756315b36c9c66",
+      "embedded_sha256": "944ca2606005c245f5baa28568282e23223d78568be3754a8dbb2d6dae06ab49",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1757,9 +1757,14 @@
       "bytes": 1732,
       "file": "0146-fix-web-declara-las-solicitudes-superadas-en-el-journal-HDB-329.patch",
       "sha256": "5ebd793b7435b03e5857867692077d920a1c1813fa4cc4c7cef28af385987ac2"
+    },
+    {
+      "bytes": 2295,
+      "file": "0147-fix-web-mueve-la-linea-del-journal-al-estado-vacio-del-registro-HDB-329.patch",
+      "sha256": "7833557de1389946ff837a64890ea1a4fceaf5961e827153a50833239420542c"
     }
   ],
-  "patches_count": 146,
+  "patches_count": 147,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

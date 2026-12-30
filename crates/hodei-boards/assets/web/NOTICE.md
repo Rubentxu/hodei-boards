@@ -1432,10 +1432,14 @@ registro, parche `0143`; iconos del prototipo, píldora
 corta en móvil y padding de selectores, parche `0144`; y
 selectores a 13px/550 del prototipo, parche `0145`) y a 146
 con el corrector de HDB-329 (parche `0146`: línea honesta
-bajo «Registro de entregas» que declara que las solicitudes
-de revisiones anteriores ya entregadas permanecen en el
-journal y se consultan por CLI con su requestId, visible en
-cada tarjeta del registro).
+que declara que las solicitudes de revisiones anteriores ya
+entregadas permanecen en el journal y se consultan por CLI
+con su requestId, visible en cada tarjeta del registro), y a
+147 con el segundo ajuste del corrector (parche `0147`: la
+línea vive en el estado vacío del registro —dentro de la
+caja— y bajo «Registro de entregas» solo cuando hay
+solicitudes, para no desplazar la caja vacía medida en la
+evidencia R9-22).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

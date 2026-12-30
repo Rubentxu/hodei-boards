@@ -1,0 +1,53 @@
+From fde9167107bc3d3ccce09dd177538e2ef5571040 Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 23:25:59 +0100
+Subject: [PATCH] fix(web): mueve la linea del journal al estado vacio del
+ registro (HDB-329)
+
+---
+ src/web/components/StudioExecutions.tsx | 11 ++++++++---
+ src/web/styles/studio-executions.css    |  2 +-
+ 2 files changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/components/StudioExecutions.tsx b/src/web/components/StudioExecutions.tsx
+index d63592b..eda0344 100644
+--- a/src/web/components/StudioExecutions.tsx
++++ b/src/web/components/StudioExecutions.tsx
+@@ -583,13 +583,18 @@ export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
+ 				)}
+ 
+ 				<h2 className="studio-executions-register">Registro de entregas</h2>
+-				<p className="studio-executions-register-note" data-testid="studio-executions-register-note">
+-					Las solicitudes de revisiones anteriores ya entregadas permanecen en el journal; consúltalas por CLI con su requestId.
+-				</p>
++				{executions.length > 0 && (
++					<p className="studio-executions-register-note" data-testid="studio-executions-register-note">
++						Las solicitudes de revisiones anteriores ya entregadas permanecen en el journal; consúltalas por CLI con su requestId.
++					</p>
++				)}
+ 				{loading && <p className="studio-executions-muted">Cargando ejecuciones…</p>}
+ 				{!loading && !loadError && executions.length === 0 && (
+ 					<div className="studio-box studio-executions-empty" data-testid="studio-executions-empty">
+ 						Sin solicitudes. Elige un criterio y emite la primera.
++						<p className="studio-executions-register-note" data-testid="studio-executions-register-note">
++							Las solicitudes de revisiones anteriores ya entregadas permanecen en el journal; consúltalas por CLI con su requestId.
++						</p>
+ 					</div>
+ 				)}
+ 				{executions.map(renderEntry)}
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index 94f54dd..fcf089d 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -82,7 +82,7 @@
+ }
+ 
+ .studio-executions-register-note {
+-	margin: 2px 0 0;
++	margin: 6px 0 0;
+ 	font-size: 12px;
+ 	line-height: 1.45;
+ 	color: var(--studio-muted);
+-- 
+2.56.1
+
