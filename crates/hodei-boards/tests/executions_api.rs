@@ -6,18 +6,27 @@
 //! honest simulated-provider absence, and task files never
 //! touched by the center.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use hodei_authz::{
+    AccountId, AuthenticationError, Credentials, PrincipalAuthenticator, PrincipalClaims,
+    PrincipalId,
+};
+use hodei_boards::hosted::{HostedAuthorizer, HostedGate, PolicyBundleDraft, TrustedScope};
 use hodei_boards::interfaces::local_api::{router as local_router, LocalApiState};
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_core::sha256_hex;
+use hodei_hrn::Hrn;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -322,5 +331,250 @@ async fn restart_reappears_same_identity_and_reconciles_openly() {
     assert!(!verdicts.is_empty() && verdicts.iter().all(|v| v["verdict"] == "duplicate"), "{retried}");
     assert_eq!(retried["projection"]["receipts"].as_array().expect("receipts").len(), 2);
     assert_eq!(retried["projection"]["deliveryAttempts"], json!(3));
+    let _ = fs::remove_dir_all(&root);
+}
+
+// --- Hosted gate focal (corrector de HDB-329) ---------------------
+// In-process oneshot over the gated local router, the same pattern
+// as the hosted suite (task_changes_hosted): with
+// HODEI_BOARDS_HOSTED_MODE=1 the local binary does not even start
+// (fail-closed at startup), so this coverage is in-process only and
+// claims no executed HTTP coverage.
+
+struct GateAuthenticator;
+
+fn gate_claims_for(account: &str, kind: &str, name: &str) -> PrincipalClaims {
+    PrincipalClaims::new(
+        PrincipalId::new(format!("hrn:hodei:iam:global:{account}:{kind}/{name}"))
+            .expect("subject"),
+        AccountId::new(account).expect("account"),
+    )
+    .with_attributes(BTreeMap::new())
+}
+
+#[async_trait]
+impl PrincipalAuthenticator for GateAuthenticator {
+    async fn authenticate(
+        &self,
+        credentials: &Credentials,
+    ) -> Result<PrincipalClaims, AuthenticationError> {
+        let token = match credentials {
+            Credentials::Bearer(token) => token.as_str(),
+            _ => return Err(AuthenticationError::MissingCredentials),
+        };
+        match token {
+            "alice" => Ok(gate_claims_for("acme", "User", "alice")),
+            "carol" => Ok(gate_claims_for("other", "User", "carol")),
+            _ => Err(AuthenticationError::InvalidCredentials),
+        }
+    }
+}
+
+const GATE_POLICY: &str = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+"#;
+
+fn gate_for_executions() -> Arc<HostedGate> {
+    let bundle = PolicyBundleDraft::new("rev1", None, GATE_POLICY)
+        .publish()
+        .expect("valid bundle");
+    let source = Hrn::new(
+        "hodei",
+        "boards",
+        "global",
+        "acme",
+        "BacklogSource",
+        "src-main",
+    )
+    .expect("source hrn");
+    let scope = TrustedScope::new("acme", None, source).expect("trusted scope");
+    Arc::new(HostedGate::new(
+        Arc::new(GateAuthenticator),
+        Arc::new(HostedAuthorizer::new(bundle)),
+        scope,
+    ))
+}
+
+fn journal_snapshot(root: &Path) -> BTreeMap<String, String> {
+    fn walk(dir: &Path, base: &Path, out: &mut BTreeMap<String, String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, base, out);
+            } else if let Ok(bytes) = fs::read(&path) {
+                out.insert(
+                    path.strip_prefix(base)
+                        .expect("under root")
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                    sha256_hex(&bytes),
+                );
+            }
+        }
+    }
+    let base = root.join(".hodei-boards");
+    let mut out = BTreeMap::new();
+    walk(&base, root, &mut out);
+    out
+}
+
+async fn call_with_token(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value, String) {
+    let payload = body
+        .map(|value| Body::from(value.to_string()))
+        .unwrap_or_else(Body::empty);
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", "127.0.0.1:6420")
+        .header("content-type", "application/json");
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    let response = app
+        .clone()
+        .oneshot(builder.body(payload).expect("request"))
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let raw = String::from_utf8_lossy(&bytes).into_owned();
+    let doc = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, doc, raw)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hosted_gate_uniform_404_and_journal_untouched() {
+    let root = unique_project("hosted-gate");
+    let _ = write_task(&root, "TASK-1", "Alpha");
+
+    // Seed a real journal entry through the local (ungated) profile.
+    let local = local_router(state_for(&root));
+    let (status, issued) = call(
+        &local,
+        "POST",
+        "/api/executions/issue",
+        Some(json!({ "taskId": "TASK-1", "criterionIndex": 1, "actor": "alice" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let request_id = issued["request"]["requestId"]
+        .as_str()
+        .expect("requestId")
+        .to_string();
+
+    // Same project, hosted gate composed: in-process oneshot only.
+    let project = ProjectContext::open(&root).expect("project");
+    let gated_state =
+        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+            .with_hosted_gate(gate_for_executions());
+    let gated = local_router(gated_state);
+
+    let before = journal_snapshot(&root);
+    assert!(!before.is_empty(), "seed journal must exist: {before:?}");
+
+    let routes: Vec<(&str, String, Option<Value>)> = vec![
+        ("GET", "/api/executions".to_string(), None),
+        (
+            "GET",
+            format!("/api/executions/{request_id}?taskId=TASK-1"),
+            None,
+        ),
+        (
+            "POST",
+            "/api/executions/issue".to_string(),
+            Some(json!({ "taskId": "TASK-1", "criterionIndex": 1, "actor": "alice" })),
+        ),
+        (
+            "POST",
+            "/api/executions/deliver".to_string(),
+            Some(json!({ "taskId": "TASK-1", "requestId": request_id })),
+        ),
+        (
+            "POST",
+            "/api/executions/reconcile".to_string(),
+            Some(json!({ "taskId": "TASK-1", "requestId": request_id })),
+        ),
+    ];
+
+    // Exact gate behaviour, measured in-process: without
+    // credentials the gate authentication middleware rejects with
+    // 401 before any handler runs. With an authenticated principal
+    // every executions route answers the same uniform 404 (another
+    // tenant without any permit is stopped at the gate middleware;
+    // a principal holding read and write permits reaches the
+    // handler gate, which answers the JSON uniform not-found
+    // without exposing the local journal center). No path mutates
+    // the journal.
+    let mut no_context_body: Option<String> = None;
+    for (method, uri, body) in &routes {
+        let (status, doc, raw) = call_with_token(&gated, method, uri, None, body.clone()).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "{method} {uri} sin contexto: {doc} raw={raw:?}"
+        );
+        if let Some(seen) = &no_context_body {
+            assert_eq!(&raw, seen, "{method} {uri} sin contexto body must be uniform");
+        } else {
+            no_context_body = Some(raw);
+        }
+    }
+    eprintln!(
+        "HOSTED-GATE token=none status=401 routes={} uniform_body={:?}",
+        routes.len(),
+        no_context_body.expect("routes non-empty")
+    );
+    for token in ["carol", "alice"] {
+        let mut uniform_body: Option<String> = None;
+        for (method, uri, body) in &routes {
+            let (status, doc, raw) =
+                call_with_token(&gated, method, uri, Some(token), body.clone()).await;
+            assert_eq!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{method} {uri} token={token}: {doc} raw={raw:?}"
+            );
+            // carol (no permit anywhere) is stopped by the gate
+            // middleware with its plain uniform body; alice (read
+            // and write permits) reaches the handler gate, which
+            // answers the JSON uniform not-found.
+            if token == "carol" {
+                assert_eq!(raw, "Not Found", "{method} {uri} token=carol: raw={raw:?}");
+            } else {
+                assert_eq!(
+                    doc.get("error"),
+                    Some(&json!("Task not found")),
+                    "{method} {uri} token=alice: doc={doc} raw={raw:?}"
+                );
+            }
+            if let Some(seen) = &uniform_body {
+                assert_eq!(&raw, seen, "{method} {uri} token={token} body must be uniform");
+            } else {
+                uniform_body = Some(raw);
+            }
+        }
+        eprintln!(
+            "HOSTED-GATE token={token} status=404 routes={} uniform_body={:?}",
+            routes.len(),
+            uniform_body.expect("routes non-empty")
+        );
+    }
+
+    let after = journal_snapshot(&root);
+    assert_eq!(before, after, "hosted gate must not mutate the journal");
     let _ = fs::remove_dir_all(&root);
 }
