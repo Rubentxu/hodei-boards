@@ -1,0 +1,223 @@
+From ea12e7d01b171784e060d20c400d83cd6a5de92b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 05:17:36 +0100
+Subject: [PATCH] feat(web): pestana Ejecucion con DoD plan notas y resumen en
+ la ficha (HDB-317)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 116 +++++++++++++++++++++++--
+ src/web/components/TaskDetails.tsx     |  17 ++++
+ 2 files changed, 128 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 3d06fe3..c40ced4 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -4,10 +4,12 @@ import type { AcceptanceCriterion } from "../../types";
+ /**
+  * Studio task sheet (HDB-314 / R9-07): the wide right panel over the
+  * collection surface. It only draws: TaskDetails owns the form state, the
+- * writes and the conflict handling. The Detalle tab is the delivered form;
+- * Ejecución, Conversación and Expediente are reserved slots naming the
+- * task that builds them, and Relaciones reserves dependencies, documents
+- * and attachments while delivering subtask creation.
++ * writes and the conflict handling. The Detalle tab is the delivered form,
++ * Ejecución edits the definition of done, the implementation plan, the
++ * execution notes and the final summary over the same form state, and
++ * Conversación and Expediente are reserved slots naming the task that
++ * builds them; Relaciones reserves dependencies, documents and
++ * attachments while delivering subtask creation.
+  */
+ 
+ export interface StudioTaskOption {
+@@ -40,6 +42,10 @@ export interface StudioTaskPanelProps {
+ 	blockerNote: string | null;
+ 	description: string;
+ 	criteria: AcceptanceCriterion[];
++	definitionOfDone: AcceptanceCriterion[];
++	plan: string;
++	notes: string;
++	finalSummary: string;
+ 	onTitleChange: (value: string) => void;
+ 	onStatusChange: (value: string) => void;
+ 	onAssigneeChange: (value: string) => void;
+@@ -49,6 +55,10 @@ export interface StudioTaskPanelProps {
+ 	onLabelsChange: (value: string) => void;
+ 	onDescriptionChange: (value: string) => void;
+ 	onCriteriaChange: (criteria: AcceptanceCriterion[]) => void;
++	onDefinitionOfDoneChange: (items: AcceptanceCriterion[]) => void;
++	onPlanChange: (value: string) => void;
++	onNotesChange: (value: string) => void;
++	onFinalSummaryChange: (value: string) => void;
+ 	subtasksEnabled: boolean;
+ 	subtasks: Array<{ id: string; title: string }>;
+ 	childTitle: string;
+@@ -173,11 +183,16 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 	}, [props.onClose, props.onSave]);
+ 
+ 	const criteriaDone = props.criteria.filter((c) => c.checked).length;
++	const dodDone = props.definitionOfDone.filter((c) => c.checked).length;
+ 
+ 	const updateCriterion = (index: number, patch: Partial<AcceptanceCriterion>) => {
+ 		props.onCriteriaChange(props.criteria.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+ 	};
+ 
++	const updateDodItem = (index: number, patch: Partial<AcceptanceCriterion>) => {
++		props.onDefinitionOfDoneChange(props.definitionOfDone.map((c, i) => (i === index ? { ...c, ...patch } : c)));
++	};
++
+ 	const detalle = (
+ 		<div className="studio-task-stack">
+ 			<div className="studio-task-cols">
+@@ -335,6 +350,97 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		</div>
+ 	);
+ 
++	const ejecucion = (
++		<div className="studio-task-stack">
++			<div className="studio-task-list">
++				<div className="studio-task-criteria-head">
++					<strong>Definición de terminado</strong>
++					<span className="studio-task-pill" data-testid="studio-dod-count">
++						{dodDone}/{props.definitionOfDone.length}
++					</span>
++				</div>
++				{props.definitionOfDone.map((item, i) => (
++					<div className="studio-task-criteria-row" key={item.index}>
++						<input
++							type="checkbox"
++							data-testid={`studio-dod-check-${i}`}
++							aria-label={`Completar definición de terminado ${i + 1}`}
++							checked={item.checked}
++							disabled={props.readOnly}
++							onChange={(e) => updateDodItem(i, { checked: e.target.checked })}
++						/>
++						<input
++							data-testid={`studio-dod-input-${i}`}
++							aria-label={`Definición de terminado ${i + 1}`}
++							value={item.text}
++							disabled={props.readOnly}
++							onChange={(e) => updateDodItem(i, { text: e.target.value })}
++						/>
++						<button
++							type="button"
++							className="studio-task-flat"
++							data-testid={`studio-dod-remove-${i}`}
++							aria-label={`Quitar elemento de definición de terminado ${i + 1}`}
++							disabled={props.readOnly}
++							onClick={() => props.onDefinitionOfDoneChange(props.definitionOfDone.filter((_, j) => j !== i))}
++						>
++							<XIcon />
++						</button>
++					</div>
++				))}
++				{!props.readOnly && (
++					<button
++						type="button"
++						className="studio-task-flat"
++						data-testid="studio-dod-add"
++						onClick={() =>
++							props.onDefinitionOfDoneChange([
++								...props.definitionOfDone,
++								{ index: props.definitionOfDone.length + 1, text: "", checked: false },
++							])
++						}
++					>
++						<PlusIcon />
++						Añadir criterio
++					</button>
++				)}
++			</div>
++			<label className="studio-task-field">
++				Plan de implementación
++				<textarea
++					rows={4}
++					data-testid="studio-task-plan"
++					aria-label="Plan de implementación"
++					value={props.plan}
++					disabled={props.readOnly}
++					onChange={(e) => props.onPlanChange(e.target.value)}
++				/>
++			</label>
++			<label className="studio-task-field">
++				Notas de ejecución
++				<textarea
++					rows={4}
++					data-testid="studio-task-notes"
++					aria-label="Notas de ejecución"
++					value={props.notes}
++					disabled={props.readOnly}
++					onChange={(e) => props.onNotesChange(e.target.value)}
++				/>
++			</label>
++			<label className="studio-task-field">
++				Resumen final
++				<textarea
++					rows={4}
++					data-testid="studio-task-summary"
++					aria-label="Resumen final"
++					value={props.finalSummary}
++					disabled={props.readOnly}
++					onChange={(e) => props.onFinalSummaryChange(e.target.value)}
++				/>
++			</label>
++		</div>
++	);
++
+ 	const relaciones = (
+ 		<div className="studio-task-stack">
+ 			{props.subtasksEnabled && (
+@@ -378,7 +484,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 
+ 	const bodies = [
+ 		detalle,
+-		slot("studio-slot-ejecucion", "La definición de terminado, el plan y las notas de ejecución llegan con R9-08. Este espacio queda reservado en el marco de la ficha."),
++		ejecucion,
+ 		relaciones,
+ 		slot("studio-slot-conversacion", "Las preguntas, las decisiones y los comentarios llegan con R9-10. Este espacio queda reservado en el marco de la ficha."),
+ 		slot("studio-slot-expediente", "Las pruebas, los archivos y las referencias reunidas llegan con R9-11. Este espacio queda reservado en el marco de la ficha."),
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index d4328a2..b23545b 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -1148,6 +1148,15 @@ export default function TaskDetails({
+       });
+       return;
+     }
++    const emptyDodIndex = definitionOfDone.findIndex((c) => !c.text.trim());
++    if (emptyDodIndex >= 0) {
++      setStudioTab(1);
++      setError("Completa o elimina el elemento de definición de terminado vacío.");
++      window.requestAnimationFrame(() => {
++        document.querySelector<HTMLElement>(`[data-testid="studio-dod-input-${emptyDodIndex}"]`)?.focus();
++      });
++      return;
++    }
+     const ok = await handleSave(statusOverride);
+     if (!ok) return;
+     if (!isCreateMode && task && studioChildTitle.trim()) {
+@@ -2141,6 +2150,10 @@ export default function TaskDetails({
+           blockerNote={blockerNote}
+           description={description}
+           criteria={criteria}
++          definitionOfDone={definitionOfDone}
++          plan={plan}
++          notes={notes}
++          finalSummary={finalSummary}
+           onTitleChange={(value) => { studioTouchedRef.current = true; setTitle(value); }}
+           onStatusChange={(value) => { studioTouchedRef.current = true; setStatus(value); }}
+           onAssigneeChange={(name) => { studioTouchedRef.current = true; setAssignee(name ? [name] : []); }}
+@@ -2154,6 +2167,10 @@ export default function TaskDetails({
+           }}
+           onDescriptionChange={(value) => { studioTouchedRef.current = true; setDescription(value); }}
+           onCriteriaChange={(items) => { studioTouchedRef.current = true; setCriteria(items.map((c, i) => ({ ...c, index: i + 1 }))); }}
++          onDefinitionOfDoneChange={(items) => { studioTouchedRef.current = true; setDefinitionOfDone(items.map((c, i) => ({ ...c, index: i + 1 }))); }}
++          onPlanChange={(value) => { studioTouchedRef.current = true; setPlan(value); }}
++          onNotesChange={(value) => { studioTouchedRef.current = true; setNotes(value); }}
++          onFinalSummaryChange={(value) => { studioTouchedRef.current = true; setFinalSummary(value); }}
+           subtasksEnabled={!isCreateMode && Boolean(task)}
+           subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
+           childTitle={studioChildTitle}
+-- 
+2.56.1
+

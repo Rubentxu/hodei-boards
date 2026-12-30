@@ -1,0 +1,7309 @@
+{
+  "tarea": "HDB-317",
+  "alcance": "R9-08 pestana Ejecucion de la ficha Studio (definicion de terminado, plan, notas y resumen editables sobre el mismo motor de guardado de HDB-314)",
+  "metodo": {
+    "regions": "sheet crop x=[W-980,W) desktop, x=[0,W) mobile, y=[0,H) with the Ejecucion tab active (rail R9-02, topbar R9-03 and collection R9-04 excluded)",
+    "bands": "cabecera/titulo/pestanas/dod/plan/notas/resumen/pie cut at DOM landmarks measured on the locally rendered prototype",
+    "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
+    "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
+    "journeys": "real mouse/keyboard travel in Playwright; every write re-read on disk (task file sha256 + raw text), by CLI (task view --json field by field) and MCP (task_view over stdio); empty-DoD negative proves nothing is written; 409 conflict proved against a CLI parallel edit"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "5f952873f233ca7ffbd1f09719d395f1bef9149f8da80fd6f6c9359a2ee184aa"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "ace705aaad879d584b8980b9f58c531c652d2c80fb749dc1d870dc923fd9f225",
+    "size_bytes": 37568472,
+    "version_line": "hodei-boards 0.1.0 (revision 7d561fb6eb3e-dirty, profile release)",
+    "build_once_receipt": "NOT_FOUND"
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "e9cc30b2af37aa80cefbe6eb73408293971a6fb1f24db0d9088dbc4046103919",
+      "chunk-sv6qq5ky.js": "bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66",
+      "chunk-t03whq8k.css": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "b0efd7f6defceaf4fc7e7fc14e81503833617486856b0c3415b8018680ad98fb",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true
+  },
+  "visual": {
+    "landmarks_prototype": {
+      "ejecucion-1440": {
+        "panel": {
+          "x": 460,
+          "y": 0,
+          "w": 980,
+          "h": 900
+        },
+        "head": {
+          "x": 460,
+          "y": 0,
+          "w": 980,
+          "h": 67.84375
+        },
+        "title": {
+          "x": 480,
+          "y": 113.6875,
+          "w": 940,
+          "h": 45.546875
+        },
+        "meta": {
+          "x": 480,
+          "y": 168.234375,
+          "w": 940,
+          "h": 36.84375
+        },
+        "meta_pill": {
+          "x": 480,
+          "y": 175.140625,
+          "w": 69,
+          "h": 23.015625
+        },
+        "tabs": {
+          "x": 480,
+          "y": 219.078125,
+          "w": 940,
+          "h": 47.84375
+        },
+        "tab_ejecucion": {
+          "x": 547,
+          "y": 224.078125,
+          "w": 82,
+          "h": 36.84375
+        },
+        "dod_head": {
+          "x": 480,
+          "y": 280.921875,
+          "w": 940,
+          "h": 23.015625
+        },
+        "dod_rows": [
+          {
+            "x": 480,
+            "y": 312.9375,
+            "w": 940,
+            "h": 38.71875
+          },
+          {
+            "x": 480,
+            "y": 360.65625,
+            "w": 940,
+            "h": 38.71875
+          }
+        ],
+        "plan": {
+          "x": 480,
+          "y": 485.0625,
+          "w": 940,
+          "h": 102
+        },
+        "plan_label": {
+          "x": 480,
+          "y": 459.21875,
+          "w": 940,
+          "h": 127.84375
+        },
+        "notes": {
+          "x": 480,
+          "y": 626.90625,
+          "w": 940,
+          "h": 102
+        },
+        "notes_label": {
+          "x": 480,
+          "y": 601.0625,
+          "w": 940,
+          "h": 127.84375
+        },
+        "summary": {
+          "x": 480,
+          "y": 768.75,
+          "w": 940,
+          "h": 81
+        },
+        "summary_label": {
+          "x": 480,
+          "y": 742.90625,
+          "w": 940,
+          "h": 106.84375
+        },
+        "archivos": {
+          "x": 480,
+          "y": 889.59375,
+          "w": 940,
+          "h": 60
+        },
+        "archivos_label": {
+          "x": 480,
+          "y": 863.75,
+          "w": 940,
+          "h": 85.84375
+        },
+        "foot": {
+          "x": 480,
+          "y": 838.15625,
+          "w": 940,
+          "h": 61.84375
+        },
+        "save": {
+          "x": 1265,
+          "y": 851.15625,
+          "w": 155,
+          "h": 36.84375
+        },
+        "discard": {
+          "x": 480,
+          "y": 851.15625,
+          "w": 85,
+          "h": 36.84375
+        }
+      },
+      "ejecucion-1280": {
+        "panel": {
+          "x": 300,
+          "y": 0,
+          "w": 980,
+          "h": 720
+        },
+        "head": {
+          "x": 300,
+          "y": 0,
+          "w": 980,
+          "h": 67.84375
+        },
+        "title": {
+          "x": 320,
+          "y": 113.6875,
+          "w": 940,
+          "h": 45.546875
+        },
+        "meta": {
+          "x": 320,
+          "y": 168.234375,
+          "w": 940,
+          "h": 36.84375
+        },
+        "meta_pill": {
+          "x": 320,
+          "y": 175.140625,
+          "w": 69,
+          "h": 23.015625
+        },
+        "tabs": {
+          "x": 320,
+          "y": 219.078125,
+          "w": 940,
+          "h": 47.84375
+        },
+        "tab_ejecucion": {
+          "x": 387,
+          "y": 224.078125,
+          "w": 82,
+          "h": 36.84375
+        },
+        "dod_head": {
+          "x": 320,
+          "y": 280.921875,
+          "w": 940,
+          "h": 23.015625
+        },
+        "dod_rows": [
+          {
+            "x": 320,
+            "y": 312.9375,
+            "w": 940,
+            "h": 38.71875
+          },
+          {
+            "x": 320,
+            "y": 360.65625,
+            "w": 940,
+            "h": 38.71875
+          }
+        ],
+        "plan": {
+          "x": 320,
+          "y": 485.0625,
+          "w": 940,
+          "h": 102
+        },
+        "plan_label": {
+          "x": 320,
+          "y": 459.21875,
+          "w": 940,
+          "h": 127.84375
+        },
+        "notes": {
+          "x": 320,
+          "y": 626.90625,
+          "w": 940,
+          "h": 102
+        },
+        "notes_label": {
+          "x": 320,
+          "y": 601.0625,
+          "w": 940,
+          "h": 127.84375
+        },
+        "summary": {
+          "x": 320,
+          "y": 768.75,
+          "w": 940,
+          "h": 81
+        },
+        "summary_label": {
+          "x": 320,
+          "y": 742.90625,
+          "w": 940,
+          "h": 106.84375
+        },
+        "archivos": {
+          "x": 320,
+          "y": 889.59375,
+          "w": 940,
+          "h": 60
+        },
+        "archivos_label": {
+          "x": 320,
+          "y": 863.75,
+          "w": 940,
+          "h": 85.84375
+        },
+        "foot": {
+          "x": 320,
+          "y": 658.15625,
+          "w": 940,
+          "h": 61.84375
+        },
+        "save": {
+          "x": 1105,
+          "y": 671.15625,
+          "w": 155,
+          "h": 36.84375
+        },
+        "discard": {
+          "x": 320,
+          "y": 671.15625,
+          "w": 85,
+          "h": 36.84375
+        }
+      },
+      "ejecucion-390": {
+        "panel": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 844
+        },
+        "head": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 61.84375
+        },
+        "title": {
+          "x": 14,
+          "y": 101.6875,
+          "w": 362,
+          "h": 45.546875
+        },
+        "meta": {
+          "x": 14,
+          "y": 156.234375,
+          "w": 362,
+          "h": 67.859375
+        },
+        "meta_pill": {
+          "x": 14,
+          "y": 156.234375,
+          "w": 69,
+          "h": 23.015625
+        },
+        "tabs": {
+          "x": 14,
+          "y": 238.09375,
+          "w": 362,
+          "h": 88.6875
+        },
+        "tab_ejecucion": {
+          "x": 81,
+          "y": 243.09375,
+          "w": 82,
+          "h": 36.84375
+        },
+        "dod_head": {
+          "x": 14,
+          "y": 340.78125,
+          "w": 362,
+          "h": 23.015625
+        },
+        "dod_rows": [
+          {
+            "x": 14,
+            "y": 372.796875,
+            "w": 362,
+            "h": 38.71875
+          },
+          {
+            "x": 14,
+            "y": 420.515625,
+            "w": 362,
+            "h": 38.71875
+          }
+        ],
+        "plan": {
+          "x": 14,
+          "y": 544.921875,
+          "w": 362,
+          "h": 102
+        },
+        "plan_label": {
+          "x": 14,
+          "y": 519.078125,
+          "w": 362,
+          "h": 127.84375
+        },
+        "notes": {
+          "x": 14,
+          "y": 686.765625,
+          "w": 362,
+          "h": 102
+        },
+        "notes_label": {
+          "x": 14,
+          "y": 660.921875,
+          "w": 362,
+          "h": 127.84375
+        },
+        "summary": {
+          "x": 14,
+          "y": 828.609375,
+          "w": 362,
+          "h": 81
+        },
+        "summary_label": {
+          "x": 14,
+          "y": 802.765625,
+          "w": 362,
+          "h": 106.84375
+        },
+        "archivos": {
+          "x": 14,
+          "y": 949.453125,
+          "w": 362,
+          "h": 60
+        },
+        "archivos_label": {
+          "x": 14,
+          "y": 923.609375,
+          "w": 362,
+          "h": 85.84375
+        },
+        "foot": {
+          "x": 14,
+          "y": 1023.453125,
+          "w": 362,
+          "h": 106.6875
+        },
+        "save": {
+          "x": 221,
+          "y": 1081.296875,
+          "w": 155,
+          "h": 36.84375
+        },
+        "discard": {
+          "x": 14,
+          "y": 1036.453125,
+          "w": 85,
+          "h": 36.84375
+        }
+      }
+    },
+    "same_rasterizer_kit_vs_local": {
+      "ejecucion-1440": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 882000
+      },
+      "ejecucion-1280": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 705600
+      },
+      "ejecucion-390": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 329160
+      }
+    },
+    "font_isolation": {
+      "prototype_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084
+      },
+      "served_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084,
+        "css_asset": "chunk-t03whq8k.css",
+        "css_sha256": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b"
+      },
+      "prototype_styles_ejecucion_1440": {
+        "title_input": {
+          "rect": {
+            "x": 480,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "630",
+          "lineHeight": "27.55px",
+          "letterSpacing": "-0.4px",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": ""
+        },
+        "plan": {
+          "rect": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Abrir dos proyectos homónimos y comparar sus cla"
+        },
+        "notes": {
+          "rect": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Abrir dos proyectos homónimos y comparar sus cla"
+        },
+        "summary": {
+          "rect": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Abrir dos proyectos homónimos y comparar sus cla"
+        },
+        "tab_on": {
+          "rect": {
+            "x": 547,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(80, 68, 201)",
+          "backgroundColor": "rgb(236, 236, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "9px",
+          "paddingLeft": "10px",
+          "text": "Ejecución"
+        },
+        "save_main": {
+          "rect": {
+            "x": 1265,
+            "y": 851.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(86, 70, 215)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Guardar cambios"
+        },
+        "pill": {
+          "rect": {
+            "x": 480,
+            "y": 175.140625,
+            "w": 69,
+            "h": 23.015625
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11.5px",
+          "fontWeight": "580",
+          "lineHeight": "17.02px",
+          "letterSpacing": "normal",
+          "color": "rgb(80, 68, 201)",
+          "backgroundColor": "rgb(236, 236, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "auto",
+          "paddingTop": "3px",
+          "paddingLeft": "7px",
+          "text": "Revisión 1"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      },
+      "candidate_styles_ejecucion_1440": {
+        "title_input": {
+          "rect": {
+            "x": 480,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "19px",
+          "fontWeight": "630",
+          "lineHeight": "27.55px",
+          "letterSpacing": "-0.4px",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": ""
+        },
+        "plan": {
+          "rect": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Abrir dos proyectos homónimos y comparar sus cla"
+        },
+        "notes": {
+          "rect": {
+            "x": 480,
+            "y": 626.90625,
+            "w": 940,
+            "h": 102
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": ""
+        },
+        "summary": {
+          "rect": {
+            "x": 480,
+            "y": 768.75,
+            "w": 940,
+            "h": 81
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "14px",
+          "fontWeight": "420",
+          "lineHeight": "21px",
+          "letterSpacing": "normal",
+          "color": "rgb(23, 34, 57)",
+          "backgroundColor": "rgb(255, 255, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": ""
+        },
+        "tab_on": {
+          "rect": {
+            "x": 547,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(80, 68, 201)",
+          "backgroundColor": "rgb(236, 236, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "9px",
+          "paddingLeft": "10px",
+          "text": "Ejecución"
+        },
+        "save_main": {
+          "rect": {
+            "x": 1265,
+            "y": 851.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "13px",
+          "fontWeight": "550",
+          "lineHeight": "18.85px",
+          "letterSpacing": "normal",
+          "color": "rgb(255, 255, 255)",
+          "backgroundColor": "rgb(86, 70, 215)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "8px",
+          "paddingLeft": "11px",
+          "text": "Guardar cambios"
+        },
+        "pill": {
+          "rect": {
+            "x": 480,
+            "y": 175.140625,
+            "w": 121,
+            "h": 23.015625
+          },
+          "fontFamily": "Inter, Arial, sans-serif",
+          "fontSize": "11.5px",
+          "fontWeight": "580",
+          "lineHeight": "17.02px",
+          "letterSpacing": "normal",
+          "color": "rgb(80, 68, 201)",
+          "backgroundColor": "rgb(236, 236, 255)",
+          "fontFeatureSettings": "normal",
+          "webkitFontSmoothing": "antialiased",
+          "paddingTop": "3px",
+          "paddingLeft": "7px",
+          "text": "Revisión 29860988"
+        },
+        "_fonts": {
+          "faces": [
+            {
+              "family": "Inter",
+              "weight": "normal",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            },
+            {
+              "family": "Geist Mono",
+              "weight": "100 900",
+              "style": "normal",
+              "status": "loaded"
+            }
+          ],
+          "checks": {
+            "13px Inter": true,
+            "550 13px Inter": true,
+            "650 10px Inter": true,
+            "19px Inter": true
+          }
+        }
+      }
+    },
+    "run1": [
+      {
+        "state": "ejecucion",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/ejecucion-1440.png",
+        "candidate": "/tmp/hdb317-work/runs/run1/ejecucion-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.165,
+        "pixels_over": 1459,
+        "region_pixels": 882000,
+        "region_box": [
+          460,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 68,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 68,
+            "y1": 219,
+            "pct_over_threshold": 0.985,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 219,
+            "y1": 281,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 281,
+            "y1": 459,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 459,
+            "y1": 601,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 601,
+            "y1": 743,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resumen": {
+            "y0": 743,
+            "y1": 838,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 838,
+            "y1": 900,
+            "pct_over_threshold": 0.003,
+            "pixels_over": 2
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 460,
+                    "y": 0,
+                    "w": 980,
+                    "h": 67.84375
+                  },
+                  "pixel_box": [
+                    460,
+                    0,
+                    1440,
+                    68
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 460,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 113.6875,
+                    "w": 940,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    480,
+                    114,
+                    1420,
+                    159
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 168.234375,
+                    "w": 940,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    168,
+                    1420,
+                    205
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 219.078125,
+                    "w": 940,
+                    "h": 47.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    219,
+                    1420,
+                    267
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 280.921875,
+                    "w": 940,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    480,
+                    281,
+                    1420,
+                    304
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 312.9375,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    480,
+                    313,
+                    1420,
+                    352
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 360.65625,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    480,
+                    361,
+                    1420,
+                    399
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                {
+                  "x": 480,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                {
+                  "x": 480,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 459.21875,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    459,
+                    1420,
+                    587
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 485.0625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    480,
+                    485,
+                    1420,
+                    587
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 480,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 601.0625,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    601,
+                    1420,
+                    729
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 626.90625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    480,
+                    627,
+                    1420,
+                    729
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 480,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 742.90625,
+                    "w": 940,
+                    "h": 106.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    743,
+                    1420,
+                    850
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 768.75,
+                    "w": 940,
+                    "h": 81
+                  },
+                  "pixel_box": [
+                    480,
+                    769,
+                    1420,
+                    850
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                {
+                  "x": 480,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 863.75,
+                    "w": 940,
+                    "h": 85.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    864,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 2
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 889.59375,
+                    "w": 940,
+                    "h": 60
+                  },
+                  "pixel_box": [
+                    480,
+                    890,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                {
+                  "x": 480,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 2
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 838.15625,
+                    "w": 940,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    838,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 838.15625,
+                  "w": 940,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1459,
+          "region_pixels_over": 1459,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            537,
+            181,
+            832,
+            867
+          ],
+          "pixels": 1459
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              483.0,
+              186.6484375
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              550.0,
+              242.5
+            ]
+          },
+          "save_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1271.0,
+              869.578125
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1350.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 460,
+            "y": 0,
+            "w": 980,
+            "h": 900
+          },
+          "head": {
+            "x": 460,
+            "y": 0,
+            "w": 980,
+            "h": 67.84375
+          },
+          "title": {
+            "x": 480,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 480,
+            "y": 168.234375,
+            "w": 940,
+            "h": 36.84375
+          },
+          "meta_pill": {
+            "x": 480,
+            "y": 175.140625,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 480,
+            "y": 219.078125,
+            "w": 940,
+            "h": 47.84375
+          },
+          "tab_ejecucion": {
+            "x": 547,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 480,
+            "y": 280.921875,
+            "w": 940,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 480,
+              "y": 312.9375,
+              "w": 940,
+              "h": 38.71875
+            },
+            {
+              "x": 480,
+              "y": 360.65625,
+              "w": 940,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 480,
+            "y": 459.21875,
+            "w": 940,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 480,
+            "y": 626.90625,
+            "w": 940,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 480,
+            "y": 601.0625,
+            "w": 940,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 480,
+            "y": 768.75,
+            "w": 940,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 480,
+            "y": 742.90625,
+            "w": 940,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 480,
+            "y": 889.59375,
+            "w": 940,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 480,
+            "y": 863.75,
+            "w": 940,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 480,
+            "y": 838.15625,
+            "w": 940,
+            "h": 61.84375
+          },
+          "save": {
+            "x": 1265,
+            "y": 851.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 480,
+            "y": 851.15625,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "archivos",
+            "archivos_label"
+          ],
+          "archivos_candidate_present": true
+        }
+      },
+      {
+        "state": "ejecucion",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/ejecucion-1280.png",
+        "candidate": "/tmp/hdb317-work/runs/run1/ejecucion-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.207,
+        "pixels_over": 1459,
+        "region_pixels": 705600,
+        "region_box": [
+          300,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 68,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 68,
+            "y1": 219,
+            "pct_over_threshold": 0.985,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 219,
+            "y1": 281,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 281,
+            "y1": 459,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 459,
+            "y1": 601,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 601,
+            "y1": 743,
+            "pct_over_threshold": 0.002,
+            "pixels_over": 2
+          },
+          "resumen": {
+            "y0": 743,
+            "y1": 658,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 658,
+            "y1": 720,
+            "pct_over_threshold": 0.003,
+            "pixels_over": 2
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 300,
+                    "y": 0,
+                    "w": 980,
+                    "h": 67.84375
+                  },
+                  "pixel_box": [
+                    300,
+                    0,
+                    1280,
+                    68
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 300,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 113.6875,
+                    "w": 940,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    320,
+                    114,
+                    1260,
+                    159
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 168.234375,
+                    "w": 940,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    168,
+                    1260,
+                    205
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 219.078125,
+                    "w": 940,
+                    "h": 47.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    219,
+                    1260,
+                    267
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 280.921875,
+                    "w": 940,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    320,
+                    281,
+                    1260,
+                    304
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 312.9375,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    320,
+                    313,
+                    1260,
+                    352
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 360.65625,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    320,
+                    361,
+                    1260,
+                    399
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                {
+                  "x": 320,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                {
+                  "x": 320,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 459.21875,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    459,
+                    1260,
+                    587
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 485.0625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    320,
+                    485,
+                    1260,
+                    587
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 320,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 601.0625,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    601,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 2
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 626.90625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    320,
+                    627,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 320,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 2
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 742.90625,
+                    "w": 940,
+                    "h": 106.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 768.75,
+                    "w": 940,
+                    "h": 81
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                {
+                  "x": 320,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 863.75,
+                    "w": 940,
+                    "h": 85.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 889.59375,
+                    "w": 940,
+                    "h": 60
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                {
+                  "x": 320,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 0
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 658.15625,
+                    "w": 940,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    658,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 658.15625,
+                  "w": 940,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1459,
+          "region_pixels_over": 1459,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            377,
+            181,
+            672,
+            687
+          ],
+          "pixels": 1459
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              323.0,
+              186.6484375
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              390.0,
+              242.5
+            ]
+          },
+          "save_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1111.0,
+              689.578125
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1190.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 300,
+            "y": 0,
+            "w": 980,
+            "h": 720
+          },
+          "head": {
+            "x": 300,
+            "y": 0,
+            "w": 980,
+            "h": 67.84375
+          },
+          "title": {
+            "x": 320,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 320,
+            "y": 168.234375,
+            "w": 940,
+            "h": 36.84375
+          },
+          "meta_pill": {
+            "x": 320,
+            "y": 175.140625,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 320,
+            "y": 219.078125,
+            "w": 940,
+            "h": 47.84375
+          },
+          "tab_ejecucion": {
+            "x": 387,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 320,
+            "y": 280.921875,
+            "w": 940,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 320,
+              "y": 312.9375,
+              "w": 940,
+              "h": 38.71875
+            },
+            {
+              "x": 320,
+              "y": 360.65625,
+              "w": 940,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 320,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 320,
+            "y": 459.21875,
+            "w": 940,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 320,
+            "y": 626.90625,
+            "w": 940,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 320,
+            "y": 601.0625,
+            "w": 940,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 320,
+            "y": 768.75,
+            "w": 940,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 320,
+            "y": 742.90625,
+            "w": 940,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 320,
+            "y": 889.59375,
+            "w": 940,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 320,
+            "y": 863.75,
+            "w": 940,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 320,
+            "y": 658.15625,
+            "w": 940,
+            "h": 61.84375
+          },
+          "save": {
+            "x": 1105,
+            "y": 671.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 320,
+            "y": 671.15625,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "notes",
+            "notes_label",
+            "summary",
+            "summary_label",
+            "archivos",
+            "archivos_label"
+          ],
+          "archivos_candidate_present": true
+        }
+      },
+      {
+        "state": "ejecucion",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/ejecucion-390.png",
+        "candidate": "/tmp/hdb317-work/runs/run1/ejecucion-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.443,
+        "pixels_over": 1457,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 62,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 62,
+            "y1": 238,
+            "pct_over_threshold": 2.123,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 238,
+            "y1": 341,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 341,
+            "y1": 519,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 519,
+            "y1": 661,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 661,
+            "y1": 803,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resumen": {
+            "y0": 803,
+            "y1": 1023,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 1023,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 390,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    0,
+                    0,
+                    390,
+                    62
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "w": 390,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 101.6875,
+                    "w": 362,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    102,
+                    376,
+                    147
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 101.6875,
+                  "w": 362,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 156.234375,
+                    "w": 362,
+                    "h": 67.859375
+                  },
+                  "pixel_box": [
+                    14,
+                    156,
+                    376,
+                    224
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 156.234375,
+                  "w": 362,
+                  "h": 67.859375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 238.09375,
+                    "w": 362,
+                    "h": 88.6875
+                  },
+                  "pixel_box": [
+                    14,
+                    238,
+                    376,
+                    327
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 238.09375,
+                  "w": 362,
+                  "h": 88.6875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 340.78125,
+                    "w": 362,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    14,
+                    341,
+                    376,
+                    364
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 372.796875,
+                    "w": 362,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    14,
+                    373,
+                    376,
+                    412
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 420.515625,
+                    "w": 362,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    14,
+                    421,
+                    376,
+                    459
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 340.78125,
+                  "w": 362,
+                  "h": 23.015625
+                },
+                {
+                  "x": 14,
+                  "y": 372.796875,
+                  "w": 362,
+                  "h": 38.71875
+                },
+                {
+                  "x": 14,
+                  "y": 420.515625,
+                  "w": 362,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 519.078125,
+                    "w": 362,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    519,
+                    376,
+                    647
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 544.921875,
+                    "w": 362,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    14,
+                    545,
+                    376,
+                    647
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 519.078125,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                {
+                  "x": 14,
+                  "y": 544.921875,
+                  "w": 362,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 660.921875,
+                    "w": 362,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    661,
+                    376,
+                    789
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 686.765625,
+                    "w": 362,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    14,
+                    687,
+                    376,
+                    789
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 660.921875,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                {
+                  "x": 14,
+                  "y": 686.765625,
+                  "w": 362,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 802.765625,
+                    "w": 362,
+                    "h": 106.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    803,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 828.609375,
+                    "w": 362,
+                    "h": 81
+                  },
+                  "pixel_box": [
+                    14,
+                    829,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 802.765625,
+                  "w": 362,
+                  "h": 106.84375
+                },
+                {
+                  "x": 14,
+                  "y": 828.609375,
+                  "w": 362,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 923.609375,
+                    "w": 362,
+                    "h": 85.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 949.453125,
+                    "w": 362,
+                    "h": 60
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 923.609375,
+                  "w": 362,
+                  "h": 85.84375
+                },
+                {
+                  "x": 14,
+                  "y": 949.453125,
+                  "w": 362,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 0
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1023.453125,
+                    "w": 362,
+                    "h": 106.6875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1023.453125,
+                  "w": 362,
+                  "h": 106.6875
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1457,
+          "region_pixels_over": 1457,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            71,
+            162,
+            366,
+            174
+          ],
+          "pixels": 1457
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              17.0,
+              167.7421875
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              84.0,
+              261.515625
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              300.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 844
+          },
+          "head": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 61.84375
+          },
+          "title": {
+            "x": 14,
+            "y": 101.6875,
+            "w": 362,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 14,
+            "y": 156.234375,
+            "w": 362,
+            "h": 67.859375
+          },
+          "meta_pill": {
+            "x": 14,
+            "y": 156.234375,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 14,
+            "y": 238.09375,
+            "w": 362,
+            "h": 88.6875
+          },
+          "tab_ejecucion": {
+            "x": 81,
+            "y": 243.09375,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 14,
+            "y": 340.78125,
+            "w": 362,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 14,
+              "y": 372.796875,
+              "w": 362,
+              "h": 38.71875
+            },
+            {
+              "x": 14,
+              "y": 420.515625,
+              "w": 362,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 14,
+            "y": 544.921875,
+            "w": 362,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 14,
+            "y": 519.078125,
+            "w": 362,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 14,
+            "y": 686.765625,
+            "w": 362,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 14,
+            "y": 660.921875,
+            "w": 362,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 14,
+            "y": 828.609375,
+            "w": 362,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 14,
+            "y": 802.765625,
+            "w": 362,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 14,
+            "y": 949.453125,
+            "w": 362,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 14,
+            "y": 923.609375,
+            "w": 362,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 14,
+            "y": 1023.453125,
+            "w": 362,
+            "h": 106.6875
+          },
+          "save": {
+            "x": 221,
+            "y": 1081.296875,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 14,
+            "y": 1036.453125,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "summary",
+            "summary_label",
+            "archivos",
+            "archivos_label",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "archivos_candidate_present": true
+        }
+      }
+    ],
+    "run2": [
+      {
+        "state": "ejecucion",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/ejecucion-1440.png",
+        "candidate": "/tmp/hdb317-work/runs/run2/ejecucion-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.165,
+        "pixels_over": 1459,
+        "region_pixels": 882000,
+        "region_box": [
+          460,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 68,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 68,
+            "y1": 219,
+            "pct_over_threshold": 0.985,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 219,
+            "y1": 281,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 281,
+            "y1": 459,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 459,
+            "y1": 601,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 601,
+            "y1": 743,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resumen": {
+            "y0": 743,
+            "y1": 838,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 838,
+            "y1": 900,
+            "pct_over_threshold": 0.003,
+            "pixels_over": 2
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 460,
+                    "y": 0,
+                    "w": 980,
+                    "h": 67.84375
+                  },
+                  "pixel_box": [
+                    460,
+                    0,
+                    1440,
+                    68
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 460,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 113.6875,
+                    "w": 940,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    480,
+                    114,
+                    1420,
+                    159
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 168.234375,
+                    "w": 940,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    168,
+                    1420,
+                    205
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 219.078125,
+                    "w": 940,
+                    "h": 47.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    219,
+                    1420,
+                    267
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 280.921875,
+                    "w": 940,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    480,
+                    281,
+                    1420,
+                    304
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 312.9375,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    480,
+                    313,
+                    1420,
+                    352
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 360.65625,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    480,
+                    361,
+                    1420,
+                    399
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                {
+                  "x": 480,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                {
+                  "x": 480,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 459.21875,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    459,
+                    1420,
+                    587
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 485.0625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    480,
+                    485,
+                    1420,
+                    587
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 480,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 601.0625,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    601,
+                    1420,
+                    729
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 626.90625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    480,
+                    627,
+                    1420,
+                    729
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 480,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 742.90625,
+                    "w": 940,
+                    "h": 106.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    743,
+                    1420,
+                    850
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 768.75,
+                    "w": 940,
+                    "h": 81
+                  },
+                  "pixel_box": [
+                    480,
+                    769,
+                    1420,
+                    850
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                {
+                  "x": 480,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 863.75,
+                    "w": 940,
+                    "h": 85.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    864,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 2
+                },
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 889.59375,
+                    "w": 940,
+                    "h": 60
+                  },
+                  "pixel_box": [
+                    480,
+                    890,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                {
+                  "x": 480,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 2
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 480,
+                    "y": 838.15625,
+                    "w": 940,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    480,
+                    838,
+                    1420,
+                    900
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 480,
+                  "y": 838.15625,
+                  "w": 940,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1459,
+          "region_pixels_over": 1459,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            537,
+            181,
+            832,
+            867
+          ],
+          "pixels": 1459
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              483.0,
+              186.6484375
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              550.0,
+              242.5
+            ]
+          },
+          "save_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1271.0,
+              869.578125
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1350.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 460,
+            "y": 0,
+            "w": 980,
+            "h": 900
+          },
+          "head": {
+            "x": 460,
+            "y": 0,
+            "w": 980,
+            "h": 67.84375
+          },
+          "title": {
+            "x": 480,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 480,
+            "y": 168.234375,
+            "w": 940,
+            "h": 36.84375
+          },
+          "meta_pill": {
+            "x": 480,
+            "y": 175.140625,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 480,
+            "y": 219.078125,
+            "w": 940,
+            "h": 47.84375
+          },
+          "tab_ejecucion": {
+            "x": 547,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 480,
+            "y": 280.921875,
+            "w": 940,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 480,
+              "y": 312.9375,
+              "w": 940,
+              "h": 38.71875
+            },
+            {
+              "x": 480,
+              "y": 360.65625,
+              "w": 940,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 480,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 480,
+            "y": 459.21875,
+            "w": 940,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 480,
+            "y": 626.90625,
+            "w": 940,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 480,
+            "y": 601.0625,
+            "w": 940,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 480,
+            "y": 768.75,
+            "w": 940,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 480,
+            "y": 742.90625,
+            "w": 940,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 480,
+            "y": 889.59375,
+            "w": 940,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 480,
+            "y": 863.75,
+            "w": 940,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 480,
+            "y": 838.15625,
+            "w": 940,
+            "h": 61.84375
+          },
+          "save": {
+            "x": 1265,
+            "y": 851.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 480,
+            "y": 851.15625,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "archivos",
+            "archivos_label"
+          ],
+          "archivos_candidate_present": true
+        }
+      },
+      {
+        "state": "ejecucion",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/ejecucion-1280.png",
+        "candidate": "/tmp/hdb317-work/runs/run2/ejecucion-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.207,
+        "pixels_over": 1459,
+        "region_pixels": 705600,
+        "region_box": [
+          300,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 68,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 68,
+            "y1": 219,
+            "pct_over_threshold": 0.985,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 219,
+            "y1": 281,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 281,
+            "y1": 459,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 459,
+            "y1": 601,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 601,
+            "y1": 743,
+            "pct_over_threshold": 0.002,
+            "pixels_over": 2
+          },
+          "resumen": {
+            "y0": 743,
+            "y1": 658,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 658,
+            "y1": 720,
+            "pct_over_threshold": 0.003,
+            "pixels_over": 2
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 300,
+                    "y": 0,
+                    "w": 980,
+                    "h": 67.84375
+                  },
+                  "pixel_box": [
+                    300,
+                    0,
+                    1280,
+                    68
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 300,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 113.6875,
+                    "w": 940,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    320,
+                    114,
+                    1260,
+                    159
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 168.234375,
+                    "w": 940,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    168,
+                    1260,
+                    205
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 219.078125,
+                    "w": 940,
+                    "h": 47.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    219,
+                    1260,
+                    267
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 280.921875,
+                    "w": 940,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    320,
+                    281,
+                    1260,
+                    304
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 312.9375,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    320,
+                    313,
+                    1260,
+                    352
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 360.65625,
+                    "w": 940,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    320,
+                    361,
+                    1260,
+                    399
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                {
+                  "x": 320,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                {
+                  "x": 320,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 459.21875,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    459,
+                    1260,
+                    587
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 485.0625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    320,
+                    485,
+                    1260,
+                    587
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 320,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 601.0625,
+                    "w": 940,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    601,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 2
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 626.90625,
+                    "w": 940,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    320,
+                    627,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                {
+                  "x": 320,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 2
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 742.90625,
+                    "w": 940,
+                    "h": 106.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 768.75,
+                    "w": 940,
+                    "h": 81
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                {
+                  "x": 320,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 863.75,
+                    "w": 940,
+                    "h": 85.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 889.59375,
+                    "w": 940,
+                    "h": 60
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                {
+                  "x": 320,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 0
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 320,
+                    "y": 658.15625,
+                    "w": 940,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    320,
+                    658,
+                    1260,
+                    720
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 320,
+                  "y": 658.15625,
+                  "w": 940,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1459,
+          "region_pixels_over": 1459,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            377,
+            181,
+            672,
+            687
+          ],
+          "pixels": 1459
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              323.0,
+              186.6484375
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              390.0,
+              242.5
+            ]
+          },
+          "save_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1111.0,
+              689.578125
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1190.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 300,
+            "y": 0,
+            "w": 980,
+            "h": 720
+          },
+          "head": {
+            "x": 300,
+            "y": 0,
+            "w": 980,
+            "h": 67.84375
+          },
+          "title": {
+            "x": 320,
+            "y": 113.6875,
+            "w": 940,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 320,
+            "y": 168.234375,
+            "w": 940,
+            "h": 36.84375
+          },
+          "meta_pill": {
+            "x": 320,
+            "y": 175.140625,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 320,
+            "y": 219.078125,
+            "w": 940,
+            "h": 47.84375
+          },
+          "tab_ejecucion": {
+            "x": 387,
+            "y": 224.078125,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 320,
+            "y": 280.921875,
+            "w": 940,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 320,
+              "y": 312.9375,
+              "w": 940,
+              "h": 38.71875
+            },
+            {
+              "x": 320,
+              "y": 360.65625,
+              "w": 940,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 320,
+            "y": 485.0625,
+            "w": 940,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 320,
+            "y": 459.21875,
+            "w": 940,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 320,
+            "y": 626.90625,
+            "w": 940,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 320,
+            "y": 601.0625,
+            "w": 940,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 320,
+            "y": 768.75,
+            "w": 940,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 320,
+            "y": 742.90625,
+            "w": 940,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 320,
+            "y": 889.59375,
+            "w": 940,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 320,
+            "y": 863.75,
+            "w": 940,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 320,
+            "y": 658.15625,
+            "w": 940,
+            "h": 61.84375
+          },
+          "save": {
+            "x": 1105,
+            "y": 671.15625,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 320,
+            "y": 671.15625,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "notes",
+            "notes_label",
+            "summary",
+            "summary_label",
+            "archivos",
+            "archivos_label"
+          ],
+          "archivos_candidate_present": true
+        }
+      },
+      {
+        "state": "ejecucion",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/ejecucion-390.png",
+        "candidate": "/tmp/hdb317-work/runs/run2/ejecucion-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.443,
+        "pixels_over": 1457,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 62,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "titulo": {
+            "y0": 62,
+            "y1": 238,
+            "pct_over_threshold": 2.123,
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "y0": 238,
+            "y1": 341,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "dod": {
+            "y0": 341,
+            "y1": 519,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "plan": {
+            "y0": 519,
+            "y1": 661,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "notas": {
+            "y0": 661,
+            "y1": 803,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resumen": {
+            "y0": 803,
+            "y1": 1023,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "pie": {
+            "y0": 1023,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+          "groups": {
+            "cabecera": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 0,
+                    "y": 0,
+                    "w": 390,
+                    "h": 61.84375
+                  },
+                  "pixel_box": [
+                    0,
+                    0,
+                    390,
+                    62
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 0,
+                  "y": 0,
+                  "w": 390,
+                  "h": 61.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 101.6875,
+                    "w": 362,
+                    "h": 45.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    102,
+                    376,
+                    147
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 101.6875,
+                  "w": 362,
+                  "h": 45.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "meta": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 156.234375,
+                    "w": 362,
+                    "h": 67.859375
+                  },
+                  "pixel_box": [
+                    14,
+                    156,
+                    376,
+                    224
+                  ],
+                  "pixels_over": 1457
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 156.234375,
+                  "w": 362,
+                  "h": 67.859375
+                }
+              ],
+              "pixels_over": 1457
+            },
+            "pestanas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 238.09375,
+                    "w": 362,
+                    "h": 88.6875
+                  },
+                  "pixel_box": [
+                    14,
+                    238,
+                    376,
+                    327
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 238.09375,
+                  "w": 362,
+                  "h": 88.6875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "dod": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 340.78125,
+                    "w": 362,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    14,
+                    341,
+                    376,
+                    364
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 372.796875,
+                    "w": 362,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    14,
+                    373,
+                    376,
+                    412
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 420.515625,
+                    "w": 362,
+                    "h": 38.71875
+                  },
+                  "pixel_box": [
+                    14,
+                    421,
+                    376,
+                    459
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 340.78125,
+                  "w": 362,
+                  "h": 23.015625
+                },
+                {
+                  "x": 14,
+                  "y": 372.796875,
+                  "w": 362,
+                  "h": 38.71875
+                },
+                {
+                  "x": 14,
+                  "y": 420.515625,
+                  "w": 362,
+                  "h": 38.71875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "plan": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 519.078125,
+                    "w": 362,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    519,
+                    376,
+                    647
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 544.921875,
+                    "w": 362,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    14,
+                    545,
+                    376,
+                    647
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 519.078125,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                {
+                  "x": 14,
+                  "y": 544.921875,
+                  "w": 362,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "notas": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 660.921875,
+                    "w": 362,
+                    "h": 127.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    661,
+                    376,
+                    789
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 686.765625,
+                    "w": 362,
+                    "h": 102
+                  },
+                  "pixel_box": [
+                    14,
+                    687,
+                    376,
+                    789
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 660.921875,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                {
+                  "x": 14,
+                  "y": 686.765625,
+                  "w": 362,
+                  "h": 102
+                }
+              ],
+              "pixels_over": 0
+            },
+            "resumen": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 802.765625,
+                    "w": 362,
+                    "h": 106.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    803,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 828.609375,
+                    "w": 362,
+                    "h": 81
+                  },
+                  "pixel_box": [
+                    14,
+                    829,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 802.765625,
+                  "w": 362,
+                  "h": 106.84375
+                },
+                {
+                  "x": 14,
+                  "y": 828.609375,
+                  "w": 362,
+                  "h": 81
+                }
+              ],
+              "pixels_over": 0
+            },
+            "archivos": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 923.609375,
+                    "w": 362,
+                    "h": 85.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                },
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 949.453125,
+                    "w": 362,
+                    "h": 60
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 923.609375,
+                  "w": 362,
+                  "h": 85.84375
+                },
+                {
+                  "x": 14,
+                  "y": 949.453125,
+                  "w": 362,
+                  "h": 60
+                }
+              ],
+              "pixels_over": 0
+            },
+            "pie": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1023.453125,
+                    "w": 362,
+                    "h": 106.6875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1023.453125,
+                  "w": 362,
+                  "h": 106.6875
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "plan_dy_candidate_minus_prototype_px": 0.0,
+          "archivos_present_prototype": true,
+          "archivos_present_candidate": true,
+          "sum_pixels_over": 1457,
+          "region_pixels_over": 1457,
+          "remainder_pixels_over": 0,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            71,
+            162,
+            366,
+            174
+          ],
+          "pixels": 1457
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "panel": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "head": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "meta": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tabs": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "tab_ejecucion": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_head": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "plan": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "plan_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "notes": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "notes_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "summary": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "summary_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "archivos": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 0
+          },
+          "archivos_label": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "foot": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "save": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "discard": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_0": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "dod_row_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "pill_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              17.0,
+              167.7421875
+            ]
+          },
+          "tab_on_tint": {
+            "ref": [
+              236,
+              236,
+              255
+            ],
+            "cand": [
+              236,
+              236,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              84.0,
+              261.515625
+            ]
+          },
+          "head_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              300.0,
+              8.0
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "panel": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 844
+          },
+          "head": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 61.84375
+          },
+          "title": {
+            "x": 14,
+            "y": 101.6875,
+            "w": 362,
+            "h": 45.546875
+          },
+          "meta": {
+            "x": 14,
+            "y": 156.234375,
+            "w": 362,
+            "h": 67.859375
+          },
+          "meta_pill": {
+            "x": 14,
+            "y": 156.234375,
+            "w": 121,
+            "h": 23.015625
+          },
+          "tabs": {
+            "x": 14,
+            "y": 238.09375,
+            "w": 362,
+            "h": 88.6875
+          },
+          "tab_ejecucion": {
+            "x": 81,
+            "y": 243.09375,
+            "w": 82,
+            "h": 36.84375
+          },
+          "dod_head": {
+            "x": 14,
+            "y": 340.78125,
+            "w": 362,
+            "h": 23.015625
+          },
+          "dod_rows": [
+            {
+              "x": 14,
+              "y": 372.796875,
+              "w": 362,
+              "h": 38.71875
+            },
+            {
+              "x": 14,
+              "y": 420.515625,
+              "w": 362,
+              "h": 38.71875
+            }
+          ],
+          "plan": {
+            "x": 14,
+            "y": 544.921875,
+            "w": 362,
+            "h": 102
+          },
+          "plan_label": {
+            "x": 14,
+            "y": 519.078125,
+            "w": 362,
+            "h": 127.84375
+          },
+          "notes": {
+            "x": 14,
+            "y": 686.765625,
+            "w": 362,
+            "h": 102
+          },
+          "notes_label": {
+            "x": 14,
+            "y": 660.921875,
+            "w": 362,
+            "h": 127.84375
+          },
+          "summary": {
+            "x": 14,
+            "y": 828.609375,
+            "w": 362,
+            "h": 81
+          },
+          "summary_label": {
+            "x": 14,
+            "y": 802.765625,
+            "w": 362,
+            "h": 106.84375
+          },
+          "archivos": {
+            "x": 14,
+            "y": 949.453125,
+            "w": 362,
+            "h": 60
+          },
+          "archivos_label": {
+            "x": 14,
+            "y": 923.609375,
+            "w": 362,
+            "h": 85.84375
+          },
+          "foot": {
+            "x": 14,
+            "y": 1023.453125,
+            "w": 362,
+            "h": 106.6875
+          },
+          "save": {
+            "x": 221,
+            "y": 1081.296875,
+            "w": 155,
+            "h": 36.84375
+          },
+          "discard": {
+            "x": 14,
+            "y": 1036.453125,
+            "w": 85,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "summary",
+            "summary_label",
+            "archivos",
+            "archivos_label",
+            "foot",
+            "save",
+            "discard"
+          ],
+          "archivos_candidate_present": true
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "case": "ejecucion-1440",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "ejecucion-1280",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "ejecucion-390",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      }
+    ],
+    "element_slices_run1": {
+      "ejecucion-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+        "groups": {
+          "cabecera": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 460,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                },
+                "pixel_box": [
+                  460,
+                  0,
+                  1440,
+                  68
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 460,
+                "y": 0,
+                "w": 980,
+                "h": 67.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                },
+                "pixel_box": [
+                  480,
+                  114,
+                  1420,
+                  159
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 113.6875,
+                "w": 940,
+                "h": 45.546875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "meta": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  480,
+                  168,
+                  1420,
+                  205
+                ],
+                "pixels_over": 1457
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 168.234375,
+                "w": 940,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                },
+                "pixel_box": [
+                  480,
+                  219,
+                  1420,
+                  267
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 219.078125,
+                "w": 940,
+                "h": 47.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "dod": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  480,
+                  281,
+                  1420,
+                  304
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  480,
+                  313,
+                  1420,
+                  352
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  480,
+                  361,
+                  1420,
+                  399
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 280.921875,
+                "w": 940,
+                "h": 23.015625
+              },
+              {
+                "x": 480,
+                "y": 312.9375,
+                "w": 940,
+                "h": 38.71875
+              },
+              {
+                "x": 480,
+                "y": 360.65625,
+                "w": 940,
+                "h": 38.71875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "plan": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  480,
+                  459,
+                  1420,
+                  587
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                },
+                "pixel_box": [
+                  480,
+                  485,
+                  1420,
+                  587
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 459.21875,
+                "w": 940,
+                "h": 127.84375
+              },
+              {
+                "x": 480,
+                "y": 485.0625,
+                "w": 940,
+                "h": 102
+              }
+            ],
+            "pixels_over": 0
+          },
+          "notas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  480,
+                  601,
+                  1420,
+                  729
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                },
+                "pixel_box": [
+                  480,
+                  627,
+                  1420,
+                  729
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 601.0625,
+                "w": 940,
+                "h": 127.84375
+              },
+              {
+                "x": 480,
+                "y": 626.90625,
+                "w": 940,
+                "h": 102
+              }
+            ],
+            "pixels_over": 0
+          },
+          "resumen": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                "pixel_box": [
+                  480,
+                  743,
+                  1420,
+                  850
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                },
+                "pixel_box": [
+                  480,
+                  769,
+                  1420,
+                  850
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 742.90625,
+                "w": 940,
+                "h": 106.84375
+              },
+              {
+                "x": 480,
+                "y": 768.75,
+                "w": 940,
+                "h": 81
+              }
+            ],
+            "pixels_over": 0
+          },
+          "archivos": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                "pixel_box": [
+                  480,
+                  864,
+                  1420,
+                  900
+                ],
+                "pixels_over": 2
+              },
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                },
+                "pixel_box": [
+                  480,
+                  890,
+                  1420,
+                  900
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 863.75,
+                "w": 940,
+                "h": 85.84375
+              },
+              {
+                "x": 480,
+                "y": 889.59375,
+                "w": 940,
+                "h": 60
+              }
+            ],
+            "pixels_over": 2
+          },
+          "pie": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 480,
+                  "y": 838.15625,
+                  "w": 940,
+                  "h": 61.84375
+                },
+                "pixel_box": [
+                  480,
+                  838,
+                  1420,
+                  900
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 480,
+                "y": 838.15625,
+                "w": 940,
+                "h": 61.84375
+              }
+            ],
+            "pixels_over": 0
+          }
+        },
+        "plan_dy_candidate_minus_prototype_px": 0.0,
+        "archivos_present_prototype": true,
+        "archivos_present_candidate": true,
+        "sum_pixels_over": 1459,
+        "region_pixels_over": 1459,
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+      },
+      "ejecucion-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+        "groups": {
+          "cabecera": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 300,
+                  "y": 0,
+                  "w": 980,
+                  "h": 67.84375
+                },
+                "pixel_box": [
+                  300,
+                  0,
+                  1280,
+                  68
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 300,
+                "y": 0,
+                "w": 980,
+                "h": 67.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 113.6875,
+                  "w": 940,
+                  "h": 45.546875
+                },
+                "pixel_box": [
+                  320,
+                  114,
+                  1260,
+                  159
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 113.6875,
+                "w": 940,
+                "h": 45.546875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "meta": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 168.234375,
+                  "w": 940,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  320,
+                  168,
+                  1260,
+                  205
+                ],
+                "pixels_over": 1457
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 168.234375,
+                "w": 940,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 219.078125,
+                  "w": 940,
+                  "h": 47.84375
+                },
+                "pixel_box": [
+                  320,
+                  219,
+                  1260,
+                  267
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 219.078125,
+                "w": 940,
+                "h": 47.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "dod": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 280.921875,
+                  "w": 940,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  320,
+                  281,
+                  1260,
+                  304
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 312.9375,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  320,
+                  313,
+                  1260,
+                  352
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 360.65625,
+                  "w": 940,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  320,
+                  361,
+                  1260,
+                  399
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 280.921875,
+                "w": 940,
+                "h": 23.015625
+              },
+              {
+                "x": 320,
+                "y": 312.9375,
+                "w": 940,
+                "h": 38.71875
+              },
+              {
+                "x": 320,
+                "y": 360.65625,
+                "w": 940,
+                "h": 38.71875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "plan": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 459.21875,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  320,
+                  459,
+                  1260,
+                  587
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 485.0625,
+                  "w": 940,
+                  "h": 102
+                },
+                "pixel_box": [
+                  320,
+                  485,
+                  1260,
+                  587
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 459.21875,
+                "w": 940,
+                "h": 127.84375
+              },
+              {
+                "x": 320,
+                "y": 485.0625,
+                "w": 940,
+                "h": 102
+              }
+            ],
+            "pixels_over": 0
+          },
+          "notas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 601.0625,
+                  "w": 940,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  320,
+                  601,
+                  1260,
+                  720
+                ],
+                "pixels_over": 2
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 626.90625,
+                  "w": 940,
+                  "h": 102
+                },
+                "pixel_box": [
+                  320,
+                  627,
+                  1260,
+                  720
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 601.0625,
+                "w": 940,
+                "h": 127.84375
+              },
+              {
+                "x": 320,
+                "y": 626.90625,
+                "w": 940,
+                "h": 102
+              }
+            ],
+            "pixels_over": 2
+          },
+          "resumen": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 742.90625,
+                  "w": 940,
+                  "h": 106.84375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 768.75,
+                  "w": 940,
+                  "h": 81
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 742.90625,
+                "w": 940,
+                "h": 106.84375
+              },
+              {
+                "x": 320,
+                "y": 768.75,
+                "w": 940,
+                "h": 81
+              }
+            ],
+            "pixels_over": 0
+          },
+          "archivos": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 863.75,
+                  "w": 940,
+                  "h": 85.84375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 889.59375,
+                  "w": 940,
+                  "h": 60
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 863.75,
+                "w": 940,
+                "h": 85.84375
+              },
+              {
+                "x": 320,
+                "y": 889.59375,
+                "w": 940,
+                "h": 60
+              }
+            ],
+            "pixels_over": 0
+          },
+          "pie": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 320,
+                  "y": 658.15625,
+                  "w": 940,
+                  "h": 61.84375
+                },
+                "pixel_box": [
+                  320,
+                  658,
+                  1260,
+                  720
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 320,
+                "y": 658.15625,
+                "w": 940,
+                "h": 61.84375
+              }
+            ],
+            "pixels_over": 0
+          }
+        },
+        "plan_dy_candidate_minus_prototype_px": 0.0,
+        "archivos_present_prototype": true,
+        "archivos_present_candidate": true,
+        "sum_pixels_over": 1459,
+        "region_pixels_over": 1459,
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+      },
+      "ejecucion-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in order cabecera/titulo/meta/pestanas/dod/plan/notas/resumen/archivos/pie with a claimed mask",
+        "groups": {
+          "cabecera": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 390,
+                  "h": 61.84375
+                },
+                "pixel_box": [
+                  0,
+                  0,
+                  390,
+                  62
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 0,
+                "y": 0,
+                "w": 390,
+                "h": 61.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 101.6875,
+                  "w": 362,
+                  "h": 45.546875
+                },
+                "pixel_box": [
+                  14,
+                  102,
+                  376,
+                  147
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 101.6875,
+                "w": 362,
+                "h": 45.546875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "meta": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 156.234375,
+                  "w": 362,
+                  "h": 67.859375
+                },
+                "pixel_box": [
+                  14,
+                  156,
+                  376,
+                  224
+                ],
+                "pixels_over": 1457
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 156.234375,
+                "w": 362,
+                "h": 67.859375
+              }
+            ],
+            "pixels_over": 1457
+          },
+          "pestanas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 238.09375,
+                  "w": 362,
+                  "h": 88.6875
+                },
+                "pixel_box": [
+                  14,
+                  238,
+                  376,
+                  327
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 238.09375,
+                "w": 362,
+                "h": 88.6875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "dod": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 340.78125,
+                  "w": 362,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  14,
+                  341,
+                  376,
+                  364
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 372.796875,
+                  "w": 362,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  14,
+                  373,
+                  376,
+                  412
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 420.515625,
+                  "w": 362,
+                  "h": 38.71875
+                },
+                "pixel_box": [
+                  14,
+                  421,
+                  376,
+                  459
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 340.78125,
+                "w": 362,
+                "h": 23.015625
+              },
+              {
+                "x": 14,
+                "y": 372.796875,
+                "w": 362,
+                "h": 38.71875
+              },
+              {
+                "x": 14,
+                "y": 420.515625,
+                "w": 362,
+                "h": 38.71875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "plan": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 519.078125,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  14,
+                  519,
+                  376,
+                  647
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 544.921875,
+                  "w": 362,
+                  "h": 102
+                },
+                "pixel_box": [
+                  14,
+                  545,
+                  376,
+                  647
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 519.078125,
+                "w": 362,
+                "h": 127.84375
+              },
+              {
+                "x": 14,
+                "y": 544.921875,
+                "w": 362,
+                "h": 102
+              }
+            ],
+            "pixels_over": 0
+          },
+          "notas": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 660.921875,
+                  "w": 362,
+                  "h": 127.84375
+                },
+                "pixel_box": [
+                  14,
+                  661,
+                  376,
+                  789
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 686.765625,
+                  "w": 362,
+                  "h": 102
+                },
+                "pixel_box": [
+                  14,
+                  687,
+                  376,
+                  789
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 660.921875,
+                "w": 362,
+                "h": 127.84375
+              },
+              {
+                "x": 14,
+                "y": 686.765625,
+                "w": 362,
+                "h": 102
+              }
+            ],
+            "pixels_over": 0
+          },
+          "resumen": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 802.765625,
+                  "w": 362,
+                  "h": 106.84375
+                },
+                "pixel_box": [
+                  14,
+                  803,
+                  376,
+                  844
+                ],
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 828.609375,
+                  "w": 362,
+                  "h": 81
+                },
+                "pixel_box": [
+                  14,
+                  829,
+                  376,
+                  844
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 802.765625,
+                "w": 362,
+                "h": 106.84375
+              },
+              {
+                "x": 14,
+                "y": 828.609375,
+                "w": 362,
+                "h": 81
+              }
+            ],
+            "pixels_over": 0
+          },
+          "archivos": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 923.609375,
+                  "w": 362,
+                  "h": 85.84375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              },
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 949.453125,
+                  "w": 362,
+                  "h": 60
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 923.609375,
+                "w": 362,
+                "h": 85.84375
+              },
+              {
+                "x": 14,
+                "y": 949.453125,
+                "w": 362,
+                "h": 60
+              }
+            ],
+            "pixels_over": 0
+          },
+          "pie": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1023.453125,
+                  "w": 362,
+                  "h": 106.6875
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 1023.453125,
+                "w": 362,
+                "h": 106.6875
+              }
+            ],
+            "pixels_over": 0
+          }
+        },
+        "plan_dy_candidate_minus_prototype_px": 0.0,
+        "archivos_present_prototype": true,
+        "archivos_present_candidate": true,
+        "sum_pixels_over": 1457,
+        "region_pixels_over": 1457,
+        "remainder_pixels_over": 0,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
+      }
+    }
+  },
+  "journeys": {
+    "editar_ejecucion_guardar_disco_cli_mcp": {
+      "result": "PASS",
+      "detail": {
+        "task_id": "HOD-101",
+        "disk_before_sha256": "29860988a75e535b8ed7c2413eb047ce4875138f4604af57a50d4793a0b15add",
+        "disk_after_sha256": "6eda6d3171f8a84eea0a254bb2066a47e290434af9320e0930a90b3d37ffcf37",
+        "disk_path": "/tmp/hdb317-work/run1-seed/project-hod/backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+        "cli_changed_keys": [
+          "definitionOfDone",
+          "finalSummary",
+          "implementationNotes",
+          "implementationPlan",
+          "modifiedFiles"
+        ],
+        "cli_after": {
+          "implementationPlan": "Abrir dos proyectos homónimos y comparar sus claves estables. Paso anadido desde la ficha en R9-08.",
+          "implementationNotes": "Notas de ejecucion escritas desde la ficha R9-08.",
+          "finalSummary": "Resumen final escrito desde la ficha R9-08.",
+          "definitionOfDone": [
+            {
+              "index": 1,
+              "text": "Revisión independiente",
+              "checked": true
+            },
+            {
+              "index": 2,
+              "text": "Pruebas reproducibles y pase E2E",
+              "checked": false
+            },
+            {
+              "index": 3,
+              "text": "DoD anadido desde Ejecucion",
+              "checked": false
+            }
+          ]
+        },
+        "mcp_contains": {
+          "Abrir dos proyectos homónimos y comparar sus claves estables. Paso anadido desde la ficha en R9-08.": true,
+          "Notas de ejecucion escritas desde la ficha R9-08.": true,
+          "Resumen final escrito desde la ficha R9-08.": true,
+          "Pruebas reproducibles y pase E2E": true,
+          "DoD anadido desde Ejecucion": true
+        }
+      }
+    },
+    "negativo_dod_vacio_ac3": {
+      "result": "PASS",
+      "detail": {
+        "task_id": "HOD-102",
+        "error_text": "Completa o elimina el elemento de definición de terminado vacío.",
+        "active_after_error": {
+          "tag": "INPUT",
+          "testid": "studio-dod-input-2",
+          "className": "",
+          "text": ""
+        },
+        "disk_sha_before": "e7118e8c231bb8f01d137387d41f51d180b39e12f90924f51542d77d04f7fcf5",
+        "disk_sha_after_error": "e7118e8c231bb8f01d137387d41f51d180b39e12f90924f51542d77d04f7fcf5",
+        "description_intact_in_detalle": true,
+        "saved_plan_after_recovery": "Plan que no debe guardarse hasta completar el DoD.",
+        "saved_dod_texts_after_recovery": [
+          "Pruebas reproducibles",
+          "Revisión independiente",
+          "DoD completado tras el error"
+        ]
+      }
+    },
+    "conflicto_ejecucion_409": {
+      "result": "PASS",
+      "detail": {
+        "task_id": "HOD-103",
+        "conflict_text": "La versión guardada cambió. Se conserva tu edición.Descargar ediciónRefrescar y descartar",
+        "cli_plan_unchanged_by_draft": true,
+        "draft_restored_after_escape": true,
+        "plan_after_discard": "",
+        "active_after_discard": {
+          "tag": "A",
+          "testid": null,
+          "className": "studio-board-tasktitle",
+          "text": "Ajustar la navegación con teclado"
+        }
+      }
+    },
+    "pestanas_reservadas_restantes": {
+      "result": "PASS",
+      "detail": {
+        "slots": {
+          "ejecucion_plan_visible": "True",
+          "studio-slot-conversacion": "Las preguntas, las decisiones y los comentarios llegan con R9-10. Este espacio queda reservado en el marco de la ficha.",
+          "studio-slot-expediente": "Las pruebas, los archivos y las referencias reunidas llegan con R9-11. Este espacio queda reservado en el marco de la ficha.",
+          "studio-slot-relaciones": "Dependencias, documentos y adjuntos llegan con R9-09. Este espacio queda reservado en el marco de la ficha.",
+          "child_field_visible": "True"
+        }
+      }
+    },
+    "fallback_clasico": {
+      "result": "PASS",
+      "detail": {
+        "studio_root_count": 0,
+        "studio_panel_count": 0
+      }
+    },
+    "_page_errors": []
+  },
+  "ejecucion_dump": {
+    "allocated_id": "HOD-101",
+    "api": {
+      "id": "HOD-101",
+      "title": "Validar el destino de cada propuesta",
+      "implementationPlan": "Abrir dos proyectos homónimos y comparar sus claves estables.",
+      "modifiedFiles": [
+        "crates/hodei-boards/src/work_experience.rs"
+      ]
+    },
+    "cli": {
+      "id": "HOD-101",
+      "title": "Validar el destino de cada propuesta",
+      "implementationPlan": "Abrir dos proyectos homónimos y comparar sus claves estables.",
+      "implementationNotes": null,
+      "finalSummary": null,
+      "definitionOfDone": [
+        {
+          "index": 1,
+          "text": "Pruebas reproducibles",
+          "checked": false
+        },
+        {
+          "index": 2,
+          "text": "Revisión independiente",
+          "checked": false
+        }
+      ],
+      "acceptanceCriteria": [
+        {
+          "index": 1,
+          "text": "Confirmar el resultado al reabrir",
+          "checked": false
+        },
+        {
+          "index": 2,
+          "text": "Comprobar el caso de error",
+          "checked": false
+        }
+      ],
+      "modifiedFiles": [
+        "crates/hodei-boards/src/work_experience.rs"
+      ]
+    }
+  },
+  "negatives_api": {
+    "stale_revision_update": {
+      "http_status": 409,
+      "body": "{\"error\":\"Task HOD-101 has changed. Refresh and discard your edits before saving.\",\"code\":\"TASK_CHANGED\"}"
+    },
+    "hod101_after": {
+      "title": "Validar el destino de cada propuesta"
+    }
+  },
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "exceptions": [
+    "Region entregada = la hoja ancha con la pestana Ejecucion activa (R9-08). El rail es R9-02, la barra superior R9-03 y la superficie bajo el fondo R9-04; no se comparan. Dentro de la hoja, las pestanas Conversacion (R9-10) y Expediente (R9-11) siguen siendo slots nombrados y Relaciones reserva dependencias, documentos y adjuntos para R9-09: al pulsarlos, la hoja declara su alcance sin simular datos. El boton «Proponer cambio» queda reservado a R9-20 como en HDB-314.",
+    "Pildora de revision (misma excepcion que HDB-314): el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero frente al «Revision 1» del prototipo. Coste medido en el slice meta.",
+    "Nombres de estado configurados «Pendiente/En curso/Terminada» (autoridad Rust) frente a los fijos del prototipo «Por hacer/En curso/Hecho» en la tarjeta bajo el fondo; AC3 de HDB-314 prohibe perder estados configurados. Sin coste dentro de la region Ejecucion salvo el fondo oculto tras el backdrop.",
+    "Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos)."
+  ],
+  "not_run": [
+    "lector de pantalla real (sin SR en el entorno; evidencia de foco/teclado/ARIA en journeys)",
+    "pestanas Conversacion/Expediente y resto de Relaciones: reservadas por alcance (R9-10/R9-11/R9-09), no implementadas; Ejecucion ya no es slot",
+    "propuestas: reservado a R9-20 (sin endpoint de lista; el boton declara el alcance)"
+  ],
+  "risks": [
+    "El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento (grupo + resto reconciliado) y las excepciones acotan su causa medida (dato del prototipo frente a presentacion). La revision independiente debe aceptar o rechazar cada excepcion.",
+    "El borrador por Escape vive en la pestana (mapa en memoria del componente): recargar la pagina lo pierde, como el buffer del prototipo en su pestana.",
+    "La validacion de DoD vacio espeja la de criterios de Detalle (misma regla del guardado Studio): un DoD vacio ya no se descarta en silencio al guardar desde Ejecucion."
+  ],
+  "verdict": "PASS",
+  "verdict_detail": "sheet regions within R9-08 tolerances and journeys pass",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": false,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/manifest.json\n?? compat/runner/hdb317_receipt.py\n?? crates/hodei-boards/assets/web/patches/0053-feat-web-pestana-Ejecucion-con-DoD-plan-notas-y-resumen-en-la-ficha-HDB-317.patch\n?? crates/hodei-boards/assets/web/patches/0054-fix-web-resumen-final-a-tres-filas-como-el-prototipo-HDB-317.patch\n?? crates/hodei-boards/assets/web/patches/0055-fix-web-campo-archivos-modificados-en-Ejecucion-con-el-mismo-guardado-HDB-317.patch",
+      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/manifest.json\n?? compat/runner/hdb317_receipt.py\n?? crates/hodei-boards/assets/web/patches/0053-feat-web-pestana-Ejecucion-con-DoD-plan-notas-y-resumen-en-la-ficha-HDB-317.patch\n?? crates/hodei-boards/assets/web/patches/0054-fix-web-resumen-final-a-tres-filas-como-el-prototipo-HDB-317.patch\n?? crates/hodei-boards/assets/web/patches/0055-fix-web-campo-archivos-modificados-en-Ejecucion-con-el-mismo-guardado-HDB-317.patch",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "cabd947cb36ded465faf5c279a454657f3047a7a7f7064a8602a39fff717ec22"
+}

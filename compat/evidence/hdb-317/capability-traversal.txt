@@ -1,0 +1,15 @@
+    |
+133 | pub enum QuotaError {
+    | ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: requested on the command line with `-W missing-docs`
+
+warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 00s
+     Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/capability_traversal-f15d66aa355db505)
+
+running 1 test
+test s24_studio_continuity_52_catalog_and_negative_controls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.86s
+

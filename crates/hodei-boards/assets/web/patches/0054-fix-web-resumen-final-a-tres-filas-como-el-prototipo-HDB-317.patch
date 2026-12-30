@@ -1,0 +1,26 @@
+From 7a50a22f804bc664462470e000497cebc70db36b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 05:22:06 +0100
+Subject: [PATCH] fix(web): resumen final a tres filas como el prototipo
+ (HDB-317)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index c40ced4..1435965 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -430,7 +430,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 			<label className="studio-task-field">
+ 				Resumen final
+ 				<textarea
+-					rows={4}
++					rows={3}
+ 					data-testid="studio-task-summary"
+ 					aria-label="Resumen final"
+ 					value={props.finalSummary}
+-- 
+2.56.1
+

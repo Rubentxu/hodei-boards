@@ -554,3 +554,47 @@ fn legacy_sections_migrate_and_malformed_marks_fail_closed() {
     );
     assert_eq!(fs::read(&malformed).expect("read bytes"), before);
 }
+
+#[test]
+fn edit_multiline_definition_of_done_is_rejected_without_mutating() {
+    // HDB-338: creation already rejected multiline DoD items through
+    // the single-line normalisation; editing only trimmed them, so a
+    // newline wrote an orphan line that rereading could not see.
+    let project = unique_project("dod-multiline", CONFIG);
+    let path = write_task(&project, "task-1 - Original.md", EDITABLE_TASK);
+    let before = fs::read(&path).expect("read bytes");
+
+    let rejected = run(
+        &project,
+        &["task", "edit", "1", "--dod", "line one\nline two"],
+    );
+    assert_eq!(rejected.status.code(), Some(1), "{}", stderr(&rejected));
+    assert!(
+        stderr(&rejected).contains("must be a single line"),
+        "{}",
+        stderr(&rejected)
+    );
+    assert_eq!(fs::read(&path).expect("read bytes"), before);
+
+    let accepted = run(
+        &project,
+        &["task", "edit", "1", "--dod", "new dod item"],
+    );
+    assert!(accepted.status.success(), "{}", stderr(&accepted));
+    let task = read_task(&path);
+    let dod: Vec<(u32, String, bool)> = task
+        .definition_of_done_items
+        .iter()
+        .map(|item| (item.index, item.text.clone(), item.checked))
+        .collect();
+    assert_eq!(
+        dod,
+        vec![
+            (1, "tests".to_string(), false),
+            (2, "new dod item".to_string(), false),
+        ]
+    );
+    let raw = fs::read_to_string(&path).expect("read");
+    assert!(!raw.contains("line one"), "{raw}");
+    assert!(!raw.contains("line two"), "{raw}");
+}
