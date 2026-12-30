@@ -1,0 +1,26 @@
+From 36f368a4ea5828e5d645d1f1052883a9af02e399 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 07:05:20 +0100
+Subject: [PATCH] fix(web): los textos de Relaciones arrancan en el mismo pixel
+ que el prototipo (HDB-318)
+
+---
+ src/web/styles/studio-task.css | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 6a17eed..6a6ecfd 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -325,7 +325,7 @@
+ 	line-height: 26px;
+ 	display: flex;
+ 	align-items: center;
+-	gap: 1px;
++	gap: 0px;
+ }
+ 
+ .studio-task-slot {
+-- 
+2.56.1
+

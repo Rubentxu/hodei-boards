@@ -1,0 +1,419 @@
+From ee6a74c3af0d31600cd3b81db09092b2be6e64ae Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 05:59:17 +0100
+Subject: [PATCH] feat(web): pestana Relaciones editable con dependencias
+ documentos y referencias (HDB-318)
+
+---
+ src/web/components/StudioTaskPanel.tsx |  89 ++++++++++++++++--
+ src/web/components/TaskDetails.tsx     | 120 +++++++++++++++++++++++--
+ src/web/styles/studio-task.css         |  25 ++++++
+ 3 files changed, 224 insertions(+), 10 deletions(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 153f5eb..d527c2c 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -9,8 +9,10 @@ import type { AcceptanceCriterion } from "../../types";
+  * execution notes, the final summary and the modified files over the
+  * same form state, and
+  * Conversación and Expediente are reserved slots naming the task that
+- * builds them; Relaciones reserves dependencies, documents and
+- * attachments while delivering subtask creation.
++ * builds them. Relaciones edits the parent display, subtasks,
++ * dependencies over every workspace project, linked documents and
++ * references over the same form state (HDB-318); the server owns
++ * dependency existence, ambiguity and cycle validation.
+  */
+ 
+ export interface StudioTaskOption {
+@@ -62,6 +64,16 @@ export interface StudioTaskPanelProps {
+ 	onNotesChange: (value: string) => void;
+ 	onFinalSummaryChange: (value: string) => void;
+ 	onModifiedFilesTextChange: (value: string) => void;
++	parentValue: string;
++	parentOptions: Array<{ id: string; title: string }>;
++	relationTasks: Array<{ id: string; title: string }>;
++	dependencies: string[];
++	onDependenciesChange: (ids: string[]) => void;
++	documentationOptions: Array<{ id: string; label: string }>;
++	documentation: string[];
++	onDocumentationChange: (ids: string[]) => void;
++	referencesText: string;
++	onReferencesTextChange: (value: string) => void;
+ 	subtasksEnabled: boolean;
+ 	subtasks: Array<{ id: string; title: string }>;
+ 	childTitle: string;
+@@ -455,8 +467,29 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		</div>
+ 	);
+ 
++	const toggleRelation = (selected: string[], onChange: (ids: string[]) => void, id: string, checked: boolean) => {
++		onChange(checked ? [...selected.filter((entry) => entry !== id), id] : selected.filter((entry) => entry !== id));
++	};
++
+ 	const relaciones = (
+ 		<div className="studio-task-stack">
++			<label className="studio-task-field">
++				Tarea principal
++				<select
++					data-testid="studio-task-parent"
++					aria-label="Tarea principal"
++					value={props.parentValue}
++					disabled
++					title="Tarea principal actual (solo lectura)"
++				>
++					<option value="">Sin principal</option>
++					{props.parentOptions.map((option) => (
++						<option key={option.id} value={option.id}>
++							{option.id} · {option.title}
++						</option>
++					))}
++				</select>
++			</label>
+ 			{props.subtasksEnabled && (
+ 				<div className="studio-task-list">
+ 					<strong>Subtareas</strong>
+@@ -484,9 +517,55 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 					</label>
+ 				</div>
+ 			)}
+-			<p className="studio-task-slot" data-testid="studio-slot-relaciones" style={{ margin: 0 }}>
+-				Dependencias, documentos y adjuntos llegan con R9-09. Este espacio queda reservado en el marco de la ficha.
+-			</p>
++			<fieldset className="studio-task-pick">
++				<legend>Depende de · todos los proyectos</legend>
++				{props.relationTasks.map((option, index) => (
++					<label key={`${option.id}:${index}`}>
++						<input
++							type="checkbox"
++							data-testid={`studio-relation-dep-${option.id}`}
++							aria-label={`Depender de ${option.id}`}
++							checked={props.dependencies.includes(option.id)}
++							disabled={props.readOnly}
++							onChange={(e) =>
++								toggleRelation(props.dependencies, props.onDependenciesChange, option.id, e.target.checked)
++							}
++						/>
++						{option.id} · {option.title}
++					</label>
++				))}
++				{props.relationTasks.length === 0 && <small>No hay elementos disponibles.</small>}
++			</fieldset>
++			<fieldset className="studio-task-pick">
++				<legend>Documentos y decisiones</legend>
++				{props.documentationOptions.map((option, index) => (
++					<label key={`${option.id}:${index}`}>
++						<input
++							type="checkbox"
++							data-testid={`studio-relation-doc-${option.id}`}
++							aria-label={`Enlazar ${option.id}`}
++							checked={props.documentation.includes(option.id)}
++							disabled={props.readOnly}
++							onChange={(e) =>
++								toggleRelation(props.documentation, props.onDocumentationChange, option.id, e.target.checked)
++							}
++						/>
++						{option.label}
++					</label>
++				))}
++				{props.documentationOptions.length === 0 && <small>No hay elementos disponibles.</small>}
++			</fieldset>
++			<label className="studio-task-field">
++				Enlaces y referencias · uno por línea
++				<textarea
++					rows={2}
++					data-testid="studio-task-references"
++					aria-label="Enlaces y referencias"
++					value={props.referencesText}
++					disabled={props.readOnly}
++					onChange={(e) => props.onReferencesTextChange(e.target.value)}
++				/>
++			</label>
+ 		</div>
+ 	);
+ 
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index ba21e15..4dd2c36 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -24,6 +24,7 @@ import StoredDate from "./StoredDate";
+ import TaskBranch from "./TaskBranch";
+ import TaskCoordination from "./TaskCoordination";
+ import StudioTaskPanel from "./StudioTaskPanel";
++import { fetchRelationCorpus, type RelationTask } from "../lib/workspace";
+ import TaskQuestions from "./TaskQuestions";
+ import TaskFileList from "./TaskFileList";
+ import TaskFileViewer from "./TaskFileViewer";
+@@ -100,6 +101,7 @@ type TaskDetailsFormState = {
+   project: string;
+   dependencies: string[];
+   references: string[];
++  documentation: string[];
+   modifiedFiles: string[];
+   milestone: string;
+   dueDate: string;
+@@ -177,6 +179,7 @@ const buildTaskDetailsFormState = ({
+   project: task?.project || "",
+   dependencies: task?.dependencies || [],
+   references: task?.references || [],
++  documentation: task?.documentation || [],
+   modifiedFiles: task?.modifiedFiles || [],
+   milestone: task?.milestone || "",
+   dueDate: task?.dueDate || "",
+@@ -278,6 +281,7 @@ export default function TaskDetails({
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+   const [studioModifiedFilesText, setStudioModifiedFilesText] = useState(() => (task?.modifiedFiles || []).join("\n"));
++  const [studioReferencesText, setStudioReferencesText] = useState(() => (task?.references || []).join("\n"));
+   const studioBufferAppliedRef = useRef<string | null>(null);
+   const studioTouchedRef = useRef(false);
+ 
+@@ -456,6 +460,7 @@ export default function TaskDetails({
+   const typeUpdateInFlightRef = useRef(false);
+   const [dependencies, setDependencies] = useState<string[]>(task?.dependencies || []);
+   const [references, setReferences] = useState<string[]>(task?.references || []);
++  const [documentation, setDocumentation] = useState<string[]>(task?.documentation || []);
+   const [modifiedFiles, setModifiedFiles] = useState<string[]>(task?.modifiedFiles || []);
+   const [milestone, setMilestone] = useState<string>(task?.milestone || "");
+   const [dueDate, setDueDate] = useState<string>(task?.dueDate || "");
+@@ -493,6 +498,70 @@ export default function TaskDetails({
+     return local.filter((candidate) => resolveTaskReference(index, candidate.id) === candidate);
+   }, [availableTasks]);
+ 
++  // Relaciones corpus (HDB-318): every workspace project's tasks for
++  // the «Depende de» pick list, plus this project's documents and
++  // decisions for its pick list. Loaded only for the Studio sheet;
++  // the classic presentation keeps its own dependency input.
++  const [studioRelationTasks, setStudioRelationTasks] = useState<RelationTask[]>([]);
++  const [studioDocOptions, setStudioDocOptions] = useState<Array<{ id: string; label: string }>>([]);
++  useEffect(() => {
++    if (!studio) return;
++    let cancelled = false;
++    const ownProjectId =
++      typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++    void fetchRelationCorpus(ownProjectId, availableTasks)
++      .then((corpus) => {
++        if (!cancelled) setStudioRelationTasks(corpus);
++      })
++      .catch(() => {});
++    void Promise.allSettled([apiClient.fetchDocuments(), apiClient.fetchDecisions()]).then(
++      ([docsResult, decisionsResult]) => {
++        if (cancelled) return;
++        const docs = docsResult.status === "fulfilled" ? docsResult.value : [];
++        const decisions = decisionsResult.status === "fulfilled" ? decisionsResult.value : [];
++        const merged = [
++          ...docs.map((doc) => ({ id: doc.id, label: `${doc.id} · ${doc.title}`, date: doc.createdDate ?? "" })),
++          ...decisions.map((decision) => ({
++            id: decision.id,
++            label: `${decision.id} · ${decision.title}`,
++            date: decision.date ?? "",
++          })),
++        ].sort((left, right) => left.date.localeCompare(right.date) || left.id.localeCompare(right.id));
++        setStudioDocOptions(merged.map(({ id, label }) => ({ id, label })));
++      },
++    );
++    return () => {
++      cancelled = true;
++    };
++  }, [studio, availableTasks, apiClient, pageOwner]);
++
++  const studioDependencyOptions = useMemo<RelationTask[]>(() => {
++    const base =
++      studioRelationTasks.length > 0
++        ? studioRelationTasks
++        : availableTasks.map((candidate) => ({ ...candidate, projectId: "single", projectName: "" }));
++    const seen = new Set<string>();
++    const options: RelationTask[] = [];
++    for (const candidate of base) {
++      if (task && candidate.id === task.id) continue;
++      options.push(candidate);
++      seen.add(candidate.id);
++    }
++    // A stored dependency outside the loaded corpus (archived or
++    // from a sibling that failed to load) stays listed so it can
++    // be removed instead of silently vanishing from the form.
++    for (const id of dependencies) {
++      if (seen.has(id)) continue;
++      const known = availableTasks.find((candidate) => candidate.id === id);
++      options.push({
++        ...(known ?? ({ id, title: id } as Task)),
++        projectId: "single",
++        projectName: "",
++      });
++    }
++    return options;
++  }, [studioRelationTasks, availableTasks, task, dependencies]);
++
+   // Assignee suggestions come from the corpus already loaded for dependency selection, each name
+   // once, spelled as the first task that has it: the filter matches any letter case, as the CLI does.
+   const assigneeSuggestions = useMemo(() => {
+@@ -531,12 +600,14 @@ export default function TaskDetails({
+     setLabels(next.labels);
+     setStudioLabelsText(next.labels.join(", "));
+     setStudioModifiedFilesText(next.modifiedFiles.join("\n"));
++    setStudioReferencesText(next.references.join("\n"));
+     studioTouchedRef.current = false;
+     setPriority(next.priority);
+     setTaskType(next.taskType);
+     setProject(next.project);
+     setDependencies(next.dependencies);
+     setReferences(next.references);
++    setDocumentation(next.documentation);
+     setModifiedFiles(next.modifiedFiles);
+     setMilestone(next.milestone);
+     setDueDate(next.dueDate);
+@@ -741,6 +812,16 @@ export default function TaskDetails({
+       setReferences((current) =>
+         preserveDirtyRefreshValue(current, previousFormState.references, nextFormState.references, areJsonEqual),
+       );
++      setDocumentation((current) =>
++        preserveDirtyRefreshValue(current, previousFormState.documentation, nextFormState.documentation, areJsonEqual),
++      );
++      setStudioReferencesText((current) =>
++        preserveDirtyRefreshValue(
++          current,
++          previousFormState.references.join("\n"),
++          nextFormState.references.join("\n"),
++        ),
++      );
+       setModifiedFiles((current) =>
+         preserveDirtyRefreshValue(
+           current,
+@@ -804,6 +885,8 @@ export default function TaskDetails({
+       setProject(buffer.form.project);
+       setDependencies(buffer.form.dependencies);
+       setReferences(buffer.form.references);
++      setDocumentation(buffer.form.documentation);
++      setStudioReferencesText(buffer.form.references.join("\n"));
+       setModifiedFiles(buffer.form.modifiedFiles);
+       setMilestone(buffer.form.milestone);
+       setDueDate(buffer.form.dueDate);
+@@ -850,6 +933,7 @@ export default function TaskDetails({
+       labels.length > 0 ||
+       dependencies.length > 0 ||
+       references.length > 0 ||
++      documentation.length > 0 ||
+       modifiedFiles.length > 0);
+   const hasUnsavedEdits =
+     (mode === "edit" || mode === "create") && (isDirty || hasCommentDraft || hasCreateModeEntries);
+@@ -876,10 +960,11 @@ export default function TaskDetails({
+       JSON.stringify(labels) !== JSON.stringify(baseline.labels) ||
+       JSON.stringify(dependencies) !== JSON.stringify(baseline.dependencies) ||
+       JSON.stringify(references) !== JSON.stringify(baseline.references) ||
++      JSON.stringify(documentation) !== JSON.stringify(baseline.documentation) ||
+       JSON.stringify(modifiedFiles) !== JSON.stringify(baseline.modifiedFiles) ||
+       studioChildTitle.trim() !== ""
+     );
+-  }, [title, description, plan, notes, finalSummary, dueDate, status, priority, milestone, taskType, project, criteria, definitionOfDone, assignee, labels, dependencies, references, modifiedFiles, studioChildTitle, baseline]);
++  }, [title, description, plan, notes, finalSummary, dueDate, status, priority, milestone, taskType, project, criteria, definitionOfDone, assignee, labels, dependencies, references, documentation, modifiedFiles, studioChildTitle, baseline]);
+   const studioDirtyDisplay = studioIsDirty || (isCreateMode && hasCreateModeEntries);
+ 
+   // Every way out of this task asks this before it leaves unsaved edits behind: closing it, a subtask row, and any
+@@ -1124,7 +1209,7 @@ export default function TaskDetails({
+   const studioSnapshotForm = (): TaskDetailsFormState => ({
+     title, description, plan, notes, displayComments, finalSummary,
+     criteria, definitionOfDone, status, assignee, labels, priority,
+-    taskType, project, dependencies, references, modifiedFiles, milestone, dueDate,
++    taskType, project, dependencies, references, documentation, modifiedFiles, milestone, dueDate,
+   });
+ 
+   const studioStashAndClose = () => {
+@@ -1276,6 +1361,15 @@ export default function TaskDetails({
+         labels,
+         priority: priority === "" ? undefined : priority,
+         dependencies,
++        // Relaciones (HDB-318): references and documentation join the
++        // same save only when the sheet changed them, so a Detalle
++        // save never re-sends (and cannot stale) the stored lists.
++        ...(isCreateMode
++          ? { references, documentation }
++          : {
++              ...(JSON.stringify(references) !== JSON.stringify(task?.references || []) ? { references } : {}),
++              ...(JSON.stringify(documentation) !== JSON.stringify(task?.documentation || []) ? { documentation } : {}),
++            }),
+         milestone: milestone.trim().length > 0 ? milestone.trim() : undefined,
+         dueDate: dueDate.trim().length > 0 ? dueDate.trim() : isCreateMode ? undefined : null,
+       };
+@@ -1569,7 +1663,7 @@ export default function TaskDetails({
+   const canDemote = Boolean(task && !isOpenDraft && (canEditPreview || (studio && !isReadOnly)));
+   const isEditing = mode === "edit" || mode === "create";
+   const comments = displayComments;
+-  const documentation = task?.documentation ?? [];
++  const taskDocumentation = task?.documentation ?? [];
+   // Properties are controls while the task can be changed and plain values otherwise.
+   const canChangeProperties = !isReadOnly;
+ 
+@@ -2096,8 +2190,8 @@ export default function TaskDetails({
+           fileViewer={fileViewer}
+         />
+       )}
+-      {documentation.length > 0 && (
+-        <TaskFileList title="Documentation" items={documentation} emptyText="" entryName="document" />
++      {taskDocumentation.length > 0 && (
++        <TaskFileList title="Documentation" items={taskDocumentation} emptyText="" entryName="document" />
+       )}
+     </>
+   );
+@@ -2188,6 +2282,22 @@ export default function TaskDetails({
+             setStudioModifiedFilesText(text);
+             setModifiedFiles(text.split("\n").map((line) => line.trim()).filter(Boolean));
+           }}
++          parentValue={parentTask?.id ?? ""}
++          parentOptions={localAvailableTasks
++            .filter((candidate) => candidate.id !== task?.id)
++            .map((candidate) => ({ id: candidate.id, title: candidate.title }))}
++          relationTasks={studioDependencyOptions.map((candidate) => ({ id: candidate.id, title: candidate.title }))}
++          dependencies={dependencies}
++          onDependenciesChange={(ids) => { studioTouchedRef.current = true; setDependencies(ids); }}
++          documentationOptions={studioDocOptions}
++          documentation={documentation}
++          onDocumentationChange={(ids) => { studioTouchedRef.current = true; setDocumentation(ids); }}
++          referencesText={studioReferencesText}
++          onReferencesTextChange={(text) => {
++            studioTouchedRef.current = true;
++            setStudioReferencesText(text);
++            setReferences(text.split("\n").map((line) => line.trim()).filter(Boolean));
++          }}
+           subtasksEnabled={!isCreateMode && Boolean(task)}
+           subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
+           childTitle={studioChildTitle}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 3ff7e8d..b2c294b 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -300,6 +300,31 @@
+ 	text-decoration: line-through;
+ }
+ 
++/* Relaciones pick lists (HDB-318): the prototype's .tiPick fieldsets. */
++.studio-task-pick {
++	max-height: 180px;
++	overflow: auto;
++	display: grid;
++	gap: 9px;
++	min-width: 0;
++	margin: 0;
++	padding: 12px;
++	border: 1px solid #dfe3ed;
++	border-radius: 10px;
++}
++
++.studio-task-pick legend {
++	font-weight: 600;
++	font-size: 13px;
++}
++
++.studio-task-pick label {
++	font-weight: 460;
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
+ .studio-task-slot {
+ 	padding: 12px;
+ 	border-radius: 9px;
+-- 
+2.56.1
+

@@ -1,0 +1,43 @@
+From 07557197542a43a5448345b787c1632571244a4e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 06:56:35 +0100
+Subject: [PATCH] fix(web): metricas exactas de botones de lista del flujo y
+ sangria de labels (HDB-318)
+
+---
+ src/web/styles/studio-flow.css | 5 +----
+ src/web/styles/studio-task.css | 2 +-
+ 2 files changed, 2 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+index f3148c2..315d950 100644
+--- a/src/web/styles/studio-flow.css
++++ b/src/web/styles/studio-flow.css
+@@ -158,10 +158,7 @@
+ 	justify-content: flex-start;
+ 	text-align: left;
+ 	width: 100%;
+-	font-size: 14px;
+-	font-weight: 450;
+-	line-height: 21px;
+-	padding: 11px 12px;
++	padding: 12px;
+ }
+ 
+ .studio-board-root .studio-flow-link-body {
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 4f3a87a..6a17eed 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -325,7 +325,7 @@
+ 	line-height: 26px;
+ 	display: flex;
+ 	align-items: center;
+-	gap: 4px;
++	gap: 1px;
+ }
+ 
+ .studio-task-slot {
+-- 
+2.56.1
+

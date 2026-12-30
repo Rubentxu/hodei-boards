@@ -1,0 +1,41 @@
+From c333c741e7f70b1004f6a17262f6533dd82d1262 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 06:51:48 +0100
+Subject: [PATCH] fix(web): peso y paso de botones de flujo y sangria de listas
+ de Relaciones (HDB-318)
+
+---
+ src/web/styles/studio-flow.css | 3 ++-
+ src/web/styles/studio-task.css | 2 +-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+index 5d2291a..f3148c2 100644
+--- a/src/web/styles/studio-flow.css
++++ b/src/web/styles/studio-flow.css
+@@ -159,7 +159,8 @@
+ 	text-align: left;
+ 	width: 100%;
+ 	font-size: 14px;
+-	line-height: 20px;
++	font-weight: 450;
++	line-height: 21px;
+ 	padding: 11px 12px;
+ }
+ 
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 00e3981..4f3a87a 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -325,7 +325,7 @@
+ 	line-height: 26px;
+ 	display: flex;
+ 	align-items: center;
+-	gap: 8px;
++	gap: 4px;
+ }
+ 
+ .studio-task-slot {
+-- 
+2.56.1
+

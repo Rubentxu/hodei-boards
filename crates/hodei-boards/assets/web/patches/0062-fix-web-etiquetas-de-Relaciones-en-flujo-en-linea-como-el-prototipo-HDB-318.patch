@@ -1,0 +1,52 @@
+From 5dbbe9a8a13e059277ebe6e575979cb3673a82b9 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 07:11:32 +0100
+Subject: [PATCH] fix(web): etiquetas de Relaciones en flujo en linea como el
+ prototipo (HDB-318)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 4 ++--
+ src/web/styles/studio-task.css         | 5 +----
+ 2 files changed, 3 insertions(+), 6 deletions(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index d527c2c..0cbd000 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -530,7 +530,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 							onChange={(e) =>
+ 								toggleRelation(props.dependencies, props.onDependenciesChange, option.id, e.target.checked)
+ 							}
+-						/>
++						/> {" "}
+ 						{option.id} · {option.title}
+ 					</label>
+ 				))}
+@@ -549,7 +549,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 							onChange={(e) =>
+ 								toggleRelation(props.documentation, props.onDocumentationChange, option.id, e.target.checked)
+ 							}
+-						/>
++						/> {" "}
+ 						{option.label}
+ 					</label>
+ 				))}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 6a6ecfd..2d9b6c2 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -322,10 +322,7 @@
+ .studio-task-pick label {
+ 	font-weight: 460;
+ 	font-size: 14px;
+-	line-height: 26px;
+-	display: flex;
+-	align-items: center;
+-	gap: 0px;
++	line-height: 1.45;
+ }
+ 
+ .studio-task-slot {
+-- 
+2.56.1
+

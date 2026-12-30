@@ -1,0 +1,133 @@
+From 2f5705d906f684a607f7f538933119dca5979dc0 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 06:39:35 +0100
+Subject: [PATCH] fix(web): corpus de relaciones sin bucle de fetch y apertura
+ en proyecto propietario (HDB-318)
+
+---
+ src/web/components/TaskDetails.tsx |  7 ++++---
+ src/web/components/TasksPage.tsx   | 22 +++++++++++++---------
+ src/web/styles/studio-flow.css     |  7 +++++++
+ src/web/styles/studio-task.css     |  3 +++
+ 4 files changed, 27 insertions(+), 12 deletions(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 4dd2c36..a7e5979 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -504,11 +504,12 @@ export default function TaskDetails({
+   // the classic presentation keeps its own dependency input.
+   const [studioRelationTasks, setStudioRelationTasks] = useState<RelationTask[]>([]);
+   const [studioDocOptions, setStudioDocOptions] = useState<Array<{ id: string; label: string }>>([]);
++  const studioRelationOwnProjectId =
++    typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
+   useEffect(() => {
+     if (!studio) return;
+     let cancelled = false;
+-    const ownProjectId =
+-      typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++    const ownProjectId = studioRelationOwnProjectId;
+     void fetchRelationCorpus(ownProjectId, availableTasks)
+       .then((corpus) => {
+         if (!cancelled) setStudioRelationTasks(corpus);
+@@ -533,7 +534,7 @@ export default function TaskDetails({
+     return () => {
+       cancelled = true;
+     };
+-  }, [studio, availableTasks, apiClient, pageOwner]);
++  }, [studio, availableTasks, studioRelationOwnProjectId]);
+ 
+   const studioDependencyOptions = useMemo<RelationTask[]>(() => {
+     const base =
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 92170a0..bc6898b 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -276,13 +276,15 @@ export default function TasksPage({
+ 	const [studioFlowOpen, setStudioFlowOpen] = useState(false);
+ 	const [studioFlowCorpus, setStudioFlowCorpus] = useState<RelationTask[] | null>(null);
+ 	const studioViewKey = studioFlowOpen ? "flow" : layout;
++	// Primitive deps only: pageOwner is a fresh object per render, and
++	// keying the loader on it would refetch the corpus in a loop.
++	const studioFlowOwnProjectId =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++	const studioFlowOwnProjectName =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : undefined;
+ 	const loadStudioFlowCorpus = useCallback(async () => {
+-		const ownProjectId =
+-			typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
+-		const ownProjectName =
+-			typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : undefined;
+-		setStudioFlowCorpus(await fetchRelationCorpus(ownProjectId, tasks, ownProjectName));
+-	}, [pageOwner, tasks]);
++		setStudioFlowCorpus(await fetchRelationCorpus(studioFlowOwnProjectId, tasks, studioFlowOwnProjectName));
++	}, [studioFlowOwnProjectId, studioFlowOwnProjectName, tasks]);
+ 	useEffect(() => {
+ 		if (studioEnabled && studioFlowOpen) void loadStudioFlowCorpus();
+ 	}, [studioEnabled, studioFlowOpen, loadStudioFlowCorpus]);
+@@ -294,9 +296,11 @@ export default function TasksPage({
+ 				onOpenTask(task);
+ 				return;
+ 			}
+-			// A sibling task's sheet lives in its owning project; the
+-			// panel query opens it there over that project's board.
+-			navigate(
++			// A sibling task's sheet lives in its owning project. The
++			// project app is mounted under its own basename, so a
++			// router navigate would nest the path; a full navigation
++			// (like the sidebar's plain project links) lands there.
++			window.location.assign(
+ 				`${projectPageBase(task.projectId)}${TASK_LAYOUT_PATHS.board}?task=${encodeURIComponent(task.id)}`,
+ 			);
+ 		},
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+index b27af0a..5d2291a 100644
+--- a/src/web/styles/studio-flow.css
++++ b/src/web/styles/studio-flow.css
+@@ -35,11 +35,15 @@
+ .studio-board-root .studio-flow-box h3 {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
++	font-size: 16px;
++	line-height: 24px;
+ }
+ 
+ .studio-board-root .studio-flow-section-title {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
++	font-size: 16px;
++	line-height: 24px;
+ }
+ 
+ .studio-board-root .studio-flow-muted {
+@@ -154,6 +158,9 @@
+ 	justify-content: flex-start;
+ 	text-align: left;
+ 	width: 100%;
++	font-size: 14px;
++	line-height: 20px;
++	padding: 11px 12px;
+ }
+ 
+ .studio-board-root .studio-flow-link-body {
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index b2c294b..00e3981 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -316,10 +316,13 @@
+ .studio-task-pick legend {
+ 	font-weight: 600;
+ 	font-size: 13px;
++	line-height: 19px;
+ }
+ 
+ .studio-task-pick label {
+ 	font-weight: 460;
++	font-size: 14px;
++	line-height: 26px;
+ 	display: flex;
+ 	align-items: center;
+ 	gap: 8px;
+-- 
+2.56.1
+
