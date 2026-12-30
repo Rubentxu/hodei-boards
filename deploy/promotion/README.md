@@ -513,8 +513,11 @@ python3 deploy/promotion/check_promotion.py check \
 
 El digest de chart **esperado** es el que devolvió `helm push` en
 el Paso 2 (`$CHART_DIGEST_PUSHED`). El **observado** lo deriva el
-propio gate del registro con `--chart-manifest-url` (lectura
-independiente `Docker-Content-Digest`): desde HDB-337 el modo
+propio gate del registro con `--chart-manifest-url` (GET del
+manifiesto y SHA-256 sobre los bytes servidos; si el registro
+envía `Docker-Content-Digest`, cabecera y cuerpo deben coincidir,
+así un registro falso no puede afirmar el digest esperado solo en
+la cabecera): desde HDB-337 el modo
 normal **no acepta** `--observed-chart-digest` del llamante
 (`chart-digest-not-derived`), porque pasar la misma variable a
 ambos lados hacía la comparación tautológica. La lectura
@@ -526,16 +529,21 @@ deniega si falta `--expected-image-repository`,
 (`expected-image-*-missing`, `expected-chart-digest-missing`):
 sin valor esperado no hay verificación que valga. El único modo
 que puede omitirlos es `--lab-mode` **explícito**, pensado para
-laboratorio: queda registrado en el veredicto (`"labMode": true`
-y chequeo `lab-mode-explicit` en `NOT_RUN`), nunca promueve en
-silencio, y con `--strict` deniega. No uses `--lab-mode` para una
-promoción real.
+laboratorio: queda registrado en el veredicto (`"labMode": true`,
+chequeo `lab-mode-explicit` en `NOT_RUN` y veredicto
+**`PROMOTE-LAB`**), nunca promueve en silencio, y con `--strict`
+deniega. **Advertencia para consumidores**: un consumidor que solo
+mire el rc o que busque la subcadena `PROMOTE` debe rechazar
+`labMode=true` / `PROMOTE-LAB` para una promoción real — el rc es
+0 en laboratorio a propósito, y solo la comparación exacta
+`verdict == "PROMOTE"` (con `labMode == false`) autoriza una
+promoción. No uses `--lab-mode` para una promoción real.
 
 Salida esperada: `"verdict": "PROMOTE"` (exit 0) con
 `"labMode": false`. En kind el veredicto trae dos `NOT_RUN`
 honestos, no fallos: `networkpolicy-enforcement-not-evidenced`
-(kindnetd no aplica la política; sin sonda de tráfico denegado no
-hay PASS, ni siquiera con un CNI de nombre conocido) y
+(sin evidencia de sonda con esquema ligado no hay PASS, ni
+siquiera con un CNI de nombre conocido) y
 `csi-driver-not-run` (local-path no es CSI). Con `--strict` esos
 `NOT_RUN` deniegan: en un clúster real, promueve solo con tráfico
 real denegado evidenciado, CNI que aplique la política y driver
@@ -552,9 +560,14 @@ Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
 - **El Deployment vivo se cruza con el renderizado**: imagen por
   digest exacta, réplicas (render 1; vivo distinto deniega,
   p. ej. 2 réplicas vivas), volúmenes (origen y nombre referenciado:
-  claim, Secret o fuentes proyectadas) y `serviceAccountName`.
-  Sin Deployment vivo en el snapshot, deniega
-  (`deployment-live-missing`).
+  claim, Secret o fuentes proyectadas), `serviceAccountName` y,
+  por contenedor/init/ephemeral, `securityContext` privilegiado
+  (`privileged`, uid, escalación, capabilities), `env`/`envFrom`
+  (valores y referencias) e `imagePullSecrets` del pod. Una
+  deriva viva con render limpio (p. ej. `privileged: true` o un
+  `envFrom.secretRef` solo en vivo) deniega
+  (`deployment-live-*-mismatch`). Sin Deployment vivo en el
+  snapshot, deniega (`deployment-live-missing`).
 - **El selector de la NetworkPolicy renderizada se verifica**
   contra las etiquetas de los pods, y la política **viva se cruza
   con la renderizada** (mismo nombre y mismo `podSelector`,
@@ -565,29 +578,51 @@ Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
   usuario a un rol privilegiado (`cluster-admin`, comodín o
   lectura de Secretos) deniega igual que a la ServiceAccount de la
   app (`system:masters` → `cluster-admin` incluido). Un binding a
-  un rol estrecho no deniega. Excepción acotada: los bindings
-  **bootstrap de plataforma por nombre exacto** en el snapshot vivo
-  (`cluster-admin`, `kubeadm:*`, `system:kube-controller-manager`,
-  …; conjunto `PLATFORM_BOOTSTRAP_BINDINGS` en el gate), presentes
-  en todo clúster kubeadm y con nombre irreutilizable por otro
-  binding. Sus subjects no se re-auditan (confianza por nombre
-  exacto, declarada); cualquier otro nombre deniega.
+  un rol estrecho no deniega. Excepción acotada por **tuplas
+  exactas**: solo se exime un binding vivo si es
+  `ClusterRoleBinding` Y su nombre está en el conjunto de
+  plataforma **Y** su `roleRef` es exactamente el de plataforma
+  para ese nombre **Y** sus subjects son exactamente los de
+  plataforma (sin extras). Cualquier desviación deniega: un
+  subject extra, un `RoleBinding` homónimo, otro `roleRef` u otro
+  nombre. El nombre solo **no** exime nada — los nombres se
+  repiten entre kinds/namespaces y subjects/`roleRef` se pueden
+  añadir a un binding existente (dictamen goldfish, con sondas:
+  `cluster-admin` con Group `attackers`, RoleBinding homónimo y
+  `system:monitoring`→`cluster-admin` con User atacante deniegan).
 - **`envFrom.secretRef`, `hostNetwork`/`hostPID`/`hostIPC` e
   `initContainers`/`ephemeralContainers` privilegiados deniegan**
   (también en el Deployment vivo para los flags de host).
-- **Services recogidos y NodePort denegado**: el snapshot recoge
-  los Services del namespace; un Service `NodePort` (o con
-  `nodePort`) renderizado o vivo deniega
-  (`service-nodeport-exposed`) salvo justificación declarada en el
-  render (`hodei-boards/promotion-allow-nodeport: "true"` más
-  `...-reason` no vacío). Un snapshot sin colección `services`
+- **Services recogidos y NodePort denegado sin excepción**: el
+  snapshot recoge los Services del namespace; un Service
+  `NodePort` (o con `nodePort`) renderizado o vivo deniega siempre
+  (`service-nodeport-exposed`). No existe justificación por
+  anotación: la anotación la escribe el mismo render que expone
+  el servicio (auto-atestación del auditado; un `reason` de
+  cualquier longitud sería relleno, no evidencia). El perfil
+  privado es ClusterIP-only. Un snapshot sin colección `services`
   deniega (`service-snapshot-missing`).
-- **Enforcement sin PASS por nombre**: el PASS por nombre de CNI
-  o DaemonSet se eliminó. El chequeo `networkpolicy-enforcement`
-  solo pasa con evidencia de **tráfico real denegado** ejecutada
-  contra el clúster (`--networkpolicy-enforcement-evidence` con
-  `{"result": "denied"}`, o el campo equivalente del snapshot);
-  en cualquier otro caso es `NOT_RUN` y `--strict` deniega. La
+- **Enforcement sin PASS por nombre y sin evidencia fabricable
+  trivial**: el PASS por nombre de CNI o DaemonSet se eliminó. El
+  chequeo `networkpolicy-enforcement` solo pasa con evidencia de
+  **tráfico real denegado** con **esquema ligado obligatorio**
+  (`--networkpolicy-enforcement-evidence` o el campo equivalente
+  del snapshot): `result`, `namespace` (debe igualar el del gate),
+  `context`/`cluster`, `target` (IP y/o pod), `port`, `source.pod`
+  con `outsideSelector: true`, `attempts`,
+  `timeoutSecondsPerAttempt`, `startedAt` y `finishedAt` ISO-8601.
+  Un `{"result": "denied"}` pelado o cualquier campo ausente
+  **deniega** (`networkpolicy-enforcement-evidence-malformed`,
+  con los motivos nombrados en el veredicto); un resultado
+  `allowed` observado es **FAIL siempre**, también sin
+  `--strict` (`networkpolicy-enforcement-allowed`): si el tráfico
+  que la política debe denegar llegó, el CNI no aplica aquí. Sin
+  evidencia alguna queda `NOT_RUN` y `--strict` deniega. **Límite
+  de confianza declarado**: el fichero de evidencia es una
+  atestación del operador que el gate no puede verificar
+  criptográficamente; el esquema ligado la hace concreta y
+  auditable contra el clúster, no auténtica (mismo límite que la
+  evidencia de HDB-303). La
   sonda ejercitada en vivo (HDB-337: 30 intentos desde un pod
   fuera del selector contra un listener seleccionado por la
   política) fue **denegada** en ese clúster kind, y con esa
@@ -600,12 +635,13 @@ prueba):
 
 - **Deriva fuera de los campos cruzados**: el cruce vivo↔render
   compara imagen, réplicas, volúmenes (origen + referencia, no
-  `mountPath`/`readOnly`/`subPath`), ServiceAccount y flags de
-  host, más RBAC, NetworkPolicy y NodePort. No compara `args`,
-  `env` (valores), recursos, sondas, `imagePullSecrets`,
-  etiquetas/anotaciones más allá del selector, ni la imagen de
-  init/ephemeral contra el digest esperado (solo su postura y sus
-  Secretos).
+  `mountPath`/`readOnly`/`subPath`), ServiceAccount, flags de
+  host, `securityContext` privilegiado, `env`/`envFrom` (valores
+  y referencias) e `imagePullSecrets` por contenedor, más RBAC,
+  NetworkPolicy y NodePort. **No** compara `args`, recursos,
+  sondas, `command`, etiquetas/anotaciones más allá del selector,
+  ni la imagen (`image`) de init/ephemeral contra ningún digest
+  esperado (solo su postura, su env y sus Secretos).
 - **Bindings fuera del snapshot**: solo se escanean los bindings
   renderizados y los del namespace (más todos los
   `ClusterRoleBinding`). Un `RoleBinding` de otro namespace no se
@@ -617,10 +653,14 @@ prueba):
 - **`envFrom.configMapRef`** no se chequea (no es un Secreto);
   `secretRef`/`secretKeyRef`/montajes se comparan por **nombre**
   contra la lista permitida, sin leer valores.
-- **Digest de chart sin autenticar**: la derivación lee el
-  manifiesto sin credenciales; un registro privado que exija auth
-  devuelve error de entrada (deniega, exit 2). Provisionar esa
-  lectura autenticada queda fuera.
+- **Digest de chart: confianza en la URL del registro**. La
+  derivación verifica el **cuerpo** del manifiesto (SHA-256 de los
+  bytes; cabecera y cuerpo deben coincidir), pero un registro que
+  responda 405 a GET cae a la sola cabecera `Docker-Content-Digest`
+  (límite residual declarado: ahí sí manda la URL del registro).
+  La lectura va sin credenciales; un registro privado que exija
+  auth devuelve error de entrada (deniega, exit 2). Provisionar
+  esa lectura autenticada queda fuera.
 - **Pods y ephemera posteriores**: el gate evalúa manifiestos y
   snapshot; no prueba que el pod esté Ready ni detecta un
   `ephemeralContainers` añadido después vía subresource que el
@@ -637,13 +677,15 @@ Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 | Digest del chart OCI distinto | `chart-digest-mismatch` |
 | `cluster-admin` ligado a la ServiceAccount de la app | `broad-credentials-cluster-admin` |
 | Bindings cluster-wide, comodines RBAC o lectura de Secretos | `broad-credentials-*` |
-| Grupo/usuario ligado a rol privilegiado | `broad-credentials-group-binding`, `broad-credentials-user-binding` |
+| Grupo/usuario ligado a rol privilegiado (fuera de tupla bootstrap exacta) | `broad-credentials-group-binding`, `broad-credentials-user-binding` |
 | Token de ServiceAccount automontado | `sa-token-automount-not-disabled` |
 | Contenedor/init/ephemeral privilegiado o uid 0 | `privileged-container`, `privilege-escalation-allowed` |
 | `hostNetwork`/`hostPID`/`hostIPC` | `host-namespaces-shared` |
 | Secret renderizado o montaje de Secret inesperado | `rendered-secret-present`, `unexpected-secret-mount`, `unexpected-secret-envfrom` |
-| Deployment vivo distinto del render (réplicas, imagen, volúmenes, SA) | `deployment-live-*-mismatch`, `deployment-live-missing` |
-| Service NodePort sin justificar | `service-nodeport-exposed`, `service-snapshot-missing` |
+| Deployment vivo distinto del render (réplicas, imagen, volúmenes, SA, securityContext, env, imagePullSecrets) | `deployment-live-*-mismatch`, `deployment-live-missing` |
+| Service NodePort (sin excepción posible) | `service-nodeport-exposed`, `service-snapshot-missing` |
+| Sonda de enforcement permitida (tráfico llegó) | `networkpolicy-enforcement-allowed` |
+| Evidencia de enforcement malformada o incompleta | `networkpolicy-enforcement-evidence-malformed` |
 | Sin NetworkPolicy en el namespace | `networkpolicy-missing` |
 | NetworkPolicy que no selecciona los pods | `networkpolicy-selector-mismatch`, `networkpolicy-rendered-selector-mismatch` |
 | NetworkPolicy viva distinta de la renderizada | `networkpolicy-live-differs-from-rendered` |
@@ -651,7 +693,7 @@ Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 | Sin evidencia de almacenamiento/CSI | `csi-evidence-missing` |
 | Provisioner o PVC de la evidencia no coinciden con el clúster | `csi-evidence-provisioner-mismatch`, `csi-evidence-pvc-mismatch` |
 
-Tests offline de cada código (68 casos):
+Tests offline de cada código (79 casos):
 `python3 deploy/promotion/test_check_promotion.py`.
 
 ## Paso 8 — Ejemplo Flux fijado

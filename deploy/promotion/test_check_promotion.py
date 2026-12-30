@@ -176,9 +176,25 @@ def expect_deny(name, code, **kwargs):
 
 def expect_promote(name, **kwargs):
     result = evaluate(**kwargs)
-    case(name, result["verdict"] == "PROMOTE",
+    case(name, result["verdict"].startswith("PROMOTE"),
          f"verdict={result['verdict']} codes={sorted(verdict_codes(result))}")
     return result
+
+
+def full_enforcement_evidence_ns(ns=NS):
+    """Schema-complete enforcement evidence (bound fields)."""
+    return {
+        "result": "denied", "namespace": ns,
+        "context": "kind-hdb337",
+        "target": {"ip": "10.244.0.7", "pod": "hdb337-target"},
+        "port": 6420,
+        "source": {"pod": "hdb337-probe", "outsideSelector": True,
+                   "labels": {"app": "hdb337-probe"}},
+        "attempts": 30, "timeoutSecondsPerAttempt": 3,
+        "startedAt": "2026-12-30T00:00:00Z",
+        "finishedAt": "2026-12-30T00:02:30Z",
+        "detail": "30 attempts timed out",
+    }
 
 
 def deployment(rendered):
@@ -353,8 +369,10 @@ def main():
     lab_result = expect_promote("lab-mode-promotes-recorded", opts=opts)
     case("lab-mode-recorded-in-verdict",
          lab_result.get("labMode") is True
+         and lab_result.get("verdict") == "PROMOTE-LAB"
          and "lab-mode-explicit" in verdict_codes(lab_result),
-         f"labMode={lab_result.get('labMode')}")
+         f"labMode={lab_result.get('labMode')} "
+         f"verdict={lab_result.get('verdict')}")
     opts_strict_lab = dict(opts); opts_strict_lab["strict"] = True
     expect_deny("lab-mode-strict-denies", "lab-mode-explicit",
                 opts=opts_strict_lab)
@@ -397,6 +415,31 @@ def main():
         "subjects": [{"kind": "Group", "name": "system:masters"}]}]
     expect_promote("bootstrap-cluster-admin-binding-promotes",
                    snapshot=snapshot)
+    # Goldfish bypass probes: a platform NAME alone exempts nothing.
+    snapshot = good_snapshot()
+    snapshot["clusterrolebindings"] = [{
+        "kind": "ClusterRoleBinding", "metadata": {"name": "cluster-admin"},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+        "subjects": [{"kind": "Group", "name": "system:masters"},
+                     {"kind": "Group", "name": "attackers"}]}]
+    expect_deny("bootstrap-name-extra-subject-denies",
+                "broad-credentials-group-binding", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["rolebindings"] = [{
+        "kind": "RoleBinding",
+        "metadata": {"name": "cluster-admin", "namespace": NS},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+        "subjects": [{"kind": "Group", "name": "system:masters"}]}]
+    expect_deny("bootstrap-name-rolebinding-denies",
+                "broad-credentials-group-binding", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["clusterrolebindings"] = [{
+        "kind": "ClusterRoleBinding",
+        "metadata": {"name": "system:monitoring"},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+        "subjects": [{"kind": "User", "name": "attacker@example.invalid"}]}]
+    expect_deny("bootstrap-name-wrong-roleuser-denies",
+                "broad-credentials-user-binding", snapshot=snapshot)
 
     # HDB-337 #2: envFrom.secretRef, host namespaces, init/ephemeral.
     rendered = good_rendered()
@@ -407,8 +450,12 @@ def main():
     rendered = good_rendered()
     app_container(rendered)["envFrom"] = [{"secretRef": {"name": "mi-secret"}}]
     opts = good_opts(); opts["allowed_secret_names"] = ["mi-secret"]
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "containers"][0]["envFrom"] = [
+        {"secretRef": {"name": "mi-secret"}}]
     expect_promote("envfrom-allowed-secret-promotes", rendered=rendered,
-                   opts=opts)
+                   snapshot=snapshot, opts=opts)
     rendered = good_rendered()
     pod_spec(rendered)["hostNetwork"] = True
     expect_deny("host-network", "host-namespaces-shared", rendered=rendered)
@@ -455,6 +502,24 @@ def main():
     snapshot = good_snapshot(); snapshot["deployments"] = []
     expect_deny("live-deployment-missing", "deployment-live-missing",
                 snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "containers"][0]["securityContext"]["privileged"] = True
+    expect_deny("live-privileged-drift-denies",
+                "deployment-live-security-context-mismatch",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "containers"][0]["envFrom"] = [
+        {"secretRef": {"name": "operator-creds"}}]
+    expect_deny("live-envfrom-drift-denies",
+                "deployment-live-env-mismatch", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "imagePullSecrets"] = [{"name": "extra-pull-secret"}]
+    expect_deny("live-imagepullsecrets-drift-denies",
+                "deployment-live-imagepullsecrets-mismatch",
+                snapshot=snapshot)
     rendered = [d for d in good_rendered() if d["kind"] != "Service"]
     rendered.append({
         "apiVersion": "v1", "kind": "Service",
@@ -475,8 +540,9 @@ def main():
                  "ports": [{"name": "http", "port": 6420, "nodePort": 30420}]}})
     snapshot = good_snapshot()
     snapshot["services"] = [copy.deepcopy(rendered[-1])]
-    expect_promote("justified-nodeport-promotes", rendered=rendered,
-                   snapshot=snapshot)
+    expect_deny("annotated-nodeport-still-denies",
+                "service-nodeport-exposed", rendered=rendered,
+                snapshot=snapshot)
     snapshot = good_snapshot()
     snapshot["services"][0]["spec"]["type"] = "NodePort"
     snapshot["services"][0]["spec"]["ports"][0]["nodePort"] = 30420
@@ -516,6 +582,30 @@ def main():
     snapshot = good_snapshot()
     snapshot["networkpolicyEnforcement"] = {
         "result": "denied", "detail": "probe UDP/TCP denied in evidence"}
+    expect_deny("bare-denied-evidence-rejected",
+                "networkpolicy-enforcement-evidence-malformed",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    allowed_ev = full_enforcement_evidence_ns()
+    allowed_ev["result"] = "allowed"
+    snapshot["networkpolicyEnforcement"] = allowed_ev
+    expect_deny("allowed-traffic-fails-always",
+                "networkpolicy-enforcement-allowed", snapshot=snapshot)
+    snapshot = good_snapshot()
+    incomplete_ev = full_enforcement_evidence_ns()
+    del incomplete_ev["attempts"]
+    snapshot["networkpolicyEnforcement"] = incomplete_ev
+    expect_deny("incomplete-enforcement-schema-rejected",
+                "networkpolicy-enforcement-evidence-malformed",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["networkpolicyEnforcement"] = \
+        full_enforcement_evidence_ns(ns="otro-namespace")
+    expect_deny("enforcement-namespace-mismatch-rejected",
+                "networkpolicy-enforcement-evidence-malformed",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["networkpolicyEnforcement"] = full_enforcement_evidence_ns()
     result = evaluate(snapshot=snapshot)
     enf = next(c for c in result["checks"]
                if c["id"] == "networkpolicy-enforcement")
@@ -552,22 +642,30 @@ def main():
     # CLI end to end over files: PROMOTE (chart digest derived from
     # a loopback registry stub), strict DENY, missing evidence,
     # caller-only chart digest denied in normal mode, lab recorded.
+    import hashlib
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    STUB_BODY = b"{}"
+    STUB_DIGEST = "sha256:" + hashlib.sha256(STUB_BODY).hexdigest()
 
     class ChartRegistryStub(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
 
         def _manifest(self):
+            # /v2/fake/ asserts CHART_DIGEST in the header while
+            # serving {} -- the gate must reject header!=body digest.
+            header = CHART_DIGEST if self.path.startswith("/v2/fake/") \
+                else STUB_DIGEST
             self.send_response(200)
             self.send_header("Content-Type",
                              "application/vnd.oci.image.manifest.v1+json")
-            self.send_header("Docker-Content-Digest", CHART_DIGEST)
-            self.send_header("Content-Length", "2")
+            self.send_header("Docker-Content-Digest", header)
+            self.send_header("Content-Length", str(len(STUB_BODY)))
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(b"{}")
+                self.wfile.write(STUB_BODY)
 
         do_HEAD = _manifest
         do_GET = _manifest
@@ -576,6 +674,8 @@ def main():
     threading.Thread(target=stub.serve_forever, daemon=True).start()
     manifest_url = (f"http://127.0.0.1:{stub.server_address[1]}"
                     "/v2/charts/hodei-boards/manifests/0.2.0-rc.1")
+    fake_url = (f"http://127.0.0.1:{stub.server_address[1]}"
+                "/v2/fake/charts/hodei-boards/manifests/0.2.0-rc.1")
     try:
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -588,7 +688,7 @@ def main():
                     "--namespace", NS,
                     "--expected-image-repository", REPO_REF,
                     "--expected-image-digest", IMG_DIGEST,
-                    "--expected-chart-digest", CHART_DIGEST,
+                    "--expected-chart-digest", STUB_DIGEST,
                     "--chart-manifest-url", manifest_url]
             proc = subprocess.run([*base, "--csi-evidence",
                                    str(tmp / "evidence.json")],
@@ -622,8 +722,19 @@ def main():
             proc = subprocess.run(lab_base, stdout=subprocess.PIPE,
                                   text=True, timeout=60)
             case("cli-lab-mode-recorded-promote", proc.returncode == 0
-                 and '"labMode": true' in proc.stdout,
+                 and '"labMode": true' in proc.stdout
+                 and '"verdict": "PROMOTE-LAB"' in proc.stdout,
                  proc.stdout[-200:])
+            fake_base = [a if a != manifest_url else fake_url for a in base]
+            proc = subprocess.run(
+                [*fake_base, "--csi-evidence",
+                 str(tmp / "evidence.json")],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, timeout=60)
+            case("cli-fake-registry-header-body-mismatch",
+                 proc.returncode == 2
+                 and "body digest" in (proc.stderr or ""),
+                 (proc.stderr or "")[-200:])
     finally:
         stub.shutdown()
 

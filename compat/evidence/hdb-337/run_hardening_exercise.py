@@ -562,6 +562,7 @@ spec:
         probe_yaml = manifest.split("---\n", 1)[1] \
             .replace("TARGET_IP", target_ip)
         path.write_text(probe_yaml, encoding="utf-8")
+        probe_started = datetime.now(timezone.utc)
         proc = self.kubectl("apply", "-f", str(path), timeout=120)
         if proc.returncode != 0:
             raise RuntimeError(f"probe pod apply rc={proc.returncode}: "
@@ -583,27 +584,57 @@ spec:
                     "PASS" if result != "inconclusive" else "FAIL",
                     f"probe={result} targetIP={target_ip} (30 attempts, "
                     f"3s timeout each) logs={tail(logs, 400)}")
-        probe_evidence = self.work / "enforcement-evidence.json"
-        probe_evidence.write_text(json.dumps({
+        probe_finished = datetime.now(timezone.utc)
+        fmt = "%Y-%m-%dT%H:%M:%SZ"
+        # Bound schema (goldfish dictamen): every field the gate
+        # validates, generated here from the executed probe. The
+        # file remains an operator attestation (declared limit).
+        evidence_doc = {
             "result": result,
-            "detail": f"real traffic probe from pod outside the "
-                      f"selector to deny-all-selected listener: {result}"},
-            indent=2) + "\n", encoding="utf-8")
+            "namespace": NS,
+            "context": CONTEXT,
+            "target": {"ip": target_ip, "pod": "hdb337-target"},
+            "port": 6420,
+            "source": {"pod": "hdb337-probe", "outsideSelector": True,
+                       "labels": {"app": "hdb337-probe"}},
+            "attempts": 30,
+            "timeoutSecondsPerAttempt": 3,
+            "startedAt": probe_started.strftime(fmt),
+            "finishedAt": probe_finished.strftime(fmt),
+            "detail": "real traffic probe from pod outside the "
+                      "selector to deny-all-selected listener: "
+                      f"{result} (attempts timed out={logs.count('timed out')}, "
+                      f"refused={logs.count('refused')})",
+        }
+        self.probe["evidence"] = evidence_doc
+        probe_evidence = self.work / "enforcement-evidence.json"
+        probe_evidence.write_text(json.dumps(evidence_doc,
+                                             indent=2) + "\n",
+                                  encoding="utf-8")
         _snap, evidence = self.gather("probe")
         entry, _proc = self.gate(
             "probe", evidence,
             extra=["--networkpolicy-enforcement-evidence",
                    str(probe_evidence)])
         self.phases["gateWithProbe"] = entry
-        # The gate must never PASS enforcement on an allowed probe:
-        # allowed -> NOT_RUN code present. Denied (after retries)
-        # -> enforcement PASS, the only NOT_RUN left is the CSI
-        # driver. Recorded from the gate's own codes, not assumed.
-        enf_pass = ("networkpolicy-enforcement-not-evidenced"
-                    not in (entry["notRunCodes"] or [])) \
-            and result == "denied"
+        # Gate behaviour by result (bound schema): denied ->
+        # enforcement PASS; allowed -> hard FAIL in every mode.
+        # Recorded from the gate's own codes, not assumed.
+        enf_codes = (entry["notRunCodes"] or []) \
+            + (entry["failedCodes"] or [])
+        if result == "denied":
+            behaving = "networkpolicy-enforcement-not-evidenced" \
+                not in enf_codes \
+                and "networkpolicy-enforcement-allowed" not in enf_codes \
+                and "networkpolicy-enforcement-evidence-malformed" \
+                not in enf_codes
+        elif result == "allowed":
+            behaving = "networkpolicy-enforcement-allowed" \
+                in (entry["failedCodes"] or [])
+        else:
+            behaving = False
         self.record("gate_enforcement_after_probe", "AC4",
-                    "PASS" if enf_pass else "NOT_RUN",
+                    "PASS" if behaving else "FAIL",
                     f"probe={result}; gate verdict={entry['verdict']} "
                     f"notRun={entry['notRunCodes']} failed="
                     f"{entry['failedCodes']}")

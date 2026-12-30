@@ -11,8 +11,10 @@ promotion. Checks and deny codes:
   chart digest must be derived by the gate itself from the OCI
   registry (``--chart-manifest-url``), never trusted from the
   caller's variable. ``--lab-mode`` is the only way to skip a pin;
-  it is recorded in the verdict (``labMode`` plus a NOT_RUN check)
-  and never promotes silently.
+  it is recorded in the verdict (``labMode`` plus a NOT_RUN check,
+  verdict ``PROMOTE-LAB``) and never promotes silently. Consumers
+  must reject ``labMode=true`` / ``PROMOTE-LAB`` for real
+  promotions: rc=0 alone does NOT mean a real promotion.
 - image digest: the deployment image must be exactly
   ``<expected-repository>@<expected-digest>`` (no tag, no ``latest``,
   no different digest).
@@ -27,18 +29,19 @@ promotion. Checks and deny codes:
   rendered Secret objects or unexpected Secret mounts
   (``envFrom.secretRef`` included).
 - live cross-checks: the live Deployment must match the rendered
-  one (image by digest, replicas, volumes, ServiceAccount) and
-  the live NetworkPolicy must match the rendered one (name,
+  one (image by digest, replicas, volumes, ServiceAccount,
+  per-container securityContext/env/envFrom and imagePullSecrets)
+  and the live NetworkPolicy must match the rendered one (name,
   selector and rules); rendered services and live services must
-  not expose NodePort (unless the render declares a justified
-  ``promotion-allow-nodeport`` annotation).
+  not expose NodePort -- no annotation can justify it.
 - network policy: a NetworkPolicy in the target namespace must
   select the app pods, cover Ingress and Egress, and (private
-  profile) deny both directions. Enforcement by the CNI is
-  reported separately and passes only with real-traffic denial
-  evidence (a probe executed against the cluster); a CNI or
+  profile) deny both directions. Enforcement passes only with
+  schema-bound real-traffic denial evidence; an observed allowed
+  probe or malformed evidence FAILs in every mode; a CNI or
   DaemonSet name never yields PASS. ``--strict`` turns any
-  NOT_RUN into a denial.
+  NOT_RUN into a denial. The evidence file is an operator
+  attestation the gate cannot verify cryptographically.
 - CSI/storage evidence: an evidence file must name the StorageClass
   and provisioner actually observed in the cluster snapshot, with a
   Bound ReadWriteOncePod claim. A non-CSI provisioner (for example
@@ -70,7 +73,8 @@ Usage (check is the default subcommand)::
     --image-repository <repo> --image-digest sha256:<64 hex> \\
     --storage-class standard --bootstrap false
 
-Exit 0: PROMOTE. Exit 1: DENY (a check failed, or --strict with
+Exit 0: PROMOTE (or PROMOTE-LAB in lab mode -- reject it for real
+promotions). Exit 1: DENY (a check failed, or --strict with
 NOT_RUN evidence). Exit 2: input/usage error (also fail-closed).
 
 Scope: the private profile only (one writer, deny-all network,
@@ -92,31 +96,92 @@ REPO_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._/-]*$")
 TOKEN_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
 NODEPORT_ALLOW_ANNOTATION = "hodei-boards/promotion-allow-nodeport"
 NODEPORT_REASON_ANNOTATION = "hodei-boards/promotion-allow-nodeport-reason"
-# Exact names of kubeadm/platform bootstrap bindings present in
-# every cluster (observed in fresh kind/kubeadm clusters). Live
-# Group/User findings for these names are platform-owned, not
-# promotion artifacts; names are unique so they cannot be reused
-# to smuggle a privileged binding past the gate.
+# Exact platform bootstrap tuples observed in fresh kind/kubeadm
+# clusters: name -> (roleRef kind, roleRef name, exact subjects).
+# A live ClusterRoleBinding is exempt from the Group/User privileged
+# check ONLY on an exact tuple match (owning kind, name, roleRef and
+# complete subject set). ANY deviation -- an extra subject, a
+# RoleBinding instead of a ClusterRoleBinding, a different roleRef,
+# or a name outside this map -- denies. A binding name alone never
+# exempts anything: names are NOT unique across kinds/namespaces and
+# an attacker-controlled binding can reuse a platform name in a
+# different scope or with added subjects.
+def _bsubjects(*subjects):
+    return frozenset(subjects)
+
+
 PLATFORM_BOOTSTRAP_BINDINGS = {
-    "cluster-admin",
-    "kubeadm:apiserver-kubelet-client",
-    "kubeadm:cluster-admins",
-    "kubeadm:get-nodes",
-    "kubeadm:kubelet-bootstrap",
-    "kubeadm:node-autoapprove-bootstrap",
-    "kubeadm:node-autoapprove-certificate-rotation",
-    "kubeadm:node-proxier",
-    "system:basic-user",
-    "system:cluster-trust-bundle-discovery",
-    "system:discovery",
-    "system:kube-controller-manager",
-    "system:kube-scheduler",
-    "system:monitoring",
-    "system:node-proxier",
-    "system:public-info-viewer",
-    "system:service-account-issuer-discovery",
-    "system:volume-scheduler",
+    "cluster-admin": ("ClusterRole", "cluster-admin",
+                      _bsubjects(("Group", "system:masters", ""))),
+    "kubeadm:apiserver-kubelet-client": (
+        "ClusterRole", "system:kubelet-api-admin",
+        _bsubjects(("User", "kube-apiserver-kubelet-client", ""))),
+    "kubeadm:cluster-admins": ("ClusterRole", "cluster-admin",
+                               _bsubjects(("Group",
+                                           "kubeadm:cluster-admins", ""))),
+    "kubeadm:get-nodes": (
+        "ClusterRole", "kubeadm:get-nodes",
+        _bsubjects(("Group",
+                    "system:bootstrappers:kubeadm:default-node-token", ""))),
+    "kubeadm:kubelet-bootstrap": (
+        "ClusterRole", "system:node-bootstrapper",
+        _bsubjects(("Group",
+                    "system:bootstrappers:kubeadm:default-node-token", ""))),
+    "kubeadm:node-autoapprove-bootstrap": (
+        "ClusterRole",
+        "system:certificates.k8s.io:certificatesigningrequests:nodeclient",
+        _bsubjects(("Group",
+                    "system:bootstrappers:kubeadm:default-node-token", ""))),
+    "kubeadm:node-autoapprove-certificate-rotation": (
+        "ClusterRole",
+        "system:certificates.k8s.io:certificatesigningrequests:selfnodeclient",
+        _bsubjects(("Group", "system:nodes", ""))),
+    "system:basic-user": ("ClusterRole", "system:basic-user",
+                          _bsubjects(("Group", "system:authenticated", ""))),
+    "system:cluster-trust-bundle-discovery": (
+        "ClusterRole", "system:cluster-trust-bundle-discovery",
+        _bsubjects(("Group", "system:serviceaccounts", ""))),
+    "system:discovery": ("ClusterRole", "system:discovery",
+                         _bsubjects(("Group", "system:authenticated", ""))),
+    "system:kube-controller-manager": (
+        "ClusterRole", "system:kube-controller-manager",
+        _bsubjects(("User", "system:kube-controller-manager", ""))),
+    "system:kube-scheduler": (
+        "ClusterRole", "system:kube-scheduler",
+        _bsubjects(("User", "system:kube-scheduler", ""))),
+    "system:monitoring": ("ClusterRole", "system:monitoring",
+                          _bsubjects(("Group", "system:monitoring", ""))),
+    "system:node-proxier": ("ClusterRole", "system:node-proxier",
+                            _bsubjects(("User", "system:kube-proxy", ""))),
+    "system:public-info-viewer": (
+        "ClusterRole", "system:public-info-viewer",
+        _bsubjects(("Group", "system:authenticated", ""),
+                   ("Group", "system:unauthenticated", ""))),
+    "system:service-account-issuer-discovery": (
+        "ClusterRole", "system:service-account-issuer-discovery",
+        _bsubjects(("Group", "system:serviceaccounts", ""))),
+    "system:volume-scheduler": ("ClusterRole", "system:volume-scheduler",
+                                _bsubjects(("User",
+                                            "system:kube-scheduler", ""))),
 }
+
+
+def is_platform_bootstrap_binding(binding, is_rendered):
+    """True only on an exact platform tuple match (live CRBs only)."""
+    if is_rendered or binding.get("kind") != "ClusterRoleBinding":
+        return False
+    expected = PLATFORM_BOOTSTRAP_BINDINGS.get(
+        (binding.get("metadata") or {}).get("name"))
+    if expected is None:
+        return False
+    ref = binding.get("roleRef") or {}
+    if (ref.get("kind"), ref.get("name")) != (expected[0], expected[1]):
+        return False
+    subjects = frozenset(
+        (s.get("kind") or "", s.get("name") or "",
+         s.get("namespace") or "")
+        for s in binding.get("subjects") or [])
+    return subjects == expected[2]
 
 
 class InputError(Exception):
@@ -212,43 +277,64 @@ def selector_matches(selector, labels):
 
 
 def fetch_chart_digest_from_registry(manifest_url):
-    """Derive the OCI chart digest from the registry manifest itself.
+    """Derive the OCI chart digest from the registry manifest body.
 
-    Independent read (HEAD, GET fallback): the digest comes from the
-    ``Docker-Content-Digest`` response header, never from a variable
-    supplied by the caller.
+    GETs the manifest and digests the served bytes
+    (``sha256:<body>``); when the registry also sends a
+    ``Docker-Content-Digest`` header it must agree with the body
+    digest, so a fake registry cannot assert the expected digest
+    in a header while serving different bytes. The digest never
+    comes from a caller variable. A registry that refuses GET
+    (405) falls back to the header alone -- that residual trust in
+    the registry URL is a declared limit (see README), not hidden.
     """
+    import hashlib
     headers = {"Accept": "application/vnd.oci.image.manifest.v1+json, "
                          "application/vnd.docker.distribution.manifest.v2+json"}
-    last_exc = None
-    for method in ("HEAD", "GET"):
-        request = urllib.request.Request(manifest_url, method=method,
+    # Preferred: GET + body digest (header, if present, must match).
+    try:
+        request = urllib.request.Request(manifest_url, method="GET",
                                          headers=headers)
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                digest = (response.headers.get("Docker-Content-Digest")
-                          or response.headers.get("docker-content-digest")
-                          or "")
-        except urllib.error.HTTPError as exc:
-            last_exc = exc
-            if method == "HEAD" and exc.code in (400, 404, 405):
-                continue
+        with urllib.request.urlopen(request, timeout=30) as response:
+            body = response.read()
+            header = (response.headers.get("Docker-Content-Digest")
+                      or response.headers.get("docker-content-digest")
+                      or "").strip()
+    except urllib.error.HTTPError as exc:
+        if exc.code != 405:
             raise InputError(
                 f"chart manifest registry read failed for {manifest_url}: "
                 f"HTTP {exc.code}") from exc
-        except (urllib.error.URLError, OSError) as exc:
+        body, header = b"", ""
+    except (urllib.error.URLError, OSError) as exc:
+        raise InputError(
+            f"chart manifest registry read failed for {manifest_url}: "
+            f"{exc}") from exc
+    if body:
+        body_digest = "sha256:" + hashlib.sha256(body).hexdigest()
+        if header and header != body_digest:
             raise InputError(
-                f"chart manifest registry read failed for {manifest_url}: "
-                f"{exc}") from exc
-        digest = digest.strip()
-        if not DIGEST_RE.match(digest):
-            raise InputError(
-                f"registry response for {manifest_url} carries no valid "
-                f"Docker-Content-Digest header (got {digest!r})")
-        return digest
-    raise InputError(
-        f"chart manifest registry read failed for {manifest_url}: "
-        f"{last_exc}")
+                f"registry response for {manifest_url} header digest "
+                f"{header!r} != body digest {body_digest!r}; refusing "
+                "to trust a header-only assertion")
+        return body_digest
+    # Fallback (GET refused/empty): HEAD header only.
+    request = urllib.request.Request(manifest_url, method="HEAD",
+                                     headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            digest = (response.headers.get("Docker-Content-Digest")
+                      or response.headers.get("docker-content-digest")
+                      or "").strip()
+    except (urllib.error.URLError, OSError, urllib.error.HTTPError) as exc:
+        raise InputError(
+            f"chart manifest registry read failed for {manifest_url}: "
+            f"{exc}") from exc
+    if not DIGEST_RE.match(digest):
+        raise InputError(
+            f"registry response for {manifest_url} carries no valid "
+            f"Docker-Content-Digest header (got {digest!r})")
+    return digest
 
 
 def all_container_entries(pod_spec_obj):
@@ -290,8 +376,169 @@ def volume_claim_map(pod_spec_obj):
     return out
 
 
+def container_security_tuple(container):
+    """Privilege-relevant securityContext fields of one container."""
+    sc = container.get("securityContext") or {}
+    caps = sc.get("capabilities") or {}
+    return (sc.get("privileged"), sc.get("runAsUser"),
+            sc.get("runAsNonRoot"), sc.get("allowPrivilegeEscalation"),
+            tuple(sorted(caps.get("add") or [])),
+            tuple(sorted(caps.get("drop") or [])),
+            sc.get("readOnlyRootFilesystem"))
+
+
+def container_env_tuples(container):
+    """Normalized env + envFrom references of one container."""
+    envs = []
+    for env in container.get("env") or []:
+        value_from = env.get("valueFrom") or {}
+        refs = tuple(sorted(
+            (kind, repr(sorted((ref or {}).items())))
+            for kind in ("secretKeyRef", "configMapRef", "fieldRef",
+                         "resourceFieldRef")
+            for ref in [value_from.get(kind)] if ref))
+        envs.append((env.get("name") or "", env.get("value"), refs))
+    env_froms = []
+    for entry in container.get("envFrom") or []:
+        env_froms.append((
+            entry.get("prefix") or "",
+            (entry.get("secretRef") or {}).get("name"),
+            (entry.get("configMapRef") or {}).get("name")))
+    return (tuple(envs), tuple(env_froms))
+
+
+def _live_drift(rendered_pod_spec, live_pod_spec):
+    """First live-vs-render drift in security posture fields.
+
+    Crosses, per container/init/ephemeral by name: the set of
+    containers, privilege-relevant securityContext fields, env and
+    envFrom references; plus pod-level imagePullSecrets. Returns
+    (code, detail) or ("", "") when clean. A clean render deployed
+    with privileged=true, a secret envFrom, or extra pull secrets
+    live must deny here even though the render itself is clean.
+    """
+    for list_key in ("containers", "initContainers",
+                     "ephemeralContainers"):
+        rendered_map = {c.get("name"): c
+                        for c in rendered_pod_spec.get(list_key) or []}
+        live_map = {c.get("name"): c
+                    for c in live_pod_spec.get(list_key) or []}
+        if set(rendered_map) != set(live_map):
+            return ("deployment-live-containers-mismatch",
+                    f"live {list_key} names {sorted(live_map)} != "
+                    f"rendered {sorted(rendered_map)}")
+        for name in sorted(rendered_map):
+            if container_security_tuple(live_map[name]) != \
+                    container_security_tuple(rendered_map[name]):
+                return ("deployment-live-security-context-mismatch",
+                        f"live {list_key[:-1]} {name!r} securityContext "
+                        f"{container_security_tuple(live_map[name])} != "
+                        f"rendered "
+                        f"{container_security_tuple(rendered_map[name])}")
+            if container_env_tuples(live_map[name]) != \
+                    container_env_tuples(rendered_map[name]):
+                return ("deployment-live-env-mismatch",
+                        f"live {list_key[:-1]} {name!r} env/envFrom "
+                        f"{container_env_tuples(live_map[name])} != "
+                        f"rendered "
+                        f"{container_env_tuples(rendered_map[name])}")
+    def pull_names(spec_obj):
+        return sorted((p or {}).get("name") or ""
+                      for p in spec_obj.get("imagePullSecrets") or [])
+    if pull_names(live_pod_spec) != pull_names(rendered_pod_spec):
+        return ("deployment-live-imagepullsecrets-mismatch",
+                f"live imagePullSecrets {pull_names(live_pod_spec)} != "
+                f"rendered {pull_names(rendered_pod_spec)}")
+    return "", ""
+
+
 def norm_np_rule_list(value):
     return value or []
+
+
+def _parse_iso8601(value):
+    """Parse an ISO-8601 timestamp (trailing Z allowed); None on error."""
+    import datetime as _dt
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        return _dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def validate_enforcement_evidence(probe, namespace):
+    """Bound-schema validation for NetworkPolicy traffic evidence.
+
+    Returns a list of rejection reasons (empty = schema valid).
+    Required: result, namespace (must equal the gate namespace),
+    context/cluster, target (ip and/or pod) + port, source pod with
+    outsideSelector=true, attempts, timeoutSecondsPerAttempt,
+    startedAt and finishedAt (ISO-8601, finished >= started).
+    A bare {"result": "denied"} is rejected: every field is named.
+    """
+    errors = []
+    if not isinstance(probe, dict):
+        return ["evidence is not a JSON object"]
+    result = probe.get("result") or probe.get("probe")
+    if result not in ("denied", "allowed"):
+        errors.append(f"result={result!r} is not denied|allowed")
+    ev_ns = probe.get("namespace")
+    if not ev_ns:
+        errors.append("namespace missing (evidence must bind the "
+                      "probe to a namespace)")
+    elif namespace and ev_ns != namespace:
+        errors.append(f"namespace {ev_ns!r} != gate namespace "
+                      f"{namespace!r}")
+    if not (probe.get("context") or probe.get("cluster")):
+        errors.append("context/cluster missing (evidence must bind "
+                      "the probe to a kube context/cluster)")
+    target = probe.get("target") or {}
+    if not isinstance(target, dict) or not (
+            target.get("ip") or target.get("pod")):
+        errors.append("target missing ip/pod (evidence must name the "
+                      "denied destination)")
+    port = probe.get("port")
+    if port is None and isinstance(target, dict):
+        port = target.get("port")
+    if not isinstance(port, int) or isinstance(port, bool) \
+            or not (1 <= port <= 65535):
+        errors.append(f"port={port!r} missing or not an int in "
+                      "[1,65535]")
+    source = probe.get("source") or {}
+    if not isinstance(source, dict) or not source.get("pod"):
+        errors.append("source.pod missing (evidence must name the "
+                      "probe origin pod)")
+    if not isinstance(source, dict) \
+            or source.get("outsideSelector") is not True:
+        errors.append("source.outsideSelector must be true (the "
+                      "probe origin must sit outside the selected "
+                      "pods)")
+    attempts = probe.get("attempts")
+    if not isinstance(attempts, int) or isinstance(attempts, bool) \
+            or attempts < 1:
+        errors.append(f"attempts={attempts!r} missing or not a "
+                      "positive int")
+    timeout_s = probe.get("timeoutSecondsPerAttempt")
+    if not isinstance(timeout_s, (int, float)) \
+            or isinstance(timeout_s, bool) or timeout_s <= 0:
+        errors.append(f"timeoutSecondsPerAttempt={timeout_s!r} "
+                      "missing or not a positive number")
+    started = _parse_iso8601(probe.get("startedAt"))
+    finished = _parse_iso8601(probe.get("finishedAt"))
+    if started is None:
+        errors.append(f"startedAt={probe.get('startedAt')!r} missing "
+                      "or not ISO-8601")
+    if finished is None:
+        errors.append(f"finishedAt={probe.get('finishedAt')!r} "
+                      "missing or not ISO-8601")
+    if started is not None and finished is not None \
+            and finished < started:
+        errors.append("finishedAt is before startedAt")
+    return errors
 
 
 def np_specs_equal(rendered_spec, live_spec):
@@ -515,16 +762,13 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         why = privileged_reason(binding)
         # Group/User subjects bound to a privileged role deny exactly
         # like the app ServiceAccount (HDB-337 #2). Narrow roles pass.
-        # Exception: kubeadm/platform bootstrap bindings are
-        # platform-owned and present in every cluster (e.g. the
-        # "cluster-admin" binding for Group system:masters, or
-        # "system:kube-controller-manager" for its User); they are
-        # not promotion artifacts and their exact names cannot be
-        # reused by another binding. The exclusion applies only to
-        # live snapshot bindings in this exact set. A privileged
-        # Group/User binding under any other name still denies.
-        is_bootstrap = (not _is_rendered
-                        and bname in PLATFORM_BOOTSTRAP_BINDINGS)
+        # Exception: exact platform bootstrap tuples only (kind +
+        # name + roleRef + complete subject set, live
+        # ClusterRoleBindings). Any deviation denies -- a platform
+        # NAME alone exempts nothing (names repeat across kinds and
+        # namespaces, and subjects/roleRefs can be added).
+        is_bootstrap = is_platform_bootstrap_binding(binding,
+                                                     _is_rendered)
         if why and group_subjects and not is_bootstrap:
             gname = group_subjects[0].get("name")
             broad_code = "broad-credentials-group-binding"
@@ -801,6 +1045,9 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                 f"live serviceAccountName "
                 f"{live_pod_spec_cross.get('serviceAccountName')!r} != "
                 f"rendered {app_sa!r}")
+        elif _live_drift(pod_spec, live_pod_spec_cross)[0]:
+            dep_code, dep_detail = _live_drift(pod_spec,
+                                               live_pod_spec_cross)
     if dep_code:
         checks.append(check_result("deployment-live-matches-render",
                                    "FAIL", dep_code, dep_detail))
@@ -820,12 +1067,11 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         return any(port.get("nodePort") is not None
                    for port in svc_spec.get("ports") or [])
 
-    def nodeport_justified(svc_obj):
-        annotations = meta(svc_obj).get("annotations") or {}
-        return (annotations.get(NODEPORT_ALLOW_ANNOTATION) == "true"
-                and bool((annotations.get(NODEPORT_REASON_ANNOTATION)
-                          or "").strip()))
-
+    # No annotation can justify NodePort: annotations are authored
+    # by the same render that exposes the service, so a reason
+    # string ("x" padded to any length) would be self-attestation
+    # by the party being gated. The private profile is
+    # ClusterIP-only; EVERY NodePort denies (goldfish dictamen).
     svc_code, svc_detail = "", ""
     if snapshot is not None and "services" not in snapshot:
         svc_code = "service-snapshot-missing"
@@ -834,30 +1080,26 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                       "NodePort cannot be ruled out")
     rendered_services = find_kind(rendered, "Service")
     for svc_obj in rendered_services:
-        if service_is_nodeport(svc_obj) and not nodeport_justified(svc_obj):
+        if service_is_nodeport(svc_obj):
             svc_code = "service-nodeport-exposed"
             svc_detail = (
                 f"rendered Service {meta(svc_obj).get('name')!r} exposes "
-                "NodePort without a justified "
-                f"{NODEPORT_ALLOW_ANNOTATION} annotation in the render")
+                "NodePort; the private profile is ClusterIP-only and "
+                "no annotation can justify NodePort "
+                f"({NODEPORT_ALLOW_ANNOTATION} is not honored)")
             break
     if not svc_code and snapshot is not None:
-        justified_names = {
-            meta(s).get("name") for s in rendered_services
-            if service_is_nodeport(s) and nodeport_justified(s)}
         for svc_obj in items_of(snapshot, "services"):
             if meta(svc_obj).get("namespace") not in (None, namespace) \
                     and namespace is not None:
                 continue
             if not service_is_nodeport(svc_obj):
                 continue
-            if meta(svc_obj).get("name") in justified_names:
-                continue
             svc_code = "service-nodeport-exposed"
             svc_detail = (
                 f"live Service {meta(svc_obj).get('name')!r} exposes "
-                "NodePort and the render declares no justified "
-                "exception; the private profile is ClusterIP-only")
+                "NodePort; the private profile is ClusterIP-only and "
+                "no annotation can justify NodePort")
             break
     if svc_code:
         checks.append(check_result("no-nodeport-service", "FAIL",
@@ -865,8 +1107,8 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
     else:
         checks.append(check_result(
             "no-nodeport-service", "PASS", "",
-            "no rendered or live Service exposes NodePort (declared "
-            "justified exceptions in the render excepted)"))
+            "no rendered or live Service exposes NodePort (no "
+            "annotation-based exception exists)"))
 
     # 7. NetworkPolicy applies to the app pods and denies both ways.
     rendered_np = find_kind(rendered, "NetworkPolicy")
@@ -985,33 +1227,21 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             f"NetworkPolicy applies to the app pods in {namespace!r}, "
             "covers Ingress+Egress and denies both; render matches live"))
 
-    # 8. NetworkPolicy enforcement evidence (HDB-337 #4). PASS only
-    # with real-traffic denial evidence executed against the
-    # cluster (opts/snapshot networkpolicyEnforcement result
-    # "denied"). A CNI/DaemonSet name never yields PASS; without
-    # traffic evidence the check is NOT_RUN and --strict denies.
+    # 8. NetworkPolicy enforcement evidence (HDB-337 #4, bound
+    # schema per goldfish dictamen). PASS only with schema-complete
+    # real-traffic denial evidence (validate_enforcement_evidence).
+    # An observed ALLOWED result is a hard FAIL in every mode --
+    # traffic the policy must deny reached its target, so the CNI
+    # does not enforce here. Malformed/incomplete evidence FAILs
+    # with named reasons (a bare {"result": "denied"} never passes).
+    # No evidence at all stays NOT_RUN (--strict denies). The
+    # evidence file is an operator attestation the gate cannot
+    # verify cryptographically (declared trust limit).
     probe = opts.get("networkpolicy_enforcement")
     if probe is None and snapshot is not None:
         probe = snapshot.get("networkpolicyEnforcement")
-    probe_result = ""
-    probe_detail = ""
-    if isinstance(probe, dict):
-        probe_result = str(probe.get("result") or probe.get("probe") or "")
-        probe_detail = str(probe.get("detail") or "")
     cni = str((snapshot or {}).get("cni") or "").lower()
-    if probe_result == "denied":
-        checks.append(check_result(
-            "networkpolicy-enforcement", "PASS", "",
-            "real-traffic probe denied: " + (probe_detail or
-            "traffic that the NetworkPolicy must deny was denied")))
-    elif probe_result == "allowed":
-        checks.append(check_result(
-            "networkpolicy-enforcement", "NOT_RUN",
-            "networkpolicy-enforcement-not-evidenced",
-            "real-traffic probe was ALLOWED through: the CNI in this "
-            f"cluster (recorded name {cni or 'unknown'!r}) does not "
-            "enforce the NetworkPolicy here; enforcement NOT_RUN"))
-    else:
+    if probe is None:
         checks.append(check_result(
             "networkpolicy-enforcement", "NOT_RUN",
             "networkpolicy-enforcement-not-evidenced",
@@ -1019,6 +1249,49 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             f"name {cni or 'unknown'!r} is informational only; PASS "
             "by DaemonSet/CNI name was removed in HDB-337): "
             "structural policy verified, enforcement NOT_RUN"))
+    else:
+        probe_result = ""
+        probe_detail = ""
+        if isinstance(probe, dict):
+            probe_result = str(probe.get("result")
+                               or probe.get("probe") or "")
+            probe_detail = str(probe.get("detail") or "")
+        schema_errors = validate_enforcement_evidence(probe, namespace)
+        if probe_result == "allowed":
+            checks.append(check_result(
+                "networkpolicy-enforcement", "FAIL",
+                "networkpolicy-enforcement-allowed",
+                "real-traffic probe was ALLOWED through: traffic the "
+                "NetworkPolicy must deny reached its target, so the "
+                f"CNI does not enforce here (recorded name "
+                f"{cni or 'unknown'!r}); promotion denied in every "
+                "mode" + (f"; schema also incomplete: "
+                         f"{schema_errors}" if schema_errors else "")))
+        elif probe_result != "denied":
+            checks.append(check_result(
+                "networkpolicy-enforcement", "FAIL",
+                "networkpolicy-enforcement-evidence-malformed",
+                f"enforcement evidence rejected: result="
+                f"{probe_result!r} is not denied|allowed; "
+                f"reasons={schema_errors}"))
+        elif schema_errors:
+            checks.append(check_result(
+                "networkpolicy-enforcement", "FAIL",
+                "networkpolicy-enforcement-evidence-malformed",
+                "enforcement evidence rejected (bound schema "
+                f"incomplete): reasons={schema_errors}; a bare "
+                "result is not evidence"))
+        else:
+            checks.append(check_result(
+                "networkpolicy-enforcement", "PASS", "",
+                "schema-bound real-traffic probe denied: "
+                f"namespace={probe.get('namespace')!r} target="
+                f"{probe.get('target')} port="
+                f"{probe.get('port') or (probe.get('target') or {}).get('port')} "
+                f"attempts={probe.get('attempts')} "
+                f"source={(probe.get('source') or {}).get('pod')!r} "
+                f"outsideSelector=true"
+                + (f"; {probe_detail}" if probe_detail else "")))
 
     # 9/10. Storage evidence cross-checked against the snapshot.
     if csi_evidence is None:
@@ -1139,6 +1412,11 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         verdict = "DENY"
     elif strict and not_run:
         verdict = "DENY"
+    elif lab_mode:
+        # Distinct suffix so a verdict-only consumer comparing
+        # verdict == "PROMOTE" can never mistake a lab promotion
+        # for a real one (rc stays 0 in lab; see README warning).
+        verdict = "PROMOTE-LAB"
     else:
         verdict = "PROMOTE"
     result = {
@@ -1246,7 +1524,7 @@ def cmd_check(args):
     if args.output:
         Path(args.output).write_text(text, encoding="utf-8")
     sys.stdout.write(text)
-    return 0 if result["verdict"] == "PROMOTE" else 1
+    return 0 if result["verdict"].startswith("PROMOTE") else 1
 
 
 def cmd_render_flux(args):
