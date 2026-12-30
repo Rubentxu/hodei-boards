@@ -800,6 +800,43 @@ Con HDB-316 se añaden `studio-sync`, `sync-review-open`,
 `sync-session-status`, `sync-session-task`, `sync-session-error`,
 `sync-session-notice`, `sync-session-prepare` y `sync-session-main`.
 
+## Pestaña Ejecución de la ficha Studio (HDB-317 / R9-08)
+
+Los parches `0053` (corregido por `0054` y `0055`) entregan la pestaña
+«Ejecución» de la hoja de tarea de HDB-314, hasta entonces slot
+reservado: definición de terminado editable (marcar, editar texto,
+añadir y quitar elementos, con su contador), plan de implementación,
+notas de ejecución, resumen final y archivos modificados (una ruta por
+línea), sin abandonar el panel. La pestaña no introduce un segundo
+sistema de guardado: dibuja y edita el mismo estado de formulario de
+`TaskDetails` y guarda por el mismo camino con revisión comprobada
+(conflicto `TASK_CHANGED` sin sobrescribir, Escape que conserva la
+edición en la pestaña y descarte explícito), de modo que alternar
+entre Detalle, Relaciones y Ejecución nunca pierde el borrador. El
+guardado de la ficha incluye ahora `modifiedFiles` en el mismo payload
+(la API local ya lo aceptaba; la presentación clásica lo sigue editando
+con sus chips inline sobre el mismo estado). Una fila de definición de
+terminado vacía bloquea el guardado con el mismo criterio que un
+criterio de aceptación vacío en Detalle: el error nombra el campo, la
+pestaña Ejecución se activa y el foco vuelve a la fila vacía, sin
+escribir nada. Sin paquetes nuevos (137 paquetes, igual que en
+HDB-316). Nuevos `data-testid`: `studio-dod-count`, `studio-dod-check-*`,
+`studio-dod-input-*`, `studio-dod-remove-*`, `studio-dod-add`,
+`studio-task-plan`, `studio-task-notes`, `studio-task-summary` y
+`studio-task-modified-files`.
+
+Con la serie `0001..0055`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 585 468 | `bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 456 979 | `a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 2 274 bytes sobre la serie de HDB-316 (7 585 468 frente a
+7 582 194) por los parches `0053` a `0055`; el CSS no cambia.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

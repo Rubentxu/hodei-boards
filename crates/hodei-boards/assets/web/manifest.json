@@ -2,14 +2,14 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7582194,
-      "built_name": "chunk-0avwjkds.js",
-      "built_sha256": "d7c0b1d4d1a578152d11a71c2c0bfb6d6ac8230556a6511a6b01a9bed3d5615f",
+      "built_bytes": 7585468,
+      "built_name": "chunk-h3cer0fk.js",
+      "built_sha256": "bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66",
       "byte_identical": true,
-      "embedded_bytes": 7582194,
-      "embedded_sha256": "d7c0b1d4d1a578152d11a71c2c0bfb6d6ac8230556a6511a6b01a9bed3d5615f",
+      "embedded_bytes": 7585468,
+      "embedded_sha256": "bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 205939,
+      "oracle_ref_delta_bytes": 209213,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1278,9 +1278,24 @@
       "bytes": 967,
       "file": "0052-fix-web-parrafo-de-carriles-a-dos-lineas-en-movil-HDB-316.patch",
       "sha256": "2d11565437d67ad33643cc704f6d977c038eace44731f1c7c3c3e807e06aa400"
+    },
+    {
+      "bytes": 9283,
+      "file": "0053-feat-web-pestana-Ejecucion-con-DoD-plan-notas-y-resumen-en-la-ficha-HDB-317.patch",
+      "sha256": "e7b9dbf1ed2f7ebed9e29be8d0c5e12b8c43cfe81e3c6c2213a98daf91302989"
+    },
+    {
+      "bytes": 846,
+      "file": "0054-fix-web-resumen-final-a-tres-filas-como-el-prototipo-HDB-317.patch",
+      "sha256": "b86d8aee688c3b1efc48f871ca46653183ebf1e700a31bb7119d6a47a1203565"
+    },
+    {
+      "bytes": 6063,
+      "file": "0055-fix-web-campo-archivos-modificados-en-Ejecucion-con-el-mismo-guardado-HDB-317.patch",
+      "sha256": "f76b3100a39f01754241c7f0f83620f7497794b813342007d2bc4271d0cdc689"
     }
   ],
-  "patches_count": 52,
+  "patches_count": 55,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

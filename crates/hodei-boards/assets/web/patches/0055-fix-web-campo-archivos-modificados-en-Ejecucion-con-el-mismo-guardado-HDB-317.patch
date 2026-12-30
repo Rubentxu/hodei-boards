@@ -1,0 +1,132 @@
+From c7faf27211f7239979661999f3fe0ba84c7a180b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 05:28:45 +0100
+Subject: [PATCH] fix(web): campo archivos modificados en Ejecucion con el
+ mismo guardado (HDB-317)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 16 +++++++++++++++-
+ src/web/components/TaskDetails.tsx     | 17 +++++++++++++++++
+ 2 files changed, 32 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 1435965..153f5eb 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -6,7 +6,8 @@ import type { AcceptanceCriterion } from "../../types";
+  * collection surface. It only draws: TaskDetails owns the form state, the
+  * writes and the conflict handling. The Detalle tab is the delivered form,
+  * Ejecución edits the definition of done, the implementation plan, the
+- * execution notes and the final summary over the same form state, and
++ * execution notes, the final summary and the modified files over the
++ * same form state, and
+  * Conversación and Expediente are reserved slots naming the task that
+  * builds them; Relaciones reserves dependencies, documents and
+  * attachments while delivering subtask creation.
+@@ -46,6 +47,7 @@ export interface StudioTaskPanelProps {
+ 	plan: string;
+ 	notes: string;
+ 	finalSummary: string;
++	modifiedFilesText: string;
+ 	onTitleChange: (value: string) => void;
+ 	onStatusChange: (value: string) => void;
+ 	onAssigneeChange: (value: string) => void;
+@@ -59,6 +61,7 @@ export interface StudioTaskPanelProps {
+ 	onPlanChange: (value: string) => void;
+ 	onNotesChange: (value: string) => void;
+ 	onFinalSummaryChange: (value: string) => void;
++	onModifiedFilesTextChange: (value: string) => void;
+ 	subtasksEnabled: boolean;
+ 	subtasks: Array<{ id: string; title: string }>;
+ 	childTitle: string;
+@@ -438,6 +441,17 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 					onChange={(e) => props.onFinalSummaryChange(e.target.value)}
+ 				/>
+ 			</label>
++			<label className="studio-task-field">
++				Archivos modificados · una ruta por línea
++				<textarea
++					rows={2}
++					data-testid="studio-task-modified-files"
++					aria-label="Archivos modificados"
++					value={props.modifiedFilesText}
++					disabled={props.readOnly}
++					onChange={(e) => props.onModifiedFilesTextChange(e.target.value)}
++				/>
++			</label>
+ 		</div>
+ 	);
+ 
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index b23545b..ba21e15 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -277,6 +277,7 @@ export default function TaskDetails({
+   const [studioChildTitle, setStudioChildTitle] = useState("");
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
++  const [studioModifiedFilesText, setStudioModifiedFilesText] = useState(() => (task?.modifiedFiles || []).join("\n"));
+   const studioBufferAppliedRef = useRef<string | null>(null);
+   const studioTouchedRef = useRef(false);
+ 
+@@ -529,6 +530,7 @@ export default function TaskDetails({
+     setAssignee(next.assignee);
+     setLabels(next.labels);
+     setStudioLabelsText(next.labels.join(", "));
++    setStudioModifiedFilesText(next.modifiedFiles.join("\n"));
+     studioTouchedRef.current = false;
+     setPriority(next.priority);
+     setTaskType(next.taskType);
+@@ -747,6 +749,13 @@ export default function TaskDetails({
+           areJsonEqual,
+         ),
+       );
++      setStudioModifiedFilesText((current) =>
++        preserveDirtyRefreshValue(
++          current,
++          previousFormState.modifiedFiles.join("\n"),
++          nextFormState.modifiedFiles.join("\n"),
++        ),
++      );
+       setMilestone((current) =>
+         preserveDirtyRefreshValue(current, previousFormState.milestone, nextFormState.milestone),
+       );
+@@ -789,6 +798,7 @@ export default function TaskDetails({
+       setAssignee(buffer.form.assignee);
+       setLabels(buffer.form.labels);
+       setStudioLabelsText(buffer.form.labels.join(", "));
++      setStudioModifiedFilesText(buffer.form.modifiedFiles.join("\n"));
+       setPriority(buffer.form.priority);
+       setTaskType(buffer.form.taskType);
+       setProject(buffer.form.project);
+@@ -1255,6 +1265,7 @@ export default function TaskDetails({
+         implementationPlan: plan,
+         implementationNotes: notes,
+         finalSummary,
++        modifiedFiles,
+         acceptanceCriteriaItems: criteria,
+         status: statusOverride ?? status,
+         // Create starts with the configured defaultAssignee in the field, so what the field
+@@ -2154,6 +2165,7 @@ export default function TaskDetails({
+           plan={plan}
+           notes={notes}
+           finalSummary={finalSummary}
++          modifiedFilesText={studioModifiedFilesText}
+           onTitleChange={(value) => { studioTouchedRef.current = true; setTitle(value); }}
+           onStatusChange={(value) => { studioTouchedRef.current = true; setStatus(value); }}
+           onAssigneeChange={(name) => { studioTouchedRef.current = true; setAssignee(name ? [name] : []); }}
+@@ -2171,6 +2183,11 @@ export default function TaskDetails({
+           onPlanChange={(value) => { studioTouchedRef.current = true; setPlan(value); }}
+           onNotesChange={(value) => { studioTouchedRef.current = true; setNotes(value); }}
+           onFinalSummaryChange={(value) => { studioTouchedRef.current = true; setFinalSummary(value); }}
++          onModifiedFilesTextChange={(text) => {
++            studioTouchedRef.current = true;
++            setStudioModifiedFilesText(text);
++            setModifiedFiles(text.split("\n").map((line) => line.trim()).filter(Boolean));
++          }}
+           subtasksEnabled={!isCreateMode && Boolean(task)}
+           subtasks={subtasksHere.map((sub) => ({ id: sub.id, title: sub.title }))}
+           childTitle={studioChildTitle}
+-- 
+2.56.1
+
