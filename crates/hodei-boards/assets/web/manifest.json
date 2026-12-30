@@ -11,25 +11,25 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7730345,
-      "built_name": "chunk-53qa45nf.js",
-      "built_sha256": "838ec9fc53f14791b48b187ae22f6943b190057195d88f50559f600f33514afc",
+      "built_bytes": 7730294,
+      "built_name": "chunk-axs8vxmk.js",
+      "built_sha256": "9cc037f1350b91996fc00c6e7a7445f5d7fd1e5afde63cd232385e7fa51bc5df",
       "byte_identical": true,
-      "embedded_bytes": 7730345,
-      "embedded_sha256": "838ec9fc53f14791b48b187ae22f6943b190057195d88f50559f600f33514afc",
+      "embedded_bytes": 7730294,
+      "embedded_sha256": "9cc037f1350b91996fc00c6e7a7445f5d7fd1e5afde63cd232385e7fa51bc5df",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 354090,
+      "oracle_ref_delta_bytes": 354039,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 482539,
-      "built_name": "chunk-qx0d3wqs.css",
-      "built_sha256": "7edb0b203a0e4997393155b086a6626b32a2eefdc564387e48be14b198348cc8",
+      "built_bytes": 482843,
+      "built_name": "chunk-pcpj0dse.css",
+      "built_sha256": "9661833eee3e09eb53f044244e7ea3f5201d099aef97a773e97f1b0b59d4e22f",
       "byte_identical": true,
-      "embedded_bytes": 482539,
-      "embedded_sha256": "7edb0b203a0e4997393155b086a6626b32a2eefdc564387e48be14b198348cc8",
+      "embedded_bytes": 482843,
+      "embedded_sha256": "9661833eee3e09eb53f044244e7ea3f5201d099aef97a773e97f1b0b59d4e22f",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1602,9 +1602,14 @@
       "bytes": 42268,
       "file": "0115-feat-web-pagina-Decisiones-Studio-con-revision-y-procedencia-HDB-326.patch",
       "sha256": "a6e24a51dc4ff517849dd732ec76325ba4622f6ffe158510b5fa1b6aa753b5be"
+    },
+    {
+      "bytes": 2027,
+      "file": "0116-fix-web-metricas-del-cuerpo-y-del-panel-de-revision-HDB-326.patch",
+      "sha256": "bc6c3b311fcc67ab8cb5b1a9961993e924a4424909f97ee653c16ff99c696533"
     }
   ],
-  "patches_count": 115,
+  "patches_count": 116,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
