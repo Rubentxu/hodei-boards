@@ -1,0 +1,13 @@
+# Artifact Hub repository ownership metadata (HDB-306, template).
+#
+# Registration is NOT_RUN (see eligibility.md in this directory):
+# an operator with an Artifact Hub account first adds the OCI
+# repository (oci://<registry>/charts/hodei-boards) in the control
+# panel, receives the repositoryID below, fills in the owner, and
+# pushes this file to the registry with the command documented in
+# eligibility.md (special tag "artifacthub.io"). The placeholders
+# are deliberate: no account, identity or registry is claimed here.
+repositoryID: "<REPOSITORY_ID_ISSUED_BY_ARTIFACT_HUB>"
+owners:
+  - name: "<OPERATOR_NAME>"
+    email: "<OPERATOR_EMAIL>"

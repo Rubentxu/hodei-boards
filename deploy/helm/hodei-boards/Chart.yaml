@@ -4,3 +4,17 @@ description: Perfiles privado (un escritor, port-forward) y de equipo autorizado
 type: application
 version: 0.2.0-rc.1
 appVersion: "0.1.0"
+# Artifact Hub catalog metadata (HDB-306). The listing itself is
+# NOT_RUN: registration needs an Artifact Hub account, control of
+# the repository namespace and the artifacthub-repo.yml ownership
+# file; see deploy/disconnected-kit/catalog/eligibility.md. These
+# annotations carry only public, non-secret metadata. Maintainer
+# identity/email is deliberately absent: none is published in this
+# repository, and inventing one would be a false claim.
+annotations:
+  artifacthub.io/license: MIT
+  artifacthub.io/links: |
+    - name: Source
+      url: https://github.com/Rubentxu/hodei-boards
+    - name: Support
+      url: https://github.com/Rubentxu/hodei-boards/issues

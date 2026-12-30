@@ -1,0 +1,384 @@
+{
+  "binary": {
+    "sha256": "4fc5028a1df697dd71db040a02214abae36cd6d20c1873721dade2c6832914b9",
+    "versionLine": "hodei-boards 0.1.0 (revision 50a0acb1b410, profile release)"
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=52386204 kB (threshold 20971520); kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; skopeo=skopeo version 1.25.1 commit: 849f8f0f9443e56435f4302f81ccadcf6a56da21; cosign=v3.1.7; chartValidation rc=0 passed=195 failed=0; buildReceipt profile=release dirty=False source=50a0acb1b410",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman build rc=0 tag=localhost/hodei-boards:hdb306-50a0acb1b410 binarySha256=4fc5028a1df697dd71db040a02214abae36cd6d20c1873721dade2c6832914b9 err=t\" time=\"2026-12-30T01:51:37+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-30T01:51:38+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "app_image_built",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "source registry start: rc=0 healthy=True err=; app rc=0 digest=sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 err=1ce36 Copying blob sha256:f9cbf6deb4a7b070e20889fa723d778da42f0110442b99a9043308d901e4e204 Copying blob sha256:f04cbae41d01f97c11fa87752bb0932e934e647cd3c4ae38ec042a11a93b6793 Copying config sha256:008e83decbfeed101bdbf88da1513743e4fc9b4e4ef0cc7205fa3bd9fb34f6b3 Writing manifest to image destination; maint rc=0 digest=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 err=c8f92 Copying blob sha256:b6acbce72696d172637ac57a33944636932e891e6893a5e57b39112403c611a9 Copying blob sha256:73d1522365e9043532eca237c2fb0a75517baf98522504b948000c2766400eb5 Copying config sha256:723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9 Writing manifest to image destination; chart pkg rc=0 err=; push rc=0 digest=sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699; header=sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "id": "source_pieces_pushed_by_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "build_kit rc=0; pieces digests match source=True; tarball sha verified=True; ephemeral key destroyed=True; manifest=6f4b72af77b4dabc846ecd104b1de63f72e22e09f2bb18fb3f60289c97a15bfe err= out=ei-boards-kit.tar.gz\", \"tarballSha256\": \"a21b33455cdc380c7259cca97e227919f861544a241f7a547beb55d49ccdc65d\", \"trustRootFingerprint\": \"ac7855cf8f71b9ee572f757f8e25cddbc7a43f664f91c0d55df4bc0203471c8d\" }",
+      "id": "kit_built",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=/versions match the signed manifest; profiles=['local', 'private', 'team']; support=texts/deploy/disconnected-kit/README.md PASS no_latest: no ':latest' in kit manifest or catalog metadata; every piece is digest-addressed HDB306-KIT-PASS kit=/tmp/hdb306-8snm3v47/kit checks=9 offline=local-key-verify err=",
+      "id": "verify_kit_positive_dead_proxy",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 cluster=hdb306 provider=podman node=containerd://2.3.4 unit=v1.37.0 out= err=\u2264 3m0s for control-plane = Ready \u23f3 \u2022 Ready after 16s \ud83d\udc9a Set kubectl context to \"kind-hdb306\" You can now use your cluster with: kubectl cluster-info --context kind-hdb306 --kubeconfig /tmp/hdb306-8snm3v47/kubeconfig Not sure what to do next? \ud83d\ude05 Check out https://kind.sigs.k8s.io/docs/user/quick-start/",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "unshare -n rc=1 err=unshare: unshare failed: Operaci\u00f3n no permitida; dead-proxy curl https://example.com rc=7 (must fail) err=; every offline destination below is 127.0.0.1 or a local file",
+      "id": "offline_method_probes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "source registry hdb306-src-registry removed and local push tags removed before reimport; ps-filter=''",
+      "id": "source_destroyed_before_reimport",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "dest registry: rc=0 healthy=True err=; app rc=0 dest=hodei-boards/image@sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 header=sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 match=True err=; maintenance rc=0 dest=hodei-boards/maintenance@sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 header=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 match=True err=; chart rc=0 dest=charts/hodei-boards:0.2.0-rc.1 header=sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699 match=True err=",
+      "id": "reimport_to_new_registry_digests_match",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "verify rc=1 reason=digest-mismatch expected=['digest-mismatch'] err=HDB306-KIT-FAIL reason=digest-mismatch check=file_digests detail=sdk/hodei-boards-sdk-0.1.0.tgz: hashes to 3bd1ec4e95df... but the signed manifest declares 99603b668f07...",
+      "id": "neg_tampered_sdk_tarball",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "verify rc=1 reason=piece-missing expected=['piece-missing'] err=HDB306-KIT-FAIL reason=piece-missing check=file_digests detail=manifest lists cli/hodei-boards-0.1.0-50a0acb1b410-linux-x86_64.tar.gz but it is absent from the kit",
+      "id": "neg_missing_cli_piece",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "verify rc=1 reason=signature-invalid expected=['signature-invalid'] err=nvalid signature when validating ASN.1 encoded signature error during command execution: failed to verify signature: could not verify message: invalid signature when validating ASN.1 encoded signature",
+      "id": "neg_tampered_kit_manifest_signature",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "verify rc=1 reason=root-fingerprint-mismatch expected=['root-fingerprint-mismatch'] err=HDB306-KIT-FAIL reason=root-fingerprint-mismatch check=trust_root detail=kit public key fingerprints to af908319f663... but the pin says ac7855cf8f71...",
+      "id": "neg_wrong_trust_root",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "verify rc=1 reason=digest-mismatch expected=['catalog-digest-mismatch', 'digest-mismatch'] err=HDB306-KIT-FAIL reason=digest-mismatch check=file_digests detail=catalog-metadata.json: hashes to fda099077817... but the signed manifest declares 997fd866d7dc...",
+      "id": "neg_altered_catalog_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "--network=none probe rc=0 external_failed=True (EXTERNAL_FAILED URLError); verify rc=0 pass=True err=",
+      "id": "verify_kit_network_none_container",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm pull rc=0 digest=sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699 expected=sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699; helm install (reimported chart+image by digest, dead proxy) rc=0; rollout rc=0 out=deployment \"boards-hodei-boards\" successfully rolled out err=; image=registry:5000/hodei-boards/image@sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 expected=registry:5000/hodei-boards/image@sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4; pvc uid=c75a65bf-7247-40b6-8eb6-ea73434360bf err=",
+      "id": "install_from_reimported_oci",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "port-forward /readyz; POST /api/tasks -> id=TASK-1; GET readback status=200 title='HDB-306 ensayo: tarea desde el kit reimportado'",
+      "id": "seed_task_from_reimported_install",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rollout restart rc=0; rc=0 out=replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out err=; task readback title='HDB-306 ensayo: tarea desde el kit reimportado'",
+      "id": "basic_recovery_rollout_restart_readback",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "uninstall rc=0; pvc kept same uid=True (c75a65bf-7247-40b6-8eb6-ea73434360bf); reinstall existingClaim rc=0; rc=0 out=deployment \"boards-hodei-boards\" successfully rolled out err=; task readback title='HDB-306 ensayo: tarea desde el kit reimportado' err=",
+      "id": "basic_recovery_reinstall_existing_claim_readback",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "eligibility.md present=True cites KUBE-29/HDB-305=True decision NO registrar=True namespace control=True",
+      "id": "catalog_eligibility_evaluated",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "catalog listings={'artifactHub': 'NOT_REGISTERED (HDB-306 decision; metadata ready, registration NOT_RUN)', 'mcpRegistry': 'NOT_REGISTERED (HDB-306 decision; remote announcement also requires namespace control, registration NOT_RUN)'}; external creds in env=False (must be False); mcp-publisher on PATH=None; AC2 red line: nothing registered without proved namespace control",
+      "id": "decision_no_registration_without_namespace_control",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "HDB-305 receipt result={'AC1': 'PASS con salvedades (NOT_RUN declarados: codemode_in_pod_not_run_declared, webmcp_browser_probe)', 'AC2': 'PASS como proceso con huecos (el gate por si solo no detiene NodePort, subjects Group ni 2 replicas vivas; el doble escritor lo paran schema/RWOP; cada negativo reutiliza el rendered positivo variando el snapshot vivo)', 'checksFail': 0, 'checksNotRun': 2, 'checksPass': 103, 'checksTotal': 105}; team-service certification (KUBE-29) delivered there, cited by eligibility.md/catalog metadata, not redone",
+      "id": "kube29_certification_cited",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind clusters after delete: ''; podman ps name=hdb306: ''; work kept=True",
+      "id": "cleanup_verified",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "helm version --short",
+    "podman --version",
+    "skopeo --version",
+    "cosign version",
+    "git rev-parse HEAD",
+    "git status --porcelain",
+    "python3 deploy/helm/validate_chart.py",
+    "podman image exists docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=50a0acb1b410 --pull=never -t localhost/hodei-boards:hdb306-50a0acb1b410 /tmp/hdb306-stage-wft9nunp",
+    "podman rm -f hdb306-src-registry",
+    "podman run -d --name hdb306-src-registry -p 127.0.0.1:57659:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb306-50a0acb1b410 127.0.0.1:57659/hodei-boards/image:hdb306",
+    "podman push --tls-verify=false 127.0.0.1:57659/hodei-boards/image:hdb306",
+    "podman image exists docker.io/library/python:3.12-slim",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:57659/hodei-boards/maintenance:hdb306",
+    "podman push --tls-verify=false 127.0.0.1:57659/hodei-boards/maintenance:hdb306",
+    "helm package /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/helm/hodei-boards --destination /tmp/hdb306-8snm3v47/charts",
+    "helm push --plain-http /tmp/hdb306-8snm3v47/charts/hodei-boards-0.2.0-rc.1.tgz oci://127.0.0.1:57659/charts",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/build_kit.py --binary target/x86_64-unknown-linux-gnu/release/hodei-boards --build-receipt target/hdb279-receipt.json --source-registry 127.0.0.1:57659 --app-digest sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 --maint-digest sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 --chart-digest sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699 --chart-version 0.2.0-rc.1 --kit-out /tmp/hdb306-8snm3v47/kit --work-dir /tmp/hdb306-8snm3v47/kitbuild --tarball /tmp/hdb306-8snm3v47/hodei-boards-kit.tar.gz",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/kit",
+    "kind delete cluster --name hdb306",
+    "kind create cluster --name hdb306 --config /tmp/hdb306-8snm3v47/kind-config.yaml --kubeconfig /tmp/hdb306-8snm3v47/kubeconfig --wait 180s",
+    "kubectl --context kind-hdb306 get node hdb306-control-plane -o jsonpath={.status.nodeInfo.containerRuntimeVersion} unit={.status.nodeInfo.kubeletVersion}",
+    "unshare -n true",
+    "curl -sI --max-time 5 https://example.com/",
+    "podman rm -f hdb306-src-registry",
+    "podman rmi -f localhost/hodei-boards:hdb306-50a0acb1b410",
+    "podman rmi -f 127.0.0.1:57659/hodei-boards/image:hdb306",
+    "podman rmi -f 127.0.0.1:57659/hodei-boards/maintenance:hdb306",
+    "podman ps -a --filter name=hdb306-src-registry --format {{.Names}}",
+    "podman rm -f hdb306-dst-registry",
+    "podman run -d --name hdb306-dst-registry --network kind --network-alias registry -p 127.0.0.1:34717:5000 docker.io/library/registry:2",
+    "skopeo copy --dest-tls-verify=false oci:/tmp/hdb306-8snm3v47/kit/oci-layout:app-0aaf47df79a7 docker://127.0.0.1:34717/hodei-boards/image@sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+    "skopeo copy --dest-tls-verify=false oci:/tmp/hdb306-8snm3v47/kit/oci-layout:maintenance-65372a275caf docker://127.0.0.1:34717/hodei-boards/maintenance@sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "skopeo copy --dest-tls-verify=false oci:/tmp/hdb306-8snm3v47/kit/oci-layout:chart-7ae9fee147db docker://127.0.0.1:34717/charts/hodei-boards:0.2.0-rc.1",
+    "cp -al /tmp/hdb306-8snm3v47/kit /tmp/hdb306-8snm3v47/neg_tampered_sdk_tarball",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/neg_tampered_sdk_tarball",
+    "cp -al /tmp/hdb306-8snm3v47/kit /tmp/hdb306-8snm3v47/neg_missing_cli_piece",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/neg_missing_cli_piece",
+    "cp -al /tmp/hdb306-8snm3v47/kit /tmp/hdb306-8snm3v47/neg_tampered_kit_manifest_signature",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/neg_tampered_kit_manifest_signature",
+    "cp -al /tmp/hdb306-8snm3v47/kit /tmp/hdb306-8snm3v47/neg_wrong_trust_root",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/neg_wrong_trust_root",
+    "cp -al /tmp/hdb306-8snm3v47/kit /tmp/hdb306-8snm3v47/neg_altered_catalog_digest",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-306/deploy/disconnected-kit/verify_kit.py --kit /tmp/hdb306-8snm3v47/neg_altered_catalog_digest",
+    "podman run --rm --pull=never --network=none docker.io/library/python:3.12-slim python3 -c import urllib.request,sys\ntry:\n    urllib.request.urlopen('https://example.com', timeout=4)\n    print('EXTERNAL_OK')\nexcept Exception as e:\n    print('EXTERNAL_FAILED', type(e).__name__)\n",
+    "tar -cf - -C <work> kit | podman run --rm -i --pull=never --network=none -v /usr/bin/cosign:/usr/local/bin/cosign:ro docker.io/library/python:3.12-slim sh -c 'mkdir -p /tmp/k && tar -xf - -C /tmp/k && python3 /tmp/k/kit/verify_kit.py --kit /tmp/k/kit --cosign /usr/local/bin/cosign'",
+    "kubectl --context kind-hdb306 create ns hdb306-priv",
+    "kubectl --context kind-hdb306 label ns hdb306-priv pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm pull --plain-http oci://127.0.0.1:34717/charts/hodei-boards --version 0.2.0-rc.1 --destination /tmp/hdb306-8snm3v47/pulled-chart",
+    "helm install boards oci://127.0.0.1:34717/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb306-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 --set bootstrap=true --wait --timeout=300s",
+    "kubectl --context kind-hdb306 rollout status deployment/boards-hodei-boards -n hdb306-priv --timeout=600s",
+    "kubectl --context kind-hdb306 port-forward -n hdb306-priv svc/boards-hodei-boards 55081:6420 (detached; /readyz gated; dead-proxy env)",
+    "kubectl --context kind-hdb306 rollout restart deployment/boards-hodei-boards -n hdb306-priv",
+    "kubectl --context kind-hdb306 rollout status deployment/boards-hodei-boards -n hdb306-priv --timeout=600s",
+    "kubectl --context kind-hdb306 port-forward -n hdb306-priv svc/boards-hodei-boards 38927:6420 (detached; /readyz gated; dead-proxy env)",
+    "helm uninstall boards -n hdb306-priv",
+    "helm install boards oci://127.0.0.1:34717/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb306-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4 --set bootstrap=false --wait --timeout=300s --set persistence.existingClaim=boards-hodei-boards-data",
+    "kubectl --context kind-hdb306 rollout status deployment/boards-hodei-boards -n hdb306-priv --timeout=600s",
+    "kubectl --context kind-hdb306 port-forward -n hdb306-priv svc/boards-hodei-boards 37121:6420 (detached; /readyz gated; dead-proxy env)",
+    "kind delete cluster --name hdb306",
+    "kind get clusters",
+    "podman rm -f hdb306-src-registry hdb306-dst-registry",
+    "podman rmi -f localhost/hodei-boards:hdb306-50a0acb1b410",
+    "podman rmi -f 127.0.0.1:57659/hodei-boards/image:hdb306",
+    "podman rmi -f 127.0.0.1:57659/hodei-boards/maintenance:hdb306",
+    "podman ps -a --filter name=hdb306 --format {{.Names}}"
+  ],
+  "correccionTrasDictamenGoldfish": {
+    "alcanceSinRed": "La garantia de kernel es solo el contenedor --network=none (verify_kit_network_none_container) y cubre la VERIFICACION completa del kit (9 checks del verificador). La fase de anfitrion (reimportacion e instalacion) fue destinos loopback/ficheros + proxy muerto, SIN namespace de red: unshare -n denegado por el sandbox (rc=1 registrado en phases.offlineMethod) y kind_create corre antes de las sondas offline. No se afirma \u00abreimportada sin red\u00bb a secas para el anfitrion.",
+    "anclaExterna": "verify_kit.py gana --expected-fingerprint (huella aportada por el operador/recibo, comparada antes que el pin interno); sin ella solo hay consistencia interna, no confianza. Ejercicios contra la copia conservada del kit y tests offline en el README de evidencia (seccion de correccion).",
+    "catalogoAlterado": "Sobre el kit firmado, un digest de catalogo alterado da digest-mismatch (paso de ficheros primero); catalog-digest-mismatch exige manifiesto re-firmado y solo lo cubre el test unitario.",
+    "dictamen": "APTO CON SALVEDADES; correccion sin re-corrida kind: no se regenera el kit ni cambian los digests de esta corrida (checks y digests intactos).",
+    "sbom": "245 entradas (244 dependencias + artefacto binario); el verificador comprueba un subconjunto SPDX-2.3 (digest, JSON, spdxVersion, paquetes no vacios), no un SBOM plenamente validado."
+  },
+  "host": {
+    "binarySha256": "4fc5028a1df697dd71db040a02214abae36cd6d20c1873721dade2c6832914b9",
+    "buildReceiptSha256": "b4e033f8841459ed845ac9c42b96477c4fb85126e303c0cad41d1fde50288473",
+    "chartValidation": {
+      "failed": 0,
+      "passed": 195,
+      "rc": 0
+    },
+    "cosign": "v3.1.7",
+    "gitHead": "50a0acb1b410ba303303b7a8780ca6c5a86664b2",
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "memAvailableKb": 52386204,
+    "node24": "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node",
+    "podman": "podman version 6.2.1",
+    "skopeo": "skopeo version 1.25.1 commit: 849f8f0f9443e56435f4302f81ccadcf6a56da21",
+    "tools": {
+      "cosign": "/usr/bin/cosign",
+      "curl": "/usr/bin/curl",
+      "helm": "/home/linuxbrew/.linuxbrew/bin/helm",
+      "kind": "/home/linuxbrew/.linuxbrew/bin/kind",
+      "kubectl": "/home/linuxbrew/.linuxbrew/bin/kubectl",
+      "podman": "/home/rubentxu/.local/bin/podman",
+      "skopeo": "/usr/bin/skopeo"
+    }
+  },
+  "kit": {
+    "chartVersion": "0.2.0-rc.1",
+    "digests": {
+      "app": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "chart": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "maintenance": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23"
+    },
+    "manifestSha256": "6f4b72af77b4dabc846ecd104b1de63f72e22e09f2bb18fb3f60289c97a15bfe",
+    "note": "Kit directory/tarball generated in the runner workdir and NOT versioned in git; evidence copies of catalog-metadata.json, kit-manifest.json (+bundle) and trust-root (public only) are in this directory.",
+    "tarballSha256": "a21b33455cdc380c7259cca97e227919f861544a241f7a547beb55d49ccdc65d",
+    "trustRootFingerprint": "ac7855cf8f71b9ee572f757f8e25cddbc7a43f664f91c0d55df4bc0203471c8d"
+  },
+  "notRun": [
+    "Artifact Hub registration: NOT_RUN (decision NO registrar; no account/namespace control, see deploy/disconnected-kit/catalog/eligibility.md)",
+    "MCP Registry registration/announcement: NOT_RUN (no proved namespace control and no public remote URL; KUBE-29 certification exists via HDB-305)",
+    "Production trust root (KMS/keyless OIDC): NOT_RUN; kit root is ephemeral exercise key, destroyed",
+    "Full backup/restore recovery (HDB-299 job): NOT_RUN here by design (exercised in HDB-304); basic recovery = restart + reinstall on existing claim",
+    "Flux reconciliation, CSI NodePublish, NetworkPolicy enforcement by CNI: NOT_RUN (same honest limits as HDB-304/305; kind local-path/kindnetd only)",
+    "External OCI registry publish: NOT_RUN; source and destination registries are loopback laboratory registry:2 instances",
+    "Windows/macOS: NOT_RUN (no host)"
+  ],
+  "phases": {
+    "catalogDecision": {
+      "decision": "NOT_REGISTERED (both); registration NOT_RUN",
+      "listings": {
+        "artifactHub": "NOT_REGISTERED (HDB-306 decision; metadata ready, registration NOT_RUN)",
+        "mcpRegistry": "NOT_REGISTERED (HDB-306 decision; remote announcement also requires namespace control, registration NOT_RUN)"
+      },
+      "mcpPublisherAbsent": true,
+      "noExternalCredsInEnv": true
+    },
+    "install": {
+      "chartPullDigest": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "pvcUid": "c75a65bf-7247-40b6-8eb6-ea73434360bf",
+      "seededTitle": "HDB-306 ensayo: tarea desde el kit reimportado",
+      "taskId": "TASK-1"
+    },
+    "keptWorkDir": "/tmp/hdb306-8snm3v47",
+    "kit": {
+      "digests": {
+        "app": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "chart": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "maintenance": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23"
+      },
+      "ephemeralKeyDestroyed": true,
+      "manifestSha256": "6f4b72af77b4dabc846ecd104b1de63f72e22e09f2bb18fb3f60289c97a15bfe",
+      "sbomSha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238",
+      "signedSha256": {
+        "appDescriptor": "0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "chartDescriptor": "7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "chartTarball": "f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+        "cli": "9aed506183128b4bcfbc2cf2e1e8ed6ade4708a3b79c180fc0eac1fe40534ce3",
+        "maintenanceDescriptor": "65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+        "sdk": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b"
+      },
+      "tarballBytes": 130405010,
+      "tarballSha256": "a21b33455cdc380c7259cca97e227919f861544a241f7a547beb55d49ccdc65d",
+      "trustRootFingerprint": "ac7855cf8f71b9ee572f757f8e25cddbc7a43f664f91c0d55df4bc0203471c8d"
+    },
+    "negatives": {
+      "neg_altered_catalog_digest": {
+        "err": "HDB306-KIT-FAIL reason=digest-mismatch check=file_digests detail=catalog-metadata.json: hashes to fda099077817... but the signed manifest declares 997fd866d7dc...",
+        "rc": 1,
+        "reason": "digest-mismatch"
+      },
+      "neg_missing_cli_piece": {
+        "err": "HDB306-KIT-FAIL reason=piece-missing check=file_digests detail=manifest lists cli/hodei-boards-0.1.0-50a0acb1b410-linux-x86_64.tar.gz but it is absent from the kit",
+        "rc": 1,
+        "reason": "piece-missing"
+      },
+      "neg_tampered_kit_manifest_signature": {
+        "err": "y signature: could not verify message: invalid signature when validating ASN.1 encoded signature error during command execution: failed to verify signature: could not verify message: invalid signature when validating ASN.1 encoded signature",
+        "rc": 1,
+        "reason": "signature-invalid"
+      },
+      "neg_tampered_sdk_tarball": {
+        "err": "HDB306-KIT-FAIL reason=digest-mismatch check=file_digests detail=sdk/hodei-boards-sdk-0.1.0.tgz: hashes to 3bd1ec4e95df... but the signed manifest declares 99603b668f07...",
+        "rc": 1,
+        "reason": "digest-mismatch"
+      },
+      "neg_wrong_trust_root": {
+        "err": "HDB306-KIT-FAIL reason=root-fingerprint-mismatch check=trust_root detail=kit public key fingerprints to af908319f663... but the pin says ac7855cf8f71...",
+        "rc": 1,
+        "reason": "root-fingerprint-mismatch"
+      }
+    },
+    "networkNoneContainer": {
+      "externalFailed": true,
+      "probeOut": "EXTERNAL_FAILED URLError",
+      "probeRc": 0,
+      "verifyErr": "",
+      "verifyOut": "atalog digests/versions match the signed manifest; profiles=['local', 'private', 'team']; support=texts/deploy/disconnected-kit/README.md PASS no_latest: no ':latest' in kit manifest or catalog metadata; every piece is digest-addressed HDB306-KIT-PASS kit=/tmp/k/kit checks=9 offline=local-key-verify",
+      "verifyRc": 0
+    },
+    "offlineMethod": {
+      "deadProxyExternalCurlErr": "",
+      "deadProxyExternalCurlRc": 7,
+      "method": "dead-proxy env (http_proxy/https_proxy=http://127.0.0.1:9, NO_PROXY=loopback) on every offline subprocess + loopback/file destinations only; strict rerun in podman --network=none container (check verify_kit_network_none_container); unshare -n probed and recorded (not permitted in this sandbox if it fails)",
+      "unshareNetDetail": "unshare: unshare failed: Operaci\u00f3n no permitida",
+      "unshareNetRc": 1
+    },
+    "reimport": {
+      "destRegistry": "127.0.0.1:34717",
+      "digests": {
+        "app": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "chart": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "maintenance": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23"
+      },
+      "headers": {
+        "app": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "chart": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "maintenance": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23"
+      }
+    },
+    "source": {
+      "appDigest": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "appPushRef": "127.0.0.1:57659/hodei-boards/image:hdb306",
+      "chartDigest": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "chartVersion": "0.2.0-rc.1",
+      "maintDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+      "registry": "127.0.0.1:57659"
+    }
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "checksFail": 0,
+    "checksPass": 23,
+    "checksTotal": 23
+  },
+  "sourceSha": "50a0acb1b410ba303303b7a8780ca6c5a86664b2",
+  "task": "HDB-306",
+  "title": "Kit desconectado y catalogo de comunidad (KUBE-31)"
+}

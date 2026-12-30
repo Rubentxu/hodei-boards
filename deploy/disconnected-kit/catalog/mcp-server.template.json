@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.<github-owner>/hodei-boards",
+  "title": "Hodei Boards",
+  "description": "Backlog.md-compatible task boards over HTTP (serve-team MCP remote, certified in HDB-305/KUBE-29). Remote-only entry: no package is published by this template.",
+  "repository": {
+    "url": "https://github.com/Rubentxu/hodei-boards",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://<operator-public-host>/mcp"
+    }
+  ]
+}
