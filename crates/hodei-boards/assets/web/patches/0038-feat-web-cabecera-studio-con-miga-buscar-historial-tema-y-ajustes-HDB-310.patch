@@ -1,0 +1,526 @@
+From 26d5e53d7c6937c285990100f80ae920f9e31a65 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:03:28 +0100
+Subject: [PATCH 1/2] feat(web): cabecera studio con miga, buscar, historial,
+ tema y ajustes (HDB-310)
+
+La barra superior del marco Studio reune la miga de ambito (Modo local y
+proyecto), el boton Buscar - Ctrl K que delega en el lateral, deshacer y
+rehacer deshabilitados sin revision global disponible, el tema y ajustes.
+En movil lleva el boton Menu y sustituye a la cabecera externa; la hoja
+de ficha la cubre a todo viewport y el tablero conserva su altura con
+los paddings del prototipo. (HDB-310)
+---
+ src/web/components/BrowserFrame.tsx |   6 +-
+ src/web/components/Layout.tsx       |   7 +-
+ src/web/components/PageHeader.tsx   |  13 ++-
+ src/web/components/StudioTopBar.tsx | 168 ++++++++++++++++++++++++++++
+ src/web/lib/studio-navigation.ts    |   3 +
+ src/web/styles/source.css           |   1 +
+ src/web/styles/studio-board.css     |  14 +--
+ src/web/styles/studio-topbar.css    | 153 +++++++++++++++++++++++++
+ 8 files changed, 354 insertions(+), 11 deletions(-)
+ create mode 100644 src/web/components/StudioTopBar.tsx
+ create mode 100644 src/web/styles/studio-topbar.css
+
+diff --git a/src/web/components/BrowserFrame.tsx b/src/web/components/BrowserFrame.tsx
+index f3b7ae8..19e99f2 100644
+--- a/src/web/components/BrowserFrame.tsx
++++ b/src/web/components/BrowserFrame.tsx
+@@ -3,6 +3,7 @@ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext";
+ import BrandMark from "./BrandMark";
+ import { StudioIcons } from "./StudioIcons";
+ import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from "../lib/studio-navigation";
++import StudioTopBar from "./StudioTopBar";
+ 
+ const DRAWER_MEDIA_QUERY = "(width < 64rem)";
+ 
+@@ -79,7 +80,8 @@ export default function BrowserFrame({
+ 					>
+ 						{sidebar}
+ 					</dialog>
+-					<header className={studioFrame ? "flex shrink-0 items-center gap-1 px-2 pt-2.5 studio-frame-mobile-header" : "flex shrink-0 items-center gap-1"}>
++					{!studioFrame && (
++					<header className="flex shrink-0 items-center gap-1">
+ 						<button
+ 							ref={openDrawerBtnRef}
+ 							type="button"
+@@ -105,11 +107,13 @@ export default function BrowserFrame({
+ 						</button>
+ 						{!studioFrame && <BrandMark />}
+ 					</header>
++					)}
+ 				</>
+ 			) : (
+ 				sidebar
+ 			)}
+ 			<div className={`flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors duration-200 ${studioFrame ? "studio-frame-panel" : ""}`}>
++				{studioFrame && <StudioTopBar onOpenMenu={useDrawer ? openDrawer : undefined} menuButtonRef={openDrawerBtnRef} />}
+ 				{children}
+ 			</div>
+ 		</div>
+diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
+index 7136f29..9a9ec92 100644
+--- a/src/web/components/Layout.tsx
++++ b/src/web/components/Layout.tsx
+@@ -7,6 +7,7 @@ import type { DuplicateRepairPlan } from '../../core/duplicate-task-repair';
+ import { type Task, type Document, type Decision } from '../../types';
+ import type { TaskPresentation } from '../lib/task-links';
+ import BrowserFrame from './BrowserFrame';
++import { readStudioNavigationEnabled } from '../lib/studio-navigation';
+ import { needsFeedback } from '../../utils/task-questions';
+ 
+ interface LayoutProps {
+@@ -32,6 +33,9 @@ interface LayoutProps {
+  * a row, a card or a link, when the task closes. Focus while the task is open is TaskPageLayout's.
+  */
+ export function TaskPageLayer({ presentation, children }: { presentation: TaskPresentation; children: ReactNode }) {
++	// With the Studio frame on, the topbar (HDB-310) sits over the main column and the wide sheet
++	// covers the whole viewport like the prototype dialog, topbar included.
++	const [studioFrame] = useState(() => readStudioNavigationEnabled());
+ 	// Read while the layer first renders, before the page beneath becomes inert and loses its focus.
+ 	const [returnFocus] = useState(() => {
+ 		const opener = document.activeElement as HTMLElement | null;
+@@ -45,7 +49,8 @@ export function TaskPageLayer({ presentation, children }: { presentation: TaskPr
+ 		},
+ 		[returnFocus],
+ 	);
+-	return <div className={`absolute inset-0 isolate ${presentation === 'panel' ? 'bg-black/25 dark:bg-black/60' : 'bg-surface'}`}>{children}</div>;
++	const coverFrame = studioFrame && presentation === 'panel';
++	return <div className={`${coverFrame ? 'fixed' : 'absolute'} inset-0 isolate ${presentation === 'panel' ? 'bg-black/25 dark:bg-black/60' : 'bg-surface'}`}>{children}</div>;
+ }
+ 
+ export default function Layout({
+diff --git a/src/web/components/PageHeader.tsx b/src/web/components/PageHeader.tsx
+index 47b8c63..f7ed0c8 100644
+--- a/src/web/components/PageHeader.tsx
++++ b/src/web/components/PageHeader.tsx
+@@ -1,7 +1,8 @@
+-import type { ReactNode, Ref } from "react";
++import { useEffect, useState, type ReactNode, type Ref } from "react";
+ import { Link, type To } from "react-router-dom";
+ import { type PageProject, usePageOwner } from "../contexts/ProjectContext";
+ import { ProjectMark, TaskPrefix } from "./ProjectMark";
++import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from "../lib/studio-navigation";
+ 
+ interface PageHeaderProps {
+ 	title: string;
+@@ -63,7 +64,15 @@ export function NewButton({ label, onClick, testId, ref }: NewButtonProps) {
+  */
+ function OwnerLine() {
+ 	const owner = usePageOwner();
+-	if (owner === null) return null;
++	// With the Studio frame on, the topbar's scope breadcrumb (HDB-310) names the owner and this
++	// line would repeat it; the classic frame keeps it.
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++	useEffect(() => {
++		const update = (event: Event) => setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
++	if (studioFrame || owner === null) return null;
+ 	return (
+ 		<p className="flex min-h-[22px] min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink-2">
+ 			{owner === "workspace" && "Workspace"}
+diff --git a/src/web/components/StudioTopBar.tsx b/src/web/components/StudioTopBar.tsx
+new file mode 100644
+index 0000000..a220e01
+--- /dev/null
++++ b/src/web/components/StudioTopBar.tsx
+@@ -0,0 +1,168 @@
++import type { ReactNode, Ref } from "react";
++import { Link } from "react-router-dom";
++import { usePageOwner } from "../contexts/ProjectContext";
++import { STUDIO_OPEN_SEARCH_EVENT } from "../lib/studio-navigation";
++import { StudioIcons } from "./StudioIcons";
++import { useTheme } from "../contexts/ThemeContext";
++
++/**
++ * The Studio topbar (HDB-310 / R9-03): the scope breadcrumb, the search
++ * button that opens the side search panel (Ctrl+K), the history buttons,
++ * the theme switch and the settings link, over every page of the Studio
++ * frame. Only the search acts over the page: it asks the sidebar, which
++ * owns the search state, to open through a window event. Undo and redo are
++ * rendered disabled: Rust has no global undo stack, so there is no valid
++ * revision to undo or redo and no effect to confirm; they never simulate
++ * one. On a narrow screen the bar also carries the button that opens the
++ * navigation drawer (the prototype's mobile Menu button).
++ */
++
++function Icon({ children }: { children: ReactNode }) {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="studio-topbar-icon">
++			{children}
++		</svg>
++	);
++}
++
++function ChevronRightIcon() {
++	return (
++		<Icon>
++			<path d="m9 18 6-6-6-6" />
++		</Icon>
++	);
++}
++
++function SearchIcon() {
++	return (
++		<Icon>
++			<circle cx="11" cy="11" r="8" />
++			<path d="m21 21-4.3-4.3" />
++		</Icon>
++	);
++}
++
++function UndoIcon() {
++	return (
++		<Icon>
++			<path d="M9 14 4 9l5-5" />
++			<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
++		</Icon>
++	);
++}
++
++function MoonIcon() {
++	return (
++		<Icon>
++			<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
++		</Icon>
++	);
++}
++
++function RedoIcon() {
++	return (
++		<Icon>
++			<path d="m15 14 5-5-5-5" />
++			<path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 1 9.5 20H13" />
++		</Icon>
++	);
++}
++
++interface StudioTopBarProps {
++	/** On a narrow screen, opens the navigation drawer; absent on desktop. */
++	onOpenMenu?: () => void;
++	/** Returned focus by the drawer when it closes (the mobile Menu button). */
++	menuButtonRef?: Ref<HTMLButtonElement>;
++}
++
++export default function StudioTopBar({ onOpenMenu, menuButtonRef }: StudioTopBarProps) {
++	const owner = usePageOwner();
++	const { toggleTheme } = useTheme();
++	const MenuIcon = StudioIcons.menu;
++	const SettingsIcon = StudioIcons.settings;
++	const scopeText =
++		owner === "loading" ? "" : owner === null ? "Todos los proyectos" : owner === "workspace" ? "Workspace" : owner.name;
++
++	const openSearch = () => {
++		window.dispatchEvent(new Event(STUDIO_OPEN_SEARCH_EVENT));
++	};
++
++	return (
++		<header className="studio-topbar" data-testid="studio-topbar">
++			{onOpenMenu && (
++				<button
++					ref={menuButtonRef}
++					type="button"
++					onClick={onOpenMenu}
++					aria-label="Menú"
++					aria-haspopup="dialog"
++					aria-controls="backlog-navigation"
++					data-testid="studio-menu-open"
++					className="studio-topbar-flat studio-topbar-menu"
++				>
++					<MenuIcon className="studio-topbar-icon" />
++					<span>Menú</span>
++				</button>
++			)}
++			<span className="studio-topbar-pill">Modo local</span>
++			<span className="studio-topbar-scope">
++				<ChevronRightIcon />
++				<span className="studio-topbar-scope-name">{scopeText}</span>
++			</span>
++			<div className="studio-topbar-actions">
++				<button
++					type="button"
++					onClick={openSearch}
++					aria-haspopup="dialog"
++					aria-label="Buscar"
++					title="Buscar (Ctrl K)"
++					data-testid="studio-search-open"
++					className="studio-topbar-search"
++				>
++					<SearchIcon />
++					<span>Buscar · Ctrl K</span>
++				</button>
++				<span className="studio-topbar-sep" aria-hidden="true" />
++				<button
++					type="button"
++					disabled
++					aria-label="Deshacer"
++					title="Deshacer: sin revisión global disponible"
++					data-testid="studio-history-undo"
++					className="studio-topbar-flat"
++				>
++					<UndoIcon />
++				</button>
++				<button
++					type="button"
++					disabled
++					aria-label="Rehacer"
++					title="Rehacer: sin revisión global disponible"
++					data-testid="studio-history-redo"
++					className="studio-topbar-flat"
++				>
++					<RedoIcon />
++				</button>
++				<button
++					type="button"
++					onClick={toggleTheme}
++					aria-label="Cambiar tema"
++					title="Cambiar tema"
++					data-testid="studio-theme-toggle"
++					className="studio-topbar-flat"
++				>
++					<MoonIcon />
++				</button>
++				<Link
++					to="/settings"
++					aria-label="Ajustes"
++					title="Ajustes"
++					data-testid="studio-settings-open"
++					className="studio-topbar-flat studio-topbar-settings"
++				>
++					<SettingsIcon className="studio-topbar-icon" />
++				</Link>
++			</div>
++		</header>
++	);
++}
+diff --git a/src/web/lib/studio-navigation.ts b/src/web/lib/studio-navigation.ts
+index 65dc699..34bfffb 100644
+--- a/src/web/lib/studio-navigation.ts
++++ b/src/web/lib/studio-navigation.ts
+@@ -16,6 +16,9 @@ export function readStudioNavigationEnabled(): boolean {
+ 	}
+ }
+ 
++/** Window event the Studio topbar (HDB-310) dispatches to ask the sidebar, which owns the search state, to open search. */
++export const STUDIO_OPEN_SEARCH_EVENT = 'hodei-studio-open-search';
++
+ /** Window event fired when the Studio frame preference changes (HDB-309). */
+ export const STUDIO_NAVIGATION_CHANGED_EVENT = 'hodei-studio-navigation-changed';
+ 
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 3b269d4..50c5898 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -102,6 +102,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-navigation.css";
+ @import "./studio-board.css";
+ @import "./studio-task.css";
++@import "./studio-topbar.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-board.css b/src/web/styles/studio-board.css
+index c380009..023f76d 100644
+--- a/src/web/styles/studio-board.css
++++ b/src/web/styles/studio-board.css
+@@ -177,12 +177,12 @@
+ .studio-board-root .studio-av-3 { background: #f6d8ea; color: #743259; }
+ .studio-board-root .studio-av-4 { background: #cce8ff; color: #164477; }
+ 
+-/* Workspace frame: the 60px topbar band belongs to R9-03; this surface
+-   starts below it with the prototype workspace padding (23px 2vw). On
+-   desktop the candidate main starts at the viewport top, so the header
+-   carries the 60px band plus the 23px workspace padding. */
++/* Workspace frame: the 60px topbar band is delivered by HDB-310
++   (R9-03) over this surface; the workspace keeps only the prototype
++   padding (23px 2vw desktop, 14px mobile), so the title row stays at
++   the prototype height below the bar. */
+ .studio-board-workspace {
+-	padding: 83px 2vw 0;
++	padding: 23px 2vw 0;
+ 	max-width: 1880px;
+ 	margin: 0 auto;
+ 	width: 100%;
+@@ -464,7 +464,7 @@
+ }
+ 
+ .studio-board-root[data-density="compact"] .studio-board-workspace {
+-	padding-top: 72px;
++	padding-top: 12px;
+ }
+ 
+ .studio-board-root[data-density="compact"] .studio-board-header-row {
+@@ -482,7 +482,7 @@
+ 	}
+ 
+ 	.studio-board-workspace {
+-		padding: 65.85px 14px 0;
++		padding: 14px 14px 0;
+ 	}
+ 
+ 	.studio-board-scroll-inner {
+diff --git a/src/web/styles/studio-topbar.css b/src/web/styles/studio-topbar.css
+new file mode 100644
+index 0000000..2df1703
+--- /dev/null
++++ b/src/web/styles/studio-topbar.css
+@@ -0,0 +1,153 @@
++/* Studio topbar (HDB-310 / R9-03): scope breadcrumb, search button,
++   history buttons, theme switch and settings over every page of the
++   Studio frame. Metrics, colors and type mirror the prototype `#topbar`
++   rules in the external R9 kit (Hodei-Boards-Studio-Montanas.html); the
++   embedded Inter face of patch 0019 is reused, never redeclared. The
++   classic frame is untouched: BrowserFrame only renders the bar with
++   Studio navigation enabled. */
++
++.studio-topbar {
++	--studio-topbar-line: #dfe3ed;
++	--studio-topbar-ink: #172239;
++	--studio-topbar-tint: #ececff;
++	--studio-topbar-accent: #5044c9;
++	box-sizing: border-box;
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	min-height: 60px;
++	padding: 10px 2vw;
++	background: #ffffff;
++	border-bottom: 1px solid var(--studio-topbar-line);
++	color: var(--studio-topbar-ink);
++	font: 13px/1.48 Inter, Arial, sans-serif;
++	-webkit-font-smoothing: auto;
++	font-feature-settings: normal;
++	flex: none;
++}
++
++.studio-topbar-pill {
++	display: inline-flex;
++	align-items: center;
++	gap: 5px;
++	font-size: 11.5px;
++	font-weight: 580;
++	border-radius: 6px;
++	background: var(--studio-topbar-tint);
++	color: var(--studio-topbar-accent);
++	padding: 3px 7px;
++	white-space: nowrap;
++}
++
++.studio-topbar-scope {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	min-width: 0;
++}
++
++.studio-topbar-scope-name {
++	overflow: hidden;
++	text-overflow: ellipsis;
++	white-space: nowrap;
++}
++
++.studio-topbar-actions {
++	margin-inline-start: auto;
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-topbar button,
++.studio-topbar-settings {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	padding: 8px 11px;
++	width: auto;
++	height: auto;
++	border: 1px solid var(--studio-topbar-line);
++	border-radius: 8px;
++	background: #ffffff;
++	color: inherit;
++	font: inherit;
++	font-weight: 550;
++	line-height: 1.45;
++	cursor: pointer;
++	text-decoration: none;
++}
++
++.studio-topbar button:hover,
++.studio-topbar-settings:hover {
++	background: var(--studio-topbar-tint);
++	color: var(--studio-topbar-accent);
++	border-color: transparent;
++}
++
++.studio-topbar button:disabled {
++	opacity: 0.42;
++	cursor: default;
++}
++
++.studio-topbar button:disabled:hover {
++	background: #ffffff;
++	color: inherit;
++	border-color: var(--studio-topbar-line);
++}
++
++.studio-topbar button:focus-visible,
++.studio-topbar-settings:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-topbar-flat {
++	border-color: transparent;
++	background: none;
++}
++
++.studio-topbar-flat:hover {
++	border-color: transparent;
++}
++
++.studio-topbar button:disabled.studio-topbar-flat:hover {
++	background: none;
++	border-color: transparent;
++}
++
++.studio-topbar button svg,
++.studio-topbar-settings svg {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++.studio-topbar-icon {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++.studio-topbar-sep {
++	width: 1px;
++	height: 22px;
++	background: var(--studio-topbar-line);
++	margin: 0 5px;
++	flex: none;
++}
++
++/* The prototype hides the scope name and the separator on a narrow
++   screen, and tightens the bar gap. */
++@media (max-width: 760px) {
++	.studio-topbar {
++		gap: 4px;
++	}
++
++	.studio-topbar-scope,
++	.studio-topbar-sep {
++		display: none;
++	}
++}
+-- 
+2.56.1
+

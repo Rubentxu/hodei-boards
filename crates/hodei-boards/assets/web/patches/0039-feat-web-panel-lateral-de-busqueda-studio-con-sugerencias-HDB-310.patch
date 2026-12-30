@@ -1,0 +1,520 @@
+From cc92afa48c650e92b773b251359530e7f1cdcd2a Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:03:28 +0100
+Subject: [PATCH 2/2] feat(web): panel lateral de busqueda studio con
+ sugerencias (HDB-310)
+
+Ctrl K y el boton de la cabecera abren el panel lateral del prototipo
+(540px, cabecera con Cerrar, campo y sugerencias agrupadas de
+destinos) reutilizando el motor de busqueda clasico: paginacion por
+proyecto con el texto vigente, sin mostrar la respuesta anterior mientras
+la nueva busca, y Escape que devuelve el foco. (HDB-310)
+---
+ src/web/components/Modal.tsx          |  38 +++++--
+ src/web/components/SearchDialog.tsx   | 133 ++++++++++++++++++++++-
+ src/web/components/SideNavigation.tsx |  35 ++++++-
+ src/web/styles/source.css             |   1 +
+ src/web/styles/studio-search.css      | 145 ++++++++++++++++++++++++++
+ 5 files changed, 343 insertions(+), 9 deletions(-)
+ create mode 100644 src/web/styles/studio-search.css
+
+diff --git a/src/web/components/Modal.tsx b/src/web/components/Modal.tsx
+index 9620440..70a932b 100644
+--- a/src/web/components/Modal.tsx
++++ b/src/web/components/Modal.tsx
+@@ -22,7 +22,13 @@ interface ModalProps {
+ 	 * open, such as search. At the top its first controls stay where they are, and its body takes the height left below
+ 	 * the title, so a list in it can scroll on its own.
+ 	 */
+-	placement?: "center" | "top";
++	placement?: "center" | "top" | "side";
++	/** Text after the close icon (the Studio search panel's "Cerrar"); absent keeps the icon-only button. */
++	closeLabel?: string;
++	/** Overlay class replacing the default dim background (the Studio panel's prototype backdrop). */
++	overlayClassName?: string;
++	/** Extra class on the dialog box (the Studio panel's full-height side sheet). */
++	dialogClassName?: string;
+ }
+ 
+ // The overlay's alignment, the dialog's layout and height limit, and the body's layout for each placement. On a wide
+@@ -36,6 +42,13 @@ const PLACEMENT_CLASSES = {
+ 		dialog: "flex flex-col sm:max-h-[calc(88vh-1rem)]",
+ 		body: "flex min-h-0 flex-col",
+ 	},
++	// The Studio side panel (HDB-310): flush to the right edge at full
++	// viewport height, like the prototype's `#panel` dialog.
++	side: {
++		overlay: "items-stretch justify-end p-0 sm:p-0",
++		dialog: "flex flex-col h-dvh max-h-none",
++		body: "flex min-h-0 flex-col",
++	},
+ };
+ 
+ const Modal: React.FC<ModalProps> = ({
+@@ -50,6 +63,9 @@ const Modal: React.FC<ModalProps> = ({
+ 	initialFocusRef,
+ 	testId,
+ 	placement = "center",
++	closeLabel,
++	overlayClassName,
++	dialogClassName,
+ }) => {
+ 	const dialogRef = useRef<HTMLDivElement | null>(null);
+ 	const onCloseRef = useRef(onClose);
+@@ -141,13 +157,13 @@ const Modal: React.FC<ModalProps> = ({
+ 
+ 	return (
+ 		<div
+-			className={`fixed inset-0 bg-black/40 dark:bg-black/60 flex ${PLACEMENT_CLASSES[placement].overlay} justify-center z-50 p-2 sm:p-4`}
++			className={`fixed inset-0 ${overlayClassName ?? "bg-black/40 dark:bg-black/60"} flex ${PLACEMENT_CLASSES[placement].overlay} ${placement === "side" ? "" : "justify-center p-2 sm:p-4"} z-50`}
+ 			onClick={disableEscapeClose ? undefined : onClose}
+ 			role="presentation"
+ 		>
+ 			<div
+ 				ref={dialogRef}
+-				className={`bg-surface text-ink rounded-panel border border-line shadow-2xl ${maxWidthClass} w-full max-h-[96dvh] overflow-y-auto overscroll-contain outline-none ${PLACEMENT_CLASSES[placement].dialog} transition-colors duration-200`}
++				className={`bg-surface text-ink rounded-panel border border-line shadow-2xl ${maxWidthClass} w-full max-h-[96dvh] overflow-y-auto overscroll-contain outline-none ${PLACEMENT_CLASSES[placement].dialog} ${dialogClassName ?? ""} transition-colors duration-200`}
+ 				onClick={(event) => event.stopPropagation()}
+ 				role="dialog"
+ 				data-testid={testId}
+@@ -165,10 +181,20 @@ const Modal: React.FC<ModalProps> = ({
+ 							type="button"
+ 							onClick={onClose}
+ 							disabled={disableEscapeClose}
+-							className="text-ink-2 hover:text-ink hover:bg-hover rounded-control p-1 transition-colors duration-200 text-2xl leading-none size-11 sm:size-8 flex items-center justify-center focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+-							aria-label="Close modal"
++							className={`text-ink-2 hover:text-ink hover:bg-hover rounded-control p-1 transition-colors duration-200 ${closeLabel ? "studio-modal-close-labeled" : "text-2xl leading-none size-11 sm:size-8"} flex items-center justify-center focus-ring disabled:cursor-not-allowed disabled:opacity-50`}
++							aria-label={closeLabel ?? "Close modal"}
+ 						>
+-							×
++							{closeLabel ? (
++								<>
++									<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="studio-modal-close-icon">
++										<path d="M18 6 6 18" />
++										<path d="m6 6 12 12" />
++									</svg>
++									<span>{closeLabel}</span>
++								</>
++							) : (
++								"×"
++							)}
+ 						</button>
+ 					</div>
+ 					{headerNotice && <div className="w-full">{headerNotice}</div>}
+diff --git a/src/web/components/SearchDialog.tsx b/src/web/components/SearchDialog.tsx
+index 71d2ee3..f9b7852 100644
+--- a/src/web/components/SearchDialog.tsx
++++ b/src/web/components/SearchDialog.tsx
+@@ -25,6 +25,7 @@ import { DecisionStatusMark } from "./DecisionStatus";
+ import { DocumentMark } from "./DocumentationIndex";
+ import Modal from "./Modal";
+ import { ProjectMark } from "./ProjectMark";
++import { StudioIcons } from "./StudioIcons";
+ import StatusMark from "./StatusMark";
+ import TaskLink from "./TaskLink";
+ 
+@@ -125,6 +126,16 @@ export function SearchIcon() {
+ 	);
+ }
+ 
++/** A Studio destination offered as a suggestion in the side panel (HDB-310). */
++export interface StudioSectionSuggestion {
++	key: string;
++	label: string;
++	/** Router path inside the open project's app; absent in anchor mode, which carries `href`. */
++	path?: string;
++	/** Plain href in workspace anchor mode (the overview app), as the rail's anchors build it. */
++	href?: string;
++}
++
+ interface SearchDialogProps {
+ 	/** The search text. The sidebar keeps it while the dialog is closed, so search opens again on the last search. */
+ 	query: string;
+@@ -137,6 +148,13 @@ interface SearchDialogProps {
+ 	/** The Tasks page, list or board, that a link into another project opens, as the sidebar's project rows do. */
+ 	tasksPath: string;
+ 	onClose: () => void;
++	/**
++	 * Studio presentation (HDB-310): the side panel with grouped suggestions instead of the centered
++	 * dialog. The search itself (debounce, cancellation of late answers, grouping) is the same.
++	 */
++	studio?: boolean;
++	/** The Studio destinations offered as suggestions while the field is empty or matches a label. */
++	studioSections?: StudioSectionSuggestion[];
+ }
+ 
+ /**
+@@ -149,7 +167,7 @@ interface SearchDialogProps {
+  * every project at once, each with its own search (useProjectSearches): the other projects whose names match come
+  * first, then the results grouped by project, the open project first, and last the projects that were not searched.
+  */
+-export default function SearchDialog({ query, onQueryChange, statuses, tasksPath, onClose }: SearchDialogProps) {
++export default function SearchDialog({ query, onQueryChange, statuses, tasksPath, onClose, studio = false, studioSections = [] }: SearchDialogProps) {
+ 	const { apiClient } = useBrowserAccess();
+ 	const workspace = useWorkspace();
+ 	const inWorkspace = workspace !== null;
+@@ -290,6 +308,82 @@ export default function SearchDialog({ query, onQueryChange, statuses, tasksPath
+ 		if (event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) onClose();
+ 	};
+ 
++	if (studio) {
++		// The side panel never shows the previous text's answer while the new search runs: a late
++		// answer for older text (or another project) cannot substitute the current result (HDB-310).
++		const studioMatchingSections = studioSections.filter((section) =>
++			section.label.toLowerCase().includes(text.toLowerCase()),
++		);
++		const studioListed = listed && !searching;
++		const studioMessage = searching
++			? "Buscando…"
++			: failed
++				? "La búsqueda falló"
++				: text && !studioListed && studioMatchingSections.length === 0
++					? "Sin resultados coincidentes"
++					: "";
++		return (
++			<Modal
++				isOpen
++				onClose={onClose}
++				title="Buscar en todos los proyectos"
++				initialFocusRef={fieldRef}
++				placement="side"
++				testId="global-search-dialog"
++				closeLabel="Cerrar"
++				overlayClassName="studio-search-overlay"
++				dialogClassName="studio-search-panel"
++				maxWidthClass="max-w-full"
++			>
++				<input
++					ref={fieldRef}
++					data-testid="global-search-input"
++					type="search"
++					role="combobox"
++					aria-label="Buscar"
++					placeholder="Proyecto, tarea, documento, decisión o vista…"
++					aria-autocomplete="list"
++					aria-expanded={studioListed}
++					aria-controls={studioListed ? listboxId : undefined}
++					aria-activedescendant={studioListed ? optionId(listboxId, chosenPosition) : undefined}
++					value={query}
++					onChange={(event) => {
++						enterPressedFor.current = null;
++						onQueryChange(event.target.value);
++					}}
++					onKeyDown={handleFieldKeyDown}
++					className="studio-search-input"
++				/>
++				<hr className="studio-search-rule" />
++				{studioMessage && (
++					<p role="status" className="studio-search-status">
++						{studioMessage}
++					</p>
++				)}
++				<div className="studio-search-scroll">
++					{studioMatchingSections.length > 0 && (
++						<StudioSectionHits sections={studioMatchingSections} onOpen={onClose} />
++					)}
++					{studioListed && (
++						<SearchResultList
++							list={list}
++							tasksPath={tasksPath}
++							listboxId={listboxId}
++							chosenPosition={chosenPosition}
++							chosenRef={chosenRef}
++							onChoose={choose}
++							onOpen={closeWhenOpeningHere}
++						/>
++					)}
++					{!searching &&
++						notSearched.length > 0 && (
++							<NotSearchedList entries={notSearched} captionId={`${listboxId}-not-searched`} />
++						)}
++				</div>
++			</Modal>
++		);
++	}
++
+ 	return (
+ 		<Modal isOpen onClose={onClose} title="Search" initialFocusRef={fieldRef} placement="top" testId="global-search-dialog">
+ 			<label className="flex h-8 shrink-0 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-ink-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-strong">
+@@ -342,6 +436,43 @@ export default function SearchDialog({ query, onQueryChange, statuses, tasksPath
+ 	);
+ }
+ 
++/**
++ * The Studio destinations offered as suggestions in the side panel, in the prototype's section
++ * order: each is a bordered hit that opens its destination (a router link in the open project,
++ * a plain anchor in the workspace overview) and closes the panel. The arrow-key listbox keeps
++ * the real search results; the destinations stay reachable from the rail as well.
++ */
++function StudioSectionHits({ sections, onOpen }: { sections: StudioSectionSuggestion[]; onOpen: () => void }) {
++	return (
++		<>
++			{sections.map((section) => {
++				const Icon = StudioIcons[section.key];
++				const content = (
++					<>
++						{Icon && <Icon className="studio-search-hit-icon" />}
++						<span>{section.label}</span>
++					</>
++				);
++				const hitProps = {
++					className: "studio-search-hit",
++					"data-testid": `studio-search-section-${section.key}`,
++					onMouseDown: (event: MouseEvent) => event.preventDefault(),
++					onClick: onOpen,
++				};
++				return section.href ? (
++					<a key={section.key} href={section.href} {...hitProps}>
++						{content}
++					</a>
++				) : (
++					<Link key={section.key} to={section.path ?? "/"} {...hitProps}>
++						{content}
++					</Link>
++				);
++			})}
++		</>
++	);
++}
++
+ /**
+  * Whether a search failed as a whole, as the status line says: the one project's search failed, or in a workspace
+  * every project's did. Each project of a workspace is also named with its own reason.
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 30cea3d..460c57c 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -24,13 +24,13 @@ import { useBrowserAccess } from '../contexts/BrowserAccessContext';
+ import ErrorBoundary from './ErrorBoundary';
+ import { OpenQuestionsIcon } from './OpenQuestionsMark';
+ import BrandMark from './BrandMark';
+-import SearchDialog, { SearchIcon } from './SearchDialog';
++import SearchDialog, { SearchIcon, type StudioSectionSuggestion } from './SearchDialog';
+ import ThemeToggle from './ThemeToggle';
+ import { getWebVersion } from '../utils/version';
+ import { APP_PAGES } from '../lib/app-pages';
+ import { ARCHIVED_UPDATED_EVENT } from './ArchivedPage';
+ import { readRememberedTaskLayout, TASK_LAYOUT_PATHS, taskLayoutOfPath } from '../lib/task-view';
+-import { readStudioNavigationEnabled, writeStudioNavigationEnabled } from '../lib/studio-navigation';
++import { STUDIO_OPEN_SEARCH_EVENT, readStudioNavigationEnabled, writeStudioNavigationEnabled } from '../lib/studio-navigation';
+ import StudioLandscape from './StudioLandscape';
+ 
+ const NavigationCount = ({
+@@ -353,6 +353,13 @@ const SideNavigation = memo(function SideNavigation({
+ 		}
+ 	}, []);
+ 
++	// The Studio topbar's search button (HDB-310) asks this sidebar to open search: it owns the
++	// search state, and openSearch captures the button as the element focus returns to.
++	useEffect(() => {
++		window.addEventListener(STUDIO_OPEN_SEARCH_EVENT, openSearch);
++		return () => window.removeEventListener(STUDIO_OPEN_SEARCH_EVENT, openSearch);
++	}, [openSearch]);
++
+ 	// Ctrl or Cmd+K opens search, in a project and in the workspace view.
+ 	useEffect(() => {
+ 		if (!canSearch) return;
+@@ -526,6 +533,28 @@ const SideNavigation = memo(function SideNavigation({
+ 			if (error) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
+ 			return <span className="studio-nav-count">{value ?? 0}</span>;
+ 		};
++		// The side search panel's suggestions (HDB-310): the visible destinations in the prototype's
++		// section order, with the same paths (or anchor hrefs) the rail items use.
++		const studioSectionOrder: StudioDestinationKey[] = [
++			'execution', 'library', 'recipes', 'portfolio', 'mine', 'review', 'agents', 'board',
++			'plan', 'feedback', 'drafts', 'docs', 'adr', 'stats', 'archive', 'settings', 'guide', 'sync',
++		];
++		const studioDestinationsByKey = new Map<string, StudioDestination>([
++			...STUDIO_TOP_DESTINATIONS,
++			...STUDIO_PROJECT_DESTINATIONS,
++			...STUDIO_COORDINATION_DESTINATIONS,
++			STUDIO_FOOTER_DESTINATION,
++		].map((dest) => [dest.key, dest]));
++		const studioSectionsList: StudioSectionSuggestion[] = studioSectionOrder.flatMap((key) => {
++			const dest = studioDestinationsByKey.get(key);
++			if (!dest || !studioVisible[key]) return [];
++			return [
++				studioAnchorMode
++					? { key, label: dest.label, href: key === 'portfolio' ? '/' : studioContextBase + studioPathFor(dest) }
++					: { key, label: dest.label, path: studioPathFor(dest) },
++			];
++		});
++
+ 		const studioItem = (dest: StudioDestination) => {
+ 			if (!studioVisible[dest.key]) return null;
+ 			const Icon = StudioIcons[dest.key];
+@@ -793,6 +822,8 @@ const SideNavigation = memo(function SideNavigation({
+ 								statuses={statuses}
+ 								tasksPath={tasksPath}
+ 								onClose={closeSearch}
++								studio
++								studioSections={studioSectionsList}
+ 							/>,
+ 							document.body,
+ 						)}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 50c5898..c603e29 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -103,6 +103,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-board.css";
+ @import "./studio-task.css";
+ @import "./studio-topbar.css";
++@import "./studio-search.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-search.css b/src/web/styles/studio-search.css
+new file mode 100644
+index 0000000..2ac9def
+--- /dev/null
++++ b/src/web/styles/studio-search.css
+@@ -0,0 +1,145 @@
++/* Studio search side panel (HDB-310 / R9-03): the Ctrl+K panel flush to
++   the right edge at the prototype width (`min(540px, 100%)`), its header
++   with the labelled close button, the plain search field, the rule and
++   the suggestion/result rows as bordered hits. Metrics, colors and type
++   mirror the prototype `#panel` / `#modalhead` / `#modalbody` / `.hit`
++   rules in the external R9 kit; the classic centered search dialog is
++   untouched (Modal side placement is only used here). */
++
++.studio-search-overlay {
++	background: rgba(17, 27, 55, 0.34);
++}
++
++.studio-search-panel {
++	width: min(540px, 100%);
++	max-width: 100%;
++	height: 100dvh;
++	border: 0;
++	border-radius: 0;
++	box-shadow: -8px 0 50px rgba(20, 22, 46, 0.13);
++	font-family: Inter, Arial, sans-serif;
++	-webkit-font-smoothing: auto;
++	font-feature-settings: normal;
++}
++
++.studio-search-panel > div:first-child {
++	padding: 15px 20px;
++	border-bottom: 1px solid #dfe3ed;
++	align-items: center;
++}
++
++.studio-search-panel > div:first-child h2 {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.475px;
++	line-height: 1.48;
++	flex: 0 0 auto;
++	color: #172239;
++}
++
++.studio-modal-close-labeled {
++	border: 1px solid transparent;
++	gap: 8px;
++	padding: 8px 11px;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	color: #172239;
++}
++
++.studio-modal-close-icon {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++.studio-search-panel > div:last-child {
++	padding: 20px;
++}
++
++.studio-search-input {
++	box-sizing: border-box;
++	width: 100%;
++	border: 1px solid #dfe3ed;
++	border-radius: 8px;
++	background: #ffffff;
++	color: #172239;
++	padding: 8px 11px;
++	font: 13px/1.48 Inter, Arial, sans-serif;
++}
++
++.studio-search-input::placeholder {
++	color: #58667b;
++}
++
++.studio-search-input:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-search-rule {
++	border: none;
++	border-top: 1px solid #dfe3ed;
++	margin: 14px 0;
++}
++
++.studio-search-status {
++	margin: 0 0 12px;
++	font-size: 13px;
++	color: #58667b;
++}
++
++.studio-search-scroll {
++	min-height: 0;
++	overflow-y: auto;
++	overscroll-behavior: contain;
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-search-hit {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	justify-content: flex-start;
++	text-align: left;
++	width: 100%;
++	box-sizing: border-box;
++	padding: 12px;
++	border: 1px solid #dfe3ed;
++	border-radius: 8px;
++	background: #ffffff;
++	color: #172239;
++	font: 13px/1.45 Inter, Arial, sans-serif;
++	font-weight: 550;
++	text-decoration: none;
++	cursor: pointer;
++}
++
++.studio-search-hit:hover {
++	background: #ececff;
++	color: #5044c9;
++	border-color: transparent;
++}
++
++.studio-search-hit:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-search-hit-icon {
++	width: 17px;
++	height: 17px;
++	flex: none;
++}
++
++@media (max-width: 760px) {
++	.studio-search-panel > div:first-child {
++		padding: 12px;
++	}
++
++	.studio-search-panel > div:last-child {
++		padding: 14px;
++	}
++}
+-- 
+2.56.1
+
