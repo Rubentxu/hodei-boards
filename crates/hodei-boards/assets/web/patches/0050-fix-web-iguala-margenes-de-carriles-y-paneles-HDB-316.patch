@@ -1,0 +1,126 @@
+From a2625978c4b987fc5ce99273dd97b89d3b019efb Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 04:45:26 +0100
+Subject: [PATCH] fix(web): iguala margenes de carriles y paneles a la medicion
+ (HDB-316)
+
+---
+ src/web/components/StudioSync.tsx | 24 +++++++++++-------------
+ src/web/styles/studio-sync.css    | 24 ++++++++++++++++++++----
+ 2 files changed, 31 insertions(+), 17 deletions(-)
+
+diff --git a/src/web/components/StudioSync.tsx b/src/web/components/StudioSync.tsx
+index f562f13..6de994d 100644
+--- a/src/web/components/StudioSync.tsx
++++ b/src/web/components/StudioSync.tsx
+@@ -671,7 +671,7 @@ export default function StudioSync() {
+ 								</button>
+ 								<button type="button" data-testid="sync-conflict-check" onClick={() => void checkConflict()}>
+ 									<AlertIcon />
+-									Comprobar conflicto
++									Revisar conflicto
+ 								</button>
+ 							</div>
+ 							{pageError && (
+@@ -825,7 +825,7 @@ export default function StudioSync() {
+ 			>
+ 				<div className="studio-organize-stack studio-sync-panel-body">
+ 					<p data-testid="sync-session-note" className="studio-sync-panel-intro">
+-						Se crea un worktree Git real para la tarea elegida y queda reservada en esta sesión.
++						Se crea un worktree Git real y la tarea queda reservada.
+ 					</p>
+ 					{store.prepared && (
+ 						<p role="status" data-testid="sync-session-status" className="studio-sync-status">
+@@ -833,17 +833,15 @@ export default function StudioSync() {
+ 							{store.prepared.worktree} ({store.prepared.status})
+ 						</p>
+ 					)}
+-					<label className="studio-organize-field">
+-						Tarea de la sesión
+-						<select
+-							data-testid="sync-session-task"
+-							aria-label="Tarea de la sesión"
+-							value={sessionTaskId}
+-							onChange={(event) => setSessionTaskId(event.target.value)}
+-						>
+-							{taskOptions()}
+-						</select>
+-					</label>
++					<select
++						data-testid="sync-session-task"
++						aria-label="Tarea de la sesión"
++						value={sessionTaskId}
++						onChange={(event) => setSessionTaskId(event.target.value)}
++						className="studio-sync-session-select"
++					>
++						{taskOptions()}
++					</select>
+ 					{sessionError && (
+ 						<p role="alert" data-testid="sync-session-error" className="studio-sync-error">
+ 							{sessionError}
+diff --git a/src/web/styles/studio-sync.css b/src/web/styles/studio-sync.css
+index 0c39854..6f937b5 100644
+--- a/src/web/styles/studio-sync.css
++++ b/src/web/styles/studio-sync.css
+@@ -7,6 +7,10 @@
+    base control styles repeated under .studio-sync-panel-body because
+    the modal portal renders outside .studio-board-root. */
+ 
++.studio-sync-root {
++	height: 100%;
++}
++
+ .studio-sync-workspace {
+ 	padding: 23px 2vw;
+ 	max-width: 1880px;
+@@ -50,11 +54,11 @@
+ }
+ 
+ .studio-sync-lane h2 {
+-	margin-top: 2px;
++	margin-top: 0;
+ }
+ 
+ .studio-sync-actions {
+-	margin-bottom: 8px;
++	margin-bottom: 0;
+ }
+ 
+ .studio-sync-log-row {
+@@ -151,11 +155,19 @@
+ 	color: #58667b;
+ }
+ 
+-.studio-sync-panel-lanes {
++.studio-sync-panel-body p.studio-sync-panel-lanes {
+ 	margin: 6px 0 12px;
+ 	font-size: 14px;
+ }
+ 
++.studio-sync-panel-body p.studio-sync-panel-intro {
++	margin: 6px 0 12px;
++}
++
++.studio-sync-session-select {
++	width: 100%;
++}
++
+ .studio-sync-panel-note {
+ 	font-size: 13px;
+ 	color: #58667b;
+@@ -171,7 +183,11 @@
+ }
+ 
+ @media (max-width: 760px) {
+-	.studio-sync-workspace {
++	.studio-sync-root {
++	height: 100%;
++}
++
++.studio-sync-workspace {
+ 		padding: 14px;
+ 	}
+ 
+-- 
+2.56.1
+

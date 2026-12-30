@@ -749,6 +749,57 @@ Con la serie `0001..0048`, el manifiesto registra (Bun `1.3.13`):
 El JS crece 638 bytes sobre la serie de HDB-315 (7 565 117 frente a
 7 564 479) por el parche `0048`; el CSS no cambia.
 
+## Sincronización Studio: entrega, Git y sesiones (HDB-316 / R9-23)
+
+El parche `0049` (corregido por `0050`, `0051` y `0052`) entrega la superficie de sincronización del marco
+Studio (antes vista declarada R9-23) con el estado local, Git y
+Boards en carriles separados. El carril Git lee el checkout servido
+(`GET /api/sync/lanes`: rama, revisión HEAD, suciedad acotada a la
+raíz y divergencia con el upstream configurado; nunca afirma una
+publicación). El carril Boards se deriva del borrador local de este
+navegador (un título de tarea editado sin conexión, persistido por
+raíz de proyecto en `hodei.sync.v1.<ruta>`) y de la relectura del
+servidor local al confirmar: aplicado en local nunca se presenta como
+confirmado por recibo remoto, en línea con el vocabulario de
+`sync_presentation` (HDB-108). La revisión de entrega es un panel
+lateral («Confirmar en Boards» reconcilia el borrador contra la
+revisión con la que se basó —si el servidor cambió, hay conflicto,
+nada se sobrescribe ni se fuerza ningún push y el borrador se
+conserva— o pone la entrega en cola sin conexión; «Comprobar push
+Git» solo lee la divergencia y no publica). La preparación de sesión
+abre otro panel lateral que crea el worktree real de la tarea con el
+mismo arranque HDB-86 que usa la CLI (`POST
+/api/sync/worktree/start`, con sesión declarada persistida en este
+navegador e inspección al reabrir) y vuelve a la rama del checkout
+con la limpieza confirmada sin `--force` (`POST
+/api/sync/worktree/cleanup`; lo sucio o ajeno se conserva y se
+declara). La pestaña «Ejecución» de HDB-314 (R9-08) no se toca: esta
+superficie no ejecuta código de tarea. Sin paquetes nuevos (137
+paquetes, igual que en HDB-315).
+
+Con la serie `0001..0052`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 582 194 | `d7c0b1d4d1a578152d11a71c2c0bfb6d6ac8230556a6511a6b01a9bed3d5615f` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 456 979 | `a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+Con HDB-316 se añaden `studio-sync`, `sync-review-open`,
+`sync-offline-toggle`, `sync-worktree-open`, `sync-conflict-check`,
+`sync-note`, `sync-lanes-error`, `sync-git-lane`, `sync-git-value`,
+`sync-boards-lane`, `sync-boards-value`, `sync-error`, `sync-notice`,
+`sync-activity`, `sync-activity-empty`, `sync-activity-item`,
+`sync-draft-section`, `sync-draft-task`, `sync-draft-title`,
+`sync-draft-save`, `sync-draft-discard`, `sync-draft-status`,
+`sync-delivery-panel`, `sync-delivery-env`, `sync-delivery-lanes`,
+`sync-delivery-draft`, `sync-delivery-conflict`, `sync-conflict-discard`,
+`sync-delivery-error`, `sync-delivery-notice`, `sync-delivery-confirm`,
+`sync-delivery-push`, `sync-session-panel`, `sync-session-note`,
+`sync-session-status`, `sync-session-task`, `sync-session-error`,
+`sync-session-notice`, `sync-session-prepare` y `sync-session-main`.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

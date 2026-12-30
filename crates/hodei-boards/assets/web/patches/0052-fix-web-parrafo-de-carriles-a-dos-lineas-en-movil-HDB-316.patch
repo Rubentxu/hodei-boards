@@ -1,0 +1,25 @@
+From 0b79549f840b7f060550badf4667394e9a129bd7 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 04:54:09 +0100
+Subject: [PATCH] fix(web): parrafo de carriles a dos lineas en movil (HDB-316)
+
+---
+ src/web/components/StudioSync.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioSync.tsx b/src/web/components/StudioSync.tsx
+index 89983d2..47bc50d 100644
+--- a/src/web/components/StudioSync.tsx
++++ b/src/web/components/StudioSync.tsx
+@@ -638,7 +638,7 @@ export default function StudioSync() {
+ 						<div className="studio-sync-stack">
+ 							<h2>{projectName}</h2>
+ 							<p className="studio-sync-note" data-testid="sync-note">
+-								Estado local, Git y Boards en carriles separados.
++								Estado local, Git y Boards en carriles separados, con recibo.
+ 							</p>
+ 							{lanesError && (
+ 								<p role="alert" data-testid="sync-lanes-error" className="studio-sync-error">
+-- 
+2.56.1
+
