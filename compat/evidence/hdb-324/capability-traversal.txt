@@ -6,7 +6,8 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 $ cargo test -j2 -p hodei-boards --test capability_traversal s24
 running 1 test
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.90s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.88s
+
 HDB324-SELFTEST genuine-receipt-verifies: PASS
 HDB324-SELFTEST forged-receipt-detected: PASS receipt_sha256 mismatch: stored=961f0e8814b5dce8 recomputed=b14074e83127b41e
 HDB324-SELFTEST reference-verifies: PASS

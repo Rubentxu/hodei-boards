@@ -7,7 +7,7 @@
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is MINE_EDGE_KEYS / AGENTS_EDGE_KEYS only (agents scope label excluded: served wording, measured in its slice)",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-    "journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy with two browser contexts competing for HOD-105 (winner claims in the UI; loser Ane sees holder-only and its direct claim/renew/release attempts are refused 409/non-200 without moving the lease); holder and lease re-read by CLI (task explain --json) and API after every claim step; actor switch empties the previous selection/context; claim on HOD-106 enters and leaves the Mi trabajo pool with its lock; evidence add/accept re-read by API with the evidence store diffed and the task tree unchanged; API negatives (next without actor 400, preview reserves nothing, wrong-generation renew, expired lease cannot renew and is taken over); classic-frame control renders MyWorkPage"
+    "journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy with two browser contexts competing for HOD-105 (winner claims in the UI; loser Ane sees holder-only and its direct claim/renew/release attempts are refused 409/non-200 without moving the lease); holder and lease re-read by CLI (task explain --json) and API after every claim step; actor switch empties the previous selection/context and closes the open detail panel (stash-and-close); cross-project drag of ND-101 in mine rejected visibly with the workspace tree unchanged; hosted /api/work/next covered by the persisted HTTP focal work-next-hosted.txt (not a browser journey); claim on HOD-106 enters and leaves the Mi trabajo pool with its lock; evidence add/accept re-read by API with the evidence store diffed and the task tree unchanged; API negatives (next without actor 400, preview reserves nothing, wrong-generation renew, expired lease cannot renew and is taken over); classic-frame control renders MyWorkPage"
   },
   "kit": {
     "unique_references": 138,
@@ -20,21 +20,23 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "7dd107446d94a9dbc1fdc7233a9403919a4fe87ae07029941d1253cc006f1fc8",
+    "sha256": "7af5e07555c0780a247f740c1833d59896976b90fe3d8f8678f19aec17614ca8",
     "size_bytes": 37469528,
-    "version_line": "hodei-boards 0.1.0 (revision 1dd465a86a81-dirty, profile release)",
-    "build_once_receipt": "NOT_FOUND"
+    "version_line": "hodei-boards 0.1.0 (revision 8fdb5648d998, profile release)",
+    "build_once_receipt_sha256": "8deed8acda5b1118ccdd875c59c16f57f93d1be9429b1b5ebf2b0487ef5d03a5",
+    "build_once_source_sha": "8fdb5648d99899a1a9c0d4ce57491ae5eeafc873",
+    "build_once_artifact_matches": true
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "e3341de3113d950f6406f175149faa4ead900809663678169d5bfe0a87cb70d7",
-      "chunk-sv6qq5ky.js": "134009b35498b550d0708ba9abc240346b2df3f67894814c9891820801625bd8",
+      "NOTICE.md": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
+      "chunk-sv6qq5ky.js": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
       "chunk-t03whq8k.css": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "e633487b6d9d8296346e286c83156c3c829754bf178695aa487b9738a865335d",
+      "manifest.json": "05cb9ef3c0f3c8eb47fe26e5c33178d45cca145c71bc20b0f425287d9b9c28c7",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -966,7 +968,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/mine-1440.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/mine-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/mine-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.201,
         "pixels_over": 2182,
@@ -1653,10 +1655,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/agents-1440.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/agents-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/agents-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.288,
-        "pixels_over": 24835,
+        "pct_over_threshold": 2.324,
+        "pixels_over": 25224,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -1680,14 +1682,14 @@
           "coordinacion": {
             "y0": 398,
             "y1": 594,
-            "pct_over_threshold": 1.734,
-            "pixels_over": 4099
+            "pct_over_threshold": 1.94,
+            "pixels_over": 4585
           },
           "evidencias_capsula": {
             "y0": 594,
             "y1": 900,
-            "pct_over_threshold": 3.85,
-            "pixels_over": 14207
+            "pct_over_threshold": 3.823,
+            "pixels_over": 14110
           }
         },
         "element_slices": {
@@ -2128,7 +2130,7 @@
                     814,
                     470
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -2139,7 +2141,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -2380,7 +2382,7 @@
                     1394,
                     894
                   ],
-                  "pixels_over": 18068
+                  "pixels_over": 17971
                 }
               ],
               "candidate_rects": [
@@ -2391,7 +2393,7 @@
                   "h": 430
                 }
               ],
-              "pixels_over": 18068
+              "pixels_over": 17971
             },
             "evidencias": {
               "rects": [
@@ -2450,8 +2452,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 24624,
-          "region_pixels_over": 24835,
+          "sum_pixels_over": 25013,
+          "region_pixels_over": 25224,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -2462,7 +2464,7 @@
             1378,
             889
           ],
-          "pixels": 24835
+          "pixels": 25224
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 4.0,
@@ -2895,7 +2897,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/mine-1280.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/mine-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/mine-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.29,
         "pixels_over": 2182,
@@ -3582,10 +3584,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/agents-1280.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/agents-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/agents-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.187,
-        "pixels_over": 16469,
+        "pct_over_threshold": 2.239,
+        "pixels_over": 16865,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -3609,14 +3611,14 @@
           "coordinacion": {
             "y0": 398,
             "y1": 594,
-            "pct_over_threshold": 1.779,
-            "pixels_over": 3647
+            "pct_over_threshold": 2.016,
+            "pixels_over": 4133
           },
           "evidencias_capsula": {
             "y0": 594,
             "y1": 720,
-            "pct_over_threshold": 4.805,
-            "pixels_over": 6333
+            "pct_over_threshold": 4.737,
+            "pixels_over": 6243
           }
         },
         "element_slices": {
@@ -4057,7 +4059,7 @@
                     734,
                     470
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -4068,7 +4070,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -4309,7 +4311,7 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 9742
+                  "pixels_over": 9652
                 }
               ],
               "candidate_rects": [
@@ -4320,7 +4322,7 @@
                   "h": 430
                 }
               ],
-              "pixels_over": 9742
+              "pixels_over": 9652
             },
             "evidencias": {
               "rects": [
@@ -4379,8 +4381,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 16258,
-          "region_pixels_over": 16469,
+          "sum_pixels_over": 16654,
+          "region_pixels_over": 16865,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -4388,10 +4390,10 @@
           "bbox_region": [
             269,
             24,
-            1217,
+            1218,
             719
           ],
-          "pixels": 16469
+          "pixels": 16865
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 4.0,
@@ -4825,7 +4827,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/mine-390.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/mine-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/mine-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.317,
         "pixels_over": 1043,
@@ -5506,10 +5508,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/agents-390.png",
-        "candidate": "/tmp/hdb324-run2/runs/run1/agents-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run1/agents-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.598,
-        "pixels_over": 5261,
+        "pct_over_threshold": 1.746,
+        "pixels_over": 5747,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -5533,8 +5535,8 @@
           "coordinacion": {
             "y0": 573,
             "y1": 770,
-            "pct_over_threshold": 0.243,
-            "pixels_over": 187
+            "pct_over_threshold": 0.876,
+            "pixels_over": 673
           },
           "evidencias_capsula": {
             "y0": 770,
@@ -5981,7 +5983,7 @@
                     359,
                     646
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -5992,7 +5994,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -6283,8 +6285,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 5050,
-          "region_pixels_over": 5261,
+          "sum_pixels_over": 5536,
+          "region_pixels_over": 5747,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -6295,7 +6297,7 @@
             344,
             721
           ],
-          "pixels": 5261
+          "pixels": 5747
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 6.0,
@@ -6718,7 +6720,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/mine-1440.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/mine-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/mine-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.201,
         "pixels_over": 2182,
@@ -7405,10 +7407,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/agents-1440.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/agents-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/agents-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.288,
-        "pixels_over": 24835,
+        "pct_over_threshold": 2.324,
+        "pixels_over": 25224,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -7432,14 +7434,14 @@
           "coordinacion": {
             "y0": 398,
             "y1": 594,
-            "pct_over_threshold": 1.734,
-            "pixels_over": 4099
+            "pct_over_threshold": 1.94,
+            "pixels_over": 4585
           },
           "evidencias_capsula": {
             "y0": 594,
             "y1": 900,
-            "pct_over_threshold": 3.85,
-            "pixels_over": 14207
+            "pct_over_threshold": 3.823,
+            "pixels_over": 14110
           }
         },
         "element_slices": {
@@ -7880,7 +7882,7 @@
                     814,
                     470
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -7891,7 +7893,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -8132,7 +8134,7 @@
                     1394,
                     894
                   ],
-                  "pixels_over": 18068
+                  "pixels_over": 17971
                 }
               ],
               "candidate_rects": [
@@ -8143,7 +8145,7 @@
                   "h": 430
                 }
               ],
-              "pixels_over": 18068
+              "pixels_over": 17971
             },
             "evidencias": {
               "rects": [
@@ -8202,8 +8204,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 24624,
-          "region_pixels_over": 24835,
+          "sum_pixels_over": 25013,
+          "region_pixels_over": 25224,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -8214,7 +8216,7 @@
             1378,
             889
           ],
-          "pixels": 24835
+          "pixels": 25224
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 4.0,
@@ -8647,7 +8649,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/mine-1280.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/mine-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/mine-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.29,
         "pixels_over": 2182,
@@ -9334,10 +9336,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/agents-1280.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/agents-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/agents-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.187,
-        "pixels_over": 16469,
+        "pct_over_threshold": 2.239,
+        "pixels_over": 16865,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -9361,14 +9363,14 @@
           "coordinacion": {
             "y0": 398,
             "y1": 594,
-            "pct_over_threshold": 1.779,
-            "pixels_over": 3647
+            "pct_over_threshold": 2.016,
+            "pixels_over": 4133
           },
           "evidencias_capsula": {
             "y0": 594,
             "y1": 720,
-            "pct_over_threshold": 4.805,
-            "pixels_over": 6333
+            "pct_over_threshold": 4.737,
+            "pixels_over": 6243
           }
         },
         "element_slices": {
@@ -9809,7 +9811,7 @@
                     734,
                     470
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -9820,7 +9822,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -10061,7 +10063,7 @@
                     1237,
                     720
                   ],
-                  "pixels_over": 9742
+                  "pixels_over": 9652
                 }
               ],
               "candidate_rects": [
@@ -10072,7 +10074,7 @@
                   "h": 430
                 }
               ],
-              "pixels_over": 9742
+              "pixels_over": 9652
             },
             "evidencias": {
               "rects": [
@@ -10131,8 +10133,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 16258,
-          "region_pixels_over": 16469,
+          "sum_pixels_over": 16654,
+          "region_pixels_over": 16865,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -10140,10 +10142,10 @@
           "bbox_region": [
             269,
             24,
-            1217,
+            1218,
             719
           ],
-          "pixels": 16469
+          "pixels": 16865
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 4.0,
@@ -10577,7 +10579,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/mine-390.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/mine-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/mine-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.317,
         "pixels_over": 1043,
@@ -11258,10 +11260,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/agents-390.png",
-        "candidate": "/tmp/hdb324-run2/runs/run2/agents-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb324-tt5ga1gr/runs/run2/agents-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.598,
-        "pixels_over": 5261,
+        "pct_over_threshold": 1.746,
+        "pixels_over": 5747,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -11285,8 +11287,8 @@
           "coordinacion": {
             "y0": 573,
             "y1": 770,
-            "pct_over_threshold": 0.243,
-            "pixels_over": 187
+            "pct_over_threshold": 0.876,
+            "pixels_over": 673
           },
           "evidencias_capsula": {
             "y0": 770,
@@ -11733,7 +11735,7 @@
                     359,
                     646
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 486
                 }
               ],
               "candidate_rects": [
@@ -11744,7 +11746,7 @@
                   "h": 20.71875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 486
             },
             "reserva": {
               "rects": [
@@ -12035,8 +12037,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 5050,
-          "region_pixels_over": 5261,
+          "sum_pixels_over": 5536,
+          "region_pixels_over": 5747,
           "remainder_pixels_over": 211,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
@@ -12047,7 +12049,7 @@
             344,
             721
           ],
-          "pixels": 5261
+          "pixels": 5747
         },
         "edge_max_delta": 1,
         "edge_tolerance_px": 6.0,
@@ -13320,7 +13322,7 @@
                   814,
                   470
                 ],
-                "pixels_over": 0
+                "pixels_over": 486
               }
             ],
             "candidate_rects": [
@@ -13331,7 +13333,7 @@
                 "h": 20.71875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 486
           },
           "reserva": {
             "rects": [
@@ -13572,7 +13574,7 @@
                   1394,
                   894
                 ],
-                "pixels_over": 18068
+                "pixels_over": 17971
               }
             ],
             "candidate_rects": [
@@ -13583,7 +13585,7 @@
                 "h": 430
               }
             ],
-            "pixels_over": 18068
+            "pixels_over": 17971
           },
           "evidencias": {
             "rects": [
@@ -13642,8 +13644,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 24624,
-        "region_pixels_over": 24835,
+        "sum_pixels_over": 25013,
+        "region_pixels_over": 25224,
         "remainder_pixels_over": 211,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
@@ -14458,7 +14460,7 @@
                   734,
                   470
                 ],
-                "pixels_over": 0
+                "pixels_over": 486
               }
             ],
             "candidate_rects": [
@@ -14469,7 +14471,7 @@
                 "h": 20.71875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 486
           },
           "reserva": {
             "rects": [
@@ -14710,7 +14712,7 @@
                   1237,
                   720
                 ],
-                "pixels_over": 9742
+                "pixels_over": 9652
               }
             ],
             "candidate_rects": [
@@ -14721,7 +14723,7 @@
                 "h": 430
               }
             ],
-            "pixels_over": 9742
+            "pixels_over": 9652
           },
           "evidencias": {
             "rects": [
@@ -14780,8 +14782,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 16258,
-        "region_pixels_over": 16469,
+        "sum_pixels_over": 16654,
+        "region_pixels_over": 16865,
         "remainder_pixels_over": 211,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
@@ -15586,7 +15588,7 @@
                   359,
                   646
                 ],
-                "pixels_over": 0
+                "pixels_over": 486
               }
             ],
             "candidate_rects": [
@@ -15597,7 +15599,7 @@
                 "h": 20.71875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 486
           },
           "reserva": {
             "rects": [
@@ -15888,8 +15890,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 5050,
-        "region_pixels_over": 5261,
+        "sum_pixels_over": 5536,
+        "region_pixels_over": 5747,
         "remainder_pixels_over": 211,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       }
@@ -15932,7 +15934,22 @@
           "HOD-105",
           "HOD-108",
           "ND-102"
-        ]
+        ],
+        "panel_open_before_switch": true,
+        "panel_title_before_switch": "Validar el destino de cada propuesta",
+        "panel_closed_after_switch": true,
+        "actor_switch_via": "rail-select"
+      }
+    },
+    "arrastre_cruzado_mine": {
+      "result": "PASS",
+      "detail": {
+        "dragged_task": "ND-101",
+        "source_status": "Pendiente",
+        "target_lane": "En curso",
+        "board_error": "Task ND-101 not found while reordering",
+        "workspace_tree_changed": [],
+        "pool_unchanged": true
       }
     },
     "panel_coordinacion": {
@@ -15940,7 +15957,7 @@
       "detail": {
         "hero": "HOD-101 · Validar el destino de cada propuesta",
         "selector": "HOD-101",
-        "reasons": "Sin impedimentos para este actor",
+        "reasons": "Sin impedimentos bloqueantes",
         "reservation": "Reserva · Libre",
         "priority": "Alta",
         "evidence_title": "Evidencias · 0",
@@ -15952,16 +15969,16 @@
     "competencia_dos_clientes": {
       "result": "PASS",
       "detail": {
-        "winner_reservation": "Reserva · Ilargia · hasta 30/12/2026, 16:21:32 (quedan 27 h)",
+        "winner_reservation": "Reserva · Ilargia · hasta 30/12/2026, 16:49:05 (quedan 28 h)",
         "cli_holder": "Ilargia",
         "cli_generation": 1,
-        "cli_lease": 1798644092,
+        "cli_lease": 1798645745,
         "tree_changed_by_claim": [],
         "journal_changed_by_claim": [
           "backlog/.locks/claim-hod-105.json"
         ],
         "loser_ui": {
-          "reservation": "Reserva · Ilargia · hasta 30/12/2026, 16:21:32 (quedan 30 min)",
+          "reservation": "Reserva · Ilargia · hasta 30/12/2026, 16:49:05 (quedan 30 min)",
           "reasons": "held-by-other",
           "holder_only_visible": true,
           "claim_button_count": 0
@@ -15970,7 +15987,7 @@
           "generation": 1,
           "claim": {
             "status": 409,
-            "text": "{\"error\":\"scope is held by another actor (generation 1, lease expires at 1798644092)\"}"
+            "text": "{\"error\":\"scope is held by another actor (generation 1, lease expires at 1798645745)\"}"
           },
           "renew": {
             "status": 400,
@@ -16146,7 +16163,7 @@
       "winner_claim": {
         "status": 200,
         "generation": 1,
-        "lease": 1798645913
+        "lease": 1798647565
       },
       "loser_view": {
         "claimState": "held-by-other",
@@ -16187,7 +16204,8 @@
     "Region entregada (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-17 (mine/agents en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
     "Topbar en mine (dato del marco, no presentacion): la ruta my-work vive bajo el proyecto activo, asi que la pastilla de ambito del marco compartido nombra «Hodei Boards» donde el prototipo global pinta «Todos los proyectos». El pool si es multiproyecto (las cinco tarjetas lo prueban); la miga es el dato del proyecto activo del marco R9-03 y su coste vive en la banda cabecera y en el resto.",
     "Ambito en agents (dato servido, no presentacion): el candidato pinta «Coordinación local · <actor>» donde el prototipo/simula «Simulación local · <actor>». La seleccion de actor se declara sin conceder permisos y el perfil servido es real; por eso scope queda fuera de las claves de borde y su coste vive en el slice ambito.",
-    "Capsula de contexto (dato servido, no presentacion): la caja proyecta la forma del prototipo desde campos servidos (tarea, elegibilidad, evidencias). «revision» lleva el hash de revision servido donde el prototipo pinta su contador numerico, e «id» es el ordinal servido cuando la tarea lo expone; el boton JSON descarga la capsula Rust completa (GET /context). El interior del pre vive en el slice capsula_pre.",
+    "Capsula de contexto (dato servido, no presentacion): la caja proyecta la forma del prototipo desde campos servidos (tarea, elegibilidad, evidencias); el boton JSON descarga la capsula Rust completa (GET /context). Transformaciones por campo frente al prototipo (agContext/agWhy de referencia/Hodei-Boards-Studio-Montanas.html): «impedimentos» lleva los codigos bloqueantes servidos filtrados en cliente (ver la excepcion siguiente), no las frases humanas locales del prototipo («Fuera de la cola», «Reserva de X», «Espera a KEY», «Falta respuesta»); «criterio» reza «Disponibilidad, prioridad y número. Selección servida por Rust.» donde el prototipo dice «Cálculo local.»; «reserva» conserva las claves del claim del prototipo ({actor, until, generation}) pero con el titular y el vencimiento servidos (until en epoch ms desde el lease servido) y null cuando la reserva esta libre o liberada; «evidencias» proyecta [{text, estado}] con estado en {Pendiente, Aceptada, Revisar vigencia} donde el prototipo pinta [{text, rev, accepted}]: el rev se descarta, el booleano accepted pasa a estado derivado y aparece el tercer estado desde la vigencia servida; «revision» lleva el hash de revision servido donde el prototipo pinta su contador numerico t.rev; «id» es el ordinal servido solo cuando la tarea lo expone; «prioridad» va capitalizada desde el dato servido o null; «dependencias» son los ids servidos tal cual (el prototipo resuelve refs con «?» si falta la tarea); «documentos» son los titulos servidos (con el id como repliegue); «proyecto» es el nombre del proyecto activo servido. El interior del pre vive en el slice capsula_pre.",
+    "Impedimentos del panel de Agentes (conjunto bloqueante filtrado en cliente): StudioAgents descarta del informe de elegibilidad los codigos no bloqueantes (dependencies-resolved, local-profile-unverified, no-confirmed-reservation, held-by-you, reservation-released, lease-expired, status-not-initial, authorized) y muestra solo el resto, unidos por « · » (codigos servidos, no frases del prototipo). Consecuencia declarada: una tarea En curso lleva status-not-initial, no es elegible como siguiente por el motor (preview_next exige estado inicial), pero ese codigo cuenta como no bloqueante, asi que el panel puede mostrar «Sin impedimentos bloqueantes» (texto acotado desde el parche 0108) con Reservar activo: es reclamable por el endpoint de claims, no «siguiente sin mas». CanReserve usa el mismo conjunto filtrado.",
     "Conteo del catalogo (dato servido): la pestana lee el numero real de GET /api/capabilities/discover en cada carga; en el perfil local servido coincide con las 52 entradas del catalogo R9-18.",
     "Sin Transferir ni Relevo (contrato Rust): no existe operacion de transferencia de reserva; el camino real es liberar y que el nuevo actor reserve. Los botones solo aparecen en el estado reservado por el propio actor, fuera de la captura prístina (donde hay un unico Reservar 30 min, como en la referencia).",
     "Filtro Listas para empezar (semantica de dato): el candidato aplica el isReady servido por Rust; el prototipo deriva impedimentos locales (bloqueos y reserva ajena). Con el filtro desactivado, como en la captura prístina, no hay diferencia; activado, el conjunto puede diferir por denominacion del servidor, no por presentacion.",
@@ -16198,7 +16216,7 @@
   "not_run": [
     "Lector de pantalla real sobre ambas superficies: no ejecutado (sin lector en el arnes); la estructura (landmarks, aria-pressed, titulos de dialogo) se ejercita por DOM en los recorridos.",
     "Pintura del anillo de foco: el foco inicial y la navegacion por teclado no se asertan en pixeles; los controles ejercitados reciben foco real en los recorridos sin verificar el anillo pintado.",
-    "Perfil hosted gated en navegador: las rutas /api/work/next y /api/work/my-work componen en hosted para el principal autenticado ignorando ?actor=, y los claims pasan el gate de escritura (404 uniforme sin permiso); este arnes sirve el perfil local, asi que el negativo hosted se declara con evidencia de codigo (get_work_next/get_work_my_work/post_task_claim en local_api.rs) y la cobertura hosted_claims existente, no como recorrido de navegador.",
+    "Perfil hosted gated en navegador: este arnes sirve el perfil local, asi que el recorrido de navegador hosted no se ejecuta; la rama hosted de GET /api/work/next queda cubierta por el focal HTTP persistido compat/evidence/hdb-324/work-next-hosted.txt (hosted_claims::authority::work_next_hosted_principal_rules_over_actor_param: servidor gated con politica v2 por principal, sin ?actor= manda el principal, ?actor= ajeno ignorado, cuenta ajena con el mismo 404 uniforme) y el resto de la superficie hosted por la cobertura hosted_claims existente; no se afirma recorrido de navegador hosted.",
     "Modo de un solo proyecto: la evidencia corre sobre el servidor workspace de tres proyectos; sin proyecto hermano no hay corpus transversal que probar.",
     "Transporte de reserva entre actores (transfer): no existe operacion en el contrato Rust; el relevo real es liberar + reservar por el nuevo actor (ver EXCEPTIONS).",
     "Correccion independiente del cotejo numerico: pendiente (revisor distinto del implementador); el arnes deja el metodo y el recibo para esa lectura."
@@ -16207,7 +16225,7 @@
     "La seleccion de actor es contexto de coordinacion: en local el ?actor= nombra al titular que escriben los claims por contrato, y en hosted el servidor lo ignora en favor del principal verificado; ningun gate lee la seleccion del cliente como permiso (verificado por los negativos: perdedor 409, sin actor 400, lease vencido sin renovacion).",
     "La competicion es real y de un solo ganador: el segundo claim recibe 409 y la UI al perdedor no le ofrece accion (solo el titular modifica la reserva); el titular y la vigencia se releyeron por CLI (task explain --json) y coinciden con la API.",
     "Un lease vencido deja de renovar para su titular y la tarea vuelve a ser reservable (tomada en los negativos API con TTL de 1 s); el panel pinta «caducada <fecha>» desde el vencimiento servido.",
-    "Arrastres entre proyectos en Mi trabajo: el tablero mueve por el cliente del proyecto activo; abrir una tarea hermana navega a su ficha en el proyecto propietario (como en Flujo). El arrastre cruzado no se acredita como exito en este recorrido.",
+    "Arrastres entre proyectos en Mi trabajo: el tablero mueve por el cliente del proyecto activo (reorder/move del proyecto HOD); abrir una tarea hermana navega a su ficha en el proyecto propietario (como en Flujo). El recorrido arrastre_cruzado_mine arrastra ND-101 a otro carril con eventos reales de drag y comprueba el rechazo visible (alerta del tablero) con el arbol del workspace byte a byte sin cambios: no hay escritura cruzada silenciosa ni exito acreditado.",
     "El heroe task.next lo ordena el motor Rust (prioridad, dependientes, ordinal); si ese orden difiere del calculo local del prototipo en otra semilla, manda Rust por contrato y la diferencia seria de dato (criterio), no de presentacion.",
     "La capsula visible es una proyeccion de los datos servidos en la forma del prototipo; la capsula completa de Rust se sirve por GET /context y por el boton JSON, y puede diferir en forma (esquema Rust) siendo el mismo contenido sustantivo."
   ],
@@ -16216,11 +16234,11 @@
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
-      "workdir_removed": false,
+      "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "?? compat/runner/hdb324_receipt.py",
-      "repo_status_after_excluding_evidence": "?? compat/runner/hdb324_receipt.py",
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
       "ok": true
     }
   },
@@ -16228,5 +16246,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "3d2c3061e6bf103abe319354aedb0828688acb04fd704e4d5b0e57ae2a8d53b9"
+  "receipt_sha256": "9d1fd2ae60700136b54761f534e8f7a20fa59fcb09110d0b32116f0707311281"
 }
