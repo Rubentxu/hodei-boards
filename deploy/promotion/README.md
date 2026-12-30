@@ -136,8 +136,9 @@ puerta) se lee **del registro en una petición independiente**, en
 una variable distinta de la del push. Desde HDB-337 la puerta ya
 no acepta ese valor del llamante en modo normal: el Paso 7 pasa
 `--chart-manifest-url` y **el gate deriva el digest observado del
-propio registro** (cabecera `Docker-Content-Digest` de una lectura
-HEAD/GET independiente). La lectura siguiente queda como
+propio registro** (GET del manifiesto: SHA-256 sobre el **cuerpo**
+servido, con la cabecera `Docker-Content-Digest` —si viene—
+debiendo coincidir; sin fallback a cabecera). La lectura siguiente queda como
 diagnóstico del operador y contraste, no como entrada del gate:
 
 ```sh
@@ -636,12 +637,13 @@ prueba):
 - **Deriva fuera de los campos cruzados**: el cruce vivo↔render
   compara imagen, réplicas, volúmenes (origen + referencia, no
   `mountPath`/`readOnly`/`subPath`), ServiceAccount, flags de
-  host, `securityContext` privilegiado, `env`/`envFrom` (valores
-  y referencias) e `imagePullSecrets` por contenedor, más RBAC,
-  NetworkPolicy y NodePort. **No** compara `args`, recursos,
-  sondas, `command`, etiquetas/anotaciones más allá del selector,
-  ni la imagen (`image`) de init/ephemeral contra ningún digest
-  esperado (solo su postura, su env y sus Secretos).
+  host, `securityContext` de pod (uid/gid, non-root, fsGroup,
+  seccomp) y por contenedor (privilegio, capabilities, seccomp),
+  `env`/`envFrom` (valores y referencias) e `imagePullSecrets`,
+  más RBAC, NetworkPolicy y NodePort. **No** compara `args`,
+  recursos, sondas, `command`, etiquetas/anotaciones más allá del
+  selector, ni la imagen (`image`) de init/ephemeral contra
+  ningún digest esperado (solo su postura, su env y sus Secretos).
 - **Bindings fuera del snapshot**: solo se escanean los bindings
   renderizados y los del namespace (más todos los
   `ClusterRoleBinding`). Un `RoleBinding` de otro namespace no se
@@ -654,10 +656,12 @@ prueba):
   `secretRef`/`secretKeyRef`/montajes se comparan por **nombre**
   contra la lista permitida, sin leer valores.
 - **Digest de chart: confianza en la URL del registro**. La
-  derivación verifica el **cuerpo** del manifiesto (SHA-256 de los
-  bytes; cabecera y cuerpo deben coincidir), pero un registro que
-  responda 405 a GET cae a la sola cabecera `Docker-Content-Digest`
-  (límite residual declarado: ahí sí manda la URL del registro).
+  derivación verifica el **cuerpo** del manifiesto (GET obligatorio:
+  SHA-256 de los bytes; cabecera y cuerpo deben coincidir; un 405
+  o un cuerpo vacío deniega como error de entrada, sin fallback a
+  cabecera). El límite residual es la propia URL: quien controle
+  el registro puede servir cualquier manifiesto, pero su digest
+  quedará registrado y deberá coincidir con el pin esperado.
   La lectura va sin credenciales; un registro privado que exija
   auth devuelve error de entrada (deniega, exit 2). Provisionar
   esa lectura autenticada queda fuera.
@@ -693,7 +697,7 @@ Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 | Sin evidencia de almacenamiento/CSI | `csi-evidence-missing` |
 | Provisioner o PVC de la evidencia no coinciden con el clúster | `csi-evidence-provisioner-mismatch`, `csi-evidence-pvc-mismatch` |
 
-Tests offline de cada código (79 casos):
+Tests offline de cada código (82 casos):
 `python3 deploy/promotion/test_check_promotion.py`.
 
 ## Paso 8 — Ejemplo Flux fijado

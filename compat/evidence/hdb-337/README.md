@@ -17,7 +17,7 @@ guía viven en [`deploy/promotion/`](../../deploy/promotion/README.md).
 ## Comando reproducible (sin secretos)
 
 ```sh
-python3 deploy/promotion/test_check_promotion.py   # 79 casos offline
+python3 deploy/promotion/test_check_promotion.py   # 82 casos offline
 python3 compat/evidence/hdb-337/run_hardening_exercise.py
 ```
 
@@ -109,16 +109,29 @@ en 6420 y un pod **sonda** fuera del selector que intenta conectar
 30 veces (timeout 3 s por intento). Resultado observado en esta
 pasada: **los 30 intentos expiraron** (`probe=denied`), es decir el
 tráfico que la política debe denegar no llegó al listener en este
-clúster kind v0.33.0. Con esa evidencia
-(`{"result": "denied"}`) el gate pasó `networkpolicy-enforcement`
+clúster kind v0.33.0. El runner generó la evidencia con el
+**esquema ligado completo** desde esa sonda (ver
+`enforcementProbe.evidence` en el recibo: namespace, contexto,
+target, puerto, source fuera del selector, 30 intentos, timeout
+y timestamps) y con ella el gate pasó `networkpolicy-enforcement`
 y promocionó (`gate_enforcement_after_probe` PASS; único `NOT_RUN`
-restante: `csi-driver-not-run`).
+restante: `csi-driver-not-run`). Comportamiento actual del gate:
+un `{"result": "denied"}` pelado deniega como
+`networkpolicy-enforcement-evidence-malformed`, y un resultado
+`allowed` es **FAIL siempre** (también sin `--strict`), no
+`NOT_RUN` promocionable. Salvedad viva declarada: un esquema
+completo **inventado** (p. ej. `attempts: 1`, contexto y timestamps
+fabricados) también supera la validación — el fichero es una
+atestación del operador sin mínimo de intentos ni frescura
+exigidos; es un límite de confianza declarado, no una prueba
+criptográfica, y no debe venderse como tal.
 
 Precisión: el objetivo es un listener sintético que lleva las
 mismas etiquetas y por tanto la misma política y el mismo camino
 CNI que el pod de la app; no es tráfico contra el pod de la app en
-sí. Si la sonda hubiese sido permitida, el gate habría quedado en
-`NOT_RUN` (y `--strict` deniega): en esta pasada no fue el caso.
+sí. Si la sonda hubiese sido permitida, el gate habría denegado
+con `networkpolicy-enforcement-allowed` en cualquier modo: en
+esta pasada no fue el caso.
 
 ## Otros hallazgos de las pasadas intermedias (ya corregidos)
 
