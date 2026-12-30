@@ -1459,7 +1459,10 @@ medido en la evidencia R9-16 (parche `0149`: el título de Archivo
 conserva su ancho, el ritmo de cabecera móvil es de 12 px, el
 botón de cada fila envuelto en su empujador se alinea a la derecha
 también al saltar de línea y el fondo del workspace llega al
-borde inferior de la ventana).
+borde inferior de la ventana), y a 150 con el ajuste del gesto de
+promoción (parche `0150`: la ficha reconoce también por su
+identidad `DRAFT-n` al borrador degradado que conserva su estado
+de flujo en la carpeta de borradores).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

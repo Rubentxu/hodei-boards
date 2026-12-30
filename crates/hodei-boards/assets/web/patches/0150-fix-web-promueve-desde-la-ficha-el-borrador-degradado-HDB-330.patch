@@ -1,0 +1,48 @@
+From 8a06b54cb26a7ae8c2b1df1f831024b694f56cf7 Mon Sep 17 00:00:00 2001
+From: HDB-330 <hdb330@local>
+Date: Thu, 31 Dec 2026 00:01:32 +0100
+Subject: [PATCH] fix(web): promueve desde la ficha tambien el borrador
+ degradado con estado de flujo (HDB-330)
+
+---
+ src/web/components/TaskDetails.tsx | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 1502a05..658052d 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -242,6 +242,10 @@ export default function TaskDetails({
+   // Promoting a draft replaces it with a new task ID, which the Drafts page does through its own
+   // Promote action, so the page shows the draft status without turning the field into a second one.
+   const isOpenDraft = (task?.status ?? "").trim().toLowerCase() === "draft";
++  // A demoted task keeps its workflow status in the drafts folder under a
++  // DRAFT-n identity (HDB-239), so the promote gesture recognizes the
++  // record by its draft identity as well as by the Draft status (HDB-330).
++  const isDraftRecord = isOpenDraft || /^draft-\d/i.test(task?.id ?? "");
+   const recordIdentity = [task?.id, task?.source, task?.branch, isOpenDraft ? "draft" : "task"].join("\0");
+   const recordIdentityRef = useRef(recordIdentity);
+   recordIdentityRef.current = recordIdentity;
+@@ -2019,7 +2023,7 @@ export default function TaskDetails({
+   // promote only runs from here in Studio navigation, and the
+   // sheet closes only after the promotion and the refresh land.
+   const handlePromoteDraft = async () => {
+-    if (!task || !isOpenDraft || isReadOnly || demoting) return;
++    if (!task || !isDraftRecord || isReadOnly || demoting) return;
+     setError(null);
+     try {
+       await apiClient.promoteDraft(task.id);
+@@ -2853,8 +2857,8 @@ export default function TaskDetails({
+           onDiscard={handleStudioDiscard}
+           onArchive={!isCreateMode && onArchive && !isReadOnly ? handleArchive : null}
+           archiveLabel={task?.source === "archived" ? "Restaurar" : "Archivar"}
+-          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : !isOpenDraft && !isReadOnly ? handleDemote : isOpenDraft && !isReadOnly ? () => void handlePromoteDraft() : null}
+-          draftLabel={isOpenDraft && !isCreateMode ? "Promover a tarea" : "Pasar a borrador"}
++          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : !isDraftRecord && !isReadOnly ? handleDemote : isDraftRecord && !isReadOnly ? () => void handlePromoteDraft() : null}
++          draftLabel={isDraftRecord && !isCreateMode ? "Promover a tarea" : "Pasar a borrador"}
+           onSave={() => void handleStudioSave()}
+           saveLabel={isCreateMode ? (isDraftMode ? "Guardar borrador" : "Crear tarea") : "Guardar cambios"}
+           saveDisabled={saving || saveBlocked}
+-- 
+2.56.1
+
