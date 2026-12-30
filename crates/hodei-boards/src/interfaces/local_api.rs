@@ -4348,6 +4348,10 @@ async fn create_task(
             None => vec![js_string_value(value)],
         },
     };
+    let documentation = match create_list_field(object.get("documentation")) {
+        Ok(values) => values,
+        Err(response) => return response,
+    };
     let input = CreateTaskInput {
         title,
         description: object
@@ -4386,7 +4390,7 @@ async fn create_task(
             .map(str::to_string),
         dependencies,
         references,
-        documentation: Vec::new(),
+        documentation,
         modified_files,
         ordinal: None,
         acceptance_criteria: Vec::new(),
@@ -4434,13 +4438,26 @@ async fn create_task(
     } else {
         None
     };
+    // Workspace siblings join dependency validation only (HDB-318).
+    let extra_tasks = if input.dependencies.is_empty() {
+        Vec::new()
+    } else {
+        let own_root = state
+            .project
+            .read()
+            .expect("project lock")
+            .root
+            .clone();
+        workspace_sibling_tasks(&state, &own_root)
+    };
     let project = Arc::clone(&state.project);
     let outcome = tokio::task::spawn_blocking(move || {
         let guard = project.read().expect("project lock");
-        hodei_boards_backlog::mutate::create_task_with_visible_ids(
+        hodei_boards_backlog::mutate::create_task_with_extra_corpus(
             &guard,
             input,
             visible_ids.as_ref(),
+            &extra_tasks,
         )
     })
     .await;
@@ -8069,6 +8086,51 @@ async fn hodei_changes_script() -> Response {
     crate::interfaces::change_ui::script_response()
 }
 
+/// Tasks of the sibling projects in this state's workspace
+/// manifest, for cross-project dependency validation (HDB-318).
+/// The local profile only: a hosted gate keeps validation inside
+/// the caller's visible corpus, so no sibling task may resolve a
+/// dependency there. Unreadable siblings contribute nothing; a
+/// dependency naming them then fails exactly like a missing one.
+fn workspace_sibling_tasks(
+    state: &LocalApiState,
+    own_root: &std::path::Path,
+) -> Vec<hodei_boards_backlog::task::Task> {
+    if state.hosted_is_gated() {
+        return Vec::new();
+    }
+    let Some(workspace_file) = state.workspace_file.clone() else {
+        return Vec::new();
+    };
+    let Ok(projects) =
+        hodei_boards_backlog::workspace::read_workspace_projects(&workspace_file)
+    else {
+        return Vec::new();
+    };
+    let own = own_root
+        .canonicalize()
+        .unwrap_or_else(|_| own_root.to_path_buf());
+    let mut tasks = Vec::new();
+    for project in projects {
+        if project.error.is_some() {
+            continue;
+        }
+        let root = project
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| project.path.clone());
+        if root == own {
+            continue;
+        }
+        if let Ok(context) = hodei_boards_backlog::project::ProjectContext::open(&project.path) {
+            if let Ok(mut loaded) = task::load_tasks(&context) {
+                tasks.append(&mut loaded);
+            }
+        }
+    }
+    tasks
+}
+
 async fn put_task(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
@@ -8245,6 +8307,7 @@ async fn put_task(
             _ => None,
         },
         dependencies: object.get("dependencies").and_then(coerced_string_list),
+        documentation: object.get("documentation").and_then(coerced_string_list),
         references: object.get("references").and_then(coerced_string_list),
         modified_files: object.get("modifiedFiles").and_then(coerced_string_list),
         implementation_plan: object
@@ -8335,11 +8398,23 @@ async fn put_task(
             None
         }
     };
-    match hodei_boards_backlog::mutate::edit_task_with_visible_ids(
+    // Cross-project dependencies validate against the union of the
+    // workspace's projects (HDB-318); the sibling corpus loads only
+    // when this payload actually carries dependency changes.
+    let extra_tasks = if input.dependencies.is_some()
+        || !input.add_dependencies.is_empty()
+        || !input.remove_dependencies.is_empty()
+    {
+        workspace_sibling_tasks(&state, &project.root.clone())
+    } else {
+        Vec::new()
+    };
+    match hodei_boards_backlog::mutate::edit_task_with_extra_corpus(
         &project,
         &id,
         input,
         visible_ids.as_ref(),
+        extra_tasks,
     ) {
         Ok(updated) => {
             let current_digest = std::fs::read(&updated.file_path)

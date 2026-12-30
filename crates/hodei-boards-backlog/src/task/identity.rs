@@ -167,6 +167,14 @@ pub fn task_ids_equal(left: &str, right: &str, default_prefix: &str) -> bool {
     let right_body = numeric_task_body(right, Some(effective_prefix))
         .or_else(|| numeric_task_body(right, right_prefix));
     if let (Some(left_body), Some(right_body)) = (left_body, right_body) {
+        // Two explicitly prefixed ids from different projects never
+        // match on the numeric body alone: ND-101 is not HOD-101
+        // (HDB-318). A bare number still matches any one prefix.
+        if let (Some(left_prefix), Some(right_prefix)) = (left_prefix, right_prefix) {
+            if !left_prefix.eq_ignore_ascii_case(right_prefix) {
+                return false;
+            }
+        }
         let left_segments: Vec<String> = left_body.split('.').map(canonical_segment).collect();
         let right_segments: Vec<String> = right_body.split('.').map(canonical_segment).collect();
         if left_segments.len() == right_segments.len() && left_segments == right_segments {

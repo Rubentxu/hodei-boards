@@ -1076,6 +1076,11 @@ fn validate_dependency_target(
         }
         let names_target = match resolve_task_strict(tasks, trimmed, prefix) {
             TaskResolution::Found(task) => task_ids_equal(&task.id, target_id, prefix),
+            // An ambiguous reference (HDB-318) is reported as
+            // ambiguous by resolution below; guessing that it names
+            // the target would misreport a bare number shared by
+            // several projects as a self-dependency.
+            TaskResolution::Ambiguous(_) => false,
             _ => task_ids_equal(trimmed, target_id, prefix),
         };
         if names_target {
@@ -1176,6 +1181,7 @@ pub(crate) fn resolve_dependencies(
 ) -> Result<Vec<String>, MutationError> {
     let mut valid = Vec::new();
     let mut invalid = Vec::new();
+    let mut ambiguous: Vec<String> = Vec::new();
     for dependency in requested {
         let trimmed = dependency.trim();
         if trimmed.is_empty() {
@@ -1187,8 +1193,29 @@ pub(crate) fn resolve_dependencies(
                     valid.push(task.id.clone());
                 }
             }
+            TaskResolution::Ambiguous(matches) => {
+                // HDB-318: a destination that does not name exactly
+                // one task fails closed and says so, instead of
+                // reading as merely missing. Candidate ids are the
+                // caller's visible corpus, so naming them leaks
+                // nothing the gated filter withheld.
+                let mut candidates: Vec<String> =
+                    matches.iter().map(|task| task.id.clone()).collect();
+                candidates.sort_by(|left, right| compare_task_ids(left, right));
+                candidates.dedup();
+                ambiguous.push(format!(
+                    "\"{trimmed}\" is ambiguous: it matches {}",
+                    candidates.join(", ")
+                ));
+            }
             _ => invalid.push(trimmed.to_string()),
         }
+    }
+    if !ambiguous.is_empty() {
+        return Err(MutationError::Validation(format!(
+            "The following dependencies are ambiguous: {}. Use a full task ID that names exactly one task.",
+            ambiguous.join("; ")
+        )));
     }
     if !invalid.is_empty() {
         return Err(format_missing_dependency_message(&invalid));
@@ -1384,6 +1411,19 @@ pub fn create_task_with_visible_ids(
     input: CreateTaskInput,
     visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<MutatedTask, MutationError> {
+    create_task_with_extra_corpus(project, input, visible_ids, &[])
+}
+
+/// Creates a task whose dependency validation corpus additionally
+/// carries `extra_tasks` (HDB-318: workspace siblings, loaded by
+/// the API layer). Id allocation, ordinals and parent resolution
+/// keep the owning project's corpus untouched.
+pub fn create_task_with_extra_corpus(
+    project: &ProjectContext,
+    input: CreateTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+    extra_tasks: &[Task],
+) -> Result<MutatedTask, MutationError> {
     let title = input.title.trim().to_string();
     if title.is_empty() {
         return Err(MutationError::Validation(
@@ -1552,7 +1592,9 @@ pub fn create_task_with_visible_ids(
     // Dependencies are the one list the shared contract parses as
     // comma-delimited, on create as on edit.
     let requested_dependencies = split_csv_or_repeat(&input.dependencies);
-    let validation_tasks = visible_task_records(&all_tasks, visible_ids);
+    let mut dependency_corpus = all_tasks.clone();
+    dependency_corpus.extend(extra_tasks.iter().cloned());
+    let validation_tasks = visible_task_records(&dependency_corpus, visible_ids);
     validate_dependency_target(
         &id,
         &[],
@@ -2383,7 +2425,26 @@ pub fn edit_task_with_visible_ids(
     input: EditTaskInput,
     visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<MutatedTask, MutationError> {
-    let (resolved, tasks, loaded_path) = resolve_edit_target(project, task_id)?;
+    edit_task_with_extra_corpus(project, task_id, input, visible_ids, Vec::new())
+}
+
+/// Edits a task whose dependency validation corpus additionally
+/// carries `extra_tasks` (HDB-318: the sibling projects of a
+/// workspace, loaded by the API layer). The target still resolves
+/// in the owning project only; extras participate solely in
+/// dependency resolution, self-dependency and cycle checks, and
+/// the hosted visibility filter still applies over the union, so
+/// a gated caller gains nothing here. Single-project callers
+/// (CLI, MCP) pass no extras and keep the original corpus.
+pub fn edit_task_with_extra_corpus(
+    project: &ProjectContext,
+    task_id: &str,
+    input: EditTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+    extra_tasks: Vec<Task>,
+) -> Result<MutatedTask, MutationError> {
+    let (resolved, mut tasks, loaded_path) = resolve_edit_target(project, task_id)?;
+    tasks.extend(extra_tasks);
     match edit_record_mode(
         project,
         resolved.id.clone(),
