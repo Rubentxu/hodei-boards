@@ -477,11 +477,11 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         return ""
 
     broad_code, broad_detail = "", ""
-    bindings = (find_kind(rendered, "RoleBinding")
-                + find_kind(rendered, "ClusterRoleBinding")
-                + items_of(snapshot, "rolebindings")
-                + items_of(snapshot, "clusterrolebindings"))
-    for binding in bindings:
+    bindings = ([(b, True) for b in find_kind(rendered, "RoleBinding")
+                 + find_kind(rendered, "ClusterRoleBinding")]
+                + [(b, False) for b in items_of(snapshot, "rolebindings")
+                   + items_of(snapshot, "clusterrolebindings")])
+    for binding, _is_rendered in bindings:
         subjects = binding.get("subjects") or []
         group_subjects = [s for s in subjects if s.get("kind") == "Group"]
         user_subjects = [s for s in subjects if s.get("kind") == "User"]
@@ -490,7 +490,15 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         why = privileged_reason(binding)
         # Group/User subjects bound to a privileged role deny exactly
         # like the app ServiceAccount (HDB-337 #2). Narrow roles pass.
-        if why and group_subjects:
+        # Exception: the kubeadm bootstrap ClusterRoleBinding named
+        # "cluster-admin" (Group system:masters) is platform-owned
+        # and present in every cluster; it is not a promotion
+        # artifact and its name cannot be reused by another binding.
+        # The exclusion applies only to live snapshot bindings.
+        is_bootstrap = (not _is_rendered and bname == "cluster-admin"
+                        and any(s.get("name") == "system:masters"
+                                for s in group_subjects))
+        if why and group_subjects and not is_bootstrap:
             gname = group_subjects[0].get("name")
             broad_code = "broad-credentials-group-binding"
             broad_detail = (

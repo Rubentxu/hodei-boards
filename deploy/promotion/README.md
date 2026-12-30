@@ -562,7 +562,10 @@ Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
   usuario a un rol privilegiado (`cluster-admin`, comodín o
   lectura de Secretos) deniega igual que a la ServiceAccount de la
   app (`system:masters` → `cluster-admin` incluido). Un binding a
-  un rol estrecho no deniega.
+  un rol estrecho no deniega. Única excepción: el binding bootstrap
+  de kubeadm llamado `cluster-admin` (Group `system:masters`) en el
+  snapshot vivo, propiedad de la plataforma y presente en todo
+  clúster; su nombre no puede reutilizarlo otro binding.
 - **`envFrom.secretRef`, `hostNetwork`/`hostPID`/`hostIPC` e
   `initContainers`/`ephemeralContainers` privilegiados deniegan**
   (también en el Deployment vivo para los flags de host).
@@ -639,7 +642,7 @@ Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 | Sin evidencia de almacenamiento/CSI | `csi-evidence-missing` |
 | Provisioner o PVC de la evidencia no coinciden con el clúster | `csi-evidence-provisioner-mismatch`, `csi-evidence-pvc-mismatch` |
 
-Tests offline de cada código (67 casos):
+Tests offline de cada código (68 casos):
 `python3 deploy/promotion/test_check_promotion.py`.
 
 ## Paso 8 — Ejemplo Flux fijado

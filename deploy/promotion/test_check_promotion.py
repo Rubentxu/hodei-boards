@@ -373,6 +373,13 @@ def main():
         "roleRef": {"kind": "Role", "name": "narrow"},
         "subjects": [{"kind": "Group", "name": "viewers"}]}]
     expect_promote("group-narrow-binding-promotes", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["clusterrolebindings"] = [{
+        "kind": "ClusterRoleBinding", "metadata": {"name": "cluster-admin"},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+        "subjects": [{"kind": "Group", "name": "system:masters"}]}]
+    expect_promote("bootstrap-cluster-admin-binding-promotes",
+                   snapshot=snapshot)
 
     # HDB-337 #2: envFrom.secretRef, host namespaces, init/ephemeral.
     rendered = good_rendered()
