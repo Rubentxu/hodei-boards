@@ -20,12 +20,12 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "1faaf5ac458686818a521b7f9df83eaeb547cd7608ff526042540bddc69452c2",
-    "size_bytes": 38218584,
-    "version_line": "hodei-boards 0.1.0 (revision 52f68ea78261, profile release)",
+    "sha256": "191a45aa8d056c2cd1921769cfb252f6e7342b69820132ce7e5c2a30b3ed8165",
+    "size_bytes": 38223704,
+    "version_line": "hodei-boards 0.1.0 (revision 48d234dbcaf5, profile release)",
     "build_once_receipt_sha256": "c766623b0e29e78e67a55a5f83ee8bf4a6085f2314e53771ebf0ac151913d888",
     "build_once_source_sha": "52f68ea78261b0b642d4258a0098cdc10f522a4a",
-    "build_once_artifact_matches": true
+    "build_once_artifact_matches": false
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
@@ -33,10 +33,10 @@
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
       "NOTICE.md": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
       "chunk-sv6qq5ky.js": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
-      "chunk-t03whq8k.css": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
+      "chunk-t03whq8k.css": "1f99f2e576f6af2fc47b69bebcec55ba99eb5e3456de52591acfe4e7faf3669f",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "7f495b0f32fd8a70aa54d8abc649f40b84d4c358cf13a2c5c4893c224fdcd00e",
+      "manifest.json": "add76155e4e5e396268f26fbc97508e24cb4e284e0655eadce69610eff7377ac",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -416,7 +416,7 @@
         "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
         "bytes": 49084,
         "css_asset": "chunk-t03whq8k.css",
-        "css_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8"
+        "css_sha256": "1f99f2e576f6af2fc47b69bebcec55ba99eb5e3456de52591acfe4e7faf3669f"
       }
     },
     "run1": [
@@ -425,10 +425,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run1/runs/run1/stats-1440.png",
+        "candidate": "/tmp/hdb325-run3/runs/run1/stats-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.963,
-        "pixels_over": 43011,
+        "pct_over_threshold": 4.015,
+        "pixels_over": 43574,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -440,20 +440,20 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 1.891,
-            "pixels_over": 6043
+            "pct_over_threshold": 1.508,
+            "pixels_over": 4818
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 4.362,
-            "pixels_over": 17203
+            "pct_over_threshold": 4.903,
+            "pixels_over": 19337
           },
           "atencion": {
             "y0": 592,
             "y1": 900,
-            "pct_over_threshold": 5.321,
-            "pixels_over": 19765
+            "pct_over_threshold": 5.228,
+            "pixels_over": 19419
           }
         },
         "element_slices": {
@@ -502,7 +502,7 @@
                     634,
                     265
                   ],
-                  "pixels_over": 2393
+                  "pixels_over": 1758
                 }
               ],
               "candidate_rects": [
@@ -510,10 +510,10 @@
                   "x": 262.796875,
                   "y": 141.46875,
                   "w": 370.796875,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2393
+              "pixels_over": 1758
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -530,7 +530,7 @@
                     1022,
                     265
                   ],
-                  "pixels_over": 2033
+                  "pixels_over": 1428
                 }
               ],
               "candidate_rects": [
@@ -538,10 +538,10 @@
                   "x": 651.59375,
                   "y": 141.46875,
                   "w": 370.796875,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2033
+              "pixels_over": 1428
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -558,7 +558,7 @@
                     1411,
                     265
                   ],
-                  "pixels_over": 1469
+                  "pixels_over": 1484
                 }
               ],
               "candidate_rects": [
@@ -566,10 +566,10 @@
                   "x": 1040.390625,
                   "y": 141.46875,
                   "w": 370.8125,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1469
+              "pixels_over": 1484
             },
             "contador_1": {
               "rects": [
@@ -591,8 +591,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 471.515625,
-                  "y": 158.46875,
+                  "x": 415.1875,
+                  "y": 187.1875,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -619,8 +619,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 496.875,
-                  "y": 171.0625,
+                  "x": 415.1875,
+                  "y": 226.375,
                   "w": 0,
                   "h": 6
                 }
@@ -642,18 +642,18 @@
                     831,
                     592
                   ],
-                  "pixels_over": 8937
+                  "pixels_over": 10278
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 568.203125,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 8937
+              "pixels_over": 10278
             },
             "responsable_fila_1": {
               "rects": [
@@ -676,9 +676,9 @@
               "candidate_rects": [
                 {
                   "x": 279.796875,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 534.203125,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -698,18 +698,18 @@
                     1411,
                     592
                   ],
-                  "pixels_over": 8266
+                  "pixels_over": 9059
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 843,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 568.203125,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
-              "pixels_over": 8266
+              "pixels_over": 9059
             },
             "prioridad_fila_1": {
               "rects": [
@@ -732,9 +732,9 @@
               "candidate_rects": [
                 {
                   "x": 860,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 534.203125,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -754,18 +754,18 @@
                     1411,
                     632
                   ],
-                  "pixels_over": 1947
+                  "pixels_over": 2506
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 626.984375,
+                  "y": 586.96875,
                   "w": 1148.40625,
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 1947
+              "pixels_over": 2506
             },
             "atencion_fila_1": {
               "rects": [
@@ -782,18 +782,18 @@
                     1411,
                     715
                   ],
-                  "pixels_over": 5847
+                  "pixels_over": 5258
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 667.09375,
+                  "y": 627.078125,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5847
+              "pixels_over": 5258
             },
             "atencion_fila_2": {
               "rects": [
@@ -810,18 +810,18 @@
                     1411,
                     798
                   ],
-                  "pixels_over": 5440
+                  "pixels_over": 5441
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 749.9375,
+                  "y": 709.921875,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5440
+              "pixels_over": 5441
             },
             "atencion_fila_3": {
               "rects": [
@@ -838,23 +838,23 @@
                     1411,
                     881
                   ],
-                  "pixels_over": 4842
+                  "pixels_over": 4841
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 832.78125,
+                  "y": 792.765625,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 4842
+              "pixels_over": 4841
             }
           },
-          "sum_pixels_over": 41174,
-          "region_pixels_over": 43011,
-          "remainder_pixels_over": 1837,
+          "sum_pixels_over": 42053,
+          "region_pixels_over": 43574,
+          "remainder_pixels_over": 1521,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -862,9 +862,9 @@
             263,
             24,
             1393,
-            876
+            852
           ],
-          "pixels": 43011
+          "pixels": 43574
         },
         "edge_max_delta": 336.8,
         "edge_tolerance_px": 4.0,
@@ -881,88 +881,88 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_2": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_3": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_count_1": {
-            "dx": 191.72,
-            "dy": 32.72,
+            "dx": 135.39,
+            "dy": 4.0,
             "dw": 319.44,
             "dh": 7.28,
             "max": 319.44
           },
           "track_1": {
-            "dx": 217.08,
-            "dy": 70.59,
+            "dx": 135.39,
+            "dy": 15.28,
             "dw": 336.8,
             "dh": 0,
             "max": 336.8
           },
           "resp_box": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 80.62,
-            "max": 80.62
+            "dh": 2.11,
+            "max": 15.28
           },
           "resp_row_1": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "resp_row_2": {
             "dx": 0.0,
-            "dy": 41.88,
+            "dy": 15.7,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 41.88
+            "dh": 0.42,
+            "max": 15.7
           },
           "prio_box": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 53.06,
-            "max": 58.0
+            "dh": 102.7,
+            "max": 102.7
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "attention_title": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           },
           "attention_row_1": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           }
         },
-        "flat_max_delta": 80,
+        "flat_max_delta": 223,
         "flat_pass": false,
         "flat_points": {
           "card1_paper": {
@@ -989,11 +989,11 @@
               140
             ],
             "cand": [
-              84,
-              92,
-              109
+              255,
+              255,
+              255
             ],
-            "max_delta": 80,
+            "max_delta": 223,
             "point": [
               284.796875,
               244.65625
@@ -1034,83 +1034,83 @@
             "x": 262.796875,
             "y": 141.46875,
             "w": 370.796875,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 651.59375,
             "y": 141.46875,
             "w": 370.796875,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 1040.390625,
             "y": 141.46875,
             "w": 370.8125,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 471.515625,
-            "y": 158.46875,
+            "x": 415.1875,
+            "y": 187.1875,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 496.875,
-            "y": 171.0625,
+            "x": 415.1875,
+            "y": 226.375,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 262.796875,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 568.203125,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 279.796875,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 279.796875,
-            "y": 342.609375,
+            "y": 368.78125,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 843,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 568.203125,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 860,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 262.796875,
-            "y": 626.984375,
+            "y": 586.96875,
             "w": 1148.40625,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 262.796875,
-            "y": 667.09375,
+            "y": 627.078125,
             "w": 1148.40625,
             "h": 70.84375
           },
           "attention_row_2": {
             "x": 262.796875,
-            "y": 749.9375,
+            "y": 709.921875,
             "w": 1148.40625,
             "h": 70.84375
           },
           "attention_row_3": {
             "x": 262.796875,
-            "y": 832.78125,
+            "y": 792.765625,
             "w": 1148.40625,
             "h": 70.84375
           }
@@ -1118,9 +1118,7 @@
         "control_inventory": {
           "absent_candidate_vs_prototype": [],
           "absent_interactive_controls": [],
-          "candidate_rects_outside_region": [
-            "attention_row_3"
-          ]
+          "candidate_rects_outside_region": []
         }
       },
       {
@@ -1128,10 +1126,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run1/runs/run1/stats-1280.png",
+        "candidate": "/tmp/hdb325-run3/runs/run1/stats-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.058,
-        "pixels_over": 30561,
+        "pct_over_threshold": 4.133,
+        "pixels_over": 31124,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -1143,20 +1141,20 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 2.068,
-            "pixels_over": 5731
+            "pct_over_threshold": 1.626,
+            "pixels_over": 4506
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 4.5,
-            "pixels_over": 15391
+            "pct_over_threshold": 5.11,
+            "pixels_over": 17477
           },
           "atencion": {
             "y0": 592,
             "y1": 720,
-            "pct_over_threshold": 7.05,
-            "pixels_over": 9439
+            "pct_over_threshold": 6.827,
+            "pixels_over": 9141
           }
         },
         "element_slices": {
@@ -1205,7 +1203,7 @@
                     579,
                     265
                   ],
-                  "pixels_over": 2267
+                  "pixels_over": 1632
                 }
               ],
               "candidate_rects": [
@@ -1213,10 +1211,10 @@
                   "x": 259.59375,
                   "y": 141.46875,
                   "w": 319.59375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2267
+              "pixels_over": 1632
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -1233,7 +1231,7 @@
                     917,
                     265
                   ],
-                  "pixels_over": 1943
+                  "pixels_over": 1338
                 }
               ],
               "candidate_rects": [
@@ -1241,10 +1239,10 @@
                   "x": 597.1875,
                   "y": 141.46875,
                   "w": 319.609375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1943
+              "pixels_over": 1338
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -1261,7 +1259,7 @@
                     1254,
                     265
                   ],
-                  "pixels_over": 1373
+                  "pixels_over": 1388
                 }
               ],
               "candidate_rects": [
@@ -1269,10 +1267,10 @@
                   "x": 934.796875,
                   "y": 141.46875,
                   "w": 319.59375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1373
+              "pixels_over": 1388
             },
             "contador_1": {
               "rects": [
@@ -1294,8 +1292,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 442.703125,
-                  "y": 158.46875,
+                  "x": 386.390625,
+                  "y": 187.1875,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -1322,8 +1320,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 468.0625,
-                  "y": 171.0625,
+                  "x": 386.390625,
+                  "y": 226.375,
                   "w": 0,
                   "h": 6
                 }
@@ -1345,18 +1343,18 @@
                     751,
                     592
                   ],
-                  "pixels_over": 8049
+                  "pixels_over": 9342
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 491.40625,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 8049
+              "pixels_over": 9342
             },
             "responsable_fila_1": {
               "rects": [
@@ -1379,9 +1377,9 @@
               "candidate_rects": [
                 {
                   "x": 276.59375,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 457.40625,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -1401,18 +1399,18 @@
                     1254,
                     592
                   ],
-                  "pixels_over": 7342
+                  "pixels_over": 8135
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 763,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 491.40625,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
-              "pixels_over": 7342
+              "pixels_over": 8135
             },
             "prioridad_fila_1": {
               "rects": [
@@ -1435,9 +1433,9 @@
               "candidate_rects": [
                 {
                   "x": 780,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 457.40625,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -1457,18 +1455,18 @@
                     1254,
                     632
                   ],
-                  "pixels_over": 1949
+                  "pixels_over": 2508
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 626.984375,
+                  "y": 586.96875,
                   "w": 994.8125,
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 1949
+              "pixels_over": 2508
             },
             "atencion_fila_1": {
               "rects": [
@@ -1485,18 +1483,18 @@
                     1254,
                     715
                   ],
-                  "pixels_over": 5847
+                  "pixels_over": 5258
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 667.09375,
+                  "y": 627.078125,
                   "w": 994.8125,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5847
+              "pixels_over": 5258
             },
             "atencion_fila_2": {
               "rects": [
@@ -1514,7 +1512,7 @@
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 749.9375,
+                  "y": 709.921875,
                   "w": 994.8125,
                   "h": 70.84375
                 }
@@ -1537,7 +1535,7 @@
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 832.78125,
+                  "y": 792.765625,
                   "w": 994.8125,
                   "h": 70.84375
                 }
@@ -1545,9 +1543,9 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 28770,
-          "region_pixels_over": 30561,
-          "remainder_pixels_over": 1791,
+          "sum_pixels_over": 29601,
+          "region_pixels_over": 31124,
+          "remainder_pixels_over": 1523,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -1555,9 +1553,9 @@
             260,
             24,
             1236,
-            710
+            686
           ],
-          "pixels": 30561
+          "pixels": 31124
         },
         "edge_max_delta": 285.59,
         "edge_tolerance_px": 4.0,
@@ -1574,88 +1572,88 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_2": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_3": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_count_1": {
-            "dx": 166.11,
-            "dy": 32.72,
+            "dx": 109.8,
+            "dy": 4.0,
             "dw": 268.23,
             "dh": 7.28,
             "max": 268.23
           },
           "track_1": {
-            "dx": 191.47,
-            "dy": 70.59,
+            "dx": 109.8,
+            "dy": 15.28,
             "dw": 285.59,
             "dh": 0,
             "max": 285.59
           },
           "resp_box": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 80.62,
-            "max": 80.62
+            "dh": 2.11,
+            "max": 15.28
           },
           "resp_row_1": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "resp_row_2": {
             "dx": 0.0,
-            "dy": 41.88,
+            "dy": 15.7,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 41.88
+            "dh": 0.42,
+            "max": 15.7
           },
           "prio_box": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 53.06,
-            "max": 58.0
+            "dh": 102.7,
+            "max": 102.7
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "attention_title": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           },
           "attention_row_1": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           }
         },
-        "flat_max_delta": 80,
+        "flat_max_delta": 223,
         "flat_pass": false,
         "flat_points": {
           "card1_paper": {
@@ -1682,11 +1680,11 @@
               140
             ],
             "cand": [
-              84,
-              92,
-              109
+              255,
+              255,
+              255
             ],
-            "max_delta": 80,
+            "max_delta": 223,
             "point": [
               281.59375,
               244.65625
@@ -1727,83 +1725,83 @@
             "x": 259.59375,
             "y": 141.46875,
             "w": 319.59375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 597.1875,
             "y": 141.46875,
             "w": 319.609375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 934.796875,
             "y": 141.46875,
             "w": 319.59375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 442.703125,
-            "y": 158.46875,
+            "x": 386.390625,
+            "y": 187.1875,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 468.0625,
-            "y": 171.0625,
+            "x": 386.390625,
+            "y": 226.375,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 259.59375,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 491.40625,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 276.59375,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 276.59375,
-            "y": 342.609375,
+            "y": 368.78125,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 763,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 491.40625,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 780,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 259.59375,
-            "y": 626.984375,
+            "y": 586.96875,
             "w": 994.8125,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 259.59375,
-            "y": 667.09375,
+            "y": 627.078125,
             "w": 994.8125,
             "h": 70.84375
           },
           "attention_row_2": {
             "x": 259.59375,
-            "y": 749.9375,
+            "y": 709.921875,
             "w": 994.8125,
             "h": 70.84375
           },
           "attention_row_3": {
             "x": 259.59375,
-            "y": 832.78125,
+            "y": 792.765625,
             "w": 994.8125,
             "h": 70.84375
           }
@@ -1812,7 +1810,6 @@
           "absent_candidate_vs_prototype": [],
           "absent_interactive_controls": [],
           "candidate_rects_outside_region": [
-            "attention_row_1",
             "attention_row_2",
             "attention_row_3"
           ]
@@ -1823,10 +1820,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run1/runs/run1/stats-390.png",
+        "candidate": "/tmp/hdb325-run3/runs/run1/stats-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.58,
-        "pixels_over": 11783,
+        "pct_over_threshold": 3.773,
+        "pixels_over": 12420,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -1838,14 +1835,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 274,
-            "pct_over_threshold": 1.907,
-            "pixels_over": 2038
+            "pct_over_threshold": 1.726,
+            "pixels_over": 1844
           },
           "carga_y_prioridad": {
             "y0": 274,
             "y1": 857,
-            "pct_over_threshold": 4.384,
-            "pixels_over": 9745
+            "pct_over_threshold": 4.758,
+            "pixels_over": 10576
           },
           "atencion": {
             "y0": 857,
@@ -1900,7 +1897,7 @@
                     376,
                     274
                   ],
-                  "pixels_over": 1890
+                  "pixels_over": 1696
                 }
               ],
               "candidate_rects": [
@@ -1908,10 +1905,10 @@
                   "x": 14,
                   "y": 157.234375,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1890
+              "pixels_over": 1696
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -1928,18 +1925,18 @@
                     376,
                     402
                   ],
-                  "pixels_over": 1449
+                  "pixels_over": 1368
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 240.421875,
+                  "y": 283.140625,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1449
+              "pixels_over": 1368
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -1956,18 +1953,18 @@
                     376,
                     529
                   ],
-                  "pixels_over": 2130
+                  "pixels_over": 1424
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 323.609375,
+                  "y": 409.046875,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2130
+              "pixels_over": 1424
             },
             "contador_1": {
               "rects": [
@@ -1989,8 +1986,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 218.3125,
-                  "y": 174.234375,
+                  "x": 162,
+                  "y": 202.953125,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -2017,8 +2014,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 243.671875,
-                  "y": 186.828125,
+                  "x": 162,
+                  "y": 242.140625,
                   "w": 0,
                   "h": 6
                 }
@@ -2040,18 +2037,18 @@
                     376,
                     844
                   ],
-                  "pixels_over": 5946
+                  "pixels_over": 7784
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 400.796875,
+                  "y": 528.953125,
                   "w": 362,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 5946
+              "pixels_over": 7784
             },
             "responsable_fila_1": {
               "rects": [
@@ -2074,9 +2071,9 @@
               "candidate_rects": [
                 {
                   "x": 31,
-                  "y": 457.90625,
+                  "y": 586.0625,
                   "w": 328,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -2097,9 +2094,9 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 809.125,
+                  "y": 854.546875,
                   "w": 362,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
               "pixels_over": 0
@@ -2120,9 +2117,9 @@
               "candidate_rects": [
                 {
                   "x": 31,
-                  "y": 866.234375,
+                  "y": 911.65625,
                   "w": 328,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -2143,7 +2140,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1083.765625,
+                  "y": 1079.546875,
                   "w": 362,
                   "h": 28.109375
                 }
@@ -2166,7 +2163,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1123.875,
+                  "y": 1119.65625,
                   "w": 362,
                   "h": 115.6875
                 }
@@ -2189,7 +2186,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1251.5625,
+                  "y": 1247.34375,
                   "w": 362,
                   "h": 134.53125
                 }
@@ -2212,7 +2209,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1398.09375,
+                  "y": 1393.875,
                   "w": 362,
                   "h": 160.53125
                 }
@@ -2220,9 +2217,9 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11415,
-          "region_pixels_over": 11783,
-          "remainder_pixels_over": 368,
+          "sum_pixels_over": 12272,
+          "region_pixels_over": 12420,
+          "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -2230,9 +2227,9 @@
             31,
             23,
             358,
-            843
+            839
           ],
-          "pixels": 11783
+          "pixels": 12420
         },
         "edge_max_delta": 328,
         "edge_tolerance_px": 6.0,
@@ -2249,82 +2246,82 @@
             "dx": 0,
             "dy": 0.0,
             "dw": 0,
-            "dh": 52.08,
-            "max": 52.08
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_card_2": {
             "dx": 0,
-            "dy": 44.08,
+            "dy": 1.36,
             "dw": 0,
-            "dh": 52.08,
-            "max": 52.08
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_card_3": {
             "dx": 0,
-            "dy": 88.16,
+            "dy": 2.72,
             "dw": 0,
-            "dh": 52.08,
-            "max": 88.16
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_count_1": {
-            "dx": 187.31,
-            "dy": 32.72,
+            "dx": 131,
+            "dy": 4.0,
             "dw": 310.64,
             "dh": 1.36,
             "max": 310.64
           },
           "track_1": {
-            "dx": 212.67,
-            "dy": 64.67,
+            "dx": 131,
+            "dy": 9.36,
             "dw": 328,
             "dh": 0,
             "max": 328
           },
           "resp_box": {
             "dx": 0,
-            "dy": 140.23,
+            "dy": 12.08,
             "dw": 0,
-            "dh": 80.62,
-            "max": 140.23
+            "dh": 2.11,
+            "max": 12.08
           },
           "resp_row_1": {
             "dx": 0,
-            "dy": 140.23,
+            "dy": 12.08,
             "dw": 0,
-            "dh": 16.12,
-            "max": 140.23
+            "dh": 0.42,
+            "max": 12.08
           },
           "resp_row_2": {
             "dx": 0,
-            "dy": 124.11,
+            "dy": 12.5,
             "dw": 0,
-            "dh": 16.12,
-            "max": 124.11
+            "dh": 0.42,
+            "max": 12.5
           },
           "prio_box": {
             "dx": 0,
-            "dy": 59.61,
+            "dy": 14.19,
             "dw": 0,
-            "dh": 48.38,
-            "max": 59.61
+            "dh": 1.27,
+            "max": 14.19
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 59.61,
+            "dy": 14.19,
             "dw": 0,
-            "dh": 16.12,
-            "max": 59.61
+            "dh": 0.42,
+            "max": 14.19
           },
           "attention_title": {
             "dx": 0,
-            "dy": 11.23,
+            "dy": 15.45,
             "dw": 0,
             "dh": 0.0,
-            "max": 11.23
+            "max": 15.45
           },
           "attention_row_1": {
             "dx": 0,
-            "dy": 11.23,
+            "dy": 15.45,
             "dw": 0,
             "dh": 63.69,
             "max": 63.69
@@ -2402,83 +2399,83 @@
             "x": 14,
             "y": 157.234375,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 14,
-            "y": 240.421875,
+            "y": 283.140625,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 14,
-            "y": 323.609375,
+            "y": 409.046875,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 218.3125,
-            "y": 174.234375,
+            "x": 162,
+            "y": 202.953125,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 243.671875,
-            "y": 186.828125,
+            "x": 162,
+            "y": 242.140625,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 14,
-            "y": 400.796875,
+            "y": 528.953125,
             "w": 362,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 31,
-            "y": 457.90625,
+            "y": 586.0625,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 31,
-            "y": 524.75,
+            "y": 636.359375,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 14,
-            "y": 809.125,
+            "y": 854.546875,
             "w": 362,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 31,
-            "y": 866.234375,
+            "y": 911.65625,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 14,
-            "y": 1083.765625,
+            "y": 1079.546875,
             "w": 362,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 14,
-            "y": 1123.875,
+            "y": 1119.65625,
             "w": 362,
             "h": 115.6875
           },
           "attention_row_2": {
             "x": 14,
-            "y": 1251.5625,
+            "y": 1247.34375,
             "w": 362,
             "h": 134.53125
           },
           "attention_row_3": {
             "x": 14,
-            "y": 1398.09375,
+            "y": 1393.875,
             "w": 362,
             "h": 160.53125
           }
@@ -2503,10 +2500,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run1/runs/run2/stats-1440.png",
+        "candidate": "/tmp/hdb325-run3/runs/run2/stats-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.963,
-        "pixels_over": 43011,
+        "pct_over_threshold": 4.015,
+        "pixels_over": 43574,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -2518,20 +2515,20 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 1.891,
-            "pixels_over": 6043
+            "pct_over_threshold": 1.508,
+            "pixels_over": 4818
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 4.362,
-            "pixels_over": 17203
+            "pct_over_threshold": 4.903,
+            "pixels_over": 19337
           },
           "atencion": {
             "y0": 592,
             "y1": 900,
-            "pct_over_threshold": 5.321,
-            "pixels_over": 19765
+            "pct_over_threshold": 5.228,
+            "pixels_over": 19419
           }
         },
         "element_slices": {
@@ -2580,7 +2577,7 @@
                     634,
                     265
                   ],
-                  "pixels_over": 2393
+                  "pixels_over": 1758
                 }
               ],
               "candidate_rects": [
@@ -2588,10 +2585,10 @@
                   "x": 262.796875,
                   "y": 141.46875,
                   "w": 370.796875,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2393
+              "pixels_over": 1758
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -2608,7 +2605,7 @@
                     1022,
                     265
                   ],
-                  "pixels_over": 2033
+                  "pixels_over": 1428
                 }
               ],
               "candidate_rects": [
@@ -2616,10 +2613,10 @@
                   "x": 651.59375,
                   "y": 141.46875,
                   "w": 370.796875,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2033
+              "pixels_over": 1428
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -2636,7 +2633,7 @@
                     1411,
                     265
                   ],
-                  "pixels_over": 1469
+                  "pixels_over": 1484
                 }
               ],
               "candidate_rects": [
@@ -2644,10 +2641,10 @@
                   "x": 1040.390625,
                   "y": 141.46875,
                   "w": 370.8125,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1469
+              "pixels_over": 1484
             },
             "contador_1": {
               "rects": [
@@ -2669,8 +2666,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 471.515625,
-                  "y": 158.46875,
+                  "x": 415.1875,
+                  "y": 187.1875,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -2697,8 +2694,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 496.875,
-                  "y": 171.0625,
+                  "x": 415.1875,
+                  "y": 226.375,
                   "w": 0,
                   "h": 6
                 }
@@ -2720,18 +2717,18 @@
                     831,
                     592
                   ],
-                  "pixels_over": 8937
+                  "pixels_over": 10278
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 568.203125,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 8937
+              "pixels_over": 10278
             },
             "responsable_fila_1": {
               "rects": [
@@ -2754,9 +2751,9 @@
               "candidate_rects": [
                 {
                   "x": 279.796875,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 534.203125,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -2776,18 +2773,18 @@
                     1411,
                     592
                   ],
-                  "pixels_over": 8266
+                  "pixels_over": 9059
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 843,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 568.203125,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
-              "pixels_over": 8266
+              "pixels_over": 9059
             },
             "prioridad_fila_1": {
               "rects": [
@@ -2810,9 +2807,9 @@
               "candidate_rects": [
                 {
                   "x": 860,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 534.203125,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -2832,18 +2829,18 @@
                     1411,
                     632
                   ],
-                  "pixels_over": 1947
+                  "pixels_over": 2506
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 626.984375,
+                  "y": 586.96875,
                   "w": 1148.40625,
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 1947
+              "pixels_over": 2506
             },
             "atencion_fila_1": {
               "rects": [
@@ -2860,18 +2857,18 @@
                     1411,
                     715
                   ],
-                  "pixels_over": 5847
+                  "pixels_over": 5258
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 667.09375,
+                  "y": 627.078125,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5847
+              "pixels_over": 5258
             },
             "atencion_fila_2": {
               "rects": [
@@ -2888,18 +2885,18 @@
                     1411,
                     798
                   ],
-                  "pixels_over": 5440
+                  "pixels_over": 5441
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 749.9375,
+                  "y": 709.921875,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5440
+              "pixels_over": 5441
             },
             "atencion_fila_3": {
               "rects": [
@@ -2916,23 +2913,23 @@
                     1411,
                     881
                   ],
-                  "pixels_over": 4842
+                  "pixels_over": 4841
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 262.796875,
-                  "y": 832.78125,
+                  "y": 792.765625,
                   "w": 1148.40625,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 4842
+              "pixels_over": 4841
             }
           },
-          "sum_pixels_over": 41174,
-          "region_pixels_over": 43011,
-          "remainder_pixels_over": 1837,
+          "sum_pixels_over": 42053,
+          "region_pixels_over": 43574,
+          "remainder_pixels_over": 1521,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -2940,9 +2937,9 @@
             263,
             24,
             1393,
-            876
+            852
           ],
-          "pixels": 43011
+          "pixels": 43574
         },
         "edge_max_delta": 336.8,
         "edge_tolerance_px": 4.0,
@@ -2959,88 +2956,88 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_2": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_3": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_count_1": {
-            "dx": 191.72,
-            "dy": 32.72,
+            "dx": 135.39,
+            "dy": 4.0,
             "dw": 319.44,
             "dh": 7.28,
             "max": 319.44
           },
           "track_1": {
-            "dx": 217.08,
-            "dy": 70.59,
+            "dx": 135.39,
+            "dy": 15.28,
             "dw": 336.8,
             "dh": 0,
             "max": 336.8
           },
           "resp_box": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 80.62,
-            "max": 80.62
+            "dh": 2.11,
+            "max": 15.28
           },
           "resp_row_1": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "resp_row_2": {
             "dx": 0.0,
-            "dy": 41.88,
+            "dy": 15.7,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 41.88
+            "dh": 0.42,
+            "max": 15.7
           },
           "prio_box": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 53.06,
-            "max": 58.0
+            "dh": 102.7,
+            "max": 102.7
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "attention_title": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           },
           "attention_row_1": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           }
         },
-        "flat_max_delta": 80,
+        "flat_max_delta": 223,
         "flat_pass": false,
         "flat_points": {
           "card1_paper": {
@@ -3067,11 +3064,11 @@
               140
             ],
             "cand": [
-              84,
-              92,
-              109
+              255,
+              255,
+              255
             ],
-            "max_delta": 80,
+            "max_delta": 223,
             "point": [
               284.796875,
               244.65625
@@ -3112,83 +3109,83 @@
             "x": 262.796875,
             "y": 141.46875,
             "w": 370.796875,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 651.59375,
             "y": 141.46875,
             "w": 370.796875,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 1040.390625,
             "y": 141.46875,
             "w": 370.8125,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 471.515625,
-            "y": 158.46875,
+            "x": 415.1875,
+            "y": 187.1875,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 496.875,
-            "y": 171.0625,
+            "x": 415.1875,
+            "y": 226.375,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 262.796875,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 568.203125,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 279.796875,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 279.796875,
-            "y": 342.609375,
+            "y": 368.78125,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 843,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 568.203125,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 860,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 534.203125,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 262.796875,
-            "y": 626.984375,
+            "y": 586.96875,
             "w": 1148.40625,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 262.796875,
-            "y": 667.09375,
+            "y": 627.078125,
             "w": 1148.40625,
             "h": 70.84375
           },
           "attention_row_2": {
             "x": 262.796875,
-            "y": 749.9375,
+            "y": 709.921875,
             "w": 1148.40625,
             "h": 70.84375
           },
           "attention_row_3": {
             "x": 262.796875,
-            "y": 832.78125,
+            "y": 792.765625,
             "w": 1148.40625,
             "h": 70.84375
           }
@@ -3196,9 +3193,7 @@
         "control_inventory": {
           "absent_candidate_vs_prototype": [],
           "absent_interactive_controls": [],
-          "candidate_rects_outside_region": [
-            "attention_row_3"
-          ]
+          "candidate_rects_outside_region": []
         }
       },
       {
@@ -3206,10 +3201,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run1/runs/run2/stats-1280.png",
+        "candidate": "/tmp/hdb325-run3/runs/run2/stats-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 4.058,
-        "pixels_over": 30561,
+        "pct_over_threshold": 4.133,
+        "pixels_over": 31124,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -3221,20 +3216,20 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 265,
-            "pct_over_threshold": 2.068,
-            "pixels_over": 5731
+            "pct_over_threshold": 1.626,
+            "pixels_over": 4506
           },
           "carga_y_prioridad": {
             "y0": 265,
             "y1": 592,
-            "pct_over_threshold": 4.5,
-            "pixels_over": 15391
+            "pct_over_threshold": 5.11,
+            "pixels_over": 17477
           },
           "atencion": {
             "y0": 592,
             "y1": 720,
-            "pct_over_threshold": 7.05,
-            "pixels_over": 9439
+            "pct_over_threshold": 6.827,
+            "pixels_over": 9141
           }
         },
         "element_slices": {
@@ -3283,7 +3278,7 @@
                     579,
                     265
                   ],
-                  "pixels_over": 2267
+                  "pixels_over": 1632
                 }
               ],
               "candidate_rects": [
@@ -3291,10 +3286,10 @@
                   "x": 259.59375,
                   "y": 141.46875,
                   "w": 319.59375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2267
+              "pixels_over": 1632
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -3311,7 +3306,7 @@
                     917,
                     265
                   ],
-                  "pixels_over": 1943
+                  "pixels_over": 1338
                 }
               ],
               "candidate_rects": [
@@ -3319,10 +3314,10 @@
                   "x": 597.1875,
                   "y": 141.46875,
                   "w": 319.609375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1943
+              "pixels_over": 1338
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -3339,7 +3334,7 @@
                     1254,
                     265
                   ],
-                  "pixels_over": 1373
+                  "pixels_over": 1388
                 }
               ],
               "candidate_rects": [
@@ -3347,10 +3342,10 @@
                   "x": 934.796875,
                   "y": 141.46875,
                   "w": 319.59375,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1373
+              "pixels_over": 1388
             },
             "contador_1": {
               "rects": [
@@ -3372,8 +3367,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 442.703125,
-                  "y": 158.46875,
+                  "x": 386.390625,
+                  "y": 187.1875,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -3400,8 +3395,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 468.0625,
-                  "y": 171.0625,
+                  "x": 386.390625,
+                  "y": 226.375,
                   "w": 0,
                   "h": 6
                 }
@@ -3423,18 +3418,18 @@
                     751,
                     592
                   ],
-                  "pixels_over": 8049
+                  "pixels_over": 9342
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 491.40625,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 8049
+              "pixels_over": 9342
             },
             "responsable_fila_1": {
               "rects": [
@@ -3457,9 +3452,9 @@
               "candidate_rects": [
                 {
                   "x": 276.59375,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 457.40625,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -3479,18 +3474,18 @@
                     1254,
                     592
                   ],
-                  "pixels_over": 7342
+                  "pixels_over": 8135
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 763,
-                  "y": 218.65625,
+                  "y": 261.375,
                   "w": 491.40625,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
-              "pixels_over": 7342
+              "pixels_over": 8135
             },
             "prioridad_fila_1": {
               "rects": [
@@ -3513,9 +3508,9 @@
               "candidate_rects": [
                 {
                   "x": 780,
-                  "y": 275.765625,
+                  "y": 318.484375,
                   "w": 457.40625,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -3535,18 +3530,18 @@
                     1254,
                     632
                   ],
-                  "pixels_over": 1949
+                  "pixels_over": 2508
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 626.984375,
+                  "y": 586.96875,
                   "w": 994.8125,
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 1949
+              "pixels_over": 2508
             },
             "atencion_fila_1": {
               "rects": [
@@ -3563,18 +3558,18 @@
                     1254,
                     715
                   ],
-                  "pixels_over": 5847
+                  "pixels_over": 5258
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 667.09375,
+                  "y": 627.078125,
                   "w": 994.8125,
                   "h": 70.84375
                 }
               ],
-              "pixels_over": 5847
+              "pixels_over": 5258
             },
             "atencion_fila_2": {
               "rects": [
@@ -3592,7 +3587,7 @@
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 749.9375,
+                  "y": 709.921875,
                   "w": 994.8125,
                   "h": 70.84375
                 }
@@ -3615,7 +3610,7 @@
               "candidate_rects": [
                 {
                   "x": 259.59375,
-                  "y": 832.78125,
+                  "y": 792.765625,
                   "w": 994.8125,
                   "h": 70.84375
                 }
@@ -3623,9 +3618,9 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 28770,
-          "region_pixels_over": 30561,
-          "remainder_pixels_over": 1791,
+          "sum_pixels_over": 29601,
+          "region_pixels_over": 31124,
+          "remainder_pixels_over": 1523,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -3633,9 +3628,9 @@
             260,
             24,
             1236,
-            710
+            686
           ],
-          "pixels": 30561
+          "pixels": 31124
         },
         "edge_max_delta": 285.59,
         "edge_tolerance_px": 4.0,
@@ -3652,88 +3647,88 @@
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_2": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_card_3": {
             "dx": 0.0,
             "dy": 0.0,
             "dw": 0.0,
-            "dh": 58.0,
-            "max": 58.0
+            "dh": 15.28,
+            "max": 15.28
           },
           "status_count_1": {
-            "dx": 166.11,
-            "dy": 32.72,
+            "dx": 109.8,
+            "dy": 4.0,
             "dw": 268.23,
             "dh": 7.28,
             "max": 268.23
           },
           "track_1": {
-            "dx": 191.47,
-            "dy": 70.59,
+            "dx": 109.8,
+            "dy": 15.28,
             "dw": 285.59,
             "dh": 0,
             "max": 285.59
           },
           "resp_box": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 80.62,
-            "max": 80.62
+            "dh": 2.11,
+            "max": 15.28
           },
           "resp_row_1": {
             "dx": 0.0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "resp_row_2": {
             "dx": 0.0,
-            "dy": 41.88,
+            "dy": 15.7,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 41.88
+            "dh": 0.42,
+            "max": 15.7
           },
           "prio_box": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 53.06,
-            "max": 58.0
+            "dh": 102.7,
+            "max": 102.7
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 58.0,
+            "dy": 15.28,
             "dw": 0.0,
-            "dh": 16.12,
-            "max": 58.0
+            "dh": 0.42,
+            "max": 15.28
           },
           "attention_title": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           },
           "attention_row_1": {
             "dx": 0.0,
-            "dy": 22.62,
+            "dy": 17.39,
             "dw": 0.0,
             "dh": 0.0,
-            "max": 22.62
+            "max": 17.39
           }
         },
-        "flat_max_delta": 80,
+        "flat_max_delta": 223,
         "flat_pass": false,
         "flat_points": {
           "card1_paper": {
@@ -3760,11 +3755,11 @@
               140
             ],
             "cand": [
-              84,
-              92,
-              109
+              255,
+              255,
+              255
             ],
-            "max_delta": 80,
+            "max_delta": 223,
             "point": [
               281.59375,
               244.65625
@@ -3805,83 +3800,83 @@
             "x": 259.59375,
             "y": 141.46875,
             "w": 319.59375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 597.1875,
             "y": 141.46875,
             "w": 319.609375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 934.796875,
             "y": 141.46875,
             "w": 319.59375,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 442.703125,
-            "y": 158.46875,
+            "x": 386.390625,
+            "y": 187.1875,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 468.0625,
-            "y": 171.0625,
+            "x": 386.390625,
+            "y": 226.375,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 259.59375,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 491.40625,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 276.59375,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 276.59375,
-            "y": 342.609375,
+            "y": 368.78125,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 763,
-            "y": 218.65625,
+            "y": 261.375,
             "w": 491.40625,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 780,
-            "y": 275.765625,
+            "y": 318.484375,
             "w": 457.40625,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 259.59375,
-            "y": 626.984375,
+            "y": 586.96875,
             "w": 994.8125,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 259.59375,
-            "y": 667.09375,
+            "y": 627.078125,
             "w": 994.8125,
             "h": 70.84375
           },
           "attention_row_2": {
             "x": 259.59375,
-            "y": 749.9375,
+            "y": 709.921875,
             "w": 994.8125,
             "h": 70.84375
           },
           "attention_row_3": {
             "x": 259.59375,
-            "y": 832.78125,
+            "y": 792.765625,
             "w": 994.8125,
             "h": 70.84375
           }
@@ -3890,7 +3885,6 @@
           "absent_candidate_vs_prototype": [],
           "absent_interactive_controls": [],
           "candidate_rects_outside_region": [
-            "attention_row_1",
             "attention_row_2",
             "attention_row_3"
           ]
@@ -3901,10 +3895,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run1/runs/run2/stats-390.png",
+        "candidate": "/tmp/hdb325-run3/runs/run2/stats-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.58,
-        "pixels_over": 11783,
+        "pct_over_threshold": 3.773,
+        "pixels_over": 12420,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -3916,14 +3910,14 @@
           "cabecera_estados": {
             "y0": 0,
             "y1": 274,
-            "pct_over_threshold": 1.907,
-            "pixels_over": 2038
+            "pct_over_threshold": 1.726,
+            "pixels_over": 1844
           },
           "carga_y_prioridad": {
             "y0": 274,
             "y1": 857,
-            "pct_over_threshold": 4.384,
-            "pixels_over": 9745
+            "pct_over_threshold": 4.758,
+            "pixels_over": 10576
           },
           "atencion": {
             "y0": 857,
@@ -3978,7 +3972,7 @@
                     376,
                     274
                   ],
-                  "pixels_over": 1890
+                  "pixels_over": 1696
                 }
               ],
               "candidate_rects": [
@@ -3986,10 +3980,10 @@
                   "x": 14,
                   "y": 157.234375,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1890
+              "pixels_over": 1696
             },
             "tarjeta_estado_2": {
               "rects": [
@@ -4006,18 +4000,18 @@
                     376,
                     402
                   ],
-                  "pixels_over": 1449
+                  "pixels_over": 1368
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 240.421875,
+                  "y": 283.140625,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 1449
+              "pixels_over": 1368
             },
             "tarjeta_estado_3": {
               "rects": [
@@ -4034,18 +4028,18 @@
                     376,
                     529
                   ],
-                  "pixels_over": 2130
+                  "pixels_over": 1424
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 323.609375,
+                  "y": 409.046875,
                   "w": 362,
-                  "h": 65.1875
+                  "h": 107.90625
                 }
               ],
-              "pixels_over": 2130
+              "pixels_over": 1424
             },
             "contador_1": {
               "rects": [
@@ -4067,8 +4061,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 218.3125,
-                  "y": 174.234375,
+                  "x": 162,
+                  "y": 202.953125,
                   "w": 17.359375,
                   "h": 31.1875
                 }
@@ -4095,8 +4089,8 @@
               ],
               "candidate_rects": [
                 {
-                  "x": 243.671875,
-                  "y": 186.828125,
+                  "x": 162,
+                  "y": 242.140625,
                   "w": 0,
                   "h": 6
                 }
@@ -4118,18 +4112,18 @@
                     376,
                     844
                   ],
-                  "pixels_over": 5946
+                  "pixels_over": 7784
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 400.796875,
+                  "y": 528.953125,
                   "w": 362,
-                  "h": 396.328125
+                  "h": 313.59375
                 }
               ],
-              "pixels_over": 5946
+              "pixels_over": 7784
             },
             "responsable_fila_1": {
               "rects": [
@@ -4152,9 +4146,9 @@
               "candidate_rects": [
                 {
                   "x": 31,
-                  "y": 457.90625,
+                  "y": 586.0625,
                   "w": 328,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -4175,9 +4169,9 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 809.125,
+                  "y": 854.546875,
                   "w": 362,
-                  "h": 262.640625
+                  "h": 213
                 }
               ],
               "pixels_over": 0
@@ -4198,9 +4192,9 @@
               "candidate_rects": [
                 {
                   "x": 31,
-                  "y": 866.234375,
+                  "y": 911.65625,
                   "w": 328,
-                  "h": 36.84375
+                  "h": 20.296875
                 }
               ],
               "pixels_over": 0
@@ -4221,7 +4215,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1083.765625,
+                  "y": 1079.546875,
                   "w": 362,
                   "h": 28.109375
                 }
@@ -4244,7 +4238,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1123.875,
+                  "y": 1119.65625,
                   "w": 362,
                   "h": 115.6875
                 }
@@ -4267,7 +4261,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1251.5625,
+                  "y": 1247.34375,
                   "w": 362,
                   "h": 134.53125
                 }
@@ -4290,7 +4284,7 @@
               "candidate_rects": [
                 {
                   "x": 14,
-                  "y": 1398.09375,
+                  "y": 1393.875,
                   "w": 362,
                   "h": 160.53125
                 }
@@ -4298,9 +4292,9 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 11415,
-          "region_pixels_over": 11783,
-          "remainder_pixels_over": 368,
+          "sum_pixels_over": 12272,
+          "region_pixels_over": 12420,
+          "remainder_pixels_over": 148,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -4308,9 +4302,9 @@
             31,
             23,
             358,
-            843
+            839
           ],
-          "pixels": 11783
+          "pixels": 12420
         },
         "edge_max_delta": 328,
         "edge_tolerance_px": 6.0,
@@ -4327,82 +4321,82 @@
             "dx": 0,
             "dy": 0.0,
             "dw": 0,
-            "dh": 52.08,
-            "max": 52.08
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_card_2": {
             "dx": 0,
-            "dy": 44.08,
+            "dy": 1.36,
             "dw": 0,
-            "dh": 52.08,
-            "max": 52.08
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_card_3": {
             "dx": 0,
-            "dy": 88.16,
+            "dy": 2.72,
             "dw": 0,
-            "dh": 52.08,
-            "max": 88.16
+            "dh": 9.36,
+            "max": 9.36
           },
           "status_count_1": {
-            "dx": 187.31,
-            "dy": 32.72,
+            "dx": 131,
+            "dy": 4.0,
             "dw": 310.64,
             "dh": 1.36,
             "max": 310.64
           },
           "track_1": {
-            "dx": 212.67,
-            "dy": 64.67,
+            "dx": 131,
+            "dy": 9.36,
             "dw": 328,
             "dh": 0,
             "max": 328
           },
           "resp_box": {
             "dx": 0,
-            "dy": 140.23,
+            "dy": 12.08,
             "dw": 0,
-            "dh": 80.62,
-            "max": 140.23
+            "dh": 2.11,
+            "max": 12.08
           },
           "resp_row_1": {
             "dx": 0,
-            "dy": 140.23,
+            "dy": 12.08,
             "dw": 0,
-            "dh": 16.12,
-            "max": 140.23
+            "dh": 0.42,
+            "max": 12.08
           },
           "resp_row_2": {
             "dx": 0,
-            "dy": 124.11,
+            "dy": 12.5,
             "dw": 0,
-            "dh": 16.12,
-            "max": 124.11
+            "dh": 0.42,
+            "max": 12.5
           },
           "prio_box": {
             "dx": 0,
-            "dy": 59.61,
+            "dy": 14.19,
             "dw": 0,
-            "dh": 48.38,
-            "max": 59.61
+            "dh": 1.27,
+            "max": 14.19
           },
           "prio_row_1": {
             "dx": 0,
-            "dy": 59.61,
+            "dy": 14.19,
             "dw": 0,
-            "dh": 16.12,
-            "max": 59.61
+            "dh": 0.42,
+            "max": 14.19
           },
           "attention_title": {
             "dx": 0,
-            "dy": 11.23,
+            "dy": 15.45,
             "dw": 0,
             "dh": 0.0,
-            "max": 11.23
+            "max": 15.45
           },
           "attention_row_1": {
             "dx": 0,
-            "dy": 11.23,
+            "dy": 15.45,
             "dw": 0,
             "dh": 63.69,
             "max": 63.69
@@ -4480,83 +4474,83 @@
             "x": 14,
             "y": 157.234375,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_2": {
             "x": 14,
-            "y": 240.421875,
+            "y": 283.140625,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_card_3": {
             "x": 14,
-            "y": 323.609375,
+            "y": 409.046875,
             "w": 362,
-            "h": 65.1875
+            "h": 107.90625
           },
           "status_count_1": {
-            "x": 218.3125,
-            "y": 174.234375,
+            "x": 162,
+            "y": 202.953125,
             "w": 17.359375,
             "h": 31.1875
           },
           "track_1": {
-            "x": 243.671875,
-            "y": 186.828125,
+            "x": 162,
+            "y": 242.140625,
             "w": 0,
             "h": 6
           },
           "resp_box": {
             "x": 14,
-            "y": 400.796875,
+            "y": 528.953125,
             "w": 362,
-            "h": 396.328125
+            "h": 313.59375
           },
           "resp_row_1": {
             "x": 31,
-            "y": 457.90625,
+            "y": 586.0625,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "resp_row_2": {
             "x": 31,
-            "y": 524.75,
+            "y": 636.359375,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "prio_box": {
             "x": 14,
-            "y": 809.125,
+            "y": 854.546875,
             "w": 362,
-            "h": 262.640625
+            "h": 213
           },
           "prio_row_1": {
             "x": 31,
-            "y": 866.234375,
+            "y": 911.65625,
             "w": 328,
-            "h": 36.84375
+            "h": 20.296875
           },
           "attention_title": {
             "x": 14,
-            "y": 1083.765625,
+            "y": 1079.546875,
             "w": 362,
             "h": 28.109375
           },
           "attention_row_1": {
             "x": 14,
-            "y": 1123.875,
+            "y": 1119.65625,
             "w": 362,
             "h": 115.6875
           },
           "attention_row_2": {
             "x": 14,
-            "y": 1251.5625,
+            "y": 1247.34375,
             "w": 362,
             "h": 134.53125
           },
           "attention_row_3": {
             "x": 14,
-            "y": 1398.09375,
+            "y": 1393.875,
             "w": 362,
             "h": 160.53125
           }
@@ -4645,7 +4639,7 @@
                   634,
                   265
                 ],
-                "pixels_over": 2393
+                "pixels_over": 1758
               }
             ],
             "candidate_rects": [
@@ -4653,10 +4647,10 @@
                 "x": 262.796875,
                 "y": 141.46875,
                 "w": 370.796875,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 2393
+            "pixels_over": 1758
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -4673,7 +4667,7 @@
                   1022,
                   265
                 ],
-                "pixels_over": 2033
+                "pixels_over": 1428
               }
             ],
             "candidate_rects": [
@@ -4681,10 +4675,10 @@
                 "x": 651.59375,
                 "y": 141.46875,
                 "w": 370.796875,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 2033
+            "pixels_over": 1428
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -4701,7 +4695,7 @@
                   1411,
                   265
                 ],
-                "pixels_over": 1469
+                "pixels_over": 1484
               }
             ],
             "candidate_rects": [
@@ -4709,10 +4703,10 @@
                 "x": 1040.390625,
                 "y": 141.46875,
                 "w": 370.8125,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 1469
+            "pixels_over": 1484
           },
           "contador_1": {
             "rects": [
@@ -4734,8 +4728,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 471.515625,
-                "y": 158.46875,
+                "x": 415.1875,
+                "y": 187.1875,
                 "w": 17.359375,
                 "h": 31.1875
               }
@@ -4762,8 +4756,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 496.875,
-                "y": 171.0625,
+                "x": 415.1875,
+                "y": 226.375,
                 "w": 0,
                 "h": 6
               }
@@ -4785,18 +4779,18 @@
                   831,
                   592
                 ],
-                "pixels_over": 8937
+                "pixels_over": 10278
               }
             ],
             "candidate_rects": [
               {
                 "x": 262.796875,
-                "y": 218.65625,
+                "y": 261.375,
                 "w": 568.203125,
-                "h": 396.328125
+                "h": 313.59375
               }
             ],
-            "pixels_over": 8937
+            "pixels_over": 10278
           },
           "responsable_fila_1": {
             "rects": [
@@ -4819,9 +4813,9 @@
             "candidate_rects": [
               {
                 "x": 279.796875,
-                "y": 275.765625,
+                "y": 318.484375,
                 "w": 534.203125,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -4841,18 +4835,18 @@
                   1411,
                   592
                 ],
-                "pixels_over": 8266
+                "pixels_over": 9059
               }
             ],
             "candidate_rects": [
               {
                 "x": 843,
-                "y": 218.65625,
+                "y": 261.375,
                 "w": 568.203125,
-                "h": 262.640625
+                "h": 213
               }
             ],
-            "pixels_over": 8266
+            "pixels_over": 9059
           },
           "prioridad_fila_1": {
             "rects": [
@@ -4875,9 +4869,9 @@
             "candidate_rects": [
               {
                 "x": 860,
-                "y": 275.765625,
+                "y": 318.484375,
                 "w": 534.203125,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -4897,18 +4891,18 @@
                   1411,
                   632
                 ],
-                "pixels_over": 1947
+                "pixels_over": 2506
               }
             ],
             "candidate_rects": [
               {
                 "x": 262.796875,
-                "y": 626.984375,
+                "y": 586.96875,
                 "w": 1148.40625,
                 "h": 28.109375
               }
             ],
-            "pixels_over": 1947
+            "pixels_over": 2506
           },
           "atencion_fila_1": {
             "rects": [
@@ -4925,18 +4919,18 @@
                   1411,
                   715
                 ],
-                "pixels_over": 5847
+                "pixels_over": 5258
               }
             ],
             "candidate_rects": [
               {
                 "x": 262.796875,
-                "y": 667.09375,
+                "y": 627.078125,
                 "w": 1148.40625,
                 "h": 70.84375
               }
             ],
-            "pixels_over": 5847
+            "pixels_over": 5258
           },
           "atencion_fila_2": {
             "rects": [
@@ -4953,18 +4947,18 @@
                   1411,
                   798
                 ],
-                "pixels_over": 5440
+                "pixels_over": 5441
               }
             ],
             "candidate_rects": [
               {
                 "x": 262.796875,
-                "y": 749.9375,
+                "y": 709.921875,
                 "w": 1148.40625,
                 "h": 70.84375
               }
             ],
-            "pixels_over": 5440
+            "pixels_over": 5441
           },
           "atencion_fila_3": {
             "rects": [
@@ -4981,23 +4975,23 @@
                   1411,
                   881
                 ],
-                "pixels_over": 4842
+                "pixels_over": 4841
               }
             ],
             "candidate_rects": [
               {
                 "x": 262.796875,
-                "y": 832.78125,
+                "y": 792.765625,
                 "w": 1148.40625,
                 "h": 70.84375
               }
             ],
-            "pixels_over": 4842
+            "pixels_over": 4841
           }
         },
-        "sum_pixels_over": 41174,
-        "region_pixels_over": 43011,
-        "remainder_pixels_over": 1837,
+        "sum_pixels_over": 42053,
+        "region_pixels_over": 43574,
+        "remainder_pixels_over": 1521,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
       "stats-1280": {
@@ -5046,7 +5040,7 @@
                   579,
                   265
                 ],
-                "pixels_over": 2267
+                "pixels_over": 1632
               }
             ],
             "candidate_rects": [
@@ -5054,10 +5048,10 @@
                 "x": 259.59375,
                 "y": 141.46875,
                 "w": 319.59375,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 2267
+            "pixels_over": 1632
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -5074,7 +5068,7 @@
                   917,
                   265
                 ],
-                "pixels_over": 1943
+                "pixels_over": 1338
               }
             ],
             "candidate_rects": [
@@ -5082,10 +5076,10 @@
                 "x": 597.1875,
                 "y": 141.46875,
                 "w": 319.609375,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 1943
+            "pixels_over": 1338
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -5102,7 +5096,7 @@
                   1254,
                   265
                 ],
-                "pixels_over": 1373
+                "pixels_over": 1388
               }
             ],
             "candidate_rects": [
@@ -5110,10 +5104,10 @@
                 "x": 934.796875,
                 "y": 141.46875,
                 "w": 319.59375,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 1373
+            "pixels_over": 1388
           },
           "contador_1": {
             "rects": [
@@ -5135,8 +5129,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 442.703125,
-                "y": 158.46875,
+                "x": 386.390625,
+                "y": 187.1875,
                 "w": 17.359375,
                 "h": 31.1875
               }
@@ -5163,8 +5157,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 468.0625,
-                "y": 171.0625,
+                "x": 386.390625,
+                "y": 226.375,
                 "w": 0,
                 "h": 6
               }
@@ -5186,18 +5180,18 @@
                   751,
                   592
                 ],
-                "pixels_over": 8049
+                "pixels_over": 9342
               }
             ],
             "candidate_rects": [
               {
                 "x": 259.59375,
-                "y": 218.65625,
+                "y": 261.375,
                 "w": 491.40625,
-                "h": 396.328125
+                "h": 313.59375
               }
             ],
-            "pixels_over": 8049
+            "pixels_over": 9342
           },
           "responsable_fila_1": {
             "rects": [
@@ -5220,9 +5214,9 @@
             "candidate_rects": [
               {
                 "x": 276.59375,
-                "y": 275.765625,
+                "y": 318.484375,
                 "w": 457.40625,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -5242,18 +5236,18 @@
                   1254,
                   592
                 ],
-                "pixels_over": 7342
+                "pixels_over": 8135
               }
             ],
             "candidate_rects": [
               {
                 "x": 763,
-                "y": 218.65625,
+                "y": 261.375,
                 "w": 491.40625,
-                "h": 262.640625
+                "h": 213
               }
             ],
-            "pixels_over": 7342
+            "pixels_over": 8135
           },
           "prioridad_fila_1": {
             "rects": [
@@ -5276,9 +5270,9 @@
             "candidate_rects": [
               {
                 "x": 780,
-                "y": 275.765625,
+                "y": 318.484375,
                 "w": 457.40625,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -5298,18 +5292,18 @@
                   1254,
                   632
                 ],
-                "pixels_over": 1949
+                "pixels_over": 2508
               }
             ],
             "candidate_rects": [
               {
                 "x": 259.59375,
-                "y": 626.984375,
+                "y": 586.96875,
                 "w": 994.8125,
                 "h": 28.109375
               }
             ],
-            "pixels_over": 1949
+            "pixels_over": 2508
           },
           "atencion_fila_1": {
             "rects": [
@@ -5326,18 +5320,18 @@
                   1254,
                   715
                 ],
-                "pixels_over": 5847
+                "pixels_over": 5258
               }
             ],
             "candidate_rects": [
               {
                 "x": 259.59375,
-                "y": 667.09375,
+                "y": 627.078125,
                 "w": 994.8125,
                 "h": 70.84375
               }
             ],
-            "pixels_over": 5847
+            "pixels_over": 5258
           },
           "atencion_fila_2": {
             "rects": [
@@ -5355,7 +5349,7 @@
             "candidate_rects": [
               {
                 "x": 259.59375,
-                "y": 749.9375,
+                "y": 709.921875,
                 "w": 994.8125,
                 "h": 70.84375
               }
@@ -5378,7 +5372,7 @@
             "candidate_rects": [
               {
                 "x": 259.59375,
-                "y": 832.78125,
+                "y": 792.765625,
                 "w": 994.8125,
                 "h": 70.84375
               }
@@ -5386,9 +5380,9 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 28770,
-        "region_pixels_over": 30561,
-        "remainder_pixels_over": 1791,
+        "sum_pixels_over": 29601,
+        "region_pixels_over": 31124,
+        "remainder_pixels_over": 1523,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       },
       "stats-390": {
@@ -5437,7 +5431,7 @@
                   376,
                   274
                 ],
-                "pixels_over": 1890
+                "pixels_over": 1696
               }
             ],
             "candidate_rects": [
@@ -5445,10 +5439,10 @@
                 "x": 14,
                 "y": 157.234375,
                 "w": 362,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 1890
+            "pixels_over": 1696
           },
           "tarjeta_estado_2": {
             "rects": [
@@ -5465,18 +5459,18 @@
                   376,
                   402
                 ],
-                "pixels_over": 1449
+                "pixels_over": 1368
               }
             ],
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 240.421875,
+                "y": 283.140625,
                 "w": 362,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 1449
+            "pixels_over": 1368
           },
           "tarjeta_estado_3": {
             "rects": [
@@ -5493,18 +5487,18 @@
                   376,
                   529
                 ],
-                "pixels_over": 2130
+                "pixels_over": 1424
               }
             ],
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 323.609375,
+                "y": 409.046875,
                 "w": 362,
-                "h": 65.1875
+                "h": 107.90625
               }
             ],
-            "pixels_over": 2130
+            "pixels_over": 1424
           },
           "contador_1": {
             "rects": [
@@ -5526,8 +5520,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 218.3125,
-                "y": 174.234375,
+                "x": 162,
+                "y": 202.953125,
                 "w": 17.359375,
                 "h": 31.1875
               }
@@ -5554,8 +5548,8 @@
             ],
             "candidate_rects": [
               {
-                "x": 243.671875,
-                "y": 186.828125,
+                "x": 162,
+                "y": 242.140625,
                 "w": 0,
                 "h": 6
               }
@@ -5577,18 +5571,18 @@
                   376,
                   844
                 ],
-                "pixels_over": 5946
+                "pixels_over": 7784
               }
             ],
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 400.796875,
+                "y": 528.953125,
                 "w": 362,
-                "h": 396.328125
+                "h": 313.59375
               }
             ],
-            "pixels_over": 5946
+            "pixels_over": 7784
           },
           "responsable_fila_1": {
             "rects": [
@@ -5611,9 +5605,9 @@
             "candidate_rects": [
               {
                 "x": 31,
-                "y": 457.90625,
+                "y": 586.0625,
                 "w": 328,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -5634,9 +5628,9 @@
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 809.125,
+                "y": 854.546875,
                 "w": 362,
-                "h": 262.640625
+                "h": 213
               }
             ],
             "pixels_over": 0
@@ -5657,9 +5651,9 @@
             "candidate_rects": [
               {
                 "x": 31,
-                "y": 866.234375,
+                "y": 911.65625,
                 "w": 328,
-                "h": 36.84375
+                "h": 20.296875
               }
             ],
             "pixels_over": 0
@@ -5680,7 +5674,7 @@
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 1083.765625,
+                "y": 1079.546875,
                 "w": 362,
                 "h": 28.109375
               }
@@ -5703,7 +5697,7 @@
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 1123.875,
+                "y": 1119.65625,
                 "w": 362,
                 "h": 115.6875
               }
@@ -5726,7 +5720,7 @@
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 1251.5625,
+                "y": 1247.34375,
                 "w": 362,
                 "h": 134.53125
               }
@@ -5749,7 +5743,7 @@
             "candidate_rects": [
               {
                 "x": 14,
-                "y": 1398.09375,
+                "y": 1393.875,
                 "w": 362,
                 "h": 160.53125
               }
@@ -5757,9 +5751,9 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 11415,
-        "region_pixels_over": 11783,
-        "remainder_pixels_over": 368,
+        "sum_pixels_over": 12272,
+        "region_pixels_over": 12420,
+        "remainder_pixels_over": 148,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
       }
     }
@@ -5877,7 +5871,7 @@
           "x": 14,
           "y": 157.234375,
           "width": 362,
-          "height": 65.1875
+          "height": 107.90625
         }
       }
     },
@@ -6184,8 +6178,8 @@
       "workdir_removed": false,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "?? compat/runner/hdb325_receipt.py",
-      "repo_status_after_excluding_evidence": "?? compat/runner/hdb325_receipt.py",
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
       "ok": true
     }
   },
@@ -6193,5 +6187,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "5f697725132fc0ba9c2b1e31ed803b64cdedcba029508b22313ce13ff1789c3e"
+  "receipt_sha256": "9141febb214dac4c3c42dff34b2ed822404f3f8a093ccbbc940e37ac00ac93b8"
 }
