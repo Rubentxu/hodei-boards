@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7565117,
-      "built_name": "chunk-c50rbgys.js",
-      "built_sha256": "6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441",
+      "built_bytes": 7582194,
+      "built_name": "chunk-0avwjkds.js",
+      "built_sha256": "d7c0b1d4d1a578152d11a71c2c0bfb6d6ac8230556a6511a6b01a9bed3d5615f",
       "byte_identical": true,
-      "embedded_bytes": 7565117,
-      "embedded_sha256": "6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441",
+      "embedded_bytes": 7582194,
+      "embedded_sha256": "d7c0b1d4d1a578152d11a71c2c0bfb6d6ac8230556a6511a6b01a9bed3d5615f",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 188862,
+      "oracle_ref_delta_bytes": 205939,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 454641,
-      "built_name": "chunk-hsf0fpye.css",
-      "built_sha256": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
+      "built_bytes": 456979,
+      "built_name": "chunk-vs5pf0yd.css",
+      "built_sha256": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b",
       "byte_identical": true,
-      "embedded_bytes": 454641,
-      "embedded_sha256": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
+      "embedded_bytes": 456979,
+      "embedded_sha256": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1258,9 +1258,29 @@
       "bytes": 3625,
       "file": "0048-feat-web-candado-de-reserva-en-la-tarjeta-Studio-HDB-336.patch",
       "sha256": "fff4ba04bd0c43e6de6e6606dbe8336be12c17e3a18587e7e01d2ff6cd085182"
+    },
+    {
+      "bytes": 39004,
+      "file": "0049-feat-web-sincronizacion-studio-entrega-git-y-sesiones-HDB-316.patch",
+      "sha256": "d2caf92fb8fbc66c2d2d26fcf228fc8a1ccf78c9618d6413caec96eaf2394961"
+    },
+    {
+      "bytes": 3494,
+      "file": "0050-fix-web-iguala-margenes-de-carriles-y-paneles-HDB-316.patch",
+      "sha256": "21379b8fa082ce0db996ff114fba8ac1962e7d181e24479d6e69209aa148e1bd"
+    },
+    {
+      "bytes": 1006,
+      "file": "0051-fix-web-acorta-el-parrafo-de-carriles-a-una-linea-HDB-316.patch",
+      "sha256": "374b9af93c3d0fef1a7ab1c88852a0a08ca291a34de4435ffca90fe8d9c54814"
+    },
+    {
+      "bytes": 967,
+      "file": "0052-fix-web-parrafo-de-carriles-a-dos-lineas-en-movil-HDB-316.patch",
+      "sha256": "2d11565437d67ad33643cc704f6d977c038eace44731f1c7c3c3e807e06aa400"
     }
   ],
-  "patches_count": 48,
+  "patches_count": 52,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

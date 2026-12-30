@@ -1404,3 +1404,41 @@ async fn ac1_ac5_gated_reference_validation_has_no_existence_oracle() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test]
+async fn sync_gets_denied_uniformly_when_hosted_gated() {
+    // HDB-316 dictamen: the sync reads (lanes, worktree inspect) must
+    // deny in gated hosted mode exactly like the writes already did,
+    // with the uniform 404 and no route/HEAD/reservation leak.
+    let root = copy_fixture("sync-gated");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY_V2, "sync-gated-v2");
+
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/sync/lanes").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(
+        !body.contains("projectPath") && !body.contains("\"head\""),
+        "{body}"
+    );
+
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/sync/worktree/inspect?taskId=TASK-1&sessionId=studio-x",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("worktree"), "{body}");
+
+    let (status, body) = local_call_body(
+        app.clone(),
+        "POST",
+        Some("alice"),
+        "/api/sync/worktree/start",
+        Some(r#"{"taskId":"TASK-1","sessionId":"studio-x","actor":"alice"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}

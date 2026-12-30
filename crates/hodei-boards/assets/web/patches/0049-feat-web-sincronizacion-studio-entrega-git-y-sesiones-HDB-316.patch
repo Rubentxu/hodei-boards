@@ -1,0 +1,1221 @@
+From c122b314b9b25d3072853063c1a37f9ce708cc10 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 04:33:07 +0100
+Subject: [PATCH] feat(web): superficie studio de sincronizacion entrega y
+ sesiones (HDB-316)
+
+---
+ src/web/App.tsx                   |   3 +-
+ src/web/components/StudioSync.tsx | 873 ++++++++++++++++++++++++++++++
+ src/web/lib/api.ts                |  85 +++
+ src/web/styles/source.css         |   1 +
+ src/web/styles/studio-sync.css    | 181 +++++++
+ 5 files changed, 1142 insertions(+), 1 deletion(-)
+ create mode 100644 src/web/components/StudioSync.tsx
+ create mode 100644 src/web/styles/studio-sync.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 5413e39..b1aead8 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -12,6 +12,7 @@ import ArchivedPage from './components/ArchivedPage';
+ import MyWorkPage from './components/MyWorkPage';
+ import StudioDeclaredView from './components/StudioDeclaredView';
+ import Settings from './components/Settings';
++import StudioSync from './components/StudioSync';
+ import Statistics from './components/Statistics';
+ import MilestonesPage from './components/MilestonesPage';
+ import TaskDetails from './components/TaskDetails';
+@@ -880,7 +881,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
+             <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
+             <Route path="review" element={<StudioDeclaredView viewKey="review" title="Revisiones" taskRef="R9-20" />} />
+-            <Route path="sync" element={<StudioDeclaredView viewKey="sync" title="Sincronización" taskRef="R9-23" />} />
++            <Route path="sync" element={<StudioSync />} />
+             <Route path="guide" element={<StudioDeclaredView viewKey="guide" title="Recorridos" taskRef="R9-26" />} />
+             {canWrite
+               ? <Route path="*" element={<RouteNotFound to={landingPath} />} />
+diff --git a/src/web/components/StudioSync.tsx b/src/web/components/StudioSync.tsx
+new file mode 100644
+index 0000000..f562f13
+--- /dev/null
++++ b/src/web/components/StudioSync.tsx
+@@ -0,0 +1,873 @@
++import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import type { Task } from "../../types";
++import { ApiError, type SyncLanes } from "../lib/api";
++import {
++	LOCAL_ACTOR_CHANGED_EVENT,
++	readStoredLocalActor,
++} from "../lib/local-actor";
++import Modal from "./Modal";
++import { StudioIcons } from "./StudioIcons";
++
++/**
++ * The Studio sync surface (HDB-316 / R9-23): local state, Git and
++ * Boards in separate lanes, delivery review, worktree session
++ * preparation and recovery. The Git lane reads the served checkout
++ * (`GET /api/sync/lanes`); the Boards lane is derived honestly from
++ * the local draft and the server readback, following the
++ * `sync_presentation` vocabulary in spirit: an applied local draft
++ * is never presented as a remote-confirmed sync, a conflict never
++ * forces a push and never claims synchronization, and every action
++ * leaves a local activity entry that survives a server restart.
++ * The local draft (a task title edited offline) persists in this
++ * browser keyed by project root and reconciles with the revision it
++ * was based on: if the server moved, reconciliation refuses instead
++ * of overwriting.
++ */
++
++interface SyncLogEntry {
++	message: string;
++	actor: string;
++	time: string;
++}
++
++interface SyncDraft {
++	taskId: string;
++	title: string;
++	baseRevision: string;
++	updatedAt: string;
++}
++
++interface PreparedSession {
++	taskId: string;
++	sessionId: string;
++	branch: string;
++	worktree: string;
++	status: string;
++}
++
++interface SyncStore {
++	offline: boolean;
++	queued: boolean;
++	confirmed: boolean;
++	conflict: boolean;
++	log: SyncLogEntry[];
++	draft: SyncDraft | null;
++	sessionId: string;
++	prepared: PreparedSession | null;
++}
++
++const EMPTY_STORE: SyncStore = {
++	offline: false,
++	queued: false,
++	confirmed: false,
++	conflict: false,
++	log: [],
++	draft: null,
++	sessionId: "",
++	prepared: null,
++};
++
++function storeKey(projectPath: string): string {
++	return `hodei.sync.v1.${projectPath}`;
++}
++
++function readStore(projectPath: string): SyncStore {
++	try {
++		const raw = localStorage.getItem(storeKey(projectPath));
++		if (!raw) return { ...EMPTY_STORE };
++		const parsed = JSON.parse(raw) as Partial<SyncStore>;
++		return {
++			offline: parsed.offline === true,
++			queued: parsed.queued === true,
++			confirmed: parsed.confirmed === true,
++			conflict: parsed.conflict === true,
++			log: Array.isArray(parsed.log) ? parsed.log : [],
++			draft: parsed.draft ?? null,
++			sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : "",
++			prepared: parsed.prepared ?? null,
++		};
++	} catch {
++		return { ...EMPTY_STORE };
++	}
++}
++
++function newSessionId(): string {
++	const random = typeof crypto !== "undefined" && "randomUUID" in crypto
++		? crypto.randomUUID().slice(0, 8)
++		: Math.random().toString(36).slice(2, 10);
++	return `studio-${random}-${Date.now().toString(36)}`;
++}
++
++function initialsOf(actor: string): string {
++	const parts = actor.trim().split(/\s+/).filter(Boolean);
++	if (parts.length === 0) return "?";
++	return parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join("");
++}
++
++function Icon({ children }: { children: ReactNode }) {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			{children}
++		</svg>
++	);
++}
++
++const WifiIcon = () => (
++	<Icon>
++		<path d="M12 20h.01" />
++		<path d="M2 8.82a15 15 0 0 1 4.17-2.65 15 15 0 0 1 8.66 0A15 15 0 0 1 22 8.82" />
++		<path d="M5 12.859a10 10 0 0 1 5.17-2.69 10 10 0 0 1 5.66 0A10 10 0 0 1 19 12.859" />
++		<path d="M8.5 16.429a5 5 0 0 1 7 0" />
++	</Icon>
++);
++
++const BranchIcon = () => (
++	<Icon>
++		<line x1="6" x2="6" y1="3" y2="15" />
++		<circle cx="18" cy="6" r="3" />
++		<circle cx="6" cy="18" r="3" />
++		<path d="M18 9a9 9 0 0 1-9 9" />
++	</Icon>
++);
++
++const AlertIcon = () => (
++	<Icon>
++		<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 3.73-3Z" />
++		<path d="M12 9v4" />
++		<path d="M12 17h.01" />
++	</Icon>
++);
++
++function gitLaneValue(lanes: SyncLanes | null): string {
++	if (!lanes) return "Sin datos";
++	if (!lanes.isGitRepo) return "Sin Git";
++	if (lanes.dirty) return "Pendiente";
++	if (lanes.upstream !== null) {
++		if ((lanes.ahead ?? 0) > 0 || (lanes.behind ?? 0) > 0) return "Pendiente";
++		return "Confirmado";
++	}
++	return "Integrado";
++}
++
++function errorText(error: unknown): string {
++	if (error instanceof ApiError) return error.message;
++	return error instanceof Error ? error.message : String(error);
++}
++
++export default function StudioSync() {
++	const { apiClient, projectId } = useBrowserAccess();
++	const RefreshIcon = StudioIcons.sync;
++	const [lanes, setLanes] = useState<SyncLanes | null>(null);
++	const [lanesError, setLanesError] = useState<string | null>(null);
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [projectPath, setProjectPath] = useState<string | null>(null);
++	const [store, setStore] = useState<SyncStore>({ ...EMPTY_STORE });
++	const hydrated = useRef(false);
++	const [pageError, setPageError] = useState<string | null>(null);
++	const [pageNotice, setPageNotice] = useState<string | null>(null);
++	const [deliveryOpen, setDeliveryOpen] = useState(false);
++	const [sessionOpen, setSessionOpen] = useState(false);
++	const [panelNotice, setPanelNotice] = useState<string | null>(null);
++	const [panelError, setPanelError] = useState<string | null>(null);
++	const [sessionNotice, setSessionNotice] = useState<string | null>(null);
++	const [sessionError, setSessionError] = useState<string | null>(null);
++	const [draftTaskId, setDraftTaskId] = useState("");
++	const [draftTitle, setDraftTitle] = useState("");
++	const [draftStatus, setDraftStatus] = useState<string | null>(null);
++	const [sessionTaskId, setSessionTaskId] = useState("");
++	const [actor, setActor] = useState<string>(() => readStoredLocalActor() ?? "");
++
++	useEffect(() => {
++		const syncActor = () => setActor(readStoredLocalActor() ?? "");
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncActor);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncActor);
++	}, []);
++
++	const refreshLanes = useCallback(async () => {
++		try {
++			const next = await apiClient.fetchSyncLanes();
++			setLanes(next);
++			setLanesError(null);
++			setProjectPath(next.projectPath);
++			return next;
++		} catch (error) {
++			setLanesError(errorText(error));
++			return null;
++		}
++	}, [apiClient]);
++
++	const refreshTasks = useCallback(async () => {
++		try {
++			const overview = await apiClient.fetchProjectOverview();
++			const list = overview.tasks ?? [];
++			setTasks(list);
++			return list;
++		} catch {
++			return [];
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void refreshLanes();
++		void refreshTasks();
++	}, [refreshLanes, refreshTasks]);
++
++	// The persisted store is keyed by the served root, so two homonym
++	// clones (same name, different roots) never share draft or log.
++	useEffect(() => {
++		if (!projectPath || hydrated.current) return;
++		hydrated.current = true;
++		const loaded = readStore(projectPath);
++		if (!loaded.sessionId) loaded.sessionId = newSessionId();
++		setStore(loaded);
++	}, [projectPath]);
++
++	useEffect(() => {
++		if (!projectPath || !hydrated.current) return;
++		try {
++			localStorage.setItem(storeKey(projectPath), JSON.stringify(store));
++		} catch {
++			// Storage may be unavailable; the visit keeps in-memory state.
++		}
++	}, [projectPath, store]);
++
++	useEffect(() => {
++		if (tasks.length > 0 && !sessionTaskId) setSessionTaskId(tasks[0].id);
++		if (tasks.length > 0 && !draftTaskId) {
++			const draft = store.draft;
++			if (draft) {
++				setDraftTaskId(draft.taskId);
++				setDraftTitle(draft.title);
++			} else {
++				setDraftTaskId(tasks[0].id);
++				setDraftTitle(tasks[0].title);
++			}
++		}
++		// Seeding the editors once per task list mirrors the prototype
++		// selects; later edits belong to the user or the stored draft.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [tasks]);
++
++	const appendLog = useCallback(
++		(message: string) => {
++			setStore((current) => ({
++				...current,
++				log: [
++					...current.log.slice(-49),
++					{ message, actor: actor.trim() || "local", time: new Date().toISOString() },
++				],
++			}));
++		},
++		[actor],
++	);
++
++	const patchStore = useCallback((patch: Partial<SyncStore>) => {
++		setStore((current) => ({ ...current, ...patch }));
++	}, []);
++
++	useEffect(() => {
++		// A stored draft recovered after an interruption restores its
++		// task and text into the editor instead of the first task.
++		if (store.draft && !draftTaskId) {
++			setDraftTaskId(store.draft.taskId);
++			setDraftTitle(store.draft.title);
++		}
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [store.draft]);
++
++	const projectName = lanes?.projectName ?? "Proyecto";
++	const branchLabel = lanes?.branch ?? (lanes?.isGitRepo ? "HEAD" : "sin rama");
++	const gitValue = gitLaneValue(lanes);
++	const boardsValue = store.conflict
++		? "Conflicto"
++		: store.offline
++			? store.queued
++				? "En cola"
++				: "Pendiente"
++			: store.confirmed
++				? "Confirmado"
++				: store.queued
++					? "En cola"
++					: "Pendiente";
++	const boardsLabel = store.offline ? "Desconectado" : "Conectado";
++
++	const toggleOffline = () => {
++		const next = !store.offline;
++		patchStore({ offline: next, confirmed: next ? false : store.confirmed });
++		const message = next
++			? "Trabajo sin conexión: los cambios quedan en este navegador."
++			: "Conexión local restablecida.";
++		appendLog(message);
++		setPageNotice(message);
++		setPageError(null);
++	};
++
++	const changeDraftTask = (taskId: string) => {
++		setDraftTaskId(taskId);
++		setDraftStatus(null);
++		if (store.draft && store.draft.taskId === taskId) {
++			setDraftTitle(store.draft.title);
++		} else {
++			const task = tasks.find((item) => item.id === taskId);
++			setDraftTitle(task?.title ?? "");
++		}
++	};
++
++	const changeDraftTitle = (title: string) => {
++		setDraftTitle(title);
++		// Typing after the draft was saved updates the local copy at
++		// once, so an interruption mid-edit loses nothing typed.
++		if (store.draft && store.draft.taskId === draftTaskId && title.trim()) {
++			patchStore({
++				draft: { ...store.draft, title, updatedAt: new Date().toISOString() },
++			});
++		}
++	};
++
++	const saveDraft = async () => {
++		setPageError(null);
++		setDraftStatus(null);
++		const taskId = draftTaskId;
++		const title = draftTitle.trim();
++		if (!taskId || !title) {
++			setPageError("Elige una tarea y escribe el título del borrador local.");
++			return;
++		}
++		try {
++			const fresh = await apiClient.fetchTask(taskId);
++			const existing = store.draft && store.draft.taskId === taskId ? store.draft : null;
++			const baseRevision = existing?.baseRevision ?? fresh.revision ?? "";
++			const draft: SyncDraft = {
++				taskId,
++				title,
++				baseRevision,
++				updatedAt: new Date().toISOString(),
++			};
++			patchStore({ draft, confirmed: false, queued: false });
++			const message = `Borrador local guardado para ${taskId}.`;
++			setDraftStatus(message);
++			appendLog(message);
++		} catch (error) {
++			setPageError(`No se pudo guardar el borrador local: ${errorText(error)}`);
++		}
++	};
++
++	const discardDraft = (origin: "page" | "panel") => {
++		patchStore({ draft: null, conflict: false, confirmed: false, queued: false });
++		const message = "Borrador local descartado; se recarga la versión del servidor.";
++		if (origin === "panel") {
++			setPanelNotice(message);
++			setPanelError(null);
++		} else {
++			setDraftStatus(message);
++		}
++		appendLog(message);
++		void refreshTasks();
++	};
++
++	/**
++	 * Reconciles the local draft against the server revision it was
++	 * based on. A moved server revision is a conflict: nothing is
++	 * overwritten, forced or presented as synchronized.
++	 */
++	const reconcileDraft = async (): Promise<boolean> => {
++		const draft = store.draft;
++		if (!draft) return true;
++		const fresh = await apiClient.fetchTask(draft.taskId);
++		if (draft.baseRevision && fresh.revision && fresh.revision !== draft.baseRevision) {
++			patchStore({ conflict: true, confirmed: false });
++			appendLog(`Conflicto de revisión en ${draft.taskId}: el servidor cambió la tarea.`);
++			return false;
++		}
++		try {
++			await apiClient.updateTask(draft.taskId, {
++				title: draft.title,
++				expectedRevision: draft.baseRevision || undefined,
++			});
++		} catch (error) {
++			if (error instanceof ApiError && error.status === 409) {
++				patchStore({ conflict: true, confirmed: false });
++				appendLog(`Conflicto de revisión en ${draft.taskId}: el servidor cambió la tarea.`);
++				return false;
++			}
++			throw error;
++		}
++		patchStore({ draft: null });
++		return true;
++	};
++
++	const checkConflict = async () => {
++		setPageError(null);
++		setPageNotice(null);
++		try {
++			await refreshLanes();
++			const draft = store.draft;
++			if (!draft) {
++				patchStore({ conflict: false });
++				const message = "Sin conflicto: no hay borrador local pendiente de reconciliar.";
++				setPageNotice(message);
++				appendLog(message);
++				return;
++			}
++			const fresh = await apiClient.fetchTask(draft.taskId);
++			if (draft.baseRevision && fresh.revision && fresh.revision !== draft.baseRevision) {
++				patchStore({ conflict: true, confirmed: false });
++				const message = `Conflicto de revisión en ${draft.taskId}: el servidor tiene una versión más nueva.`;
++				setPageNotice(message);
++				appendLog(message);
++			} else {
++				patchStore({ conflict: false });
++				const message = `Sin conflicto: la revisión de ${draft.taskId} coincide con la del borrador.`;
++				setPageNotice(message);
++				appendLog(message);
++			}
++		} catch (error) {
++			setPageError(`No se pudo comprobar el conflicto: ${errorText(error)}`);
++		}
++	};
++
++	const confirmDelivery = async () => {
++		setPanelError(null);
++		setPanelNotice(null);
++		if (store.offline) {
++			patchStore({ queued: true });
++			const taskPart = store.draft ? ` para ${store.draft.taskId}` : "";
++			const message = `Entrega puesta en cola${taskPart}: sin conexión no se confirma nada en el servidor.`;
++			setPanelNotice(message);
++			appendLog(message);
++			return;
++		}
++		if (store.conflict) {
++			setPanelError(
++				"No se confirma: hay un conflicto de revisión abierto. El borrador se conserva y nada se ha enviado.",
++			);
++			return;
++		}
++		try {
++			const reconciled = await reconcileDraft();
++			if (!reconciled) {
++				setPanelError(
++					"Conflicto de revisión: el servidor cambió la tarea del borrador. No se ha sobrescrito ni confirmado nada.",
++				);
++				return;
++			}
++			await refreshLanes();
++			await refreshTasks();
++			patchStore({ confirmed: true, queued: false, conflict: false });
++			const message = "Entrega de Boards confirmada por relectura del servidor local.";
++			setPanelNotice(message);
++			appendLog(message);
++		} catch (error) {
++			setPanelError(`No se pudo confirmar la entrega: ${errorText(error)}`);
++		}
++	};
++
++	const checkPush = async () => {
++		setPanelError(null);
++		setPanelNotice(null);
++		try {
++			const next = (await refreshLanes()) ?? lanes;
++			if (!next || !next.isGitRepo) {
++				const message = "Este proyecto no es un repositorio Git; no hay push que comprobar.";
++				setPanelNotice(message);
++				appendLog(message);
++				return;
++			}
++			if (next.upstream === null) {
++				const message = `La rama ${next.branch ?? "actual"} no tiene remoto configurado; el push no se hace desde esta vista.`;
++				setPanelNotice(message);
++				appendLog(message);
++				return;
++			}
++			if ((next.ahead ?? 0) > 0) {
++				const message = `Quedan ${next.ahead} commit(s) por enviar a ${next.upstream}. Ejecuta git push en tu terminal; esta vista no publica.`;
++				setPanelNotice(message);
++				appendLog(message);
++				return;
++			}
++			if ((next.behind ?? 0) > 0) {
++				const message = `El remoto va ${next.behind} commit(s) por delante de tu rama. Haz git pull antes de seguir.`;
++				setPanelNotice(message);
++				appendLog(message);
++				return;
++			}
++			const message = `Git está al día con ${next.upstream}.`;
++			setPanelNotice(message);
++			appendLog(message);
++		} catch (error) {
++			setPanelError(`No se pudo comprobar el push: ${errorText(error)}`);
++		}
++	};
++
++	const sessionActor = () => actor.trim() || "local";
++
++	const openSessionPanel = () => {
++		setSessionOpen(true);
++		setSessionError(null);
++		const prepared = store.prepared;
++		if (prepared) {
++			void apiClient
++				.inspectSyncWorktree(prepared.taskId, prepared.sessionId)
++				.then(({ status, report }) => {
++					if (status === 200 && report.entries && report.entries.length > 0) {
++						const entry = report.entries[0];
++						patchStore({
++							prepared: {
++								...prepared,
++								status: entry.status ?? prepared.status,
++								worktree: entry.worktree ?? prepared.worktree,
++								branch: entry.branch ?? prepared.branch,
++							},
++						});
++					}
++				})
++				.catch(() => {
++					// The stored preparation stays visible; inspection is best-effort.
++				});
++		}
++	};
++
++	const prepareSession = async () => {
++		setSessionError(null);
++		setSessionNotice(null);
++		if (!sessionTaskId) {
++			setSessionError("Elige una tarea para preparar la sesión.");
++			return;
++		}
++		if (!store.sessionId) patchStore({ sessionId: newSessionId() });
++		const sessionId = store.sessionId || newSessionId();
++		try {
++			const { status, report } = await apiClient.startSyncWorktree({
++				taskId: sessionTaskId,
++				sessionId,
++				actor: sessionActor(),
++			});
++			const entry = report.entries?.[0];
++			if (report.error && !entry) {
++				setSessionError(`No se pudo preparar la sesión: ${report.error}`);
++				return;
++			}
++			if (entry) {
++				const prepared: PreparedSession = {
++					taskId: report.taskId ?? sessionTaskId,
++					sessionId: report.sessionId ?? sessionId,
++					branch: entry.branch ?? "",
++					worktree: entry.worktree ?? "",
++					status: entry.status ?? "pending",
++				};
++				patchStore({ prepared, sessionId });
++				const message =
++					status === 409
++						? `Sesión preparada parcialmente para ${prepared.taskId} (${prepared.status}).`
++						: `Sesión preparada para ${prepared.taskId} en ${prepared.branch}: ${prepared.worktree}.`;
++				setSessionNotice(message);
++				appendLog(message);
++				void refreshLanes();
++			}
++		} catch (error) {
++			setSessionError(`No se pudo preparar la sesión: ${errorText(error)}`);
++		}
++	};
++
++	const backToMain = async () => {
++		setSessionError(null);
++		setSessionNotice(null);
++		const prepared = store.prepared;
++		if (!prepared) {
++			setSessionNotice("No hay una sesión preparada en este navegador.");
++			return;
++		}
++		try {
++			const { status, report } = await apiClient.cleanupSyncWorktree({
++				taskId: prepared.taskId,
++				sessionId: prepared.sessionId,
++				actor: sessionActor(),
++			});
++			if (report.error && status !== 200) {
++				setSessionError(`No se pudo cerrar la sesión: ${report.error}`);
++				return;
++			}
++			const preserved = (report.entries ?? []).filter(
++				(entry) => entry.decision && entry.decision !== "remove",
++			).length;
++			if (report.claimReleased || status === 200 && preserved === 0) {
++				patchStore({ prepared: null });
++				const message = `Sesión de ${prepared.taskId} cerrada; vuelta a la rama del checkout.`;
++				setSessionNotice(message);
++				appendLog(message);
++			} else {
++				const message = `La sesión de ${prepared.taskId} se conserva: hay árboles que no se retiraron sin condiciones.`;
++				setSessionNotice(message);
++				appendLog(message);
++			}
++			void refreshLanes();
++		} catch (error) {
++			setSessionError(`No se pudo cerrar la sesión: ${errorText(error)}`);
++		}
++	};
++
++	const taskOptions = () =>
++		tasks.map((task) => (
++			<option key={task.id} value={task.id}>
++				{task.id} · {task.title}
++			</option>
++		));
++
++	return (
++		<div className="studio-board-root studio-sync-root" data-testid="studio-sync" data-project-id={projectId ?? ""}>
++			<div className="studio-sync-workspace">
++				<div className="studio-row studio-board-header-row">
++					<h1>Sincronización</h1>
++					<button
++						type="button"
++						className="studio-main studio-push"
++						data-testid="sync-review-open"
++						onClick={() => {
++							setDeliveryOpen(true);
++							setPanelError(null);
++							setPanelNotice(null);
++						}}
++					>
++						<RefreshIcon />
++						Revisar entrega
++					</button>
++				</div>
++				<div className="studio-sync-stack">
++					<section className="studio-box studio-sync-card" aria-label={projectName}>
++						<div className="studio-sync-stack">
++							<h2>{projectName}</h2>
++							<p className="studio-sync-note" data-testid="sync-note">
++								Estado local, Git y Boards en carriles separados: cada confirmación exige su recibo.
++							</p>
++							{lanesError && (
++								<p role="alert" data-testid="sync-lanes-error" className="studio-sync-error">
++									No se pudo leer el carril Git: {lanesError}
++								</p>
++							)}
++							<div className="studio-sync-cols">
++								<div className="studio-sync-lane">
++									<small data-testid="sync-git-lane">Git · {branchLabel}</small>
++									<h2 data-testid="sync-git-value">{gitValue}</h2>
++								</div>
++								<div className="studio-sync-lane">
++									<small data-testid="sync-boards-lane">Boards · {boardsLabel}</small>
++									<h2 data-testid="sync-boards-value">{boardsValue}</h2>
++								</div>
++							</div>
++							<div className="studio-row studio-wrap studio-sync-actions">
++								<button
++									type="button"
++									data-testid="sync-offline-toggle"
++									aria-pressed={store.offline}
++									onClick={toggleOffline}
++								>
++									<WifiIcon />
++									{store.offline ? "Conectar" : "Trabajar sin conexión"}
++								</button>
++								<button type="button" data-testid="sync-worktree-open" onClick={openSessionPanel}>
++									<BranchIcon />
++									Preparar worktree
++								</button>
++								<button type="button" data-testid="sync-conflict-check" onClick={() => void checkConflict()}>
++									<AlertIcon />
++									Comprobar conflicto
++								</button>
++							</div>
++							{pageError && (
++								<p role="alert" data-testid="sync-error" className="studio-sync-error">
++									{pageError}
++								</p>
++							)}
++							{pageNotice && (
++								<p role="status" data-testid="sync-notice" className="studio-sync-status">
++									{pageNotice}
++								</p>
++							)}
++						</div>
++					</section>
++
++					<h2 className="studio-sync-section-title">Actividad local</h2>
++					{store.log.length === 0 ? (
++						<div className="studio-box" data-testid="sync-activity-empty">
++							<p className="studio-sync-empty">Los cambios realizados en este contexto aparecerán aquí.</p>
++						</div>
++					) : (
++						<div className="studio-sync-stack" data-testid="sync-activity">
++							{store.log.map((entry, index) => (
++								<div className="studio-box studio-sync-log-row" data-testid="sync-activity-item" key={`${entry.time}-${index}`}>
++									<span className="studio-av" aria-hidden="true">{initialsOf(entry.actor)}</span>
++									<span>{entry.message}</span>
++									<small className="studio-push">{entry.time.slice(11, 19)} UTC</small>
++								</div>
++							))}
++						</div>
++					)}
++
++					{(store.offline || store.draft) && (
++						<section className="studio-box studio-sync-stack" aria-label="Borrador local" data-testid="sync-draft-section">
++							<h2>Borrador local</h2>
++							<p className="studio-sync-note">
++								El título se guarda en este navegador y se reconcilia con el servidor al confirmar;
++								si la revisión cambió, no se sobrescribe.
++							</p>
++							<label className="studio-sync-field">
++								Tarea
++								<select
++									data-testid="sync-draft-task"
++									aria-label="Tarea del borrador local"
++									value={draftTaskId}
++									onChange={(event) => changeDraftTask(event.target.value)}
++								>
++									{taskOptions()}
++								</select>
++							</label>
++							<label className="studio-sync-field">
++								Título
++								<input
++									type="text"
++									data-testid="sync-draft-title"
++									aria-label="Título del borrador local"
++									value={draftTitle}
++									onChange={(event) => changeDraftTitle(event.target.value)}
++								/>
++							</label>
++							<div className="studio-row studio-wrap">
++								<button type="button" data-testid="sync-draft-save" onClick={() => void saveDraft()}>
++									Guardar borrador local
++								</button>
++								{store.draft && (
++									<button type="button" data-testid="sync-draft-discard" onClick={() => discardDraft("page")}>
++										Descartar borrador
++									</button>
++								)}
++							</div>
++							{draftStatus && (
++								<p role="status" data-testid="sync-draft-status" className="studio-sync-status">
++									{draftStatus}
++								</p>
++							)}
++						</section>
++					)}
++				</div>
++			</div>
++
++			<Modal
++				isOpen={deliveryOpen}
++				onClose={() => setDeliveryOpen(false)}
++				title={`Entrega · ${projectName}`}
++				testId="sync-delivery-panel"
++				placement="side"
++				closeLabel="Cerrar"
++				overlayClassName="studio-organize-overlay"
++				dialogClassName="studio-organize-panel"
++				maxWidthClass="max-w-full"
++			>
++				<div className="studio-organize-stack studio-sync-panel-body">
++					<small data-testid="sync-delivery-env">Entorno local · Sin publicación Git desde aquí</small>
++					<p data-testid="sync-delivery-lanes" className="studio-sync-panel-lanes">
++						Git · {gitValue}
++						<br />
++						Boards · {boardsValue}
++					</p>
++					{store.draft && (
++						<p data-testid="sync-delivery-draft" className="studio-sync-panel-note">
++							Borrador local pendiente: {store.draft.taskId} · {store.draft.title}
++						</p>
++					)}
++					{store.conflict && (
++						<>
++							<p role="alert" data-testid="sync-delivery-conflict" className="studio-sync-panel-conflict">
++								Conflicto de revisión: el servidor tiene una versión más nueva de la tarea del
++								borrador. El borrador se conserva y nada se ha confirmado ni enviado.
++							</p>
++							<button type="button" data-testid="sync-conflict-discard" onClick={() => discardDraft("panel")}>
++								Descartar borrador y recargar
++							</button>
++						</>
++					)}
++					{panelError && (
++						<p role="alert" data-testid="sync-delivery-error" className="studio-sync-error">
++							{panelError}
++						</p>
++					)}
++					{panelNotice && (
++						<p role="status" data-testid="sync-delivery-notice" className="studio-sync-status">
++							{panelNotice}
++						</p>
++					)}
++					<button
++						type="button"
++						className="studio-main"
++						data-testid="sync-delivery-confirm"
++						onClick={() => void confirmDelivery()}
++					>
++						<RefreshIcon />
++						{store.offline ? "Poner en cola" : "Confirmar en Boards"}
++					</button>
++					<button type="button" data-testid="sync-delivery-push" onClick={() => void checkPush()}>
++						<BranchIcon />
++						Comprobar push Git
++					</button>
++				</div>
++			</Modal>
++
++			<Modal
++				isOpen={sessionOpen}
++				onClose={() => setSessionOpen(false)}
++				title="Preparar sesión local"
++				testId="sync-session-panel"
++				placement="side"
++				closeLabel="Cerrar"
++				overlayClassName="studio-organize-overlay"
++				dialogClassName="studio-organize-panel"
++				maxWidthClass="max-w-full"
++			>
++				<div className="studio-organize-stack studio-sync-panel-body">
++					<p data-testid="sync-session-note" className="studio-sync-panel-intro">
++						Se crea un worktree Git real para la tarea elegida y queda reservada en esta sesión.
++					</p>
++					{store.prepared && (
++						<p role="status" data-testid="sync-session-status" className="studio-sync-status">
++							Sesión {store.prepared.sessionId}: {store.prepared.taskId} en {store.prepared.branch} ·{" "}
++							{store.prepared.worktree} ({store.prepared.status})
++						</p>
++					)}
++					<label className="studio-organize-field">
++						Tarea de la sesión
++						<select
++							data-testid="sync-session-task"
++							aria-label="Tarea de la sesión"
++							value={sessionTaskId}
++							onChange={(event) => setSessionTaskId(event.target.value)}
++						>
++							{taskOptions()}
++						</select>
++					</label>
++					{sessionError && (
++						<p role="alert" data-testid="sync-session-error" className="studio-sync-error">
++							{sessionError}
++						</p>
++					)}
++					{sessionNotice && (
++						<p role="status" data-testid="sync-session-notice" className="studio-sync-status">
++							{sessionNotice}
++						</p>
++					)}
++					<button
++						type="button"
++						className="studio-main"
++						data-testid="sync-session-prepare"
++						onClick={() => void prepareSession()}
++					>
++						<BranchIcon />
++						Preparar
++					</button>
++					<button type="button" data-testid="sync-session-main" onClick={() => void backToMain()}>
++						Volver a main
++					</button>
++				</div>
++			</Modal>
++		</div>
++	);
++}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 01b10bc..0f00e4e 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -306,6 +306,43 @@ export type TaskUpdateRequest = Omit<Partial<Task>, "milestone" | "dueDate" | "p
+ 		commentAuthor?: string;
+ 	};
+ 
++/** Git lane facts as `GET /api/sync/lanes` reports them (HDB-316). */
++export interface SyncLanes {
++	projectPath: string;
++	projectName: string;
++	isGitRepo: boolean;
++	branch: string | null;
++	head: string | null;
++	dirty: boolean;
++	upstream: string | null;
++	ahead: number | null;
++	behind: number | null;
++}
++
++/** One prepared-worktree entry of a start/cleanup report (HDB-316). */
++export interface SyncWorktreeEntry {
++	source?: string;
++	worktree?: string;
++	branch?: string;
++	status?: string;
++	reused?: boolean;
++	identityOk?: boolean;
++	error?: string | null;
++	decision?: string;
++}
++
++/** Start report body as the sync worktree routes return it (HDB-316). */
++export interface SyncWorktreeReport {
++	taskId?: string;
++	sessionId?: string;
++	actor?: string;
++	complete?: boolean;
++	resumed?: boolean;
++	claimReleased?: boolean;
++	entries?: SyncWorktreeEntry[];
++	error?: string;
++}
++
+ export interface InitializationStatus {
+ 	initialized: boolean;
+ 	projectPath: string;
+@@ -651,6 +688,54 @@ export class ApiClient {
+ 		return this.fetchJson<Task>(url, request);
+ 	}
+ 
++	/** Git lane of the served checkout (HDB-316): read-only, never retry-hiding. */
++	async fetchSyncLanes(): Promise<SyncLanes> {
++		return this.fetchJson<SyncLanes>(`${API_BASE}/sync/lanes`);
++	}
++
++	/**
++	 * Raw sync worktree call (HDB-316): partial starts answer 409 with the
++	 * report body, so the caller receives status and body instead of a
++	 * thrown ApiError losing the per-tree outcome.
++	 */
++	private async syncWorktreeCall(url: string, body: unknown): Promise<{ status: number; report: SyncWorktreeReport }> {
++		const response = await this.fetchLive(url, {
++			method: "POST",
++			headers: { "Content-Type": "application/json" },
++			body: JSON.stringify(body),
++		});
++		let report: SyncWorktreeReport = {};
++		try {
++			report = (await response.json()) as SyncWorktreeReport;
++		} catch {
++			// A non-JSON error body keeps the status as the only evidence.
++		}
++		if (report.error === undefined && !response.ok && response.status !== 409) {
++			report = { ...report, error: `HTTP ${response.status}` };
++		}
++		return { status: response.status, report };
++	}
++
++	async startSyncWorktree(request: { taskId: string; sessionId: string; actor: string }): Promise<{ status: number; report: SyncWorktreeReport }> {
++		return this.syncWorktreeCall(`${API_BASE}/sync/worktree/start`, request);
++	}
++
++	async cleanupSyncWorktree(request: { taskId: string; sessionId: string; actor: string }): Promise<{ status: number; report: SyncWorktreeReport }> {
++		return this.syncWorktreeCall(`${API_BASE}/sync/worktree/cleanup`, request);
++	}
++
++	async inspectSyncWorktree(taskId: string, sessionId: string): Promise<{ status: number; report: SyncWorktreeReport }> {
++		const params = new URLSearchParams({ taskId, sessionId });
++		const response = await this.fetchLive(`${API_BASE}/sync/worktree/inspect?${params}`);
++		let report: SyncWorktreeReport = {};
++		try {
++			report = (await response.json()) as SyncWorktreeReport;
++		} catch {
++			// Status alone remains as evidence.
++		}
++		return { status: response.status, report };
++	}
++
+ 	async reorderTask(payload: ReorderTaskPayload): Promise<{ success: boolean; task: Task; changedTasks: Task[] }> {
+ 		return this.fetchJson<{ success: boolean; task: Task; changedTasks: Task[] }>(`${API_BASE}/tasks/reorder`, {
+ 			method: "POST",
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 53f98bf..e5258da 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -107,6 +107,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-organize.css";
+ @import "./studio-portfolio.css";
+ @import "./studio-settings.css";
++@import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-sync.css b/src/web/styles/studio-sync.css
+new file mode 100644
+index 0000000..0c39854
+--- /dev/null
++++ b/src/web/styles/studio-sync.css
+@@ -0,0 +1,181 @@
++/* Studio sync surface (HDB-316 / R9-23): local state, Git and Boards
++   lanes, delivery review and worktree session panels. Metrics follow
++   the prototype (`#workspace` padding, `.box` with `--studio-gap`,
++   `.stack` gap, `.cols` two-column lanes); colors reuse the Studio
++   tokens from studio-board.css. The delivery and session panels use
++   the shared side-sheet metrics from studio-organize.css, with the
++   base control styles repeated under .studio-sync-panel-body because
++   the modal portal renders outside .studio-board-root. */
++
++.studio-sync-workspace {
++	padding: 23px 2vw;
++	max-width: 1880px;
++	margin: auto;
++}
++
++.studio-sync-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-sync-card > .studio-sync-stack {
++	gap: 12px;
++}
++
++.studio-sync-card h2,
++.studio-sync-section-title {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.025em;
++	line-height: 1.48;
++	margin: 0;
++}
++
++.studio-sync-note {
++	margin: 6px 0 12px;
++	font-size: 14px;
++}
++
++.studio-sync-empty {
++	margin: 0;
++	font-size: 14px;
++	color: var(--studio-muted);
++}
++
++.studio-sync-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++}
++
++.studio-sync-lane h2 {
++	margin-top: 2px;
++}
++
++.studio-sync-actions {
++	margin-bottom: 8px;
++}
++
++.studio-sync-log-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-sync-error {
++	margin: 0;
++	font-size: 13px;
++	color: #b3372f;
++}
++
++.studio-sync-status {
++	margin: 0;
++	font-size: 13px;
++	color: var(--studio-muted);
++}
++
++.studio-sync-field {
++	display: flex;
++	flex-direction: column;
++	gap: 5px;
++	font-weight: 550;
++	font-size: 13px;
++}
++
++.studio-sync-field > * {
++	font-weight: 400;
++}
++
++.studio-sync-panel-body {
++	color: #172239;
++}
++
++.studio-sync-panel-body p {
++	margin: 0;
++}
++
++.studio-sync-panel-body button,
++.studio-sync-panel-body select,
++.studio-sync-panel-body input {
++	font: inherit;
++	font-size: 13px;
++	border: 1px solid #dfe3ed;
++	border-radius: 8px;
++	color: #172239;
++	background: #ffffff;
++	padding: 8px 11px;
++	max-width: 100%;
++}
++
++.studio-sync-panel-body button {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	font-weight: 550;
++	line-height: 1.45;
++	cursor: pointer;
++	width: 100%;
++}
++
++.studio-sync-panel-body button.studio-main {
++	background: #5646d7;
++	color: #ffffff;
++	border-color: transparent;
++}
++
++.studio-sync-panel-body button.studio-main:hover {
++	background: #4233b5;
++}
++
++.studio-sync-panel-body button:hover {
++	background: #ececff;
++}
++
++.studio-sync-panel-body button.studio-main:hover {
++	background: #4233b5;
++}
++
++.studio-sync-panel-body svg {
++	width: 17px;
++	height: 17px;
++	flex-shrink: 0;
++}
++
++.studio-sync-panel-body .studio-sync-error {
++	color: #b3372f;
++}
++
++.studio-sync-panel-body .studio-sync-status {
++	color: #58667b;
++}
++
++.studio-sync-panel-lanes {
++	margin: 6px 0 12px;
++	font-size: 14px;
++}
++
++.studio-sync-panel-note {
++	font-size: 13px;
++	color: #58667b;
++}
++
++.studio-sync-panel-conflict {
++	font-size: 13px;
++	color: #b3372f;
++}
++
++.studio-organize-field select {
++	width: 100%;
++}
++
++@media (max-width: 760px) {
++	.studio-sync-workspace {
++		padding: 14px;
++	}
++
++	.studio-sync-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
+-- 
+2.56.1
+
