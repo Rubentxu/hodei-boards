@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7624208,
-      "built_name": "chunk-ch6xy7e0.js",
-      "built_sha256": "f0ed7e75fe4003ac7474b75ffbda7b07dffac3a8cd2c786d5bdfecb06deb88eb",
+      "built_bytes": 7638676,
+      "built_name": "chunk-8f0558kc.js",
+      "built_sha256": "ccea33e511c98c761422e3db5182d9b9400b3abf3bc1687666096aa39ae57ded",
       "byte_identical": true,
-      "embedded_bytes": 7624208,
-      "embedded_sha256": "f0ed7e75fe4003ac7474b75ffbda7b07dffac3a8cd2c786d5bdfecb06deb88eb",
+      "embedded_bytes": 7638676,
+      "embedded_sha256": "ccea33e511c98c761422e3db5182d9b9400b3abf3bc1687666096aa39ae57ded",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 247953,
+      "oracle_ref_delta_bytes": 262421,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 461539,
-      "built_name": "chunk-ky4exser.css",
-      "built_sha256": "0c340ad03ed42f3da1fab8df8c40807861ea4c052dbe9e809f2dc9d465b15dbc",
+      "built_bytes": 464495,
+      "built_name": "chunk-q2g8yd4t.css",
+      "built_sha256": "701707b0ace7ac101dd22dc200933150779d7386f5e7d220a7bebd66083b462f",
       "byte_identical": true,
-      "embedded_bytes": 461539,
-      "embedded_sha256": "0c340ad03ed42f3da1fab8df8c40807861ea4c052dbe9e809f2dc9d465b15dbc",
+      "embedded_bytes": 464495,
+      "embedded_sha256": "701707b0ace7ac101dd22dc200933150779d7386f5e7d220a7bebd66083b462f",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1388,9 +1388,24 @@
       "bytes": 1645,
       "file": "0074-fix-web-la-espera-del-corpus-manda-en-el-Expediente-HDB-320.patch",
       "sha256": "79b8ff93401639bd586973884be57c40fcd791915eb1aaf2ea44d87a310b3ebe"
+    },
+    {
+      "bytes": 37734,
+      "file": "0075-feat-web-biblioteca-studio-e-importacion-markdown-HDB-321.patch",
+      "sha256": "7a8a8778502a93b8945c1205606c7d2a80931af8a74080d832fe55b5d1c531b3"
+    },
+    {
+      "bytes": 5271,
+      "file": "0076-fix-web-alinear-biblioteca-r9-12-con-el-prototipo-HDB-321.patch",
+      "sha256": "b9c5635ce030b90bc729e80ce84dc102881f6798117f37ec0a281931586f9651"
+    },
+    {
+      "bytes": 2892,
+      "file": "0077-fix-web-enlaces-de-biblioteca-y-rejilla-movil-HDB-321.patch",
+      "sha256": "c2773578529d1020dfcdaa412c91e5f7bc29e46bb556d029a4f0747e537d3274"
     }
   ],
-  "patches_count": 74,
+  "patches_count": 77,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1,0 +1,84 @@
+From ccb581079364a2fdb72ae48a37acff80e44349f3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 10:52:58 +0100
+Subject: [PATCH] fix(web): enlaces de biblioteca con href y rejilla movil del
+ resumen (HDB-321)
+
+---
+ src/web/components/StudioLibrary.tsx | 8 ++++----
+ src/web/styles/studio-library.css    | 6 +++++-
+ 2 files changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/StudioLibrary.tsx b/src/web/components/StudioLibrary.tsx
+index 9a8037d..33e18eb 100644
+--- a/src/web/components/StudioLibrary.tsx
++++ b/src/web/components/StudioLibrary.tsx
+@@ -532,7 +532,7 @@ export default function StudioLibrary() {
+ 												<strong>Documentos</strong>
+ 												<a
+ 													className="studio-library-flatlink studio-push"
+-													to={`${base}/documentation/new`}
++													href={`${base}/documentation/new`}
+ 													data-testid="studio-library-doc-new"
+ 													data-project-id={project.id}
+ 												>
+@@ -545,7 +545,7 @@ export default function StudioLibrary() {
+ 													<div key={`${doc.id ?? doc.path ?? doc.title}`}>
+ 														<a
+ 															className="studio-library-hit"
+-															to={docHref(project, doc)}
++															href={docHref(project, doc)}
+ 															data-testid="studio-library-doc"
+ 															data-record-id={doc.id ?? ""}
+ 															data-project-id={project.id}
+@@ -565,7 +565,7 @@ export default function StudioLibrary() {
+ 												<strong>Decisiones</strong>
+ 												<a
+ 													className="studio-library-flatlink studio-push"
+-													to={`${base}/decisions/new`}
++													href={`${base}/decisions/new`}
+ 													data-testid="studio-library-decision-new"
+ 													data-project-id={project.id}
+ 												>
+@@ -578,7 +578,7 @@ export default function StudioLibrary() {
+ 													<div key={decision.id}>
+ 														<a
+ 															className="studio-library-hit"
+-															to={decisionHref(project, decision)}
++															href={decisionHref(project, decision)}
+ 															data-testid="studio-library-decision"
+ 															data-record-id={decision.id}
+ 															data-project-id={project.id}
+diff --git a/src/web/styles/studio-library.css b/src/web/styles/studio-library.css
+index 682943b..4aa311f 100644
+--- a/src/web/styles/studio-library.css
++++ b/src/web/styles/studio-library.css
+@@ -20,6 +20,9 @@
+ 
+ .studio-library-search {
+ 	width: min(310px, 100%);
++}
++
++.studio-board-root input.studio-library-search {
+ 	line-height: 1.45;
+ }
+ 
+@@ -179,7 +182,7 @@
+ 		grid-template-columns: 1fr;
+ 	}
+ 
+-	.studio-library-countrow {
++	.studio-library-root .studio-library-countrow {
+ 		display: grid;
+ 		grid-template-columns: minmax(0, 1fr) auto;
+ 	}
+@@ -191,5 +194,6 @@
+ 	.studio-library-countrow .studio-library-search {
+ 		width: auto;
+ 		min-width: 0;
++		margin-left: 0;
+ 	}
+ }
+-- 
+2.56.1
+
