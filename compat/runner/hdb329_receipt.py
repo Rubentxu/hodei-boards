@@ -1107,6 +1107,81 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
             }
         except Exception as exc:  # noqa: BLE001
             results["enlace_expediente_y_vuelta"] = {"result": "FAIL", "error": f"{type(exc).__name__}: {exc}"}
+
+        # J5 (corrector): supersede the admitted criterion-2 request
+        # by editing its criterion in the lab copy. The register
+        # lists the current revision plus pending rows, so the
+        # admitted old-revision request leaves the center; the
+        # honest journal line must say so, and the request must
+        # still resolve by id (200) and by CLI. The lab task file
+        # is restored byte-identical before the tree diff.
+        try:
+            original_bytes = task101.read_bytes() if task101 else b""
+            edited_bytes = original_bytes.replace(
+                b"Comprobar el caso de error",
+                b"Comprobar el caso de error revisado",
+                1,
+            )
+            assert edited_bytes != original_bytes, "criterion 2 text not found for supersede edit"
+            task101.write_bytes(edited_bytes)
+            try:
+                goto_executions()
+                page.wait_for_selector(
+                    '[data-testid="studio-executions-register-note"]', timeout=30000)
+                page.wait_for_function(
+                    """(rid) => !document.querySelector(
+                      `[data-testid="studio-executions-item"][data-request-id="${rid}"]`)""",
+                    arg=rid2, timeout=20000,
+                )
+                note_text = page.locator(
+                    '[data-testid="studio-executions-register-note"]').inner_text(
+                        timeout=10000).strip()
+                gone_from_register = item_locator(rid2).count() == 0
+                empty_state = page.locator(
+                    '[data-testid="studio-executions-empty"]').count() > 0
+                status, doc = _api_call(
+                    current_server, "GET",
+                    f"/projects/hod/api/executions/{rid2}?taskId=HOD-101")
+                by_id_ok = (
+                    status == 200
+                    and (doc.get("request") or {}).get("requestId") == rid2
+                )
+                cli = _cli_execution_state(Path(binary), hod_dir, "HOD-101", rid2)
+                cli_ok = cli.get("requestId") == rid2 and cli.get("state") == "admitted"
+            finally:
+                if task101:
+                    task101.write_bytes(original_bytes)
+            goto_executions()
+            restored_visible = bool(rid2) and item_locator(rid2).count() == 1
+            request_id_visible = bool(
+                restored_visible
+                and rid2 in item_locator(rid2).locator(
+                    '[data-testid="studio-executions-request-line"]').inner_text(
+                        timeout=10000)
+            )
+            checks = {
+                "superseded_leaves_register": gone_from_register,
+                "honest_journal_line_visible": (
+                    "permanecen en el journal" in note_text
+                    and "requestId" in note_text
+                ),
+                "empty_state_after_supersede": empty_state,
+                "resolves_by_id_200": by_id_ok,
+                "resolves_by_cli_admitted": cli_ok,
+                "request_id_visible_on_card": request_id_visible,
+                "task_file_restored": _file_sha(task101) == sha101_before,
+            }
+            results["solicitud_superada_sigue_en_journal"] = {
+                "result": "PASS" if all(checks.values()) else "FAIL",
+                "checks": checks, "requestId": rid2,
+                "register_note": note_text.strip()[:220],
+                "api_status": status,
+            }
+        except Exception as exc:  # noqa: BLE001
+            results["solicitud_superada_sigue_en_journal"] = {
+                "result": "FAIL", "error": f"{type(exc).__name__}: {exc}",
+                "requestId": rid2,
+            }
     finally:
         tree_after = _tree_snapshot329(workspace_copy)
         changed = _changed_keys329(tree_before, tree_after)
@@ -1193,7 +1268,8 @@ def _fmt_es(value: float) -> str:
 
 
 def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str, Any],
-                     same_rasterizer: dict[str, Any] | None = None) -> list[str]:
+                     same_rasterizer: dict[str, Any] | None = None,
+                     kit_root: Path | None = None) -> list[str]:
     """Bounded exceptions computed FROM the run1 cases (HDB-329).
 
     Every count cited here is read out of the run1 element slices
@@ -1221,6 +1297,43 @@ def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str
     def drawer(state: str, width: int) -> dict[str, Any]:
         return case(state, width)["element_slices"]["drawer_split"]
 
+    def rect_delta(width: int, group: str, key: str, field: str) -> float:
+        entry = case("execution", width)["element_slices"]["groups"][group]
+        for rect, cand in zip(entry["rects"], entry["candidate_rects"]):
+            if rect["key"] == key:
+                return float(cand[field] - rect["prototype_rect"][field])
+        raise KeyError(key)
+
+    def label_band_px(width: int) -> int:
+        """Pixels over threshold in the 24 px band above criterion_select.
+
+        Recomputed from the run1 reference/candidate PNGs of this
+        receipt at the harness threshold (corrector de HDB-329):
+        the band isolates the criterion label, where the prototype
+        paints «Criterio · r1» and the product paints «Criterio».
+        The count is stable for 24-36 px bands on both capture runs.
+        Returns -1 when the captures cannot be read here.
+        """
+        if kit_root is None:
+            return -1
+        entry = case("execution", width)
+        try:
+            import numpy as np
+            from PIL import Image
+
+            rect = proto_landmarks[f"execution-{width}"]["criterion_select"]
+            ref = np.asarray(
+                Image.open(kit_root / entry["reference"]).convert("RGB")
+            ).astype(int)
+            cand = np.asarray(Image.open(entry["candidate"]).convert("RGB")).astype(int)
+            diff = np.abs(ref - cand).max(axis=2) > PIXEL_THRESHOLD_RGB
+            x0 = int(round(rect["x"]))
+            x1 = int(round(rect["x"] + rect["w"]))
+            y1 = int(round(rect["y"]))
+            return int(diff[y1 - 24:y1, x0:x1].sum())
+        except Exception:  # noqa: BLE001
+            return -1
+
     floor_values = [float(v["pct_over_threshold"]) for v in (same_rasterizer or {}).values()
                     if v.get("pct_over_threshold") is not None]
     floor_text = (f"{_fmt_es(min(floor_values))}-{_fmt_es(max(floor_values))} %"
@@ -1230,6 +1343,18 @@ def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str
     flat_max = max(float(c["flat_max_delta"]) for c in run1_cases)
 
     d1440, d1280, d390 = drawer("expediente", 1440), drawer("expediente", 1280), drawer("expediente", 390)
+
+    # Corrector attribution (HDB-329), all derived from run1 above:
+    # criterion-label band cost, 1 % budget excess at 1280 and the
+    # fine rect drift between prototype and candidate landmarks.
+    label_px = {w: label_band_px(w) for w in (1440, 1280, 390)}
+    excess_1280 = float(case("execution", 1280)["pixels_over"]) - (
+        float(case("execution", 1280)["region_pixels"]) * MAX_PCT_OVER / 100.0
+    )
+    dw_select_desktop = rect_delta(1440, "selectores", "task_select", "w")
+    dy_task_desktop = rect_delta(1440, "selectores", "task_select", "y")
+    dy_task_mobile = rect_delta(390, "selectores", "task_select", "y")
+    dy_from_criterion_mobile = rect_delta(390, "selectores", "criterion_select", "y")
 
     return [
         (
@@ -1245,7 +1370,11 @@ def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str
             f"el exceso con mascara es {case('execution', 1440)['pct_over_threshold']} % a 1440 ({case('execution', 1440)['pixels_over']} px), {case('execution', 1280)['pct_over_threshold']} % a 1280 y {case('execution', 390)['pct_over_threshold']} % en movil, descompuesto en selectores ({masked('execution', 1440, 'selectores')} px escritorio, {masked('execution', 390, 'selectores')} px movil), registro_titulo ({masked('execution', 1440, 'registro_titulo')} px), botones ({masked('execution', 1440, 'botones')} px), pill_fabric ({masked('execution', 1440, 'pill_fabric')} px) y caja_compose ({masked('execution', 1440, 'caja_compose')} px), con resto {remainder('execution', 1440)} px a 1440. "
             f"Bordes en tolerancia en los tres tamanos (max {_fmt_es(edge_exec_desktop)} px escritorio / {_fmt_es(edge_exec_mobile)} px movil, tolerancia 4/6) y planos a {_fmt_num(flat_max)}: no falta ni se recorta ningun control (inventario PASS en los seis casos). "
             "El grueso son los glifos dentro de los dos select nativos: sus rects coinciden con el prototipo (desplazamiento medido en landmarks de hasta ~1 px) y comparten fuente (13 px/550), pero Chromium rasteriza el texto del widget con desplazamiento subpixel respecto a la pagina del prototipo; el titulo del registro suma el mismo efecto en menor medida. "
-            f"La pildora de proveedor cuesta {masked('execution', 1440, 'pill_fabric')} px con mascara a 1440 ({masked('execution', 390, 'pill_fabric')} en movil) porque declara «Ejecutor de referencia (simulación)» («Simulación» en movil) donde el prototipo dice «Fabric simulado»: sin proveedor Fabric en este build no hay texto mas corto que no finja una publicacion, y la etiqueta «Criterio» tampoco lleva el contador «r1» de la demostracion (el producto no almacena contadores: muestra la huella real de la revision en cada tarjeta). Rust conserva la autoridad."
+            f"La pildora de proveedor cuesta {masked('execution', 1440, 'pill_fabric')} px con mascara a 1440 ({masked('execution', 390, 'pill_fabric')} en movil) porque declara «Ejecutor de referencia (simulación)» («Simulación» en movil) donde el prototipo dice «Fabric simulado»: sin proveedor Fabric en este build no hay texto mas corto que no finja una publicacion. "
+            f"La etiqueta del criterio cuesta {label_px[1440]} px en banda a 1440 ({label_px[1280]} px a 1280 y {label_px[390]} px a 390; recuento al umbral {PIXEL_THRESHOLD_RGB} sobre la banda de 24 px inmediatamente encima de criterion_select en las capturas de run1 de este recibo): ahi el prototipo pinta «Criterio · r1» y el producto pinta «Criterio» en los tres tamanos, sin contadores almacenados (muestra la huella real de la revision en cada tarjeta). "
+            f"A 1280 el exceso sobre el presupuesto del 1 % es de {_fmt_num(round(excess_1280))} px ({case('execution', 1280)['pixels_over']} px frente a {_fmt_num(round(float(case('execution', 1280)['region_pixels']) * MAX_PCT_OVER / 100.0))} px): esa etiqueta suma {label_px[1280]} px a un vuelco que sin ella persistiria por {_fmt_num(round(excess_1280 - label_px[1280]))} px en esta corrida (en la evidencia previa al corrector el exceso era de solo 353 px y la etiqueta pesaba en el vuelco). "
+            f"Deriva fina medida en los rects de run1: en escritorio ambos selects pierden {_fmt_num(abs(dw_select_desktop))} px de ancho (dw {_fmt_es(round(dw_select_desktop, 2))} en task_select y criterion_select a 1440 y 1280) y el bloque se desplaza {_fmt_es(round(abs(dy_task_desktop), 2))} px desde task_select; en movil task_select se desplaza {_fmt_es(round(abs(dy_task_mobile), 2))} px pero desde criterion_select todo baja {_fmt_es(round(abs(dy_from_criterion_mobile), 2))} px (criterion_select, ambos botones, titulo del registro y caja vacia). "
+            "Los textos dentro de ambos selects coinciden entre prototipo y candidato (verificado por OCR sobre los recortes en la correccion de HDB-329): el exceso en los rects es raster de glifos del widget con desplazamiento subpixel, no contenido distinto ni rects que no coincidan. Rust conserva la autoridad."
         ),
         (
             "Expediente (ficha, destino del enlace al criterio): titulo, proponer y pestanas miden segun los slices de run1 y meta "
@@ -1278,7 +1407,7 @@ NOT_RUN = [
     },
     {
         "item": "Centro en perfil hospedado",
-        "cause": "El centro es del perfil local sobre el journal operacional; en el gate hospedado responde 404 uniforme con auditoria por construccion, sin recorrido de navegador hospedado en esta evidencia.",
+        "cause": "El centro es del perfil local sobre el journal operacional; en el gate hospedado responde 404 uniforme con auditoria por construccion, sin recorrido de navegador hospedado en esta evidencia. Corrector de HDB-329: focal in-process con el patron oneshot de la suite hospedada sobre el router local con gate (salida persistida en hosted-gate.txt de esta evidencia): sin credenciales, 401 uniforme del middleware del gate antes de cualquier handler; autenticado sin permisos, 404 uniforme «Not Found» en las 5 rutas; autenticado con permisos de lectura y escritura, 404 uniforme {\"error\":\"Task not found\"} en las 5 rutas; el journal no se muta en ningun caso (SHA antes/despues). Exacto: con HODEI_BOARDS_HOSTED_MODE=1 el binario local ni arranca (fail-closed en el arranque), asi que no se afirma cobertura HTTP ejecutada; la cobertura del gate es in-process.",
     },
     {
         "item": "Adjuntar evidencia automaticamente desde la tarjeta",
@@ -1291,7 +1420,7 @@ NOT_RUN = [
 ]
 
 RISKS = [
-    "El ejecutor de referencia vive en el proceso servidor (como cada invocacion CLI): sus efectos son por proceso y se declaran perProcess; los recibos son durables y deduplicados por (solicitud, secuencia). Tras un reinicio del servidor, la consulta de reconciliacion puede ser negativa en el proceso fresco y la entrega se reemite una sola vez, declarada en la UI, sin duplicar recibos ni resultados.",
+    "El ejecutor de referencia vive en el proceso servidor (como cada invocacion CLI): sus efectos son por proceso y se declaran perProcess; los recibos son durables y deduplicados por (solicitud, secuencia). Tras un reinicio del servidor, la consulta de reconciliacion puede ser negativa en el proceso fresco y la entrega se reemite una sola vez, declarada en la UI, sin duplicar recibos ni resultados. tras el reinicio, lo único tras el reinicio es recibos/resultados; el efecto simulado se repite en el proceso fresco (perProcess) — la unicidad probada es de recibos y resultados deterministas, no del efecto del ejecutor de referencia.",
     "Sin proveedor Fabric en este build, ningun resultado del centro es una publicacion real: la etiqueta de simulacion y la linea de indisponibilidad son la afirmacion honesta; tratar el resultado observado como publicacion acreditada seria el error que AC3 prohibe.",
     "El registro lista la identidad determinista de la revision vigente de cada criterio mas las filas pendientes del outbox: una solicitud ya superada por una edicion posterior de la tarea y ya entregada deja de aparecer en el centro (su historial sigue en el journal y es legible por CLI con su requestId).",
     "El actor que emite es el actor local autodeclarado del perfil local (clave hodei-local-actor), el mismo de la ficha y de la bandeja de HDB-328; en el perfil hospedado la emision delegada sigue el contrato INT-01 existente y no esta superficie local.",
@@ -1344,7 +1473,7 @@ def full_run(args: argparse.Namespace) -> int:
             "pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
             "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is REVIEW_EDGE_KEYS / DETALLE_EDGE_KEYS only",
             "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-            "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: issue HOD-101 criterion 1 from the center, lose the consumer response (unknown-result, attempt journaled), reconcile in-process without re-emission (receipts recovered by lookup, single simulated result, Fabric absence stated, no fake publication text), contrasted with CLI task execution state (same request id, attempts, receipts and run reference); issue criterion 2, lose the response, stop only the harness server process and restart a fresh one over the same journal (same identity and attempt reappear), reconcile with the open re-emission declaration, retry without duplicating receipts, task file byte-identical throughout; honest-absence checks over UI and API; open the criterion Expediente tab from the execution card and back to the center; API negatives for actor/task/request/binding; the tree diff proves only operational-state journal files changed",
+            "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: issue HOD-101 criterion 1 from the center, lose the consumer response (unknown-result, attempt journaled), reconcile in-process without re-emission (receipts recovered by lookup, single simulated result, Fabric absence stated, no fake publication text), contrasted with CLI task execution state (same request id, attempts, receipts and run reference); issue criterion 2, lose the response, stop only the harness server process and restart a fresh one over the same journal (same identity and attempt reappear), reconcile with the open re-emission declaration, retry without duplicating receipts, task file byte-identical throughout; honest-absence checks over UI and API; open the criterion Expediente tab from the execution card and back to the center; corrector journey: edit criterion 2 of HOD-101 in the lab copy so the admitted request is superseded by a new task revision, reload the center and prove the register stops listing it while the honest journal line stays visible, the same requestId still resolves by id (200) and by CLI task execution state, and the lab task file is then restored byte-identical; API negatives for actor/task/request/binding; the tree diff proves only operational-state journal files changed",
         },
     }
     user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")
@@ -1530,7 +1659,7 @@ def full_run(args: argparse.Namespace) -> int:
         if not neg_checks or not all(neg_checks.values()):
             integrity_failures.append(f"api negatives checks failed: {neg_checks}")
         receipt["exceptions"] = build_exceptions(run1_cases, proto["landmarks"],
-                                                  proto.get("same_rasterizer"))
+                                                  proto.get("same_rasterizer"), kit_root)
         receipt["not_run"] = NOT_RUN
         receipt["risks"] = RISKS
         product_pass = bool(

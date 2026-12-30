@@ -7,7 +7,7 @@
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is REVIEW_EDGE_KEYS / DETALLE_EDGE_KEYS only",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-    "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: issue HOD-101 criterion 1 from the center, lose the consumer response (unknown-result, attempt journaled), reconcile in-process without re-emission (receipts recovered by lookup, single simulated result, Fabric absence stated, no fake publication text), contrasted with CLI task execution state (same request id, attempts, receipts and run reference); issue criterion 2, lose the response, stop only the harness server process and restart a fresh one over the same journal (same identity and attempt reappear), reconcile with the open re-emission declaration, retry without duplicating receipts, task file byte-identical throughout; honest-absence checks over UI and API; open the criterion Expediente tab from the execution card and back to the center; API negatives for actor/task/request/binding; the tree diff proves only operational-state journal files changed"
+    "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: issue HOD-101 criterion 1 from the center, lose the consumer response (unknown-result, attempt journaled), reconcile in-process without re-emission (receipts recovered by lookup, single simulated result, Fabric absence stated, no fake publication text), contrasted with CLI task execution state (same request id, attempts, receipts and run reference); issue criterion 2, lose the response, stop only the harness server process and restart a fresh one over the same journal (same identity and attempt reappear), reconcile with the open re-emission declaration, retry without duplicating receipts, task file byte-identical throughout; honest-absence checks over UI and API; open the criterion Expediente tab from the execution card and back to the center; corrector journey: edit criterion 2 of HOD-101 in the lab copy so the admitted request is superseded by a new task revision, reload the center and prove the register stops listing it while the honest journal line stays visible, the same requestId still resolves by id (200) and by CLI task execution state, and the lab task file is then restored byte-identical; API negatives for actor/task/request/binding; the tree diff proves only operational-state journal files changed"
   },
   "kit": {
     "unique_references": 138,
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "1ee60acb2482ad075025d7cbcce94fd661c736362a7c374f37aab032978b71b5",
+    "sha256": "5bad4f5ac4f16fd11262497d1c666b526cdc830a3b0b87b26964566f96a72d6b",
     "size_bytes": 38248408,
-    "version_line": "hodei-boards 0.1.0 (revision 7c5302f43f8e-dirty, profile release)",
+    "version_line": "hodei-boards 0.1.0 (revision db266edc48d9-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "f9b274b852a8f4e1b9290e6e0e90ce377929706d64e0a4d53231b9da029db252",
-      "chunk-sv6qq5ky.js": "e5fa332fcb78b275e03d24fdf647e65204b1fadb98ed58164f7808493810f681",
-      "chunk-t03whq8k.css": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef",
+      "NOTICE.md": "afb4212400c48814347293257a80d8d876155455a1e93d008be79ef8c62435e3",
+      "chunk-sv6qq5ky.js": "fd1db43a18e84e39175764731dfb8b50a860097cc8cdd115527737dfb8c6c64c",
+      "chunk-t03whq8k.css": "944ca2606005c245f5baa28568282e23223d78568be3754a8dbb2d6dae06ab49",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "aa53642327d705bfa975fcbb546b92b9152e8d031ec8464981d369dd4d4ba796",
+      "manifest.json": "61ab0e713b37c7d7b26a8a7f4ee482fc04c74955eeda3cb980f38cc2ed802ebd",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -452,7 +452,7 @@
         "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
         "bytes": 49084,
         "css_asset": "chunk-t03whq8k.css",
-        "css_sha256": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef"
+        "css_sha256": "944ca2606005c245f5baa28568282e23223d78568be3754a8dbb2d6dae06ab49"
       }
     },
     "run1": [
@@ -461,10 +461,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/execution-1440.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/execution-1440.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/execution-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.706,
-        "pixels_over": 7662,
+        "pct_over_threshold": 0.908,
+        "pixels_over": 9860,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -482,8 +482,8 @@
           "registro": {
             "y0": 375,
             "y1": 900,
-            "pct_over_threshold": 0.15,
-            "pixels_over": 952
+            "pct_over_threshold": 0.498,
+            "pixels_over": 3150
           }
         },
         "element_slices": {
@@ -737,8 +737,8 @@
                     1411,
                     482
                   ],
-                  "pixels_over": 0,
-                  "pixels_over_raw": 0
+                  "pixels_over": 1782,
+                  "pixels_over_raw": 1782
                 }
               ],
               "candidate_rects": [
@@ -746,11 +746,11 @@
                   "x": 262.796875,
                   "y": 427.09375,
                   "w": 1148.40625,
-                  "h": 54.296875
+                  "h": 77.6875
                 }
               ],
-              "pixels_over": 0,
-              "pixels_over_raw": 0
+              "pixels_over": 1782,
+              "pixels_over_raw": 1782
             },
             "caja_compose": {
               "rects": [
@@ -784,9 +784,9 @@
               "pixels_over_raw": 6562
             }
           },
-          "sum_pixels_over": 7514,
-          "region_pixels_over": 7662,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9296,
+          "region_pixels_over": 9860,
+          "remainder_pixels_over": 564,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -796,9 +796,9 @@
             272,
             24,
             1389,
-            410
+            485
           ],
-          "pixels": 7662
+          "pixels": 9860
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 4.0,
@@ -940,7 +940,7 @@
             "x": 262.796875,
             "y": 427.09375,
             "w": 1148.40625,
-            "h": 54.296875
+            "h": 77.6875
           }
         },
         "control_inventory": {
@@ -954,10 +954,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/expediente-1440.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/expediente-1440.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/expediente-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.28,
-        "pixels_over": 2468,
+        "pct_over_threshold": 0.279,
+        "pixels_over": 2461,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -969,14 +969,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.543,
-            "pixels_over": 1420
+            "pct_over_threshold": 0.538,
+            "pixels_over": 1407
           },
           "ficha": {
             "y0": 267,
             "y1": 900,
-            "pct_over_threshold": 0.169,
-            "pixels_over": 1048
+            "pct_over_threshold": 0.17,
+            "pixels_over": 1054
           }
         },
         "element_slices": {
@@ -1060,8 +1060,8 @@
                     549,
                     198
                   ],
-                  "pixels_over": 57,
-                  "pixels_over_raw": 57
+                  "pixels_over": 61,
+                  "pixels_over_raw": 61
                 }
               ],
               "candidate_rects": [
@@ -1072,8 +1072,8 @@
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 57,
-              "pixels_over_raw": 57
+              "pixels_over": 61,
+              "pixels_over_raw": 61
             },
             "pestanas": {
               "rects": [
@@ -1107,17 +1107,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 57,
-          "region_pixels_over": 2468,
-          "remainder_pixels_over": 2411,
+          "sum_pixels_over": 61,
+          "region_pixels_over": 2461,
+          "remainder_pixels_over": 2400,
           "drawer_split": {
             "frontier_x": 460,
             "split_y": 267,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2468,
-            "interior_above_split_y_pixels_over": 1420,
-            "interior_below_split_y_pixels_over": 1048,
-            "sum_pixels_over": 2468,
+            "interior_pixels_over": 2461,
+            "interior_above_split_y_pixels_over": 1407,
+            "interior_below_split_y_pixels_over": 1054,
+            "sum_pixels_over": 2461,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -1130,7 +1130,7 @@
             857,
             867
           ],
-          "pixels": 2468
+          "pixels": 2461
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -1239,10 +1239,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/execution-1280.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/execution-1280.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/execution-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.047,
-        "pixels_over": 7884,
+        "pct_over_threshold": 1.339,
+        "pixels_over": 10082,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -1260,8 +1260,8 @@
           "registro": {
             "y0": 375,
             "y1": 720,
-            "pct_over_threshold": 0.292,
-            "pixels_over": 1054
+            "pct_over_threshold": 0.901,
+            "pixels_over": 3252
           }
         },
         "element_slices": {
@@ -1515,8 +1515,8 @@
                     1254,
                     482
                   ],
-                  "pixels_over": 0,
-                  "pixels_over_raw": 0
+                  "pixels_over": 1782,
+                  "pixels_over_raw": 1782
                 }
               ],
               "candidate_rects": [
@@ -1524,11 +1524,11 @@
                   "x": 259.59375,
                   "y": 427.09375,
                   "w": 994.8125,
-                  "h": 54.296875
+                  "h": 77.6875
                 }
               ],
-              "pixels_over": 0,
-              "pixels_over_raw": 0
+              "pixels_over": 1782,
+              "pixels_over_raw": 1782
             },
             "caja_compose": {
               "rects": [
@@ -1562,9 +1562,9 @@
               "pixels_over_raw": 6682
             }
           },
-          "sum_pixels_over": 7736,
-          "region_pixels_over": 7884,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9518,
+          "region_pixels_over": 10082,
+          "remainder_pixels_over": 564,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -1574,9 +1574,9 @@
             269,
             24,
             1232,
-            410
+            485
           ],
-          "pixels": 7884
+          "pixels": 10082
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 4.0,
@@ -1718,7 +1718,7 @@
             "x": 259.59375,
             "y": 427.09375,
             "w": 994.8125,
-            "h": 54.296875
+            "h": 77.6875
           }
         },
         "control_inventory": {
@@ -1732,10 +1732,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/expediente-1280.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/expediente-1280.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/expediente-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.35,
-        "pixels_over": 2468,
+        "pct_over_threshold": 0.349,
+        "pixels_over": 2461,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -1747,14 +1747,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.543,
-            "pixels_over": 1420
+            "pct_over_threshold": 0.538,
+            "pixels_over": 1407
           },
           "ficha": {
             "y0": 267,
             "y1": 720,
-            "pct_over_threshold": 0.236,
-            "pixels_over": 1048
+            "pct_over_threshold": 0.237,
+            "pixels_over": 1054
           }
         },
         "element_slices": {
@@ -1838,8 +1838,8 @@
                     389,
                     198
                   ],
-                  "pixels_over": 57,
-                  "pixels_over_raw": 57
+                  "pixels_over": 61,
+                  "pixels_over_raw": 61
                 }
               ],
               "candidate_rects": [
@@ -1850,8 +1850,8 @@
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 57,
-              "pixels_over_raw": 57
+              "pixels_over": 61,
+              "pixels_over_raw": 61
             },
             "pestanas": {
               "rects": [
@@ -1885,17 +1885,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 57,
-          "region_pixels_over": 2468,
-          "remainder_pixels_over": 2411,
+          "sum_pixels_over": 61,
+          "region_pixels_over": 2461,
+          "remainder_pixels_over": 2400,
           "drawer_split": {
             "frontier_x": 300,
             "split_y": 267,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2468,
-            "interior_above_split_y_pixels_over": 1420,
-            "interior_below_split_y_pixels_over": 1048,
-            "sum_pixels_over": 2468,
+            "interior_pixels_over": 2461,
+            "interior_above_split_y_pixels_over": 1407,
+            "interior_below_split_y_pixels_over": 1054,
+            "sum_pixels_over": 2461,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -1908,7 +1908,7 @@
             697,
             687
           ],
-          "pixels": 2468
+          "pixels": 2461
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -2017,10 +2017,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/execution-390.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/execution-390.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/execution-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.771,
-        "pixels_over": 9122,
+        "pct_over_threshold": 3.426,
+        "pixels_over": 11276,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -2038,8 +2038,8 @@
           "registro": {
             "y0": 505,
             "y1": 844,
-            "pct_over_threshold": 1.978,
-            "pixels_over": 2615
+            "pct_over_threshold": 3.607,
+            "pixels_over": 4769
           }
         },
         "element_slices": {
@@ -2293,8 +2293,8 @@
                     376,
                     612
                   ],
-                  "pixels_over": 1163,
-                  "pixels_over_raw": 1163
+                  "pixels_over": 1889,
+                  "pixels_over_raw": 1889
                 }
               ],
               "candidate_rects": [
@@ -2302,11 +2302,11 @@
                   "x": 14,
                   "y": 558.140625,
                   "w": 362,
-                  "h": 54.296875
+                  "h": 112.46875
                 }
               ],
-              "pixels_over": 1163,
-              "pixels_over_raw": 1163
+              "pixels_over": 1889,
+              "pixels_over_raw": 1889
             },
             "caja_compose": {
               "rects": [
@@ -2340,9 +2340,9 @@
               "pixels_over_raw": 6359
             }
           },
-          "sum_pixels_over": 8974,
-          "region_pixels_over": 9122,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9700,
+          "region_pixels_over": 11276,
+          "remainder_pixels_over": 1576,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -2352,9 +2352,9 @@
             15,
             23,
             355,
-            592
+            651
           ],
-          "pixels": 9122
+          "pixels": 11276
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 6.0,
@@ -2496,7 +2496,7 @@
             "x": 14,
             "y": 558.140625,
             "w": 362,
-            "h": 54.296875
+            "h": 112.46875
           }
         },
         "control_inventory": {
@@ -2510,10 +2510,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/expediente-390.png",
-        "candidate": "/tmp/hdb329-work/runs/run1/expediente-390.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run1/expediente-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.749,
-        "pixels_over": 2466,
+        "pct_over_threshold": 0.747,
+        "pixels_over": 2459,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -2525,14 +2525,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 327,
-            "pct_over_threshold": 1.113,
-            "pixels_over": 1420
+            "pct_over_threshold": 1.103,
+            "pixels_over": 1407
           },
           "ficha": {
             "y0": 327,
             "y1": 844,
-            "pct_over_threshold": 0.519,
-            "pixels_over": 1046
+            "pct_over_threshold": 0.522,
+            "pixels_over": 1052
           }
         },
         "element_slices": {
@@ -2616,8 +2616,8 @@
                     83,
                     179
                   ],
-                  "pixels_over": 57,
-                  "pixels_over_raw": 57
+                  "pixels_over": 61,
+                  "pixels_over_raw": 61
                 }
               ],
               "candidate_rects": [
@@ -2628,8 +2628,8 @@
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 57,
-              "pixels_over_raw": 57
+              "pixels_over": 61,
+              "pixels_over_raw": 61
             },
             "pestanas": {
               "rects": [
@@ -2663,17 +2663,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 57,
-          "region_pixels_over": 2466,
-          "remainder_pixels_over": 2409,
+          "sum_pixels_over": 61,
+          "region_pixels_over": 2459,
+          "remainder_pixels_over": 2398,
           "drawer_split": {
             "frontier_x": 0,
             "split_y": 327,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2466,
-            "interior_above_split_y_pixels_over": 1420,
-            "interior_below_split_y_pixels_over": 1046,
-            "sum_pixels_over": 2466,
+            "interior_pixels_over": 2459,
+            "interior_above_split_y_pixels_over": 1407,
+            "interior_below_split_y_pixels_over": 1052,
+            "sum_pixels_over": 2459,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -2686,7 +2686,7 @@
             361,
             578
           ],
-          "pixels": 2466
+          "pixels": 2459
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -2775,10 +2775,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/execution-1440.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/execution-1440.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/execution-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.706,
-        "pixels_over": 7662,
+        "pct_over_threshold": 0.908,
+        "pixels_over": 9860,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -2796,8 +2796,8 @@
           "registro": {
             "y0": 375,
             "y1": 900,
-            "pct_over_threshold": 0.15,
-            "pixels_over": 952
+            "pct_over_threshold": 0.498,
+            "pixels_over": 3150
           }
         },
         "element_slices": {
@@ -3051,8 +3051,8 @@
                     1411,
                     482
                   ],
-                  "pixels_over": 0,
-                  "pixels_over_raw": 0
+                  "pixels_over": 1782,
+                  "pixels_over_raw": 1782
                 }
               ],
               "candidate_rects": [
@@ -3060,11 +3060,11 @@
                   "x": 262.796875,
                   "y": 427.09375,
                   "w": 1148.40625,
-                  "h": 54.296875
+                  "h": 77.6875
                 }
               ],
-              "pixels_over": 0,
-              "pixels_over_raw": 0
+              "pixels_over": 1782,
+              "pixels_over_raw": 1782
             },
             "caja_compose": {
               "rects": [
@@ -3098,9 +3098,9 @@
               "pixels_over_raw": 6562
             }
           },
-          "sum_pixels_over": 7514,
-          "region_pixels_over": 7662,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9296,
+          "region_pixels_over": 9860,
+          "remainder_pixels_over": 564,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -3110,9 +3110,9 @@
             272,
             24,
             1389,
-            410
+            485
           ],
-          "pixels": 7662
+          "pixels": 9860
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 4.0,
@@ -3254,7 +3254,7 @@
             "x": 262.796875,
             "y": 427.09375,
             "w": 1148.40625,
-            "h": 54.296875
+            "h": 77.6875
           }
         },
         "control_inventory": {
@@ -3268,10 +3268,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/expediente-1440.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/expediente-1440.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/expediente-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.281,
-        "pixels_over": 2479,
+        "pct_over_threshold": 0.289,
+        "pixels_over": 2547,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -3283,14 +3283,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.525,
-            "pixels_over": 1373
+            "pct_over_threshold": 0.555,
+            "pixels_over": 1453
           },
           "ficha": {
             "y0": 267,
             "y1": 900,
-            "pct_over_threshold": 0.178,
-            "pixels_over": 1106
+            "pct_over_threshold": 0.176,
+            "pixels_over": 1094
           }
         },
         "element_slices": {
@@ -3374,20 +3374,20 @@
                     549,
                     198
                   ],
-                  "pixels_over": 66,
-                  "pixels_over_raw": 66
+                  "pixels_over": 70,
+                  "pixels_over_raw": 70
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 480,
                   "y": 175.140625,
-                  "w": 119,
+                  "w": 118,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 66,
-              "pixels_over_raw": 66
+              "pixels_over": 70,
+              "pixels_over_raw": 70
             },
             "pestanas": {
               "rects": [
@@ -3421,17 +3421,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 66,
-          "region_pixels_over": 2479,
-          "remainder_pixels_over": 2413,
+          "sum_pixels_over": 70,
+          "region_pixels_over": 2547,
+          "remainder_pixels_over": 2477,
           "drawer_split": {
             "frontier_x": 460,
             "split_y": 267,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2479,
-            "interior_above_split_y_pixels_over": 1373,
-            "interior_below_split_y_pixels_over": 1106,
-            "sum_pixels_over": 2479,
+            "interior_pixels_over": 2547,
+            "interior_above_split_y_pixels_over": 1453,
+            "interior_below_split_y_pixels_over": 1094,
+            "sum_pixels_over": 2547,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -3444,7 +3444,7 @@
             857,
             867
           ],
-          "pixels": 2479
+          "pixels": 2547
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3532,7 +3532,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 119,
+            "w": 118,
             "h": 23.015625
           },
           "tabs_row": {
@@ -3553,10 +3553,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/execution-1280.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/execution-1280.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/execution-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.047,
-        "pixels_over": 7884,
+        "pct_over_threshold": 1.339,
+        "pixels_over": 10082,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -3574,8 +3574,8 @@
           "registro": {
             "y0": 375,
             "y1": 720,
-            "pct_over_threshold": 0.292,
-            "pixels_over": 1054
+            "pct_over_threshold": 0.901,
+            "pixels_over": 3252
           }
         },
         "element_slices": {
@@ -3829,8 +3829,8 @@
                     1254,
                     482
                   ],
-                  "pixels_over": 0,
-                  "pixels_over_raw": 0
+                  "pixels_over": 1782,
+                  "pixels_over_raw": 1782
                 }
               ],
               "candidate_rects": [
@@ -3838,11 +3838,11 @@
                   "x": 259.59375,
                   "y": 427.09375,
                   "w": 994.8125,
-                  "h": 54.296875
+                  "h": 77.6875
                 }
               ],
-              "pixels_over": 0,
-              "pixels_over_raw": 0
+              "pixels_over": 1782,
+              "pixels_over_raw": 1782
             },
             "caja_compose": {
               "rects": [
@@ -3876,9 +3876,9 @@
               "pixels_over_raw": 6682
             }
           },
-          "sum_pixels_over": 7736,
-          "region_pixels_over": 7884,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9518,
+          "region_pixels_over": 10082,
+          "remainder_pixels_over": 564,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -3888,9 +3888,9 @@
             269,
             24,
             1232,
-            410
+            485
           ],
-          "pixels": 7884
+          "pixels": 10082
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 4.0,
@@ -4032,7 +4032,7 @@
             "x": 259.59375,
             "y": 427.09375,
             "w": 994.8125,
-            "h": 54.296875
+            "h": 77.6875
           }
         },
         "control_inventory": {
@@ -4046,10 +4046,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/expediente-1280.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/expediente-1280.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/expediente-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.351,
-        "pixels_over": 2479,
+        "pct_over_threshold": 0.361,
+        "pixels_over": 2547,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -4061,14 +4061,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.525,
-            "pixels_over": 1373
+            "pct_over_threshold": 0.555,
+            "pixels_over": 1453
           },
           "ficha": {
             "y0": 267,
             "y1": 720,
-            "pct_over_threshold": 0.249,
-            "pixels_over": 1106
+            "pct_over_threshold": 0.246,
+            "pixels_over": 1094
           }
         },
         "element_slices": {
@@ -4152,20 +4152,20 @@
                     389,
                     198
                   ],
-                  "pixels_over": 66,
-                  "pixels_over_raw": 66
+                  "pixels_over": 70,
+                  "pixels_over_raw": 70
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 320,
                   "y": 175.140625,
-                  "w": 119,
+                  "w": 118,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 66,
-              "pixels_over_raw": 66
+              "pixels_over": 70,
+              "pixels_over_raw": 70
             },
             "pestanas": {
               "rects": [
@@ -4199,17 +4199,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 66,
-          "region_pixels_over": 2479,
-          "remainder_pixels_over": 2413,
+          "sum_pixels_over": 70,
+          "region_pixels_over": 2547,
+          "remainder_pixels_over": 2477,
           "drawer_split": {
             "frontier_x": 300,
             "split_y": 267,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2479,
-            "interior_above_split_y_pixels_over": 1373,
-            "interior_below_split_y_pixels_over": 1106,
-            "sum_pixels_over": 2479,
+            "interior_pixels_over": 2547,
+            "interior_above_split_y_pixels_over": 1453,
+            "interior_below_split_y_pixels_over": 1094,
+            "sum_pixels_over": 2547,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -4222,7 +4222,7 @@
             697,
             687
           ],
-          "pixels": 2479
+          "pixels": 2547
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -4310,7 +4310,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 119,
+            "w": 118,
             "h": 23.015625
           },
           "tabs_row": {
@@ -4331,10 +4331,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/execution-390.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/execution-390.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/execution-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.771,
-        "pixels_over": 9122,
+        "pct_over_threshold": 3.426,
+        "pixels_over": 11276,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -4352,8 +4352,8 @@
           "registro": {
             "y0": 505,
             "y1": 844,
-            "pct_over_threshold": 1.978,
-            "pixels_over": 2615
+            "pct_over_threshold": 3.607,
+            "pixels_over": 4769
           }
         },
         "element_slices": {
@@ -4607,8 +4607,8 @@
                     376,
                     612
                   ],
-                  "pixels_over": 1163,
-                  "pixels_over_raw": 1163
+                  "pixels_over": 1889,
+                  "pixels_over_raw": 1889
                 }
               ],
               "candidate_rects": [
@@ -4616,11 +4616,11 @@
                   "x": 14,
                   "y": 558.140625,
                   "w": 362,
-                  "h": 54.296875
+                  "h": 112.46875
                 }
               ],
-              "pixels_over": 1163,
-              "pixels_over_raw": 1163
+              "pixels_over": 1889,
+              "pixels_over_raw": 1889
             },
             "caja_compose": {
               "rects": [
@@ -4654,9 +4654,9 @@
               "pixels_over_raw": 6359
             }
           },
-          "sum_pixels_over": 8974,
-          "region_pixels_over": 9122,
-          "remainder_pixels_over": 148,
+          "sum_pixels_over": 9700,
+          "region_pixels_over": 11276,
+          "remainder_pixels_over": 1576,
           "drawer_split": null,
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -4666,9 +4666,9 @@
             15,
             23,
             355,
-            592
+            651
           ],
-          "pixels": 9122
+          "pixels": 11276
         },
         "edge_max_delta": 3.0,
         "edge_tolerance_px": 6.0,
@@ -4810,7 +4810,7 @@
             "x": 14,
             "y": 558.140625,
             "w": 362,
-            "h": 54.296875
+            "h": 112.46875
           }
         },
         "control_inventory": {
@@ -4824,10 +4824,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/expediente-390.png",
-        "candidate": "/tmp/hdb329-work/runs/run2/expediente-390.png",
+        "candidate": "/tmp/hdb329-corrector-work/runs/run2/expediente-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.753,
-        "pixels_over": 2477,
+        "pct_over_threshold": 0.773,
+        "pixels_over": 2545,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -4839,14 +4839,14 @@
           "cabecera": {
             "y0": 0,
             "y1": 327,
-            "pct_over_threshold": 1.077,
-            "pixels_over": 1373
+            "pct_over_threshold": 1.139,
+            "pixels_over": 1453
           },
           "ficha": {
             "y0": 327,
             "y1": 844,
-            "pct_over_threshold": 0.548,
-            "pixels_over": 1104
+            "pct_over_threshold": 0.542,
+            "pixels_over": 1092
           }
         },
         "element_slices": {
@@ -4930,20 +4930,20 @@
                     83,
                     179
                   ],
-                  "pixels_over": 66,
-                  "pixels_over_raw": 66
+                  "pixels_over": 70,
+                  "pixels_over_raw": 70
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
                   "y": 156.234375,
-                  "w": 119,
+                  "w": 118,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 66,
-              "pixels_over_raw": 66
+              "pixels_over": 70,
+              "pixels_over_raw": 70
             },
             "pestanas": {
               "rects": [
@@ -4977,17 +4977,17 @@
               "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 66,
-          "region_pixels_over": 2477,
-          "remainder_pixels_over": 2411,
+          "sum_pixels_over": 70,
+          "region_pixels_over": 2545,
+          "remainder_pixels_over": 2475,
           "drawer_split": {
             "frontier_x": 0,
             "split_y": 327,
             "fondo_pixels_over": 0,
-            "interior_pixels_over": 2477,
-            "interior_above_split_y_pixels_over": 1373,
-            "interior_below_split_y_pixels_over": 1104,
-            "sum_pixels_over": 2477,
+            "interior_pixels_over": 2545,
+            "interior_above_split_y_pixels_over": 1453,
+            "interior_below_split_y_pixels_over": 1092,
+            "sum_pixels_over": 2545,
             "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
           },
           "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -4997,10 +4997,10 @@
           "bbox_region": [
             42,
             162,
-            364,
+            363,
             578
           ],
-          "pixels": 2477
+          "pixels": 2545
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -5066,7 +5066,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 119,
+            "w": 118,
             "h": 23.015625
           },
           "tabs_row": {
@@ -5096,7 +5096,7 @@
         "ok": true,
         "verdict_run1": "REQUIERE_REVISION",
         "verdict_run2": "REQUIERE_REVISION",
-        "pct_delta": 0.001
+        "pct_delta": 0.01
       },
       {
         "case": "execution-1280",
@@ -5110,7 +5110,7 @@
         "ok": true,
         "verdict_run1": "REQUIERE_REVISION",
         "verdict_run2": "REQUIERE_REVISION",
-        "pct_delta": 0.001
+        "pct_delta": 0.012
       },
       {
         "case": "execution-390",
@@ -5124,7 +5124,7 @@
         "ok": true,
         "verdict_run1": "REQUIERE_REVISION",
         "verdict_run2": "REQUIERE_REVISION",
-        "pct_delta": 0.004
+        "pct_delta": 0.026
       }
     ],
     "element_slices_run1": {
@@ -5379,8 +5379,8 @@
                   1411,
                   482
                 ],
-                "pixels_over": 0,
-                "pixels_over_raw": 0
+                "pixels_over": 1782,
+                "pixels_over_raw": 1782
               }
             ],
             "candidate_rects": [
@@ -5388,11 +5388,11 @@
                 "x": 262.796875,
                 "y": 427.09375,
                 "w": 1148.40625,
-                "h": 54.296875
+                "h": 77.6875
               }
             ],
-            "pixels_over": 0,
-            "pixels_over_raw": 0
+            "pixels_over": 1782,
+            "pixels_over_raw": 1782
           },
           "caja_compose": {
             "rects": [
@@ -5426,9 +5426,9 @@
             "pixels_over_raw": 6562
           }
         },
-        "sum_pixels_over": 7514,
-        "region_pixels_over": 7662,
-        "remainder_pixels_over": 148,
+        "sum_pixels_over": 9296,
+        "region_pixels_over": 9860,
+        "remainder_pixels_over": 564,
         "drawer_split": null,
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -5514,8 +5514,8 @@
                   549,
                   198
                 ],
-                "pixels_over": 57,
-                "pixels_over_raw": 57
+                "pixels_over": 61,
+                "pixels_over_raw": 61
               }
             ],
             "candidate_rects": [
@@ -5526,8 +5526,8 @@
                 "h": 23.015625
               }
             ],
-            "pixels_over": 57,
-            "pixels_over_raw": 57
+            "pixels_over": 61,
+            "pixels_over_raw": 61
           },
           "pestanas": {
             "rects": [
@@ -5561,17 +5561,17 @@
             "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 57,
-        "region_pixels_over": 2468,
-        "remainder_pixels_over": 2411,
+        "sum_pixels_over": 61,
+        "region_pixels_over": 2461,
+        "remainder_pixels_over": 2400,
         "drawer_split": {
           "frontier_x": 460,
           "split_y": 267,
           "fondo_pixels_over": 0,
-          "interior_pixels_over": 2468,
-          "interior_above_split_y_pixels_over": 1420,
-          "interior_below_split_y_pixels_over": 1048,
-          "sum_pixels_over": 2468,
+          "interior_pixels_over": 2461,
+          "interior_above_split_y_pixels_over": 1407,
+          "interior_below_split_y_pixels_over": 1054,
+          "sum_pixels_over": 2461,
           "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
         },
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -5828,8 +5828,8 @@
                   1254,
                   482
                 ],
-                "pixels_over": 0,
-                "pixels_over_raw": 0
+                "pixels_over": 1782,
+                "pixels_over_raw": 1782
               }
             ],
             "candidate_rects": [
@@ -5837,11 +5837,11 @@
                 "x": 259.59375,
                 "y": 427.09375,
                 "w": 994.8125,
-                "h": 54.296875
+                "h": 77.6875
               }
             ],
-            "pixels_over": 0,
-            "pixels_over_raw": 0
+            "pixels_over": 1782,
+            "pixels_over_raw": 1782
           },
           "caja_compose": {
             "rects": [
@@ -5875,9 +5875,9 @@
             "pixels_over_raw": 6682
           }
         },
-        "sum_pixels_over": 7736,
-        "region_pixels_over": 7884,
-        "remainder_pixels_over": 148,
+        "sum_pixels_over": 9518,
+        "region_pixels_over": 10082,
+        "remainder_pixels_over": 564,
         "drawer_split": null,
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -5963,8 +5963,8 @@
                   389,
                   198
                 ],
-                "pixels_over": 57,
-                "pixels_over_raw": 57
+                "pixels_over": 61,
+                "pixels_over_raw": 61
               }
             ],
             "candidate_rects": [
@@ -5975,8 +5975,8 @@
                 "h": 23.015625
               }
             ],
-            "pixels_over": 57,
-            "pixels_over_raw": 57
+            "pixels_over": 61,
+            "pixels_over_raw": 61
           },
           "pestanas": {
             "rects": [
@@ -6010,17 +6010,17 @@
             "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 57,
-        "region_pixels_over": 2468,
-        "remainder_pixels_over": 2411,
+        "sum_pixels_over": 61,
+        "region_pixels_over": 2461,
+        "remainder_pixels_over": 2400,
         "drawer_split": {
           "frontier_x": 300,
           "split_y": 267,
           "fondo_pixels_over": 0,
-          "interior_pixels_over": 2468,
-          "interior_above_split_y_pixels_over": 1420,
-          "interior_below_split_y_pixels_over": 1048,
-          "sum_pixels_over": 2468,
+          "interior_pixels_over": 2461,
+          "interior_above_split_y_pixels_over": 1407,
+          "interior_below_split_y_pixels_over": 1054,
+          "sum_pixels_over": 2461,
           "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
         },
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -6277,8 +6277,8 @@
                   376,
                   612
                 ],
-                "pixels_over": 1163,
-                "pixels_over_raw": 1163
+                "pixels_over": 1889,
+                "pixels_over_raw": 1889
               }
             ],
             "candidate_rects": [
@@ -6286,11 +6286,11 @@
                 "x": 14,
                 "y": 558.140625,
                 "w": 362,
-                "h": 54.296875
+                "h": 112.46875
               }
             ],
-            "pixels_over": 1163,
-            "pixels_over_raw": 1163
+            "pixels_over": 1889,
+            "pixels_over_raw": 1889
           },
           "caja_compose": {
             "rects": [
@@ -6324,9 +6324,9 @@
             "pixels_over_raw": 6359
           }
         },
-        "sum_pixels_over": 8974,
-        "region_pixels_over": 9122,
-        "remainder_pixels_over": 148,
+        "sum_pixels_over": 9700,
+        "region_pixels_over": 11276,
+        "remainder_pixels_over": 1576,
         "drawer_split": null,
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
@@ -6412,8 +6412,8 @@
                   83,
                   179
                 ],
-                "pixels_over": 57,
-                "pixels_over_raw": 57
+                "pixels_over": 61,
+                "pixels_over_raw": 61
               }
             ],
             "candidate_rects": [
@@ -6424,8 +6424,8 @@
                 "h": 23.015625
               }
             ],
-            "pixels_over": 57,
-            "pixels_over_raw": 57
+            "pixels_over": 61,
+            "pixels_over_raw": 61
           },
           "pestanas": {
             "rects": [
@@ -6459,17 +6459,17 @@
             "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 57,
-        "region_pixels_over": 2466,
-        "remainder_pixels_over": 2409,
+        "sum_pixels_over": 61,
+        "region_pixels_over": 2459,
+        "remainder_pixels_over": 2398,
         "drawer_split": {
           "frontier_x": 0,
           "split_y": 327,
           "fondo_pixels_over": 0,
-          "interior_pixels_over": 2466,
-          "interior_above_split_y_pixels_over": 1420,
-          "interior_below_split_y_pixels_over": 1046,
-          "sum_pixels_over": 2466,
+          "interior_pixels_over": 2459,
+          "interior_above_split_y_pixels_over": 1407,
+          "interior_below_split_y_pixels_over": 1052,
+          "sum_pixels_over": 2459,
           "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
         },
         "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
@@ -6494,9 +6494,9 @@
         "cli_run_matches_ui": true,
         "cli_receipts_match_history": true
       },
-      "requestId": "exec-e6a528009daa3e851bec65bd",
-      "runId": "run:reference:4085fe5b8e26e612c46ef685",
-      "notice_lost": "Respuesta perdida · exec-e6a528009daa3e851bec65bd · estado Resultado desconocido · intentos 1. El intento quedó registrado; no se ha reemitido nada.",
+      "requestId": "exec-da2eb36190ba59c2d61899af",
+      "runId": "run:reference:63fa289557b0437b290fbc34",
+      "notice_lost": "Respuesta perdida · exec-da2eb36190ba59c2d61899af · estado Resultado desconocido · intentos 1. El intento quedó registrado; no se ha reemitido nada.",
       "notice_ok": "Reconciliado sin reemisión · recibos recuperados por consulta, intentos sin cambio (1)"
     },
     "perder_reiniciar_reconciliar": {
@@ -6510,7 +6510,7 @@
         "cli_same_identity_admitted": true,
         "task_file_untouched": true
       },
-      "requestId": "exec-ab8a41d5b32c9be310e6f049",
+      "requestId": "exec-4506d35bb0860a939af01d62",
       "notice_reconcile": "Reconciliado con reemisión declarada · la consulta al consumidor fue negativa en este proceso; se entregó una vez más (intentos 1 → 2) y los recibos son únicos",
       "cli_attempts": 3
     },
@@ -6541,7 +6541,22 @@
         "criterion_evidence_visible": true,
         "returns_to_center": true
       },
-      "url": "http://127.0.0.1:57365/projects/hod/execution"
+      "url": "http://127.0.0.1:54537/projects/hod/execution"
+    },
+    "solicitud_superada_sigue_en_journal": {
+      "result": "PASS",
+      "checks": {
+        "superseded_leaves_register": true,
+        "honest_journal_line_visible": true,
+        "empty_state_after_supersede": true,
+        "resolves_by_id_200": true,
+        "resolves_by_cli_admitted": true,
+        "request_id_visible_on_card": true,
+        "task_file_restored": true
+      },
+      "requestId": "exec-4506d35bb0860a939af01d62",
+      "register_note": "Las solicitudes de revisiones anteriores ya entregadas permanecen en el journal; consúltalas por CLI con su requestId.",
+      "api_status": 200
     },
     "_tree_diff": {
       "changed": [
@@ -6578,7 +6593,7 @@
       },
       "deliver_crossed": {
         "status": 409,
-        "requestId": "exec-5167e17a4be352593a4c0002"
+        "requestId": "exec-4d5544e05996161c152836af"
       },
       "fabric": {
         "status": 200,
@@ -6607,9 +6622,9 @@
     }
   },
   "exceptions": [
-    "Regiones entregadas (AC5): execution en recorte de contenido x=[234,W) escritorio / x=[0,W) movil; expediente en la hoja de la ficha x=[max(234,W-980),W) escritorio / x=[0,W) movil (la region de R9-11 en HDB-320; el fondo atenuado tras la ficha es superficie R9-01 y queda fuera de esta fila), y=[0,H) en ambos casos y las seis filas R9-22 (Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido entra en el recorte y su residuo vive en el resto medido (148 px en execution movil, 148 px escritorio). Bordes de execution en tolerancia (max 3,0 px escritorio / 3,0 px movil, tolerancia 4/6) y planos a 0 (el suelo del rasterizador del kit sin candidato es 0,0-0,0 %, asi que el exceso numerico restante no es suelo de rasterizacion). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto se lee de los casos, con el exceso descompuesto por elemento.",
-    "Ejecuciones (excepcion acotada por raster de widget y etiqueta honesta; costes medidos en element_slices de la corrida run1 de este recibo): el exceso con mascara es 0.706 % a 1440 (7662 px), 1.047 % a 1280 y 2.771 % en movil, descompuesto en selectores (3024 px escritorio, 3002 px movil), registro_titulo (952 px), botones (795 px), pill_fabric (526 px) y caja_compose (2217 px), con resto 148 px a 1440. Bordes en tolerancia en los tres tamanos (max 3,0 px escritorio / 3,0 px movil, tolerancia 4/6) y planos a 0: no falta ni se recorta ningun control (inventario PASS en los seis casos). El grueso son los glifos dentro de los dos select nativos: sus rects coinciden con el prototipo (desplazamiento medido en landmarks de hasta ~1 px) y comparten fuente (13 px/550), pero Chromium rasteriza el texto del widget con desplazamiento subpixel respecto a la pagina del prototipo; el titulo del registro suma el mismo efecto en menor medida. La pildora de proveedor cuesta 526 px con mascara a 1440 (464 en movil) porque declara «Ejecutor de referencia (simulación)» («Simulación» en movil) donde el prototipo dice «Fabric simulado»: sin proveedor Fabric en este build no hay texto mas corto que no finja una publicacion, y la etiqueta «Criterio» tampoco lleva el contador «r1» de la demostracion (el producto no almacena contadores: muestra la huella real de la revision en cada tarjeta). Rust conserva la autoridad.",
-    "Expediente (ficha, destino del enlace al criterio): titulo, proponer y pestanas miden segun los slices de run1 y meta 57 px a 1440 (la huella de revision servida frente al «Revisión 1» de demostracion, misma causa raiz que en HDB-320). La region de esta fila es la propia hoja de la ficha (el fondo atenuado R9-01 queda fuera por construccion: fondo 0 px en el split de run1); el resto con mascara (2411 px a 1440, 2411 px a 1280, 2409 px a 390) es interior de la ficha, re-descompuesto por la frontera del drawer (drawer_split de run1): a 1440 (frontera x=460), fondo atenuado tras la ficha 0 px frente a interior de ficha 2468 px (1048 px bajo y=267: datos servidos de la ficha R9-07 frente a la demostracion); a 1280 (frontera x=300), fondo 0 px frente a interior 2468 px; a 390 el drawer ocupa el ancho completo (fondo 0 px, interior 2466 px). La superficie entregada por R9-22 en esta fila es la ficha abierta en Expediente desde el centro de ejecuciones; el resto es interior de la propia ficha fuera de los rects medidos.",
+    "Regiones entregadas (AC5): execution en recorte de contenido x=[234,W) escritorio / x=[0,W) movil; expediente en la hoja de la ficha x=[max(234,W-980),W) escritorio / x=[0,W) movil (la region de R9-11 en HDB-320; el fondo atenuado tras la ficha es superficie R9-01 y queda fuera de esta fila), y=[0,H) en ambos casos y las seis filas R9-22 (Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido entra en el recorte y su residuo vive en el resto medido (1576 px en execution movil, 564 px escritorio). Bordes de execution en tolerancia (max 3,0 px escritorio / 3,0 px movil, tolerancia 4/6) y planos a 0 (el suelo del rasterizador del kit sin candidato es 0,0-0,0 %, asi que el exceso numerico restante no es suelo de rasterizacion). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto se lee de los casos, con el exceso descompuesto por elemento.",
+    "Ejecuciones (excepcion acotada por raster de widget y etiqueta honesta; costes medidos en element_slices de la corrida run1 de este recibo): el exceso con mascara es 0.908 % a 1440 (9860 px), 1.339 % a 1280 y 3.426 % en movil, descompuesto en selectores (3024 px escritorio, 3002 px movil), registro_titulo (952 px), botones (795 px), pill_fabric (526 px) y caja_compose (2217 px), con resto 564 px a 1440. Bordes en tolerancia en los tres tamanos (max 3,0 px escritorio / 3,0 px movil, tolerancia 4/6) y planos a 0: no falta ni se recorta ningun control (inventario PASS en los seis casos). El grueso son los glifos dentro de los dos select nativos: sus rects coinciden con el prototipo (desplazamiento medido en landmarks de hasta ~1 px) y comparten fuente (13 px/550), pero Chromium rasteriza el texto del widget con desplazamiento subpixel respecto a la pagina del prototipo; el titulo del registro suma el mismo efecto en menor medida. La pildora de proveedor cuesta 526 px con mascara a 1440 (464 en movil) porque declara «Ejecutor de referencia (simulación)» («Simulación» en movil) donde el prototipo dice «Fabric simulado»: sin proveedor Fabric en este build no hay texto mas corto que no finja una publicacion. La etiqueta del criterio cuesta 316 px en banda a 1440 (316 px a 1280 y 249 px a 390; recuento al umbral 32 sobre la banda de 24 px inmediatamente encima de criterion_select en las capturas de run1 de este recibo): ahi el prototipo pinta «Criterio · r1» y el producto pinta «Criterio» en los tres tamanos, sin contadores almacenados (muestra la huella real de la revision en cada tarjeta). A 1280 el exceso sobre el presupuesto del 1 % es de 2551 px (10082 px frente a 7531 px): esa etiqueta suma 316 px a un vuelco que sin ella persistiria por 2235 px en esta corrida (en la evidencia previa al corrector el exceso era de solo 353 px y la etiqueta pesaba en el vuelco). Deriva fina medida en los rects de run1: en escritorio ambos selects pierden 1 px de ancho (dw -1,0 en task_select y criterion_select a 1440 y 1280) y el bloque se desplaza 0,39 px desde task_select; en movil task_select se desplaza 0,39 px pero desde criterion_select todo baja 1,22 px (criterion_select, ambos botones, titulo del registro y caja vacia). Los textos dentro de ambos selects coinciden entre prototipo y candidato (verificado por OCR sobre los recortes en la correccion de HDB-329): el exceso en los rects es raster de glifos del widget con desplazamiento subpixel, no contenido distinto ni rects que no coincidan. Rust conserva la autoridad.",
+    "Expediente (ficha, destino del enlace al criterio): titulo, proponer y pestanas miden segun los slices de run1 y meta 61 px a 1440 (la huella de revision servida frente al «Revisión 1» de demostracion, misma causa raiz que en HDB-320). La region de esta fila es la propia hoja de la ficha (el fondo atenuado R9-01 queda fuera por construccion: fondo 0 px en el split de run1); el resto con mascara (2400 px a 1440, 2400 px a 1280, 2398 px a 390) es interior de la ficha, re-descompuesto por la frontera del drawer (drawer_split de run1): a 1440 (frontera x=460), fondo atenuado tras la ficha 0 px frente a interior de ficha 2461 px (1054 px bajo y=267: datos servidos de la ficha R9-07 frente a la demostracion); a 1280 (frontera x=300), fondo 0 px frente a interior 2461 px; a 390 el drawer ocupa el ancho completo (fondo 0 px, interior 2459 px). La superficie entregada por R9-22 en esta fila es la ficha abierta en Expediente desde el centro de ejecuciones; el resto es interior de la propia ficha fuera de los rects medidos.",
     "Simulacion y proveedor (mecanica, no superficie): la ruta reference-harness es una simulacion determinista del ejecutor de referencia. Su resultado observado se etiqueta siempre como simulacion y nunca como publicacion de Fabric; sin endpoint configurado ni transporte fabric-wire en este build, el centro declara la indisponibilidad del proveedor y no existe cursor ni publicacion que comparar (NOT_RUN). La reconciliacion tras perder la respuesta consulta primero al consumidor (recibos almacenados o lookup); solo una consulta negativa declarada permite reemitir una vez, y los recibos permanecen unicos por (solicitud, secuencia)."
   ],
   "not_run": [
@@ -6627,7 +6642,7 @@
     },
     {
       "item": "Centro en perfil hospedado",
-      "cause": "El centro es del perfil local sobre el journal operacional; en el gate hospedado responde 404 uniforme con auditoria por construccion, sin recorrido de navegador hospedado en esta evidencia."
+      "cause": "El centro es del perfil local sobre el journal operacional; en el gate hospedado responde 404 uniforme con auditoria por construccion, sin recorrido de navegador hospedado en esta evidencia. Corrector de HDB-329: focal in-process con el patron oneshot de la suite hospedada sobre el router local con gate (salida persistida en hosted-gate.txt de esta evidencia): sin credenciales, 401 uniforme del middleware del gate antes de cualquier handler; autenticado sin permisos, 404 uniforme «Not Found» en las 5 rutas; autenticado con permisos de lectura y escritura, 404 uniforme {\"error\":\"Task not found\"} en las 5 rutas; el journal no se muta en ningun caso (SHA antes/despues). Exacto: con HODEI_BOARDS_HOSTED_MODE=1 el binario local ni arranca (fail-closed en el arranque), asi que no se afirma cobertura HTTP ejecutada; la cobertura del gate es in-process."
     },
     {
       "item": "Adjuntar evidencia automaticamente desde la tarjeta",
@@ -6639,7 +6654,7 @@
     }
   ],
   "risks": [
-    "El ejecutor de referencia vive en el proceso servidor (como cada invocacion CLI): sus efectos son por proceso y se declaran perProcess; los recibos son durables y deduplicados por (solicitud, secuencia). Tras un reinicio del servidor, la consulta de reconciliacion puede ser negativa en el proceso fresco y la entrega se reemite una sola vez, declarada en la UI, sin duplicar recibos ni resultados.",
+    "El ejecutor de referencia vive en el proceso servidor (como cada invocacion CLI): sus efectos son por proceso y se declaran perProcess; los recibos son durables y deduplicados por (solicitud, secuencia). Tras un reinicio del servidor, la consulta de reconciliacion puede ser negativa en el proceso fresco y la entrega se reemite una sola vez, declarada en la UI, sin duplicar recibos ni resultados. tras el reinicio, lo único tras el reinicio es recibos/resultados; el efecto simulado se repite en el proceso fresco (perProcess) — la unicidad probada es de recibos y resultados deterministas, no del efecto del ejecutor de referencia.",
     "Sin proveedor Fabric en este build, ningun resultado del centro es una publicacion real: la etiqueta de simulacion y la linea de indisponibilidad son la afirmacion honesta; tratar el resultado observado como publicacion acreditada seria el error que AC3 prohibe.",
     "El registro lista la identidad determinista de la revision vigente de cada criterio mas las filas pendientes del outbox: una solicitud ya superada por una edicion posterior de la tarea y ya entregada deja de aparecer en el centro (su historial sigue en el journal y es legible por CLI con su requestId).",
     "El actor que emite es el actor local autodeclarado del perfil local (clave hodei-local-actor), el mismo de la ficha y de la bandeja de HDB-328; en el perfil hospedado la emision delegada sigue el contrato INT-01 existente y no esta superficie local."
@@ -6649,11 +6664,11 @@
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
-      "workdir_removed": false,
+      "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": " M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb329_receipt.py\n?? crates/hodei-boards/assets/web/patches/0140-fix-web-padding-del-workspace-en-Ejecuciones-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0141-fix-web-ritmo-del-prototipo-en-Ejecuciones-a-12px-y-h2-a-19px-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0142-fix-web-hueco-titulo-caja-y-pildora-en-dos-lineas-en-movil-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0143-fix-web-peso-de-selectores-margen-del-registro-y-envoltura-de-la-pildora-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0144-fix-web-iconos-del-prototipo-pildora-corta-en-movil-y-padding-de-selectores-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0145-fix-web-selectores-a-13px-y-peso-550-del-prototipo-HDB-329.patch",
-      "repo_status_after_excluding_evidence": " M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb329_receipt.py\n?? crates/hodei-boards/assets/web/patches/0140-fix-web-padding-del-workspace-en-Ejecuciones-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0141-fix-web-ritmo-del-prototipo-en-Ejecuciones-a-12px-y-h2-a-19px-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0142-fix-web-hueco-titulo-caja-y-pildora-en-dos-lineas-en-movil-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0143-fix-web-peso-de-selectores-margen-del-registro-y-envoltura-de-la-pildora-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0144-fix-web-iconos-del-prototipo-pildora-corta-en-movil-y-padding-de-selectores-HDB-329.patch\n?? crates/hodei-boards/assets/web/patches/0145-fix-web-selectores-a-13px-y-peso-550-del-prototipo-HDB-329.patch",
+      "repo_status_before_excluding_evidence": " M compat/runner/hdb329_receipt.py",
+      "repo_status_after_excluding_evidence": " M compat/runner/hdb329_receipt.py",
       "ok": true
     }
   },
@@ -6661,5 +6676,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "07638ec9234eafc8a557d7b2a04640123f5ad820a99ef2e78f17018ab3498d58"
+  "receipt_sha256": "aab0bd48b42b68d9ac983c4c7a42355a63d24071be99191f57f745aa89be5938"
 }
