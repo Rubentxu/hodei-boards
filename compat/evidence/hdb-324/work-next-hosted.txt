@@ -1,0 +1,8 @@
+HDB-324 correccion goldfish (2): focal hosted de GET /api/work/next
+Comando: cargo test -j2 --locked --offline -p hodei-boards --test hosted_claims work_next_hosted -- --nocapture
+HEAD al ejecutar: 2ae2378a953a93cab3e338ce80dbe9365d781822
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.37s
+running 1 test
+test authority::work_next_hosted_principal_rules_over_actor_param ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.43s
