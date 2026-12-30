@@ -1,8 +1,14 @@
 # Kit desconectado y espejo offline (HDB-306, KUBE-31)
 
 El kit desconectado es un directorio (y su tarball opcional) que
-viaja sin red a un entorno aislado y se reimporta allí
-verificando firmas y digests antes de instalar. Lo genera
+viaja a un entorno aislado y se reimporta allí verificando
+firmas y digests antes de instalar. Alcance honesto del «sin
+red» (dictamen goldfish de HDB-306): la única garantía de
+kernel es correr la verificación completa dentro de un
+contenedor `--network=none`; en el anfitrión, la reimportación
+y la instalación usan destinos loopback/ficheros locales (con
+proxy muerto ambiental si se desea), sin namespace de red
+propio salvo que el operador lo imponga. Lo genera
 [`build_kit.py`](build_kit.py) y lo verifica
 [`verify_kit.py`](verify_kit.py) —ambos viajan dentro del kit—;
 [`catalog/`](catalog/eligibility.md) guarda la evaluación de
@@ -20,8 +26,8 @@ de esta entrega vive en
 | `sdk/` | Tarball npm del SDK (HDB-284), empaquetado por su carril real, nunca publicado aquí |
 | `charts/` | El mismo chart en tarball `helm package` (respaldo si el registro de destino no acepta OCI) |
 | `descriptors/` | JSON del manifiesto de registro de cada pieza OCI (bytes exactos por digest) |
-| `provenance/` + `sbom/` | Procedencia firmada y SBOM por pieza (carril HDB-291: puerta `cargo audit` estricta + SBOM SPDX-2.3 desde `cargo metadata`; `syft` no estaba en el host de evidencia, así que el SBOM del kit es ese carril acreditado, declarado en el manifiesto) |
-| `sbom.spdx.json` | SBOM del kit (el de la pieza CLI, enlazado por digest en manifiesto y catálogo) |
+| `provenance/` + `sbom/` | Procedencia firmada y SBOM por pieza (carril HDB-291: puerta `cargo audit` estricta + SBOM desde `cargo metadata`; `syft` no estaba en el host de evidencia, así que el SBOM del kit es ese carril acreditado, declarado en el manifiesto). El verificador comprueba un **subconjunto SPDX-2.3** (digest contra el manifiesto, JSON parseable, `spdxVersion` SPDX-2.3 y lista de paquetes no vacía), no una validación plena del SBOM |
+| `sbom.spdx.json` | SBOM del kit (el de la pieza CLI, enlazado por digest en manifiesto y catálogo); en la corrida de evidencia: 245 entradas (244 dependencias + el artefacto binario) |
 | `texts/` | Guías del operador a rutas relativas del repo (`deploy/oci/`, `deploy/promotion/`, esta guía, `docs/`, `packaging/`, licencias) |
 | `trust-root.pub` / `trust-root.json` | Clave pública del kit y su huella fijada (pin + emisor) |
 | `catalog-metadata.json` | Perfiles, soporte y versión verificable: digest de cada artefacto y versión exacta, contrastados contra el manifiesto firmado |
@@ -69,17 +75,28 @@ no puede emitir más kits). Para un kit de operador se pasa
 `--signing-key <clave fuera del repo> --issuer <identidad>`; la
 clave nunca entra en el repo ni en el kit.
 
-## Crear el espejo offline (lado aislado, sin red)
+## Crear el espejo offline (lado aislado)
 
 En el entorno destino, con el kit ya copiado (USB, disco,
-artefacto interno):
+artefacto interno). La verificación del paso 1 es la parte con
+garantía de kernel si se corre en un contenedor
+`--network=none` (el kit por stdin o montado, más el binario
+`cosign`); los pasos 2–5 del anfitrión hablan solo con el
+registro loopback del paso 2 y con ficheros locales — sin
+namespace de red propio salvo que el operador lo imponga antes
+de ejecutarlos:
 
 ```sh
 # 1. Verificar el kit antes de tocar nada (digests, firmas
 #    cosign offline contra la clave pública del kit, layout OCI,
-#    SBOM y catálogo). Con proxy muerto no cambia nada: no usa red.
+#    SBOM y catálogo). La huella del kit debe venir anclada
+#    fuera del propio kit (recibo de entrega / canal out-of-band):
+#    sin --expected-fingerprint solo se comprueba consistencia
+#    interna, no confianza (una raíz sustituida por completo —
+#    par de claves, pin y manifiesto re-firmados — la supera).
 http_proxy=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
-  python3 verify_kit.py --kit hodei-boards-kit
+  python3 verify_kit.py --kit hodei-boards-kit \
+  --expected-fingerprint <huella-sha256-del-recibo>
 #    Esperado: HDB306-KIT-PASS … Un byte alterado, una pieza
 #    ausente o una firma de otra clave ⇒ HDB306-KIT-FAIL con reason=…
 
@@ -139,8 +156,10 @@ helm install boards oci://127.0.0.1:5000/charts/hodei-boards \
 | Un byte cambiado en un tarball/fichero | `digest-mismatch` |
 | Pieza borrada del kit | `piece-missing` |
 | `kit-manifest.json` editado (o bundle de otra clave) | `signature-invalid` |
-| Clave pública sustituida por otra | `root-fingerprint-mismatch` |
-| Digest alterado en `catalog-metadata.json` | `catalog-digest-mismatch` |
+| Clave pública sustituida por otra (pin interno intacto) | `root-fingerprint-mismatch` |
+| Raíz sustituida por completo (par/clave/pin/manifiesto regenerados) | pasa la consistencia interna; solo la rechaza `--expected-fingerprint` → `external-fingerprint-mismatch` |
+| Digest alterado en `catalog-metadata.json` sobre el kit firmado | `digest-mismatch` (el paso de ficheros va antes que el de catálogo) |
+| Digest de catálogo erróneo con el manifiesto re-firmado sobre ese catálogo (forma «bug del exportador») | `catalog-digest-mismatch` (solo cubierto por test unitario: exige re-firmar) |
 | Fichero añadido que el manifiesto no lista | `unlisted-file` |
 | Referencia `:latest` introducida en manifiesto/catálogo | `latest-reference` |
 

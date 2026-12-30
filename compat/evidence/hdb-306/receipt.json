@@ -213,6 +213,13 @@
     "podman rmi -f 127.0.0.1:57659/hodei-boards/maintenance:hdb306",
     "podman ps -a --filter name=hdb306 --format {{.Names}}"
   ],
+  "correccionTrasDictamenGoldfish": {
+    "alcanceSinRed": "La garantia de kernel es solo el contenedor --network=none (verify_kit_network_none_container) y cubre la VERIFICACION completa del kit (9 checks del verificador). La fase de anfitrion (reimportacion e instalacion) fue destinos loopback/ficheros + proxy muerto, SIN namespace de red: unshare -n denegado por el sandbox (rc=1 registrado en phases.offlineMethod) y kind_create corre antes de las sondas offline. No se afirma \u00abreimportada sin red\u00bb a secas para el anfitrion.",
+    "anclaExterna": "verify_kit.py gana --expected-fingerprint (huella aportada por el operador/recibo, comparada antes que el pin interno); sin ella solo hay consistencia interna, no confianza. Ejercicios contra la copia conservada del kit y tests offline en el README de evidencia (seccion de correccion).",
+    "catalogoAlterado": "Sobre el kit firmado, un digest de catalogo alterado da digest-mismatch (paso de ficheros primero); catalog-digest-mismatch exige manifiesto re-firmado y solo lo cubre el test unitario.",
+    "dictamen": "APTO CON SALVEDADES; correccion sin re-corrida kind: no se regenera el kit ni cambian los digests de esta corrida (checks y digests intactos).",
+    "sbom": "245 entradas (244 dependencias + artefacto binario); el verificador comprueba un subconjunto SPDX-2.3 (digest, JSON, spdxVersion, paquetes no vacios), no un SBOM plenamente validado."
+  },
   "host": {
     "binarySha256": "4fc5028a1df697dd71db040a02214abae36cd6d20c1873721dade2c6832914b9",
     "buildReceiptSha256": "b4e033f8841459ed845ac9c42b96477c4fb85126e303c0cad41d1fde50288473",
