@@ -1,4 +1,7 @@
-    Blocking waiting for file lock on build directory
+   Compiling hodei-boards-core v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-312/crates/hodei-boards-core)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-312/crates/hodei-boards)
+   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-312/crates/hodei-boards-store)
+   Compiling hodei-boards-backlog v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-312/crates/hodei-boards-backlog)
 warning: unnecessary parentheses around pattern
    --> crates/hodei-boards-backlog/src/extension/planning_patch.rs:630:13
     |
@@ -91,7 +94,6 @@ warning: field `start` is never read
    = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
 
 warning: `hodei-boards-backlog` (lib) generated 8 warnings (run `cargo fix --lib -p hodei-boards-backlog` to apply 4 suggestions)
-   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-312/crates/hodei-boards)
 warning: unused imports: `format_decision_plain_text` and `render_decision_view_json`
   --> crates/hodei-boards/src/cli.rs:37:5
    |
@@ -165,41 +167,41 @@ warning: variable does not need to be mutable
      = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
 warning: variable does not need to be mutable
-    --> crates/hodei-boards/src/cli.rs:9345:13
+    --> crates/hodei-boards/src/cli.rs:9346:13
      |
-9345 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+9346 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
      |             ----^^^^
      |             |
      |             help: remove this `mut`
 
 warning: variable does not need to be mutable
-    --> crates/hodei-boards/src/cli.rs:9863:13
+    --> crates/hodei-boards/src/cli.rs:9869:13
      |
-9863 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+9869 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
      |             ----^^^^
      |             |
      |             help: remove this `mut`
 
 warning: variable does not need to be mutable
-     --> crates/hodei-boards/src/cli.rs:10154:17
+     --> crates/hodei-boards/src/cli.rs:10161:17
       |
-10154 |             let mut assign_slot = |slot: &mut Option<Option<String>>,
+10161 |             let mut assign_slot = |slot: &mut Option<Option<String>>,
       |                 ----^^^^^^^^^^^
       |                 |
       |                 help: remove this `mut`
 
 warning: variable does not need to be mutable
-     --> crates/hodei-boards/src/cli.rs:10273:13
+     --> crates/hodei-boards/src/cli.rs:10280:13
       |
-10273 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
+10280 |         let mut take = |label: &str, index: &mut usize| -> Result<String, String> {
       |             ----^^^^
       |             |
       |             help: remove this `mut`
 
 warning: variable does not need to be mutable
-     --> crates/hodei-boards/src/cli.rs:11521:13
+     --> crates/hodei-boards/src/cli.rs:11529:13
       |
-11521 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
+11529 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
       |             ----^^^^
       |             |
       |             help: remove this `mut`
@@ -309,7 +311,7 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 59s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 04s
      Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 9 tests
@@ -323,5 +325,25 @@ test pilot_list_and_edit_persist_across_adapters ... ok
 test coordination_reserve_read_release_persists_across_adapters ... ok
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+     Running tests/work_experience.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/work_experience-ecba1519575f5165)
+
+running 14 tests
+test confirmed_batch_touches_only_visible_confirmed_tasks_and_keeps_partial_rejections ... ok
+test my_work_agent_execution_is_reference_never_role ... ok
+test automatic_board_sort_rejects_manual_reorder_without_modifying_tasks ... ok
+test panels_without_full_coverage_keep_unknown_sections_verbatim ... ok
+test saved_views_are_isolated_and_reopenable_per_actor ... ok
+test my_work_cli_distinguishes_assignee_and_claim_holder ... ok
+test visible_sources_hosted_hides_unreadable_source ... ok
+test scope_switch_over_api_purges_derived_views_without_leaking ... ok
+test saved_query_saved_in_other_scope_returns_no_items_here ... ok
+test saved_view_matches_cli_search_ids_and_order ... ok
+test panels_embed_same_capsule_and_semantic_sections_as_agents ... ok
+test shell_cli_reports_scope_saved_queries_and_source_sync ... ok
+test deep_link_from_other_scope_answers_like_missing_task ... ok
+test hosted_work_surfaces_follow_visibility_without_oracle ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
 

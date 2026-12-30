@@ -38,10 +38,20 @@ la revisión independiente decide sobre las excepciones.
 
 ## Superficie entregada
 
-Parches `0042` (cajones) y `0043` (paddings móviles y foco) sobre la
-serie `0001..0041`, bundle reconstruido con `all_match: true`
-(43 parches; `capability_traversal` 9/9, salida persistida en
-`capability-traversal.txt`):
+Parches `0042` (cajones), `0043` (paddings móviles y foco) y `0044`
+(sin asignar real y vistas por actor en servidor) sobre la serie
+`0001..0041`, bundle reconstruido con `all_match: true`
+(44 parches; focales persistidos en `capability-traversal.txt` y
+`rust-focals.txt`: core experience 16/16 con el test nuevo de
+distinción sin responsable/sin iteración, `work_experience` 14/14 y
+`capability_traversal` 9/9):
+
+- Rust (`fix(work)`): `WorkFilter.without_assignee_only` ejecutado
+  en `matches`, parseado en la API (`withoutAssigneeOnly`) y en la
+  CLI (`work saved-queries save --without-assignee`, con rechazo de
+  la combinación con `--assignee`); `GET /work/saved-queries`
+  acepta `?actor=` con comparación normalizada (sin parámetro
+  devuelve la lista completa, como antes).
 
 - `StudioFilterDrawer.tsx`: cajón «Organizar tareas» con borrador
   (Texto, Responsable, Hito, Agrupar tablero, Orden) que llega a la
@@ -88,17 +98,25 @@ Bordes DOM: Δ máx 0,0 px en los 9 casos (tolerancia 4/6 px).
 Planos: Δ máx 0 en los 9 casos. Sin controles ausentes ni recortados
 en las regiones (inventario en el recibo).
 
-Descomposición por slices (run1 = run2; resto 0 en filtros/vistas):
+Descomposición por slices con unión candidato/prototipo
+(run1 = run2; resto 0 medido en todos los casos):
 
 - `filtros` (los tres tamaños): cabecera 0, texto 0, acciones 0;
   interior de selects nativos 743 px (responsable 148, hito 197,
   agrupar 279, orden 119). REQUIERE_REVISION dentro del ≤1 %.
 - `vistas`: cabecera 0, lista 0, guardar 494 px (496 en móvil).
 - `lote`: `pestanas` 0 y `resumen` 0 en los tres tamaños;
-  `lane_heads` 867/867/375 px (en escritorio, idéntico al slice de
-  HDB-311: nombres de estado configurados en Rust) y `cards`
-  10556/8598/1023 px (en móvil, 1023 px = slice de pills de
-  dependencia de HDB-311). Ver excepción 2.
+  `lane_heads` 867/867/375, `hod101_hod102_cards` 1023 en los tres
+  tamaños (en escritorio, idénticos a HDB-311: nombres de estado
+  configurados y pills de dependencia ausentes por semilla);
+  `hod104_zone` 1705/1605/0 (altura candidata −1,66 px, dy 0),
+  `hod105_card` 3980/3783/0, `hod106_card` 4447/2799/0,
+  `other_cards` 113/0/0 y `gaps_entre_tarjetas` 0 en los tres
+  tamaños; resto 0 medido por columnas (left/middle/right). Δ exactos
+  frente a HDB-311 según dictamen (unión): HOD-104 +738/+638,
+  HOD-105 +1208/+1058, HOD-106 +1167/+379, resto previo +599/+612
+  a 1440/1280. Causa medida: banda perimetral del borde marcado
+  sobre las tarjetas desplazadas −1,7 px (ver excepción 2).
 
 El mismo rasterizador (kit contra prototipo local en este Chromium)
 mide 816 px constantes dentro del cajón en todos los tamaños: es
@@ -107,41 +125,59 @@ contra kit: resto 0 y bordes 0,0).
 
 ## Recorridos (reales, con relectura CLI tras cada escritura)
 
-Los siete en PASS, con la salida CLI/API persistida en el recibo:
+Los nueve en PASS, con la salida CLI/API persistida en el recibo:
 
 1. `filtros_borrador_y_cotejo`: el borrador no toca el tablero hasta
    «Aplicar»; las IDs visibles tras aplicar responsable cotejan con
    `task list --json --assignee Ilargia --sort id`
-   (HOD-101/105/108); el filtro de texto «expediente» coincide
-   exactamente con `task list --search expediente`
+   (HOD-101/105/108); el filtro de texto «expediente» iguala en IDs
+   y orden exactos a `task list --search expediente`
    (HOD-101/102/106); «Limpiar» restablece campos y selección.
 2. `vistas_guardar_reabrir_cotejo` (AC2): se guarda «R9-05 Ilargia»
    (`r9-05-ilargia`, owner Ilargia); la ejecución por API, por CLI
    (`work saved-queries execute`) y por `task list` coinciden en
    IDs y orden por id, y el tablero reabierto muestra ese conjunto
-   con `scopeMatches=true`.
+   en el orden exacto previo al guardado (`scopeMatches=true`).
 3. `vistas_por_actor`: con el actor Ane la vista de Ilargia no
    aparece; al volver a Ilargia, sí.
-4. `lote_oculta_parte_visible` (AC2/AC3): seleccionadas las 3 de
+4. `sin_asignar_cotejo`: «Sin asignar» se guarda como
+   `withoutAssigneeOnly=true` (sin `assignee` ni
+   `unassignedIterationOnly` en el filtro conservado); API = CLI
+   (`work saved-queries execute`) = `task list --unassigned` =
+   tablero (HOD-116, orden exacto al reabrir), y la consulta
+   «sin iteración» devuelve un conjunto distinto y superconjunto
+   (11 tareas).
+5. `slug_colision`: guardar dos veces «Colision R9-05» desde la UI
+   produce `colision-r9-05` y `colision-r9-05-2` (sufijo contra el
+   registro global); un POST directo con el mismo id como Ane
+   reemplaza la entrada (owner Ane): la regla real del POST HTTP
+   queda ejercitada y registrada.
+6. `lote_oculta_parte_visible` (AC2/AC3): seleccionadas las 3 de
    Ilargia, el texto «destino» oculta 2; el lote confirma
    `HOD-101 · En curso`, mueve solo esa (CLI: estado En curso) y
-   las ocultas quedan intactas (CLI antes/después) con la selección
+   las ocultas quedan intactas con título, estado y revisión
+   idénticos antes/después (persistidos), con la selección
    conservada (`Acciones · 2`).
-5. `lote_rechazo_parcial_reintento` (AC3): tres tareas nuevas; una
+7. `lote_rechazo_parcial_reintento` (AC3): tres tareas nuevas; una
    edición CLI entre la confirmación y la ejecución deja obsoleta
    su revisión. Resultado: 2 aplicadas, 1 rechazada con el motivo
    del servidor (`Task … has changed…`), selección conservada
-   (`Acciones · 1`) y «Reintentar solo fallidas» completa solo esa:
+   (`Acciones · 1` persistido con el resumen y el estado de la
+   fallida) y «Reintentar solo fallidas» completa solo esa:
    las revisiones de las ya aplicadas no cambian al reintentar
    (verificado por API) y por CLI las tres quedan con Mikel.
-6. `lote_archivar_visibles`: archiva las 2 visibles y no toca la
+8. `lote_archivar_visibles`: archiva las 2 visibles y no toca la
    oculta seleccionada (CLI: `archived=true/false` y estado igual).
-7. `fallback_clasico`: sin la preferencia Studio no hay topbar ni
+9. `fallback_clasico`: sin la preferencia Studio no hay topbar ni
    cajón de organización; el panel clásico en línea sigue operativo.
 
 Negativos API directos: `PUT` con `expectedRevision` obsoleta →
 409 `TASK_CHANGED` sin mutación (CLI); guardar una consulta sin
-actor → 400; la vista del recorrido aparece en el listado.
+actor → 400; la vista del recorrido aparece en el listado;
+`GET saved-queries?actor=Ilargia` devuelve solo owners de Ilargia
+(4) mientras sin parámetro aparecen también los de Ane: el cajon
+filtra en servidor por `?actor=`, sin vender aislamiento total
+(ejecutar por id no comprueba propiedad; ver excepción 5).
 
 Este arnés **no usa MCP**: cada campo afirmado se leyó de la CLI
 (`task view/list --json`, `work saved-queries execute --json`) o de
@@ -155,29 +191,43 @@ parciales de otra superficie.
    heredado. Sin esta delimitación, el veredicto mediría trabajo de
    otras tareas.
 2. **«Lote» en escritorio heredado (causa: dato)**: 1,198 %/1,460 %
-   con `pestanas`/`resumen` a 0. El exceso es `lane_heads` (nombres
-   configurados, slice idéntico a HDB-311) y `cards` (pills de
-   dependencia entre proyectos ausentes por semilla NOT_IMPORTED;
-   pill «Revisión» ausente en HOD-104 por alcance R9-20 y candado
-   de claim sin cablear HDB-336, con cascada a HOD-105/HOD-106; id
-   punteado HOD-104.1). Se hereda la excepción de HDB-311.
+   con `pestanas`/`resumen` a 0 y resto 0 medido por columnas. Δ
+   exactos frente a HDB-311 (dictamen, unión): HOD-104 +738/+638,
+   HOD-105 +1208/+1058, HOD-106 +1167/+379, resto previo +599/+612
+   a 1440/1280; `lane_heads` y tarjetas HOD-101/HOD-102 sí son
+   idénticos a HDB-311 en escritorio (en móvil el rect difiere por
+   ser otra pantalla del prototipo). Causa medida: en HDB-311 la
+   banda perimetral de HOD-104/105/106 mide 0 px y en «lote»
+   +721/+777/+777 px a 1440 (interior solo +17/+75/+42), porque las
+   tarjetas van desplazadas −1,7 px en ambos estados (déficit de
+   altura de HOD-104 por pill «Revisión» R9-20 y candado HDB-336) y
+   el borde marcado duplica la diferencia en el perímetro; con la
+   unión actual esos píxeles caen en `hod105_card`/`hod106_card` y
+   `gaps_entre_tarjetas` mide 0. Pills de dependencia entre
+   proyectos ausentes por semilla NOT_IMPORTED e id punteado
+   HOD-104.1 completan el exceso. Se hereda la excepción de
+   HDB-311.
 3. **Agrupar/Orden acotados**: «Proyecto» (R9-06) y «Responsable»
    (sin motor) y el orden por prioridad/vencimiento quedan como
    opciones deshabilitadas nombradas sobre el orden manual del
    servidor. Controles presentes pero inertes por ausencia de la
    operación en la autoridad Rust; no simulan efecto.
-4. **Vistas**: solo viajan las dimensiones de `WorkFilter` (estados,
-   responsable, una etiqueta, hito, texto, sin asignar). Sin campo
-   en Rust quedan fuera varias etiquetas, tipo, proyecto,
-   prioridad, estados excluidos, listas para empezar, preguntas,
-   «sin hito» y la presentación (disposición/agrupación/orden); el
-   cajón lo anuncia cuando están activas.
+4. **Vistas**: «Sin asignar» viaja como `withoutAssigneeOnly`
+   ejecutado en Rust (corrección del mapeo anterior a sin
+   iteración). Sin campo quedan fuera varias etiquetas, tipo,
+   proyecto, prioridad, estados excluidos, listas para empezar,
+   preguntas, «sin hito», la condición de iteración al reabrir en
+   el tablero (se anuncia y no se acopla al responsable) y la
+   presentación; el cajón lo anuncia cuando están activas.
 5. **Residual de selects**: 743 px en «filtros» y 494 px en
    «guardar» de «vistas» (presentación nativa), dentro de
    REQUIERE_REVISION.
-6. **IDs de vista**: la UI deriva un slug único del nombre porque
-   el POST del servidor reemplaza por id sin distinguir actor; el
-   listado por actor es del cliente, como en el prototipo.
+6. **IDs y actor**: el POST HTTP reemplaza por id entre actores
+   (ejercitado por API directa), por lo que la UI sufija slugs
+   contra el registro global. El listado del cajón lo filtra el
+   servidor con `?actor=`; sin parámetro el endpoint devuelve
+   todos los actores (Mi trabajo) y ejecutar por id no comprueba
+   propiedad: no se afirma aislamiento total de servidor.
 
 ## NOT_RUN y riesgos
 
@@ -198,10 +248,13 @@ cargo build --release --target x86_64-unknown-linux-gnu -j2 -p hodei-boards
 python3 compat/runner/hdb312_receipt.py --kit /tmp/muse-r9-PeScm1
 python3 compat/runner/hdb312_receipt.py --verify compat/evidence/hdb-312/receipt.json --kit /tmp/muse-r9-PeScm1
 python3 compat/runner/hdb312_receipt.py --self-test
-cargo test -p hodei-boards --test capability_traversal -j2
+cargo test -p hodei-boards-core --lib -j2 experience
+cargo test -p hodei-boards --test work_experience --test capability_traversal -j2
 ```
 
-El focal de traversal pasó 9/9 con 43 parches (salida completa en
-`capability-traversal.txt`). Las capturas candidatas
+Los focales pasaron: core experience 16/16 (con
+`without_assignee_only_is_distinct_from_iteration_only`),
+`work_experience` 14/14 y traversal 9/9 con 44 parches (salidas en
+`capability-traversal.txt` y `rust-focals.txt`). Las capturas candidatas
 `filtros|vistas|lote-{1440,1280,390}.png`, el manifiesto de
 referencias y el recibo con digest están en esta carpeta.

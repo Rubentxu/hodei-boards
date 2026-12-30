@@ -1,0 +1,43 @@
+Focales Rust de la correccion HDB-312 (SIN ASIGNAR + actor + bundle 44).
+Comandos (CARGO_BUILD_JOBS=2, -j2):
+  cargo test -p hodei-boards-core --lib -j2 experience
+  cargo test -p hodei-boards --test work_experience --test capability_traversal -j2
+
+== core experience ==
+test experience::tests::deep_link_authorizes_at_open_without_oracle ... ok
+test experience::tests::focus_list_keyboard_journey_and_bulk_marks ... ok
+test experience::tests::my_work_distinguishes_assignee_claim_holder_and_agent_execution ... ok
+test experience::tests::parallel_git_and_boards_states_are_independent ... ok
+test experience::tests::parallel_detail_stays_pinned_to_the_authorized_destination ... ok
+test experience::tests::parallel_homonym_tenants_announce_distinct_destinations ... ok
+test experience::tests::parallel_lane_drops_tasks_from_a_foreign_scope ... ok
+test experience::tests::parallel_homonym_deep_links_carry_lane_and_old_links_still_parse ... ok
+test experience::tests::saved_query_execution_needs_scope_and_authorized_slice ... ok
+test experience::tests::parallel_refresh_replaces_only_the_affected_lane ... ok
+test experience::tests::unknown_claims_declare_unknown_and_still_include_assignee ... ok
+test experience::tests::shell_scope_switch_purges_caches_and_focus ... ok
+test experience::tests::without_assignee_only_is_distinct_from_iteration_only ... ok
+test experience::tests::tenant_switch_purges_derived_state_but_focus_survives_refresh_within_scope ... ok
+test experience::tests::shell_cache_rejects_oversized_entry_and_evicts_lru ... ok
+test experience::tests::shell_cache_stays_bounded_under_massive_inserts ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 190 filtered out; finished in 0.02s
+
+== work_experience (integracion) ==
+test my_work_agent_execution_is_reference_never_role ... ok
+test automatic_board_sort_rejects_manual_reorder_without_modifying_tasks ... ok
+test panels_without_full_coverage_keep_unknown_sections_verbatim ... ok
+test saved_views_are_isolated_and_reopenable_per_actor ... ok
+test my_work_cli_distinguishes_assignee_and_claim_holder ... ok
+test visible_sources_hosted_hides_unreadable_source ... ok
+test scope_switch_over_api_purges_derived_views_without_leaking ... ok
+test saved_query_saved_in_other_scope_returns_no_items_here ... ok
+test saved_view_matches_cli_search_ids_and_order ... ok
+test panels_embed_same_capsule_and_semantic_sections_as_agents ... ok
+test shell_cli_reports_scope_saved_queries_and_source_sync ... ok
+test deep_link_from_other_scope_answers_like_missing_task ... ok
+test hosted_work_surfaces_follow_visibility_without_oracle ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.86s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+Nota: capability_traversal (9/9, 44 parches en manifest) comparte log con work_experience en capability-traversal.txt.
