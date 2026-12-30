@@ -95,7 +95,6 @@ CHART_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 REPO_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._/-]*$")
 TOKEN_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
 NODEPORT_ALLOW_ANNOTATION = "hodei-boards/promotion-allow-nodeport"
-NODEPORT_REASON_ANNOTATION = "hodei-boards/promotion-allow-nodeport-reason"
 # Exact platform bootstrap tuples observed in fresh kind/kubeadm
 # clusters: name -> (roleRef kind, roleRef name, exact subjects).
 # A live ClusterRoleBinding is exempt from the Group/User privileged
@@ -284,14 +283,13 @@ def fetch_chart_digest_from_registry(manifest_url):
     ``Docker-Content-Digest`` header it must agree with the body
     digest, so a fake registry cannot assert the expected digest
     in a header while serving different bytes. The digest never
-    comes from a caller variable. A registry that refuses GET
-    (405) falls back to the header alone -- that residual trust in
-    the registry URL is a declared limit (see README), not hidden.
+    comes from a caller variable. GET is mandatory: a registry
+    that refuses GET (405) or serves an empty body fails closed
+    (input error) -- there is no header-only fallback.
     """
     import hashlib
     headers = {"Accept": "application/vnd.oci.image.manifest.v1+json, "
                          "application/vnd.docker.distribution.manifest.v2+json"}
-    # Preferred: GET + body digest (header, if present, must match).
     try:
         request = urllib.request.Request(manifest_url, method="GET",
                                          headers=headers)
@@ -301,40 +299,24 @@ def fetch_chart_digest_from_registry(manifest_url):
                       or response.headers.get("docker-content-digest")
                       or "").strip()
     except urllib.error.HTTPError as exc:
-        if exc.code != 405:
-            raise InputError(
-                f"chart manifest registry read failed for {manifest_url}: "
-                f"HTTP {exc.code}") from exc
-        body, header = b"", ""
+        raise InputError(
+            f"chart manifest registry read failed for {manifest_url}: "
+            f"HTTP {exc.code}") from exc
     except (urllib.error.URLError, OSError) as exc:
         raise InputError(
             f"chart manifest registry read failed for {manifest_url}: "
             f"{exc}") from exc
-    if body:
-        body_digest = "sha256:" + hashlib.sha256(body).hexdigest()
-        if header and header != body_digest:
-            raise InputError(
-                f"registry response for {manifest_url} header digest "
-                f"{header!r} != body digest {body_digest!r}; refusing "
-                "to trust a header-only assertion")
-        return body_digest
-    # Fallback (GET refused/empty): HEAD header only.
-    request = urllib.request.Request(manifest_url, method="HEAD",
-                                     headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            digest = (response.headers.get("Docker-Content-Digest")
-                      or response.headers.get("docker-content-digest")
-                      or "").strip()
-    except (urllib.error.URLError, OSError, urllib.error.HTTPError) as exc:
+    if not body:
         raise InputError(
-            f"chart manifest registry read failed for {manifest_url}: "
-            f"{exc}") from exc
-    if not DIGEST_RE.match(digest):
+            f"registry response for {manifest_url} has an empty "
+            "manifest body; refusing a header-only digest assertion")
+    body_digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    if header and header != body_digest:
         raise InputError(
-            f"registry response for {manifest_url} carries no valid "
-            f"Docker-Content-Digest header (got {digest!r})")
-    return digest
+            f"registry response for {manifest_url} header digest "
+            f"{header!r} != body digest {body_digest!r}; refusing "
+            "to trust a header-only assertion")
+    return body_digest
 
 
 def all_container_entries(pod_spec_obj):
@@ -376,6 +358,11 @@ def volume_claim_map(pod_spec_obj):
     return out
 
 
+def _seccomp_tuple(sc_owner):
+    profile = sc_owner.get("seccompProfile") or {}
+    return (profile.get("type"), profile.get("localhostRef"))
+
+
 def container_security_tuple(container):
     """Privilege-relevant securityContext fields of one container."""
     sc = container.get("securityContext") or {}
@@ -384,7 +371,16 @@ def container_security_tuple(container):
             sc.get("runAsNonRoot"), sc.get("allowPrivilegeEscalation"),
             tuple(sorted(caps.get("add") or [])),
             tuple(sorted(caps.get("drop") or [])),
-            sc.get("readOnlyRootFilesystem"))
+            sc.get("readOnlyRootFilesystem"),
+            _seccomp_tuple(sc))
+
+
+def pod_security_tuple(pod_spec_obj):
+    """Pod-level securityContext fields crossed live vs rendered."""
+    sc = pod_spec_obj.get("securityContext") or {}
+    return (sc.get("runAsUser"), sc.get("runAsGroup"),
+            sc.get("runAsNonRoot"), sc.get("fsGroup"),
+            _seccomp_tuple(sc))
 
 
 def container_env_tuples(container):
@@ -410,13 +406,22 @@ def container_env_tuples(container):
 def _live_drift(rendered_pod_spec, live_pod_spec):
     """First live-vs-render drift in security posture fields.
 
-    Crosses, per container/init/ephemeral by name: the set of
-    containers, privilege-relevant securityContext fields, env and
-    envFrom references; plus pod-level imagePullSecrets. Returns
-    (code, detail) or ("", "") when clean. A clean render deployed
-    with privileged=true, a secret envFrom, or extra pull secrets
-    live must deny here even though the render itself is clean.
+    Crosses pod-level securityContext (runAsUser/runAsGroup/
+    runAsNonRoot/fsGroup/seccompProfile), per container/init/
+    ephemeral by name: the set of containers, privilege-relevant
+    securityContext fields incl. per-container seccompProfile, env
+    and envFrom references; plus pod-level imagePullSecrets.
+    Returns (code, detail) or ("", "") when clean. A clean render
+    deployed with privileged=true, a secret envFrom, pod
+    runAsUser=0 or seccomp Unconfined live must deny here even
+    though the render itself is clean.
     """
+    if pod_security_tuple(live_pod_spec) != \
+            pod_security_tuple(rendered_pod_spec):
+        return ("deployment-live-pod-security-context-mismatch",
+                f"live pod securityContext "
+                f"{pod_security_tuple(live_pod_spec)} != rendered "
+                f"{pod_security_tuple(rendered_pod_spec)}")
     for list_key in ("containers", "initContainers",
                      "ephemeralContainers"):
         rendered_map = {c.get("name"): c
@@ -1568,11 +1573,17 @@ def build_parser():
                             "from --chart-manifest-url instead)")
     check.add_argument("--chart-manifest-url",
                        help="OCI registry manifest URL; the gate "
-                            "derives the observed chart digest from "
-                            "its Docker-Content-Digest header")
+                            "GETs the manifest and derives the "
+                            "observed chart digest from its BODY "
+                            "(SHA-256 of served bytes; the "
+                            "Docker-Content-Digest header, if sent, "
+                            "must match; no header-only fallback)")
     check.add_argument("--networkpolicy-enforcement-evidence",
-                       help="JSON file with a real-traffic probe "
-                            "result ({\"result\": \"denied\"|\"allowed\"})")
+                       help="JSON file with bound-schema real-traffic "
+                            "probe evidence (namespace, context, "
+                            "target, port, source.outsideSelector, "
+                            "attempts, timeout, startedAt/finishedAt); "
+                            "a bare result is rejected, allowed FAILs")
     check.add_argument("--lab-mode", action="store_true",
                        help="explicit laboratory mode: expected pins "
                             "may be skipped, recorded in the verdict; "

@@ -520,6 +520,25 @@ def main():
     expect_deny("live-imagepullsecrets-drift-denies",
                 "deployment-live-imagepullsecrets-mismatch",
                 snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "securityContext"]["runAsUser"] = 0
+    expect_deny("live-pod-runasuser0-drift-denies",
+                "deployment-live-pod-security-context-mismatch",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "securityContext"]["seccompProfile"] = {"type": "Unconfined"}
+    expect_deny("live-pod-seccomp-drift-denies",
+                "deployment-live-pod-security-context-mismatch",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"][
+        "containers"][0]["securityContext"]["seccompProfile"] = {
+        "type": "Unconfined"}
+    expect_deny("live-container-seccomp-drift-denies",
+                "deployment-live-security-context-mismatch",
+                snapshot=snapshot)
     rendered = [d for d in good_rendered() if d["kind"] != "Service"]
     rendered.append({
         "apiVersion": "v1", "kind": "Service",
