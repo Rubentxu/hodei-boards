@@ -12,7 +12,10 @@ copy. Journeys accept one proposed decision and reject another
 with a recorded reason, substitute the seeded accepted decision
 and walk its provenance in both directions, then prove the
 supersession-cycle negative: closing the chain answers 400, writes
-nothing, and the panel shows the real refusal. Every mutation is
+nothing, and the panel shows the real refusal. A tenth journey
+proves the concurrent-edit negative of the HDB-326 fence: a legacy
+PUT between opening the panel and confirming answers 409 in the
+panel, writes nothing, and preserves both texts. Every mutation is
 contrasted by CLI (``decision view``), by API re-read and by page
 reload; disk diffs prove only the decided file changed.
 
@@ -807,6 +810,9 @@ NOTE_REOPEN = "Reabierta en el recorrido R9-14."
 NOTE_SUBSTITUTE = "Sustituida por la decision candidata en R9-14."
 NOTE_CHAIN = "La candidata queda sustituida por la aceptada en R9-14."
 NOTE_CYCLE = "Cierre de ciclo R9-14 que no debe confirmarse."
+TITLE_CONCURRENT = "Decision R9-14 concurrente"
+NOTE_PANEL_CONCURRENT = "Motivo del panel que debe conservarse tras el 409."
+NOTE_CONCURRENT_EDIT = "Edicion concurrente R9-14 fuera del panel."
 
 
 def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: Path,
@@ -895,6 +901,11 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
     def status_text() -> str:
         return page.locator('[data-testid="studio-adr-reader-status"]').inner_text().strip()
 
+    def focused_testid() -> str:
+        return page.evaluate(
+            "() => document.activeElement?.getAttribute('data-testid') || ''"
+        )
+
     def api_decision(dec_id: str) -> dict[str, Any]:
         return _api_json(server, f"/projects/hod/api/decisions/{dec_id}")
 
@@ -946,7 +957,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         assert set(rows) == {hod_dec1, dec_accept, dec_reject, dec_candidate}, detail
         assert chip == "HOD-ADR-1", detail
         assert detail["seed_status_text"] == "Aceptada", detail
-        assert detail["relations_title"] == "Relaciones · 1", detail
+        assert detail["relations_title"] == "Relaciones · 1 (corpus visible)", detail
         page.locator(f'[data-testid="studio-adr-decision"][data-decision-id="{dec_candidate}"]').click(timeout=10000)
         wait_title(TITLE_CANDIDATE)
         assert status_text() == "Aceptada", status_text()
@@ -977,6 +988,10 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         page.wait_for_selector('[data-testid="studio-adr-review-panel"]', timeout=10000)
         transition = page.locator('[data-testid="studio-adr-review-transition"]').inner_text().strip()
         assert transition == "Propuesta → Aceptada", transition
+        # Auto-focus asserted (HDB-326 correction): opening the panel
+        # lands focus on the note, not on the opener button.
+        focused_on_open = focused_testid()
+        assert focused_on_open == "studio-adr-review-note", focused_on_open
         confirm_review(NOTE_ACCEPT)
         page.wait_for_selector('[data-testid="studio-adr-review-panel"]', state="detached", timeout=15000)
         notice = page.locator('[data-testid="studio-adr-notice"]').inner_text().strip()
@@ -992,6 +1007,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         detail.update({
             "transition": transition, "notice": notice, "put_responses": list(put_responses),
             "changed_keys": changed, "reader_status_after_reload": status_text(),
+            "focused_on_open": focused_on_open,
         })
         assert any(pr["status"] == 200 for pr in put_responses), detail
         assert len(changed) == 1 and dec_accept in changed[0], detail
@@ -1157,6 +1173,69 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         assert status_text() == "Sustituida", status_text()
         return {"tree_identical_after_cancel": True, "changed_keys": changed, "status_kept": status_text()}
 
+    def journey_concurrente() -> dict[str, Any]:
+        # HDB-326 correction negative: open the review panel (the
+        # fence captures the served revision at open), edit the same
+        # decision concurrently through a legacy direct-API PUT,
+        # then confirm in the panel. The panel PUT must answer 409
+        # visibly, write nothing, keep the concurrent text on disk
+        # (CLI/API contrast) and keep the panel draft in the note.
+        dec_id = cli_create_decision(TITLE_CONCURRENT)
+        titles[dec_id] = TITLE_CONCURRENT
+        goto_decision(dec_id)
+        assert status_text() == "Propuesta", status_text()
+        page.locator('[data-testid="studio-adr-accept"]').click(timeout=10000)
+        page.wait_for_selector('[data-testid="studio-adr-review-panel"]', timeout=10000)
+        focused_on_open = focused_testid()
+        assert focused_on_open == "studio-adr-review-note", focused_on_open
+        page.locator('[data-testid="studio-adr-review-note"]').fill(NOTE_PANEL_CONCURRENT)
+        concurrent_req = urllib.request.Request(
+            server.address + f"/projects/hod/api/decisions/{dec_id}",
+            data=json.dumps({
+                "status": "rejected",
+                "resolutionReason": NOTE_CONCURRENT_EDIT,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="PUT",
+        )
+        try:
+            with urllib.request.urlopen(concurrent_req, timeout=20) as resp:
+                concurrent_status = resp.status
+                resp.read()
+        except urllib.error.HTTPError as exc:
+            concurrent_status = exc.code
+            exc.read()
+        assert concurrent_status == 200, concurrent_status
+        after_concurrent = _tree_snapshot_workspace(workspace_copy)
+        put_responses.clear()
+        page.locator('[data-testid="studio-adr-review-confirm"]').click(timeout=10000)
+        page.wait_for_selector('[data-testid="studio-adr-review-error"]', timeout=15000)
+        page.wait_for_timeout(700)
+        error_text = page.locator('[data-testid="studio-adr-review-error"]').inner_text().strip()
+        panel_open = page.locator('[data-testid="studio-adr-review-panel"]').count() == 1
+        note_kept = page.locator('[data-testid="studio-adr-review-note"]').input_value()
+        notice_visible = page.locator('[data-testid="studio-adr-notice"]').count() > 0
+        after_confirm = _tree_snapshot_workspace(workspace_copy)
+        changed_after_409 = _changed_keys(after_concurrent, after_confirm)
+        detail = cli_contrast(dec_id, "rejected", NOTE_CONCURRENT_EDIT)
+        detail.update({
+            "focused_on_open": focused_on_open,
+            "concurrent_put_status": concurrent_status,
+            "conflict_error_text": error_text,
+            "panel_stays_open": panel_open,
+            "panel_note_preserved": note_kept == NOTE_PANEL_CONCURRENT,
+            "panel_note_value": note_kept,
+            "false_success_notice_visible": notice_visible,
+            "put_responses": list(put_responses),
+            "changed_keys_after_409": changed_after_409,
+        })
+        assert "concurrently" in error_text.lower(), detail
+        assert panel_open and note_kept == NOTE_PANEL_CONCURRENT, detail
+        assert not notice_visible, detail
+        assert any(pr["status"] == 409 for pr in put_responses), detail
+        assert changed_after_409 == [], detail
+        return detail
+
     def journey_movil() -> dict[str, Any]:
         mctx = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US",
                                    timezone_id="Europe/Madrid", color_scheme="light")
@@ -1217,6 +1296,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
     record("sustituir_y_procedencia", journey_sustituir)
     record("ciclo_no_confirmado", journey_ciclo)
     record("cancelar_sin_escritura", journey_cancelar)
+    record("concurrente_409", journey_concurrente)
     record("movil_lectura", journey_movil)
     record("clasico_renderiza", journey_clasico)
     results["_extra_decisions"] = {
@@ -1238,6 +1318,10 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
       cycle and writes nothing (decisions directory byte-identical).
     - PUT self-supersession and PUT with an unknown replacement also
       answer 400 without writing.
+    - Revision fence (HDB-326 correction): a stale expectedRevision
+      answers 409 writing nothing; the served revision writes 200,
+      serves the new revision and contrasts by CLI decision view;
+      a legacy PUT without revision still writes (declared compat).
     """
     out: dict[str, Any] = {}
     checks: dict[str, bool] = {}
@@ -1335,35 +1419,72 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
     checks["unknown_replacement_400"] = res_unknown["http_status"] == 400
     checks["unknown_writes_nothing"] = dir_bytes() == before_unknown
 
+    # Revision fence (HDB-326 correction): reads serve `revision`;
+    # a stale PUT answers 409 writing nothing; the served fence
+    # writes 200 and serves the new revision (contrasted by CLI
+    # `decision view`); the legacy unfenced PUT still writes.
+    get_c_fence = call("GET", f"/{created['c']}", None)
+    served_revision = str((get_c_fence.get("json") or {}).get("revision") or "")
+    out["fence_get_c"] = get_c_fence
+    checks["fence_revision_served"] = len(served_revision) == 64
+
+    before_stale = dir_bytes()
+    res_stale = call("PUT", f"/{created['c']}", {
+        "resolutionReason": "Razon con cerca obsoleta R9-14.",
+        "expectedRevision": "0" * 64,
+    })
+    out["fence_stale_put"] = res_stale
+    checks["fence_stale_409"] = res_stale["http_status"] == 409
+    checks["fence_stale_writes_nothing"] = dir_bytes() == before_stale
+
+    res_fenced = call("PUT", f"/{created['c']}", {
+        "resolutionReason": "Razon cercada R9-14.",
+        "expectedRevision": served_revision,
+    })
+    out["fence_correct_put"] = res_fenced
+    checks["fence_correct_200"] = res_fenced["http_status"] == 200
+    new_revision = str((res_fenced.get("json") or {}).get("revision") or "")
+    checks["fence_serves_new_revision"] = len(new_revision) == 64 and new_revision != served_revision
+    get_c_fenced = call("GET", f"/{created['c']}", None)
+    checks["fence_get_revision_matches"] = (get_c_fenced.get("json") or {}).get("revision") == new_revision
+    cli_c_view = _cli_decision_view(binary, hod_dir, created["c"])
+    checks["fence_cli_contrast"] = _cli_field(cli_c_view, "Resolution reason:") == "Razon cercada R9-14."
+
+    res_legacy = call("PUT", f"/{created['c']}", {
+        "resolutionReason": "Razon legacy sin cerca R9-14.",
+    })
+    out["fence_legacy_put"] = res_legacy
+    checks["fence_legacy_without_revision_200"] = res_legacy["http_status"] == 200
+
     out["checks"] = checks
     return out
 
 
 EXCEPTIONS = [
     "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-14 (adr y sustituir en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
-    "Relacion con HOD-DOC-1 (dato del modelo, no presentacion): el prototipo lista la fila del documento DOC-1 porque su semilla embebida declara related:[1] sobre ADR-4; el modelo Rust de decisiones no tiene campo de relacion con documentos (solo tareas enlazadas por documentation, cadena supersededBy y origen registrado), asi que el candidato pinta Relaciones · 1 (HOD-101) frente a las 2 del prototipo. El coste vive en los slices relacion_2/relaciones_titulo y en el inventario de controles (relation_2 ausente declarado aqui).",
-    "Fecha del lector (dato, no presentacion): el prototipo pinta «v1» (contador de revisiones de su base embebida); el contrato Rust de decisiones no almacena contador ni revision SHA, asi que el candidato muestra la fecha servida (updatedDate o date) en su lugar. Los bordes de markdown_btn/edit_btn quedan fuera del alcance de ADR_EDGE_KEYS por ese desplazamiento (medidos en slices), como en HDB-322.",
+    "Relacion con HOD-DOC-1 (dato del modelo, no presentacion): el prototipo lista la fila del documento DOC-1 porque su semilla embebida declara related:[1] sobre ADR-4; el modelo Rust de decisiones no tiene campo de relacion con documentos (solo tareas enlazadas por documentation, cadena supersededBy y origen registrado), asi que el candidato pinta Relaciones · 1 (corpus visible) (HOD-101) frente a las 2 del prototipo. El coste vive en los slices relacion_2/relaciones_titulo y en el inventario de controles (relation_2 ausente declarado aqui).",
+    "Fecha del lector (dato, no presentacion): el prototipo pinta «v1» (contador de revisiones de su base embebida); el contrato Rust de decisiones no almacena contador de revisiones (la revision SHA del fichero si se sirve desde la correccion HDB-326 como cerca de escritura, pero el lector no la pinta en su lugar), asi que el candidato muestra la fecha servida (updatedDate o date) en su lugar. Los bordes de markdown_btn/edit_btn quedan fuera del alcance de ADR_EDGE_KEYS por ese desplazamiento (medidos en slices), como en HDB-322.",
     "Etiquetas de estado (presentacion): el candidato pinta las etiquetas en español (Propuesta/Aceptada/Rechazada/Sustituida) para los cuatro estados estandar y el valor configurado servido en cualquier otro caso; los valores que viajan por API/CLI son los configurados servidos por Rust (proposed/accepted/rejected/superseded o los del proyecto).",
     "Cuerpo por secciones (dato del modelo): el lector pinta las secciones servidas (Contexto, Decisión, Consecuencias y Alternativas si existe) con los mismos textos de la semilla del prototipo; el prototipo pinta su markdown libre con esos mismos encabezados. Sin seccion Alternativas en la semilla, esa fila no aparece en ninguna de las dos superficies.",
-    "Residuo numerico sobre el 1 % (medido por slices; bordes y planos cumplen en las seis filas: edge_max <=4 px escritorio / <=3 px movil, flat_max=0; el suelo del rasterizador del kit es 0 px en las seis filas, medido sin candidato en visual.same_rasterizer_kit_vs_local): adr-1280x720 se queda en 1,427 % (exceso 3213 px sobre el presupuesto; slices decision_1 2967 + relacion_1 1954 + relacion_2 1333 + cuerpo 1579: el codigo HOD-ADR-1 frente a HOD-ADR-4 y la fila DOC ausente son dato, el resto es AA de glifos en posiciones fraccionarias) y adr-390x844 en 3,22 % (cuerpo 3741 + decision_1 2265 + toolbar 1649: AA movil sobre el mismo dato). adr-1440 (0,97 %), sustituir-1440 (0,801 %), sustituir-1280 (0,948 %) y sustituir-390 (0,613 %) si cumplen el 1 % con la misma maqueta. El exceso queda descompuesto por elemento en element_slices (grupos + resto reconciliado); la revision independiente debe aceptar o rechazar esta acotacion.",
-    "Editor de decisiones (superficie de recorrido, fuera de las regiones visuales entregadas): el panel edita titulo y las cuatro secciones del modelo Rust; el prototipo edita markdown libre con split y enlazado de tareas/documentos. Se conserva la nota del prototipo (un cambio de contenido reabre propuesta, ahora por el motor Rust) y el contraste por relectura antes de dar por guardado.",
+    "Residuo numerico sobre el 1 % (medido por slices; bordes y planos cumplen en las seis filas: edge_max <=4 px escritorio / <=3 px movil, flat_max=0; el suelo del rasterizador del kit es 0 px en las seis filas, medido sin candidato en visual.same_rasterizer_kit_vs_local). El FAIL se mantiene: aun restando todo el dato declarado, ambas filas siguen sobre el 1 %, y ninguna excepcion convierte un DIFERENCIA en PASS. adr-1280x720 (1,427 %): el exceso se descompone en deriva de layout y AA, no solo en dato: decision_1 (2967 px) es sobre todo el titulo identico desplazado -3,03 px (linea de codigo 792 + titulo 2175; deriva de layout), relacion_1 (1954 px) y cuerpo (1579 px) son glifos identicos con distinto raster por origen fraccional (AA), y solo la fila DOC ausente (relacion_2, 1333 px) es dato del modelo. adr-390x844 (3,22 %; 10599 px, exceso +7.307,4 px sobre el presupuesto de 3291,6 px): relation_2 aporta 0 px (fuera del viewport) y la fecha 0 (oculta en movil); los 10599 px son cuerpo (3741 px) + decision_1 (2265 px) + toolbar (1893 px: buscador 737 + estado_select 244 + nuevo 912) con deriva sistematica de +2,0 px. adr-1440 (0,97 %), sustituir-1440 (0,801 %), sustituir-1280 (0,948 %) y sustituir-390 (0,613 %) si cumplen el 1 % con la misma maqueta [valores de la corrida previa a la correccion web 0127; la corrida de esta evidencia re-mide y manda en visual.run1]. El exceso queda descompuesto por elemento en element_slices (grupos + resto reconciliado); la revision independiente debe aceptar o rechazar esta acotacion.",
+    "Editor de decisiones (superficie de recorrido, fuera de las regiones visuales entregadas): el panel edita titulo y las cuatro secciones del modelo Rust; el prototipo edita markdown libre con split y enlazado de tareas/documentos. Se conserva la nota del prototipo (un cambio de contenido reabre propuesta, ahora por el motor Rust) y el contraste por relectura antes de dar por guardado. Desde la correccion HDB-326 el editor tambien va cercado: envia siempre la revision servida capturada al abrir y se niega fail-closed si falta (un 409 conserva los campos escritos).",
     "Titulo del panel de revision (dato de la semilla, fuera de SUSTITUIR_EDGE_KEYS): el codigo servido es HOD-ADR-1 frente al HOD-ADR-4 embebido del prototipo; el glifo 1 es mas estrecho que el 4 y el ancho del titulo difiere en 5 px medidos (dw=5, resto de bordes 0). Se mide en el slice titulo_panel; no es un defecto de presentacion.",
-    "Procedencia sin historial (dato del modelo): el prototipo guarda review[] con actor y nota por revision; Rust persiste solo resolutionReason (ultimo) y la cadena supersededBy. La pagina recorre origen registrado, sustituciones directas en ambos sentidos (el inverso se deriva del corpus visible) y muestra la razon vigente; no hay diario por actor que pintar.",
-    "Perfil hosted sin permiso (alcance exacto): el arnes de navegador es local; la negativa gated se ejerce en el router real por el focal Rust escapes::ac2_readonly_decision_review_denied_hosted_hdb326 (salida persistida en compat/evidence/hdb-326/decisions-hosted.txt): un principal con lectura y sin WriteDecision conserva el GET 200 y cada PUT de revision (aceptar, rechazar, sustituir) responde la denegacion real 403 Forbidden de la puerta de ruta WriteDecision sin tocar el store (bytes del fichero identicos antes/despues); un principal sin acceso a la decision recibe el mismo 403. La rama 404 del handler put_decision (denegacion por registro tras pasar la puerta de ruta) queda declarada y no ejercitada por este focal. Los negativos de API locales de este recibo cubren ciclo, auto-sustitucion y sustituta desconocida. No se afirma recorrido de navegador hosted.",
+    "Procedencia sin historial (dato del modelo): el prototipo guarda review[] con actor y nota por revision; Rust persiste solo resolutionReason (ultimo) y la cadena supersededBy. La pagina recorre origen registrado, sustituciones directas en ambos sentidos (el inverso se deriva del corpus visible) y muestra la razon vigente; no hay diario por actor que pintar. El conteo declara su alcance («Relaciones · N (corpus visible)») y, si el puntero `supersededBy` servido nombra una sucesora fuera del corpus visible, su fila lo dice («fuera del corpus visible») en vez de fingir totalidad.",
+    "Perfil hosted sin permiso (alcance exacto): el arnes de navegador es local; la negativa gated se ejerce en el router real por el focal Rust escapes::ac2_readonly_decision_review_denied_hosted_hdb326 (salida persistida en compat/evidence/hdb-326/decisions-hosted.txt): un principal con lectura y sin WriteDecision conserva el GET 200 y cada PUT de revision (aceptar, rechazar, sustituir) responde la denegacion real 403 Forbidden de la puerta de ruta WriteDecision sin tocar el store (bytes del fichero identicos antes/despues); un principal sin acceso a la decision recibe el mismo 403, y un PUT sobre la inexistente decision-9999 recibe el mismo 403 y el mismo cuerpo que sobre una existente sin permiso (sin oraculo de existencia, sin crear fichero). La rama 404 del handler put_decision (denegacion por registro tras pasar la puerta de ruta) queda declarada y no ejercitada por este focal. Los negativos de API locales de este recibo cubren ciclo, auto-sustitucion y sustituta desconocida. No se afirma recorrido de navegador hosted.",
 ]
 
 NOT_RUN = [
     "Lector de pantalla real sobre la superficie: no ejecutado (sin lector en el arnes); landmarks, aria-labels (Estado de decisión, Motivo, Decisión que la sustituye), roles de dialogo y navegacion por teclado basica se ejercitan por DOM en los recorridos.",
-    "Pintura del anillo de foco: el foco real llega a los controles ejercitados (nota del panel, titulo del editor) pero su anillo no se aserta en pixeles.",
+    "Foco asertado en el arnes: al abrir el panel de revision el foco cae en la nota (activeElement verificado por DOM en los recorridos aceptar y concurrente). La pintura del anillo de foco no se aserta en pixeles.",
     "Perfil hosted gated en navegador: sin servidor gated en este arnes (ver excepciones); el sin-permiso se cubre en la puerta del contrato por focales Rust y codigo, no por recorrido de navegador.",
     "Modo de un solo proyecto sin workspace: la pagina lee el proyecto servido y aplica la misma maqueta; la evidencia visual y de recorridos es sobre la copia workspace de laboratorio.",
     "Correccion independiente del cotejo numerico: pendiente (esta corrida es la primera evidencia de R9-14); cada afirmacion de cotejo corresponde a lo asertado por el comparador del arnes.",
 ]
 
 RISKS = [
-    "El PUT de decisiones heredado no lleva cerca expectedRevision: el store serializa con locks por registro y la UI contrasta por relectura (un cambio concurrente se detecta al contrastar), pero dos revisiones concurrentes validas se aplican en orden sin fusin ni rechazo 409 como en documentos.",
+    "La pagina Studio cerca siempre sus PUT de decisiones: envia la revision servida capturada al abrir el panel o el editor y se niega fail-closed si falta; un cambio concurrente entre abrir y confirmar responde 409 visible sin escribir, con el texto concurrente intacto y el borrador del panel conservado (recorrido concurrente_409 y focal decision_revision). El PUT legacy sin expectedRevision sigue escribiendo por API directa, como en documentos (compatibilidad declarada): la CLI, el MCP y las paginas clasicas de decisiones no lo cercan, fuera del alcance del panel R9-14, y dos escrituras legacy concurrentes se aplican en orden sin 409.",
     "Aceptar/rechazar/sustituir/reabrir no exigen un valor de estado concreto mas alla del vocabulario configurado del proyecto: con estados personalizados que no incluyan los estandar, la pagina resuelve el valor configurado equivalente si existe y en su defecto envia la clave estandar (el servidor la rechaza si no esta configurada y el panel muestra el error real).",
-    "El enlace inverso (Sustituye a) se deriva escaneando el corpus visible y el archivo: una sustituta fuera del alcance autorizado del principal simplemente no aparece, sin afirmar que no exista.",
+    "El enlace inverso (Sustituye a) se deriva escaneando el corpus visible y el archivo, y el titulo de relaciones declara ese alcance («corpus visible»): si la sucesora nombrada por el puntero servido queda fuera del alcance autorizado del principal, su fila lo dice («fuera del corpus visible») en vez de omitirla en silencio, sin afirmar que no exista.",
     "Archivar la sustituta despues de enlazar conserva el puntero (el motor lo admite al archivar) y la fila se pinta desde la lista de archivo con marca (archivo); restaurar la deja operativa sin tocar el enlace.",
     "El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento (grupos + resto reconciliado) y las excepciones acotan su causa medida. La revision independiente debe aceptar o rechazar cada excepcion.",
 ]
@@ -1407,7 +1528,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is ADR_EDGE_KEYS / SUSTITUIR_EDGE_KEYS only",
 			"flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-			"journeys": "real mouse travel in Playwright over the workspace lab copy: open the seeded ADR (highlighted status, sectioned body, HOD-101 relation), search and status-filter the index; accept a proposed decision and reject another with a recorded reason (each contrasted by CLI decision view, by API re-read and by page reload, with the disk diff confined to the decided file); reopen the rejected one; substitute the seeded accepted decision by an accepted candidate and walk provenance both ways (forward row Sustituida por, reverse row Sustituye a, CLI Superseded by/chain lines, reload persistence); close the chain and attempt the cycle back to the seed decision (panel shows the real 400 cycle refusal, no success notice, tree byte-identical); cancel a review without writing; mobile overflow check; classic-frame control renders the classic Decision log",
+			"journeys": "real mouse travel in Playwright over the workspace lab copy: open the seeded ADR (highlighted status, sectioned body, HOD-101 relation), search and status-filter the index; accept a proposed decision and reject another with a recorded reason (each contrasted by CLI decision view, by API re-read and by page reload, with the disk diff confined to the decided file); reopen the rejected one; substitute the seeded accepted decision by an accepted candidate and walk provenance both ways (forward row Sustituida por, reverse row Sustituye a, CLI Superseded by/chain lines, reload persistence); close the chain and attempt the cycle back to the seed decision (panel shows the real 400 cycle refusal, no success notice, tree byte-identical); cancel a review without writing; open a review panel (focus asserted on the note), edit the same decision concurrently through a legacy direct-API PUT and confirm in the panel (real 409 shown, concurrent text intact by CLI/API contrast, panel draft preserved, nothing written by the confirm); mobile overflow check; classic-frame control renders the classic Decision log",
 		},
 	}
 	user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")
