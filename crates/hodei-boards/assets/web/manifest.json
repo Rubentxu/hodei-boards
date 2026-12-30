@@ -2,14 +2,14 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7530227,
-      "built_name": "chunk-nrdqdbyz.js",
-      "built_sha256": "6ef35fc396c492c2f5bef7ac72ffeb1e8a65f1ef57c7cede8f0ac3ee5755b320",
+      "built_bytes": 7530522,
+      "built_name": "chunk-det70dp4.js",
+      "built_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
       "byte_identical": true,
-      "embedded_bytes": 7530227,
-      "embedded_sha256": "6ef35fc396c492c2f5bef7ac72ffeb1e8a65f1ef57c7cede8f0ac3ee5755b320",
+      "embedded_bytes": 7530522,
+      "embedded_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 153972,
+      "oracle_ref_delta_bytes": 154267,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1233,9 +1233,14 @@
       "bytes": 2789,
       "file": "0043-fix-web-paddings-moviles-del-cajon-y-foco-del-dialogo-HDB-312.patch",
       "sha256": "dd226d9c5e930bf3b926ef9793514877676973a1cd950d5088d0ca8536269413"
+    },
+    {
+      "bytes": 5870,
+      "file": "0044-fix-web-sin-asignar-real-en-servidor-y-vistas-filtradas-por-actor-HDB-312.patch",
+      "sha256": "6bb4ed33e059d1af3cec67c8fd2c315502238a769a3f116ef4a531dbdd6e87e4"
     }
   ],
-  "patches_count": 43,
+  "patches_count": 44,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

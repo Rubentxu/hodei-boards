@@ -582,7 +582,7 @@ accesible de deshacer y rehacer, no solo en el `title`.
 
 ## Filtros, vistas por actor y lote visible Studio (HDB-312 / R9-05)
 
-El parche `0042` (corregido por `0043`) entrega los tres cajones de organización del
+El parche `0042` (corregido por `0043` y `0044`) entrega los tres cajones de organización del
 prototipo sin duplicar motores: con la navegación Studio activa, el
 botón «Filtros» abre el cajón lateral «Organizar tareas» (540 px,
 fondo `#111b3757`, cabecera con «Cerrar») cuyo borrador —texto,
@@ -621,17 +621,17 @@ clásicas quedan intactos. Los estilos viven en
 `StudioBatchDrawer.tsx`; Rust conserva la autoridad de datos,
 estados configurados y revisiones.
 
-Con la serie `0001..0043`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0044`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 530 227 | `6ef35fc396c492c2f5bef7ac72ffeb1e8a65f1ef57c7cede8f0ac3ee5755b320` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 530 522 | `83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 450 043 | `77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 153 972 bytes sobre la referencia fijada (7 530 227 frente a
-7 376 255), correspondientes a la serie completa `0001..0043`; el CSS
+El JS crece 154 267 bytes sobre la referencia fijada (7 530 522 frente a
+7 376 255), correspondientes a la serie completa `0001..0044`; el CSS
 crece 1 443 bytes sobre la serie de HDB-310 (450 043 frente a 448 600)
 por `studio-organize.css`. El parche `0043` corrige los paddings
 moviles del cajon (cabecera 12 px y cuerpo 14 px bajo 760 px, como el

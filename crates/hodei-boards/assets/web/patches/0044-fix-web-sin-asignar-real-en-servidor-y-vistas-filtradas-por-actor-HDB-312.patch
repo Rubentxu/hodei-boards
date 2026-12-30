@@ -1,0 +1,139 @@
+From 8fc1d2a63d2d9313241f2699cb7383b47e3f7ee4 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 02:05:46 +0100
+Subject: [PATCH] fix(web): sin asignar real en servidor y vistas filtradas por
+ actor (HDB-312)
+
+El filtro Sin asignar del cajon se guarda como withoutAssigneeOnly
+ejecutado en Rust (distinto de sin iteracion) y al reabrir vuelve a
+UNASSIGNED; las vistas con condicion de iteracion se anuncian en el
+cajon y no se acoplan al responsable. El listado del cajon pide el
+filtro ?actor= al servidor y el slug se sufija contra el registro
+global porque el POST reemplaza por id entre actores. (HDB-312)
+---
+ src/web/components/TasksPage.tsx | 22 +++++++++++++++-------
+ src/web/lib/api.ts               |  9 +++++++--
+ 2 files changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 99af240..246fcb7 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -178,7 +178,7 @@ function slugifyViewId(name: string): string {
+ 
+ /**
+  * The saved-query filter the current board filters round-trip to
+- * (WorkFilter): statuses, assignee (or unassigned), one label,
++ * (WorkFilter): statuses, assignee (or only without assignee), one label,
+  * milestone and text. Board-only dimensions (several labels, type,
+  * project, priority, excluded statuses, ready, needs-feedback and
+  * «no milestone») have no WorkFilter field and are reported by
+@@ -187,7 +187,7 @@ function slugifyViewId(name: string): string {
+ function workFilterFromBoardFilters(board: TaskPageFilters): WorkFilterInput {
+ 	const filter: WorkFilterInput = {};
+ 	if (board.statuses.length > 0) filter.statuses = board.statuses;
+-	if (board.assignee === UNASSIGNED) filter.unassigned = true;
++	if (board.assignee === UNASSIGNED) filter.withoutAssigneeOnly = true;
+ 	else if (board.assignee) filter.assignee = board.assignee;
+ 	if (board.labels.length === 1) filter.label = board.labels[0];
+ 	if (board.milestone && board.milestone !== NO_MILESTONE) filter.milestone = board.milestone;
+@@ -473,14 +473,14 @@ export default function TasksPage({
+ 	const loadSavedQueries = useCallback(async () => {
+ 		setSavedQueriesLoading(true);
+ 		try {
+-			setSavedQueries(await apiClient.fetchSavedQueries());
++			setSavedQueries(await apiClient.fetchSavedQueries(localActor));
+ 			setSavedQueryError(null);
+ 		} catch (error) {
+ 			setSavedQueryError(errorMessageOf(error, "No se pudieron cargar las vistas"));
+ 		} finally {
+ 			setSavedQueriesLoading(false);
+ 		}
+-	}, [apiClient]);
++	}, [apiClient, localActor]);
+ 
+ 	useEffect(() => {
+ 		if (organizeDrawer === "views") {
+@@ -494,7 +494,9 @@ export default function TasksPage({
+ 			setSavedQueryError(null);
+ 			setSavedQueryStatus(null);
+ 			try {
+-				const taken = new Set(savedQueries.map((query) => query.id));
++				// The HTTP save replaces by id across actors, so suffix against
++				// the global registry instead of only this actor's listing.
++				const taken = new Set((await apiClient.fetchSavedQueries()).map((query) => query.id));
+ 				const base = slugifyViewId(name);
+ 				let id = base;
+ 				let suffix = 2;
+@@ -514,7 +516,7 @@ export default function TasksPage({
+ 				setSavedQueryError(errorMessageOf(error, "No se pudo guardar la vista"));
+ 			}
+ 		},
+-		[apiClient, filters, loadSavedQueries, localActor, savedQueries],
++		[apiClient, filters, loadSavedQueries, localActor],
+ 	);
+ 
+ 	const handleLoadView = useCallback(
+@@ -532,11 +534,17 @@ export default function TasksPage({
+ 					...NO_TASK_FILTERS,
+ 					search: conserved.text ?? "",
+ 					statuses: conserved.statuses ?? [],
+-					assignee: conserved.assignee ?? (conserved.unassignedIterationOnly ? UNASSIGNED : ""),
++					assignee: conserved.withoutAssigneeOnly ? UNASSIGNED : (conserved.assignee ?? ""),
+ 					labels: conserved.label ? [conserved.label] : [],
+ 					milestone: conserved.milestone ?? "",
+ 				});
+ 				setStudioSelectedIds([]);
++				if (conserved.unassignedIterationOnly || conserved.iteration) {
++					setSavedQueryStatus(
++						"Vista aplicada sin su condicion de iteracion: el tablero no filtra por iteracion.",
++					);
++					return;
++				}
+ 				setOrganizeDrawer(null);
+ 			} catch (error) {
+ 				setSavedQueryError(errorMessageOf(error, "No se pudo abrir la vista"));
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 3ad9cf2..01b10bc 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -219,6 +219,7 @@ export interface WorkFilterView {
+ 	workType?: string | null;
+ 	iteration?: string | null;
+ 	unassignedIterationOnly?: boolean;
++	withoutAssigneeOnly?: boolean;
+ }
+ 
+ /** One saved query definition (HDB-62). */
+@@ -249,6 +250,7 @@ export interface WorkFilterInput {
+ 	workType?: string;
+ 	iteration?: string;
+ 	unassigned?: boolean;
++	withoutAssigneeOnly?: boolean;
+ }
+ 
+ export interface MoveTasksResult {
+@@ -752,8 +754,10 @@ export class ApiClient {
+ 		return this.fetchJson<MyWorkReport>(`${API_BASE}/work/my-work?actor=${encodeURIComponent(actor.trim())}`);
+ 	}
+ 
+-	async fetchSavedQueries(): Promise<SavedQuery[]> {
+-		const response = await this.fetchJson<{ savedQueries?: SavedQuery[] }>(`${API_BASE}/work/saved-queries`);
++	async fetchSavedQueries(actor?: string): Promise<SavedQuery[]> {
++		const trimmed = actor?.trim() ?? "";
++		const suffix = trimmed ? `?actor=${encodeURIComponent(trimmed)}` : "";
++		const response = await this.fetchJson<{ savedQueries?: SavedQuery[] }>(`${API_BASE}/work/saved-queries${suffix}`);
+ 		return response.savedQueries ?? [];
+ 	}
+ 
+@@ -767,6 +771,7 @@ export class ApiClient {
+ 			if (value) filter[key] = value;
+ 		}
+ 		if (input.filter.unassigned) filter.unassigned = true;
++		if (input.filter.withoutAssigneeOnly) filter.withoutAssigneeOnly = true;
+ 		return (
+ 			await this.fetchWithoutRetry(`${API_BASE}/work/saved-queries`, {
+ 				method: "POST",
+-- 
+2.56.1
+
