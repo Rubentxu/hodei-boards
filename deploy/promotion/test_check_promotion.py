@@ -41,6 +41,12 @@ def good_rendered():
         {"apiVersion": "v1", "kind": "ServiceAccount",
          "metadata": {"name": SA_NAME, "namespace": NS},
          "automountServiceAccountToken": False},
+        {"apiVersion": "v1", "kind": "Service",
+         "metadata": {"name": SA_NAME, "namespace": NS},
+         "spec": {"type": "ClusterIP",
+                  "selector": dict(LABELS),
+                  "ports": [{"name": "http", "port": 6420,
+                             "targetPort": "http", "protocol": "TCP"}]}},
         {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
          "metadata": {"name": SA_NAME, "namespace": NS},
          "spec": {"podSelector": {"matchLabels": dict(LABELS)},
@@ -48,7 +54,7 @@ def good_rendered():
                   "ingress": [], "egress": []}},
         {"apiVersion": "apps/v1", "kind": "Deployment",
          "metadata": {"name": SA_NAME, "namespace": NS},
-         "spec": {"template": {
+         "spec": {"replicas": 1, "template": {
              "metadata": {"labels": dict(LABELS)},
              "spec": {
                  "serviceAccountName": SA_NAME,
@@ -69,9 +75,13 @@ def good_rendered():
 
 
 def good_snapshot():
+    rendered = good_rendered()
+    by_kind = {d["kind"]: d for d in rendered}
     return {
         "namespace": NS, "cni": "kindnetd",
-        "networkpolicies": [copy.deepcopy(good_rendered()[1])],
+        "networkpolicies": [copy.deepcopy(by_kind["NetworkPolicy"])],
+        "deployments": [copy.deepcopy(by_kind["Deployment"])],
+        "services": [copy.deepcopy(by_kind["Service"])],
         "roles": [], "clusterroles": [{
             "kind": "ClusterRole", "metadata": {"name": "cluster-admin"},
             "rules": [{"apiGroups": ["*"], "resources": ["*"],
@@ -108,8 +118,10 @@ def good_opts():
         "expected_image_repository": REPO_REF,
         "expected_image_digest": IMG_DIGEST,
         "expected_chart_digest": CHART_DIGEST,
-        "observed_chart_digest": CHART_DIGEST,
-        "allowed_secret_names": [], "strict": False,
+        "observed_chart_digest": "",
+        "chart_digest_derived": CHART_DIGEST,
+        "chart_digest_source": "registry",
+        "allowed_secret_names": [], "strict": False, "lab_mode": False,
     }
 
 
@@ -141,6 +153,13 @@ def case(name, condition, detail=""):
 def expect_deny(name, code, **kwargs):
     result = evaluate(**kwargs)
     case(name, result["verdict"] == "DENY" and code in verdict_codes(result),
+         f"verdict={result['verdict']} codes={sorted(verdict_codes(result))}")
+    return result
+
+
+def expect_promote(name, **kwargs):
+    result = evaluate(**kwargs)
+    case(name, result["verdict"] == "PROMOTE",
          f"verdict={result['verdict']} codes={sorted(verdict_codes(result))}")
     return result
 
@@ -182,10 +201,10 @@ def main():
     app_container(rendered)["image"] = f"{REPO_REF}:0.1.0@{IMG_DIGEST}"
     expect_deny("tag-plus-digest-denied", "image-not-pinned-by-digest",
                 rendered=rendered)
-    opts = good_opts(); opts["observed_chart_digest"] = "sha256:" + "9" * 64
+    opts = good_opts(); opts["chart_digest_derived"] = "sha256:" + "9" * 64
     expect_deny("chart-digest-mismatch", "chart-digest-mismatch", opts=opts)
-    opts = good_opts(); opts["observed_chart_digest"] = ""
-    expect_deny("chart-digest-missing", "chart-digest-missing", opts=opts)
+    opts = good_opts(); opts["chart_digest_derived"] = ""
+    expect_deny("chart-digest-missing", "chart-digest-not-derived", opts=opts)
 
     # Broad credentials: cluster-admin, wildcard role, secret read,
     # token automount, privileged container, secret mount/render.
@@ -294,6 +313,191 @@ def main():
     expect_deny("csi-driver-absent", "csi-driver-not-present",
                 evidence=evidence, snapshot=snapshot)
 
+    # HDB-337 #1: expected flags mandatory in normal mode; lab mode
+    # explicit and recorded, never silent; caller chart digest untrusted.
+    opts = good_opts(); opts["expected_image_digest"] = ""
+    expect_deny("missing-expected-image-digest",
+                "expected-image-digest-missing", opts=opts)
+    opts = good_opts(); opts["expected_image_repository"] = ""
+    expect_deny("missing-expected-image-repository",
+                "expected-image-repository-missing", opts=opts)
+    opts = good_opts(); opts["expected_chart_digest"] = ""
+    expect_deny("missing-expected-chart-digest",
+                "expected-chart-digest-missing", opts=opts)
+    opts = good_opts()
+    opts["chart_digest_derived"] = ""; opts["chart_digest_source"] = "caller"
+    opts["observed_chart_digest"] = CHART_DIGEST
+    expect_deny("caller-chart-digest-not-derived",
+                "chart-digest-not-derived", opts=opts)
+    opts = good_opts()
+    opts.update({"lab_mode": True, "expected_image_repository": "",
+                 "expected_image_digest": "", "expected_chart_digest": "",
+                 "chart_digest_derived": "", "observed_chart_digest": ""})
+    lab_result = expect_promote("lab-mode-promotes-recorded", opts=opts)
+    case("lab-mode-recorded-in-verdict",
+         lab_result.get("labMode") is True
+         and "lab-mode-explicit" in verdict_codes(lab_result),
+         f"labMode={lab_result.get('labMode')}")
+    opts_strict_lab = dict(opts); opts_strict_lab["strict"] = True
+    expect_deny("lab-mode-strict-denies", "lab-mode-explicit",
+                opts=opts_strict_lab)
+
+    # HDB-337 #2: Group/User privileged bindings deny; narrow pass.
+    snapshot = good_snapshot()
+    snapshot["clusterrolebindings"] = [{
+        "kind": "ClusterRoleBinding", "metadata": {"name": "grp-admin"},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+        "subjects": [{"kind": "Group", "name": "system:masters"}]}]
+    expect_deny("group-cluster-admin-binding",
+                "broad-credentials-group-binding", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["clusterroles"] = [{
+        "kind": "ClusterRole", "metadata": {"name": "wide"},
+        "rules": [{"apiGroups": [""], "resources": ["pods"],
+                   "verbs": ["*"]}]}]
+    snapshot["rolebindings"] = [{
+        "kind": "RoleBinding", "metadata": {"name": "usr-wide",
+                                            "namespace": NS},
+        "roleRef": {"kind": "ClusterRole", "name": "wide"},
+        "subjects": [{"kind": "User", "name": "operator@example.invalid"}]}]
+    expect_deny("user-privileged-binding",
+                "broad-credentials-user-binding", snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["roles"] = [{
+        "kind": "Role", "metadata": {"name": "narrow", "namespace": NS},
+        "rules": [{"apiGroups": [""], "resources": ["configmaps"],
+                   "verbs": ["get"]}]}]
+    snapshot["rolebindings"] = [{
+        "kind": "RoleBinding", "metadata": {"name": "grp-narrow",
+                                            "namespace": NS},
+        "roleRef": {"kind": "Role", "name": "narrow"},
+        "subjects": [{"kind": "Group", "name": "viewers"}]}]
+    expect_promote("group-narrow-binding-promotes", snapshot=snapshot)
+
+    # HDB-337 #2: envFrom.secretRef, host namespaces, init/ephemeral.
+    rendered = good_rendered()
+    app_container(rendered)["envFrom"] = [
+        {"secretRef": {"name": "operator-creds"}}]
+    expect_deny("envfrom-secret-ref", "unexpected-secret-envfrom",
+                rendered=rendered)
+    rendered = good_rendered()
+    app_container(rendered)["envFrom"] = [{"secretRef": {"name": "mi-secret"}}]
+    opts = good_opts(); opts["allowed_secret_names"] = ["mi-secret"]
+    expect_promote("envfrom-allowed-secret-promotes", rendered=rendered,
+                   opts=opts)
+    rendered = good_rendered()
+    pod_spec(rendered)["hostNetwork"] = True
+    expect_deny("host-network", "host-namespaces-shared", rendered=rendered)
+    rendered = good_rendered()
+    pod_spec(rendered)["hostPID"] = True
+    expect_deny("host-pid", "host-namespaces-shared", rendered=rendered)
+    rendered = good_rendered()
+    app_container(rendered)["securityContext"]["privileged"] = True
+    pod_spec(rendered)["initContainers"] = [{
+        "name": "init", "image": f"{REPO_REF}@{IMG_DIGEST}",
+        "securityContext": {"privileged": True,
+                            "allowPrivilegeEscalation": False}}]
+    expect_deny("init-container-privileged", "privileged-container",
+                rendered=rendered)
+    rendered = good_rendered()
+    pod_spec(rendered)["initContainers"] = [{
+        "name": "init", "image": f"{REPO_REF}@{IMG_DIGEST}",
+        "securityContext": {"runAsUser": 10001}}]
+    expect_deny("init-container-escalation", "privilege-escalation-allowed",
+                rendered=rendered)
+    rendered = good_rendered()
+    pod_spec(rendered)["ephemeralContainers"] = [{
+        "name": "debug", "image": f"{REPO_REF}@{IMG_DIGEST}",
+        "securityContext": {"privileged": True,
+                            "allowPrivilegeEscalation": False}}]
+    expect_deny("ephemeral-container-privileged", "privileged-container",
+                rendered=rendered)
+
+    # HDB-337 #3: live Deployment cross (replicas/image/volumes/missing).
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["replicas"] = 2
+    expect_deny("live-replicas-mismatch",
+                "deployment-live-replicas-mismatch", snapshot=snapshot)
+    snapshot = good_snapshot()
+    live_app = snapshot["deployments"][0]["spec"]["template"]["spec"]["containers"][0]
+    live_app["image"] = f"{REPO_REF}@{OTHER_DIGEST}"
+    expect_deny("live-image-mismatch", "deployment-live-image-mismatch",
+                snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["deployments"][0]["spec"]["template"]["spec"]["volumes"][0] = {
+        "name": "data", "persistentVolumeClaim": {"claimName": "otro-claim"}}
+    expect_deny("live-volumes-mismatch", "deployment-live-volumes-mismatch",
+                snapshot=snapshot)
+    snapshot = good_snapshot(); snapshot["deployments"] = []
+    expect_deny("live-deployment-missing", "deployment-live-missing",
+                snapshot=snapshot)
+    rendered = [d for d in good_rendered() if d["kind"] != "Service"]
+    rendered.append({
+        "apiVersion": "v1", "kind": "Service",
+        "metadata": {"name": SA_NAME, "namespace": NS},
+        "spec": {"type": "NodePort", "selector": dict(LABELS),
+                 "ports": [{"name": "http", "port": 6420, "nodePort": 30420}]}})
+    expect_deny("rendered-nodeport", "service-nodeport-exposed",
+                rendered=rendered)
+    rendered = [d for d in good_rendered() if d["kind"] != "Service"]
+    rendered.append({
+        "apiVersion": "v1", "kind": "Service",
+        "metadata": {"name": SA_NAME, "namespace": NS,
+                     "annotations": {
+                         "hodei-boards/promotion-allow-nodeport": "true",
+                         "hodei-boards/promotion-allow-nodeport-reason":
+                             "laboratorio declarado en el render"}},
+        "spec": {"type": "NodePort", "selector": dict(LABELS),
+                 "ports": [{"name": "http", "port": 6420, "nodePort": 30420}]}})
+    snapshot = good_snapshot()
+    snapshot["services"] = [copy.deepcopy(rendered[-1])]
+    expect_promote("justified-nodeport-promotes", rendered=rendered,
+                   snapshot=snapshot)
+    snapshot = good_snapshot()
+    snapshot["services"][0]["spec"]["type"] = "NodePort"
+    snapshot["services"][0]["spec"]["ports"][0]["nodePort"] = 30420
+    expect_deny("live-nodeport", "service-nodeport-exposed",
+                snapshot=snapshot)
+    snapshot = good_snapshot(); del snapshot["services"]
+    expect_deny("services-snapshot-missing", "service-snapshot-missing",
+                snapshot=snapshot)
+
+    # HDB-337 #3/#4: rendered NP selector, live==rendered cross,
+    # enforcement PASS only with real-traffic denial evidence.
+    rendered = good_rendered()
+    for doc in rendered:
+        if doc["kind"] == "NetworkPolicy":
+            doc["spec"]["podSelector"] = {
+                "matchLabels": {"app.kubernetes.io/name": "otra-app"}}
+    snapshot = good_snapshot()
+    snapshot["networkpolicies"][0]["spec"]["podSelector"] = {
+        "matchLabels": {"app.kubernetes.io/name": "otra-app"}}
+    expect_deny("rendered-np-selector-mismatch",
+                "networkpolicy-rendered-selector-mismatch",
+                rendered=rendered)
+    snapshot = good_snapshot()
+    snapshot["networkpolicies"][0]["metadata"]["name"] = "renombrada"
+    expect_deny("live-np-renamed-differs",
+                "networkpolicy-live-differs-from-rendered",
+                snapshot=snapshot)
+    snapshot = good_snapshot(); snapshot["cni"] = "cilium"
+    result = evaluate(snapshot=snapshot)
+    enf = next(c for c in result["checks"]
+               if c["id"] == "networkpolicy-enforcement")
+    case("cni-name-alone-never-passes-enforcement",
+         enf["status"] == "NOT_RUN"
+         and enf.get("code") == "networkpolicy-enforcement-not-evidenced"
+         and result["verdict"] == "PROMOTE",
+         f"status={enf['status']} verdict={result['verdict']}")
+    snapshot = good_snapshot()
+    snapshot["networkpolicyEnforcement"] = {
+        "result": "denied", "detail": "probe UDP/TCP denied in evidence"}
+    result = evaluate(snapshot=snapshot)
+    enf = next(c for c in result["checks"]
+               if c["id"] == "networkpolicy-enforcement")
+    case("traffic-denial-evidence-passes-enforcement",
+         enf["status"] == "PASS", f"status={enf['status']}")
+
     # Flux renderer: exact pinning passes; ranges and bad digests fail.
     template = (HERE / "flux" / "helmrelease.yaml").read_text(encoding="utf-8")
     values = {
@@ -321,34 +525,83 @@ def main():
         except gate.InputError as exc:
             case(label, True, str(exc))
 
-    # CLI end to end over files: PROMOTE, strict DENY, missing evidence.
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        (tmp / "rendered.json").write_text(json.dumps(good_rendered()))
-        (tmp / "snapshot.json").write_text(json.dumps(good_snapshot()))
-        (tmp / "evidence.json").write_text(json.dumps(good_evidence()))
-        base = [sys.executable, str(HERE / "check_promotion.py"), "check",
-                "--rendered", str(tmp / "rendered.json"),
-                "--cluster", str(tmp / "snapshot.json"),
-                "--namespace", NS,
-                "--expected-image-repository", REPO_REF,
-                "--expected-image-digest", IMG_DIGEST,
-                "--expected-chart-digest", CHART_DIGEST,
-                "--observed-chart-digest", CHART_DIGEST]
-        proc = subprocess.run([*base, "--csi-evidence",
-                               str(tmp / "evidence.json")],
-                              stdout=subprocess.PIPE, text=True, timeout=60)
-        case("cli-promote", proc.returncode == 0
-             and '"verdict": "PROMOTE"' in proc.stdout, proc.stdout[-200:])
-        proc = subprocess.run([*base, "--strict", "--csi-evidence",
-                               str(tmp / "evidence.json")],
-                              stdout=subprocess.PIPE, text=True, timeout=60)
-        case("cli-strict-denies", proc.returncode == 1
-             and '"verdict": "DENY"' in proc.stdout)
-        proc = subprocess.run(base, stdout=subprocess.PIPE, text=True,
-                              timeout=60)
-        case("cli-missing-csi-denies", proc.returncode == 1
-             and "csi-evidence-missing" in proc.stdout)
+    # CLI end to end over files: PROMOTE (chart digest derived from
+    # a loopback registry stub), strict DENY, missing evidence,
+    # caller-only chart digest denied in normal mode, lab recorded.
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class ChartRegistryStub(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def _manifest(self):
+            self.send_response(200)
+            self.send_header("Content-Type",
+                             "application/vnd.oci.image.manifest.v1+json")
+            self.send_header("Docker-Content-Digest", CHART_DIGEST)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(b"{}")
+
+        do_HEAD = _manifest
+        do_GET = _manifest
+
+    stub = ThreadingHTTPServer(("127.0.0.1", 0), ChartRegistryStub)
+    threading.Thread(target=stub.serve_forever, daemon=True).start()
+    manifest_url = (f"http://127.0.0.1:{stub.server_address[1]}"
+                    "/v2/charts/hodei-boards/manifests/0.2.0-rc.1")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "rendered.json").write_text(json.dumps(good_rendered()))
+            (tmp / "snapshot.json").write_text(json.dumps(good_snapshot()))
+            (tmp / "evidence.json").write_text(json.dumps(good_evidence()))
+            base = [sys.executable, str(HERE / "check_promotion.py"), "check",
+                    "--rendered", str(tmp / "rendered.json"),
+                    "--cluster", str(tmp / "snapshot.json"),
+                    "--namespace", NS,
+                    "--expected-image-repository", REPO_REF,
+                    "--expected-image-digest", IMG_DIGEST,
+                    "--expected-chart-digest", CHART_DIGEST,
+                    "--chart-manifest-url", manifest_url]
+            proc = subprocess.run([*base, "--csi-evidence",
+                                   str(tmp / "evidence.json")],
+                                  stdout=subprocess.PIPE, text=True, timeout=60)
+            case("cli-promote", proc.returncode == 0
+                 and '"verdict": "PROMOTE"' in proc.stdout, proc.stdout[-200:])
+            proc = subprocess.run([*base, "--strict", "--csi-evidence",
+                                   str(tmp / "evidence.json")],
+                                  stdout=subprocess.PIPE, text=True, timeout=60)
+            case("cli-strict-denies", proc.returncode == 1
+                 and '"verdict": "DENY"' in proc.stdout)
+            proc = subprocess.run(base, stdout=subprocess.PIPE, text=True,
+                                  timeout=60)
+            case("cli-missing-csi-denies", proc.returncode == 1
+                 and "csi-evidence-missing" in proc.stdout)
+            caller_only = [a for a in base
+                           if a not in ("--chart-manifest-url", manifest_url)]
+            caller_only += ["--observed-chart-digest", CHART_DIGEST,
+                            "--csi-evidence", str(tmp / "evidence.json")]
+            proc = subprocess.run(caller_only, stdout=subprocess.PIPE,
+                                  text=True, timeout=60)
+            case("cli-caller-chart-digest-denied", proc.returncode == 1
+                 and "chart-digest-not-derived" in proc.stdout,
+                 proc.stdout[-200:])
+            lab_base = [sys.executable, str(HERE / "check_promotion.py"),
+                        "check", "--lab-mode",
+                        "--rendered", str(tmp / "rendered.json"),
+                        "--cluster", str(tmp / "snapshot.json"),
+                        "--namespace", NS,
+                        "--csi-evidence", str(tmp / "evidence.json")]
+            proc = subprocess.run(lab_base, stdout=subprocess.PIPE,
+                                  text=True, timeout=60)
+            case("cli-lab-mode-recorded-promote", proc.returncode == 0
+                 and '"labMode": true' in proc.stdout,
+                 proc.stdout[-200:])
+    finally:
+        stub.shutdown()
 
     passed = CASE_COUNT[0] - len(FAILURES)
     print(f"RESULT passed={passed} failed={len(FAILURES)}")

@@ -1,24 +1,44 @@
 #!/usr/bin/env python3
 """Promotion gate for the private Kubernetes edition (HDB-304).
 
-Decides whether a rendered private-profile release may be promoted
-(installed/confirmed in its namespace). The gate is fail-closed:
-any hard check that fails denies promotion. Checks and deny codes:
+Hardened in HDB-337. Decides whether a rendered private-profile
+release may be promoted (installed/confirmed in its namespace).
+The gate is fail-closed: any hard check that fails denies
+promotion. Checks and deny codes:
 
+- expected flags: in normal mode the expected image repository,
+  image digest and chart digest are mandatory, and the observed
+  chart digest must be derived by the gate itself from the OCI
+  registry (``--chart-manifest-url``), never trusted from the
+  caller's variable. ``--lab-mode`` is the only way to skip a pin;
+  it is recorded in the verdict (``labMode`` plus a NOT_RUN check)
+  and never promotes silently.
 - image digest: the deployment image must be exactly
   ``<expected-repository>@<expected-digest>`` (no tag, no ``latest``,
   no different digest).
-- chart digest: when an expected chart digest is given, the observed
-  OCI chart digest must match it exactly.
-- broad credentials: cluster-admin bindings, cluster-role bindings
-  for the app ServiceAccount, wildcard or secret-reading RBAC rules
-  bound to it, a ServiceAccount token left automounted, a privileged
-  container, rendered Secret objects or unexpected Secret mounts.
+- chart digest: the registry-derived OCI chart digest must match
+  the expected pin exactly.
+- broad credentials: cluster-admin bindings, cluster-wide bindings
+  and wildcard/secret-reading RBAC bound to the app ServiceAccount
+  (subjects ``ServiceAccount``) or privileged bindings for
+  ``Group``/``User`` subjects (including ``system:masters``), a
+  ServiceAccount token left automounted, a privileged app,
+  init or ephemeral container, hostNetwork/hostPID/hostIPC,
+  rendered Secret objects or unexpected Secret mounts
+  (``envFrom.secretRef`` included).
+- live cross-checks: the live Deployment must match the rendered
+  one (image by digest, replicas, volumes, ServiceAccount) and
+  the live NetworkPolicy must match the rendered one (name,
+  selector and rules); rendered services and live services must
+  not expose NodePort (unless the render declares a justified
+  ``promotion-allow-nodeport`` annotation).
 - network policy: a NetworkPolicy in the target namespace must
   select the app pods, cover Ingress and Egress, and (private
-  profile) deny both directions. Enforcement by the CNI is reported
-  separately: known non-enforcing CNIs yield NOT_RUN, never PASS;
-  ``--strict`` turns any NOT_RUN into a denial.
+  profile) deny both directions. Enforcement by the CNI is
+  reported separately and passes only with real-traffic denial
+  evidence (a probe executed against the cluster); a CNI or
+  DaemonSet name never yields PASS. ``--strict`` turns any
+  NOT_RUN into a denial.
 - CSI/storage evidence: an evidence file must name the StorageClass
   and provisioner actually observed in the cluster snapshot, with a
   Bound ReadWriteOncePod claim. A non-CSI provisioner (for example
@@ -36,9 +56,12 @@ Usage (check is the default subcommand)::
     --expected-image-repository <repo> \\
     --expected-image-digest sha256:<64 hex> \\
     --expected-chart-digest sha256:<64 hex> \\
-    --observed-chart-digest sha256:<64 hex> \\
+    --chart-manifest-url https://<registry>/v2/<repo>/manifests/<ref> \\
     --rendered rendered.yaml --cluster snapshot.json \\
     --csi-evidence csi-evidence.json --namespace <ns> [--strict]
+
+  # Laboratory only (recorded in the verdict, never silent):
+  python3 deploy/promotion/check_promotion.py check --lab-mode ...
 
   python3 deploy/promotion/check_promotion.py render-flux \\
     --template deploy/promotion/flux/helmrelease.yaml --output flux.yaml \\
@@ -59,13 +82,16 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 DIGEST_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
 CHART_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 REPO_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._/-]*$")
 TOKEN_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
-ENFORCING_CNIS = {"cilium", "calico", "canal", "weave-net"}
+NODEPORT_ALLOW_ANNOTATION = "hodei-boards/promotion-allow-nodeport"
+NODEPORT_REASON_ANNOTATION = "hodei-boards/promotion-allow-nodeport-reason"
 
 
 class InputError(Exception):
@@ -160,6 +186,106 @@ def selector_matches(selector, labels):
     return all((labels or {}).get(k) == v for k, v in wanted.items())
 
 
+def fetch_chart_digest_from_registry(manifest_url):
+    """Derive the OCI chart digest from the registry manifest itself.
+
+    Independent read (HEAD, GET fallback): the digest comes from the
+    ``Docker-Content-Digest`` response header, never from a variable
+    supplied by the caller.
+    """
+    headers = {"Accept": "application/vnd.oci.image.manifest.v1+json, "
+                         "application/vnd.docker.distribution.manifest.v2+json"}
+    last_exc = None
+    for method in ("HEAD", "GET"):
+        request = urllib.request.Request(manifest_url, method=method,
+                                         headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                digest = (response.headers.get("Docker-Content-Digest")
+                          or response.headers.get("docker-content-digest")
+                          or "")
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if method == "HEAD" and exc.code in (400, 404, 405):
+                continue
+            raise InputError(
+                f"chart manifest registry read failed for {manifest_url}: "
+                f"HTTP {exc.code}") from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise InputError(
+                f"chart manifest registry read failed for {manifest_url}: "
+                f"{exc}") from exc
+        digest = digest.strip()
+        if not DIGEST_RE.match(digest):
+            raise InputError(
+                f"registry response for {manifest_url} carries no valid "
+                f"Docker-Content-Digest header (got {digest!r})")
+        return digest
+    raise InputError(
+        f"chart manifest registry read failed for {manifest_url}: "
+        f"{last_exc}")
+
+
+def all_container_entries(pod_spec_obj):
+    """Yield (kind-label, container) for app/init/ephemeral containers."""
+    entries = []
+    for container in pod_spec_obj.get("containers") or []:
+        entries.append(("container", container))
+    for container in pod_spec_obj.get("initContainers") or []:
+        entries.append(("initContainer", container))
+    for container in pod_spec_obj.get("ephemeralContainers") or []:
+        entries.append(("ephemeralContainer", container))
+    return entries
+
+
+def volume_claim_map(pod_spec_obj):
+    """Map volume name -> (source-kind, referenced-name) for cross-checks."""
+    out = {}
+    for volume in pod_spec_obj.get("volumes") or []:
+        name = volume.get("name") or ""
+        if "persistentVolumeClaim" in volume:
+            out[name] = ("persistentVolumeClaim",
+                         (volume.get("persistentVolumeClaim") or {})
+                         .get("claimName"))
+        elif "secret" in volume:
+            out[name] = ("secret", (volume.get("secret") or {})
+                         .get("secretName"))
+        elif "projected" in volume:
+            sources = []
+            for source in (volume.get("projected") or {}).get("sources") or []:
+                if "secret" in source:
+                    sources.append(("secret",
+                                    (source.get("secret") or {}).get("name")))
+                elif "configMap" in source:
+                    sources.append(("configMap",
+                                    (source.get("configMap") or {}).get("name")))
+            out[name] = ("projected", tuple(sorted(sources, key=repr)))
+        else:
+            out[name] = ("other", None)
+    return out
+
+
+def norm_np_rule_list(value):
+    return value or []
+
+
+def np_specs_equal(rendered_spec, live_spec):
+    """Structural equality of two NetworkPolicy specs (render vs live)."""
+    if (rendered_spec.get("podSelector") or {}) != \
+            (live_spec.get("podSelector") or {}):
+        return False
+    if set(rendered_spec.get("policyTypes") or []) != \
+            set(live_spec.get("policyTypes") or []):
+        return False
+    if norm_np_rule_list(rendered_spec.get("ingress")) != \
+            norm_np_rule_list(live_spec.get("ingress")):
+        return False
+    if norm_np_rule_list(rendered_spec.get("egress")) != \
+            norm_np_rule_list(live_spec.get("egress")):
+        return False
+    return True
+
+
 def evaluate(rendered, snapshot, csi_evidence, opts):
     """Evaluate every gate check. Pure function over parsed inputs."""
     checks = []
@@ -178,7 +304,17 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                containers[0] if containers else {})
     app_sa = pod_spec.get("serviceAccountName") or ""
 
-    # 1. Image pinned by the expected digest.
+    lab_mode = bool(opts.get("lab_mode"))
+    if lab_mode:
+        checks.append(check_result(
+            "lab-mode-explicit", "NOT_RUN", "lab-mode-explicit",
+            "explicit --lab-mode: expected pins may be skipped, but "
+            "the promotion is recorded as laboratory mode in the "
+            "verdict (labMode=true) and --strict denies it"))
+
+    # 1. Image pinned by the expected digest. In normal mode the
+    # expected repository/digest are mandatory (HDB-337 #1); only
+    # explicit lab mode may skip them (recorded above, NOT_RUN).
     expected_repo = opts.get("expected_image_repository") or ""
     expected_digest = opts.get("expected_image_digest") or ""
     image = app.get("image") or ""
@@ -198,6 +334,23 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             "image-digest", "FAIL", "image-not-pinned-by-digest",
             f"image {image!r} carries tag {tag!r} next to the digest; "
             "promotion requires repository@digest only"))
+    elif not lab_mode and not expected_repo:
+        checks.append(check_result(
+            "image-digest", "FAIL", "expected-image-repository-missing",
+            "normal mode requires --expected-image-repository "
+            "(or explicit --lab-mode); the image is not verified "
+            "against any expected repository"))
+    elif not lab_mode and not expected_digest:
+        checks.append(check_result(
+            "image-digest", "FAIL", "expected-image-digest-missing",
+            "normal mode requires --expected-image-digest "
+            "(or explicit --lab-mode); the rendered digest is not "
+            "verified against any expected value"))
+    elif not lab_mode and not DIGEST_RE.match(expected_digest):
+        checks.append(check_result(
+            "image-digest", "FAIL", "expected-image-digest-malformed",
+            f"expected image digest {expected_digest!r} is not "
+            "sha256:<64 hex>"))
     elif expected_digest and digest != expected_digest:
         checks.append(check_result(
             "image-digest", "FAIL", "digest-mismatch",
@@ -207,18 +360,44 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             "image-digest", "FAIL", "repository-mismatch",
             f"rendered repository {repo!r} != expected "
             f"{expected_repo!r}"))
+    elif lab_mode and (not expected_repo or not expected_digest):
+        checks.append(check_result(
+            "image-digest", "NOT_RUN", "lab-mode-image-pin-skipped",
+            f"lab mode: image {image} is digest-pinned in form but "
+            "not verified against expected repository/digest"))
     else:
         checks.append(check_result(
             "image-digest", "PASS", "",
             f"image={image} matches the expected repository and digest"))
 
-    # 2. OCI chart digest pin.
+    # 2. OCI chart digest pin. In normal mode the observed digest
+    # must be derived by the gate from the registry
+    # (opts chart_digest_derived, CLI --chart-manifest-url); a
+    # caller-supplied --observed-chart-digest is never trusted
+    # outside lab mode (HDB-337 #1/#3).
     exp_chart = opts.get("expected_chart_digest") or ""
-    obs_chart = opts.get("observed_chart_digest") or ""
+    derived_chart = opts.get("chart_digest_derived") or ""
+    caller_chart = opts.get("observed_chart_digest") or ""
+    chart_source = opts.get("chart_digest_source") or (
+        "registry" if derived_chart else ("caller" if caller_chart else ""))
+    obs_chart = derived_chart or (caller_chart if lab_mode else "")
     if exp_chart and not DIGEST_RE.match(exp_chart):
         checks.append(check_result(
             "chart-digest", "FAIL", "chart-digest-malformed",
             f"expected chart digest {exp_chart!r} is not sha256:<64 hex>"))
+    elif not lab_mode and not exp_chart:
+        checks.append(check_result(
+            "chart-digest", "FAIL", "expected-chart-digest-missing",
+            "normal mode requires --expected-chart-digest "
+            "(or explicit --lab-mode); the chart artifact identity "
+            "is not gated without it"))
+    elif not lab_mode and not derived_chart:
+        checks.append(check_result(
+            "chart-digest", "FAIL", "chart-digest-not-derived",
+            "normal mode requires the gate to derive the observed "
+            "chart digest from the registry (--chart-manifest-url); "
+            "a caller-supplied --observed-chart-digest is not "
+            "trusted (it may equal the expected variable)"))
     elif exp_chart and not obs_chart:
         checks.append(check_result(
             "chart-digest", "FAIL", "chart-digest-missing",
@@ -231,12 +410,13 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
     elif exp_chart:
         checks.append(check_result(
             "chart-digest", "PASS", "",
-            f"OCI chart digest {obs_chart} matches the expected pin"))
+            f"OCI chart digest {obs_chart} matches the expected pin "
+            f"(source={chart_source or 'registry'})"))
     else:
         checks.append(check_result(
             "chart-digest", "NOT_RUN", "chart-digest-not-checked",
-            "no expected chart digest supplied; the chart artifact "
-            "identity was not gated"))
+            "lab mode without an expected chart digest; the chart "
+            "artifact identity was not gated"))
     ctx = {
         "namespace": namespace, "deployment": deployment,
         "pod_spec": pod_spec, "pod_labels": pod_labels,
@@ -276,16 +456,59 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                 return True
         return False
 
+    def lookup_role(binding):
+        ref = binding.get("roleRef") or {}
+        role = roles.get((ref.get("kind"), meta(binding).get("namespace"),
+                          ref.get("name")))
+        if role is None and ref.get("kind") == "ClusterRole":
+            role = roles.get(("ClusterRole", "", ref.get("name")))
+        return role
+
+    def privileged_reason(binding):
+        """'' when the bound role is not privileged, else a reason."""
+        ref = binding.get("roleRef") or {}
+        if ref.get("name") == "cluster-admin":
+            return "cluster-admin"
+        role = lookup_role(binding)
+        for rule in (role or {}).get("rules") or []:
+            why = rule_is_broad(rule)
+            if why:
+                return why
+        return ""
+
     broad_code, broad_detail = "", ""
     bindings = (find_kind(rendered, "RoleBinding")
                 + find_kind(rendered, "ClusterRoleBinding")
                 + items_of(snapshot, "rolebindings")
                 + items_of(snapshot, "clusterrolebindings"))
     for binding in bindings:
-        if not binds_app_sa(binding):
-            continue
+        subjects = binding.get("subjects") or []
+        group_subjects = [s for s in subjects if s.get("kind") == "Group"]
+        user_subjects = [s for s in subjects if s.get("kind") == "User"]
         ref = binding.get("roleRef") or {}
         bname = meta(binding).get("name")
+        why = privileged_reason(binding)
+        # Group/User subjects bound to a privileged role deny exactly
+        # like the app ServiceAccount (HDB-337 #2). Narrow roles pass.
+        if why and group_subjects:
+            gname = group_subjects[0].get("name")
+            broad_code = "broad-credentials-group-binding"
+            broad_detail = (
+                f"{binding.get('kind')} {bname} binds Group {gname!r} "
+                f"to privileged role {ref.get('kind')}/{ref.get('name')} "
+                f"({why}); a group binding is as broad as a "
+                "ServiceAccount binding")
+            break
+        if why and user_subjects:
+            uname = user_subjects[0].get("name")
+            broad_code = "broad-credentials-user-binding"
+            broad_detail = (
+                f"{binding.get('kind')} {bname} binds User {uname!r} "
+                f"to privileged role {ref.get('kind')}/{ref.get('name')} "
+                f"({why})")
+            break
+        if not binds_app_sa(binding):
+            continue
         if ref.get("name") == "cluster-admin":
             broad_code, broad_detail = (
                 "broad-credentials-cluster-admin",
@@ -298,16 +521,13 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                 f"ClusterRoleBinding {bname} binds the app "
                 "ServiceAccount cluster-wide")
             break
-        role = roles.get((ref.get("kind"), meta(binding).get("namespace"),
-                          ref.get("name")))
-        if role is None and ref.get("kind") == "ClusterRole":
-            role = roles.get(("ClusterRole", "", ref.get("name")))
+        role = lookup_role(binding)
         for rule in (role or {}).get("rules") or []:
-            why = rule_is_broad(rule)
-            if why:
-                broad_code = f"broad-credentials-{why}"
+            why_rule = rule_is_broad(rule)
+            if why_rule:
+                broad_code = f"broad-credentials-{why_rule}"
                 broad_detail = (
-                    f"{binding.get('kind')} {bname} grants a {why} "
+                    f"{binding.get('kind')} {bname} grants a {why_rule} "
                     f"(verbs={rule.get('verbs')} resources="
                     f"{rule.get('resources')}) to the app ServiceAccount")
                 break
@@ -347,27 +567,29 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             "automountServiceAccountToken=false at pod level and no "
             "app ServiceAccount re-enables it"))
 
-    # 5. No privileged container posture.
+    # 5. No privileged container posture (app, init and ephemeral).
+    all_entries = all_container_entries(pod_spec)
     priv_code, priv_detail = "", ""
-    for container in containers:
+    for entry_kind, container in all_entries:
         sc = container.get("securityContext") or {}
         pod_sc = pod_spec.get("securityContext") or {}
         run_as = sc.get("runAsUser", pod_sc.get("runAsUser"))
+        label = f"{entry_kind} {container.get('name')}"
         if sc.get("privileged") is True:
             priv_code = "privileged-container"
-            priv_detail = f"container {container.get('name')} is privileged"
+            priv_detail = f"{label} is privileged"
         elif run_as == 0:
             priv_code = "privileged-container"
-            priv_detail = f"container {container.get('name')} runs as uid 0"
+            priv_detail = f"{label} runs as uid 0"
         elif sc.get("allowPrivilegeEscalation") is not False:
             priv_code = "privilege-escalation-allowed"
             priv_detail = (
-                f"container {container.get('name')} does not set "
+                f"{label} does not set "
                 "allowPrivilegeEscalation=false")
         elif (sc.get("capabilities") or {}).get("add"):
             priv_code = "privileged-container"
             priv_detail = (
-                f"container {container.get('name')} adds capabilities "
+                f"{label} adds capabilities "
                 f"{sc['capabilities']['add']}")
         if priv_code:
             break
@@ -377,8 +599,52 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
     else:
         checks.append(check_result(
             "pod-not-privileged", "PASS", "",
-            "no privileged container, no uid 0, privilege escalation "
-            "disabled and no added capabilities"))
+            "no privileged container/init/ephemeral, no uid 0, "
+            "privilege escalation disabled and no added capabilities"))
+
+    # 5b. No host namespaces, in the render or in the live Deployment.
+    live_deployments_raw = (items_of(snapshot, "deployments")
+                            if snapshot is not None else [])
+
+    def find_live_deployment():
+        if not deployments:
+            return None
+        want_name = meta(deployment).get("name")
+        want_ns = meta(deployment).get("namespace") or namespace
+        for candidate in live_deployments_raw:
+            if meta(candidate).get("name") != want_name:
+                continue
+            cand_ns = meta(candidate).get("namespace")
+            if cand_ns and want_ns and cand_ns != want_ns:
+                continue
+            return candidate
+        return None
+
+    live_deployment = find_live_deployment()
+    host_code, host_detail = "", ""
+    host_specs = [("rendered pod spec", pod_spec)]
+    if live_deployment is not None:
+        live_pod_spec = ((((live_deployment.get("spec") or {})
+                            .get("template") or {}).get("spec") or {}))
+        host_specs.append(("live Deployment pod spec", live_pod_spec))
+    for source_label, spec_obj in host_specs:
+        for flag in ("hostNetwork", "hostPID", "hostIPC"):
+            if spec_obj.get(flag) is True:
+                host_code = "host-namespaces-shared"
+                host_detail = (
+                    f"{source_label} sets {flag}=true; host namespaces "
+                    "break pod isolation and never promote")
+                break
+        if host_code:
+            break
+    if host_code:
+        checks.append(check_result("no-host-namespaces", "FAIL",
+                                   host_code, host_detail))
+    else:
+        checks.append(check_result(
+            "no-host-namespaces", "PASS", "",
+            "hostNetwork/hostPID/hostIPC are not true in the rendered "
+            "or live pod spec"))
 
     # 6. No rendered secrets and no unexpected Secret mounts.
     allowed_secrets = set(opts.get("allowed_secret_names") or [])
@@ -392,7 +658,7 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             break
     if not sec_code:
         volumes = {v.get("name"): v for v in pod_spec.get("volumes") or []}
-        for container in containers:
+        for _entry_kind, container in all_entries:
             for mount in container.get("volumeMounts") or []:
                 vol = volumes.get(mount.get("name")) or {}
                 secret_vol = vol.get("secret") or {}
@@ -427,6 +693,18 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                     break
             if sec_code:
                 break
+            for env_from in container.get("envFrom") or []:
+                sref = (env_from.get("secretRef") or {})
+                if sref.get("name") and sref["name"] not in allowed_secrets:
+                    sec_code = "unexpected-secret-envfrom"
+                    sec_detail = (
+                        f"envFrom.secretRef {sref['name']!r} on "
+                        f"{_entry_kind} {container.get('name')!r} is not "
+                        f"in the allowed set {sorted(allowed_secrets)}; "
+                        "the private profile imports no Secret env")
+                    break
+            if sec_code:
+                break
     if sec_code:
         checks.append(check_result("no-rendered-secrets", "FAIL",
                                    sec_code, sec_detail))
@@ -437,6 +715,124 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             "mount/env beyond the allowed names "
             f"{sorted(allowed_secrets)}"))
 
+    # 6b. Live Deployment cross-checked against the rendered one
+    # (HDB-337 #3): image by digest, replicas, volumes, ServiceAccount.
+    dep_code, dep_detail = "", ""
+    if not deployments:
+        dep_code = "deployment-live-missing"
+        dep_detail = "no rendered Deployment to cross-check live"
+    elif snapshot is None:
+        dep_code = "deployment-live-not-verified"
+        dep_detail = "no cluster snapshot supplied; the live Deployment " \
+            "cannot be verified against the render"
+    elif live_deployment is None:
+        dep_code = "deployment-live-missing"
+        dep_detail = (
+            f"no live Deployment named {meta(deployment).get('name')!r} "
+            f"in namespace {namespace!r} in the snapshot")
+    else:
+        rendered_replicas = (deployment.get("spec") or {}).get("replicas", 1)
+        live_replicas = (live_deployment.get("spec") or {}).get("replicas", 1)
+        live_pod_spec_cross = ((((live_deployment.get("spec") or {})
+                                   .get("template") or {}).get("spec") or {}))
+        live_containers = live_pod_spec_cross.get("containers") or []
+        live_app = next(
+            (c for c in live_containers if c.get("name") == "hodei-boards"),
+            live_containers[0] if live_containers else {})
+        if rendered_replicas != 1:
+            dep_code = "deployment-replicas-not-single-writer"
+            dep_detail = (
+                f"rendered replicas={rendered_replicas}; the private "
+                "profile is single-writer (replicas must be 1)")
+        elif live_replicas != rendered_replicas:
+            dep_code = "deployment-live-replicas-mismatch"
+            dep_detail = (
+                f"live replicas={live_replicas} != rendered "
+                f"replicas={rendered_replicas} (expected {rendered_replicas})")
+        elif (live_app.get("image") or "") != image:
+            dep_code = "deployment-live-image-mismatch"
+            dep_detail = (
+                f"live image {live_app.get('image')!r} != rendered "
+                f"image {image!r}")
+        elif volume_claim_map(live_pod_spec_cross) != \
+                volume_claim_map(pod_spec):
+            dep_code = "deployment-live-volumes-mismatch"
+            dep_detail = (
+                f"live volumes {volume_claim_map(live_pod_spec_cross)} "
+                f"!= rendered volumes {volume_claim_map(pod_spec)}")
+        elif (live_pod_spec_cross.get("serviceAccountName") or "") != app_sa:
+            dep_code = "deployment-live-sa-mismatch"
+            dep_detail = (
+                f"live serviceAccountName "
+                f"{live_pod_spec_cross.get('serviceAccountName')!r} != "
+                f"rendered {app_sa!r}")
+    if dep_code:
+        checks.append(check_result("deployment-live-matches-render",
+                                   "FAIL", dep_code, dep_detail))
+    else:
+        checks.append(check_result(
+            "deployment-live-matches-render", "PASS", "",
+            f"live Deployment {meta(deployment).get('name')!r} matches "
+            "the render (image by digest, replicas="
+            f"{(deployment.get('spec') or {}).get('replicas', 1)}, volumes, "
+            "ServiceAccount)"))
+
+    # 6c. No NodePort exposure in rendered or live Services (HDB-337).
+    def service_is_nodeport(svc_obj):
+        svc_spec = svc_obj.get("spec") or {}
+        if svc_spec.get("type") == "NodePort":
+            return True
+        return any(port.get("nodePort") is not None
+                   for port in svc_spec.get("ports") or [])
+
+    def nodeport_justified(svc_obj):
+        annotations = meta(svc_obj).get("annotations") or {}
+        return (annotations.get(NODEPORT_ALLOW_ANNOTATION) == "true"
+                and bool((annotations.get(NODEPORT_REASON_ANNOTATION)
+                          or "").strip()))
+
+    svc_code, svc_detail = "", ""
+    if snapshot is not None and "services" not in snapshot:
+        svc_code = "service-snapshot-missing"
+        svc_detail = ("cluster snapshot carries no 'services' collection "
+                      "(regenerate it with gather_snapshot.py); a live "
+                      "NodePort cannot be ruled out")
+    rendered_services = find_kind(rendered, "Service")
+    for svc_obj in rendered_services:
+        if service_is_nodeport(svc_obj) and not nodeport_justified(svc_obj):
+            svc_code = "service-nodeport-exposed"
+            svc_detail = (
+                f"rendered Service {meta(svc_obj).get('name')!r} exposes "
+                "NodePort without a justified "
+                f"{NODEPORT_ALLOW_ANNOTATION} annotation in the render")
+            break
+    if not svc_code and snapshot is not None:
+        justified_names = {
+            meta(s).get("name") for s in rendered_services
+            if service_is_nodeport(s) and nodeport_justified(s)}
+        for svc_obj in items_of(snapshot, "services"):
+            if meta(svc_obj).get("namespace") not in (None, namespace) \
+                    and namespace is not None:
+                continue
+            if not service_is_nodeport(svc_obj):
+                continue
+            if meta(svc_obj).get("name") in justified_names:
+                continue
+            svc_code = "service-nodeport-exposed"
+            svc_detail = (
+                f"live Service {meta(svc_obj).get('name')!r} exposes "
+                "NodePort and the render declares no justified "
+                "exception; the private profile is ClusterIP-only")
+            break
+    if svc_code:
+        checks.append(check_result("no-nodeport-service", "FAIL",
+                                   svc_code, svc_detail))
+    else:
+        checks.append(check_result(
+            "no-nodeport-service", "PASS", "",
+            "no rendered or live Service exposes NodePort (declared "
+            "justified exceptions in the render excepted)"))
+
     # 7. NetworkPolicy applies to the app pods and denies both ways.
     rendered_np = find_kind(rendered, "NetworkPolicy")
     live_np = [n for n in items_of(snapshot, "networkpolicies")
@@ -444,6 +840,21 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
     np_code, np_detail = "", ""
     for policy in rendered_np:
         spec = policy.get("spec") or {}
+        rendered_match = selector_matches(spec.get("podSelector"), pod_labels)
+        if rendered_match is None:
+            np_code = "networkpolicy-rendered-selector-unverifiable"
+            np_detail = (
+                f"rendered NetworkPolicy {meta(policy).get('name')!r} "
+                "selector uses matchExpressions the gate does not "
+                "evaluate; denied fail-closed")
+            break
+        if not rendered_match:
+            np_code = "networkpolicy-rendered-selector-mismatch"
+            np_detail = (
+                f"rendered NetworkPolicy {meta(policy).get('name')!r} "
+                f"podSelector {spec.get('podSelector')} does not select "
+                f"the app pods {pod_labels}")
+            break
         if spec.get("ingress") or spec.get("egress"):
             np_code = "networkpolicy-not-deny-all-in-render"
             np_detail = (
@@ -503,6 +914,33 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                     np_detail = f"live NetworkPolicy {pname!r} allows egress" \
                         f" rules {spec.get('egress')}; private profile denies"
                     break
+    if not np_code and snapshot is not None:
+        # Rendered <-> live cross (HDB-337 #3): same name, same
+        # selector and rules. A renamed or edited live policy that
+        # still selects the pods structurally must not pass.
+        live_by_name = {}
+        for policy in live_np:
+            live_by_name[(meta(policy).get("namespace"), meta(policy).get("name"))] = policy
+            live_by_name[(None, meta(policy).get("name"))] = policy
+        for policy in rendered_np:
+            rname = meta(policy).get("name")
+            rns = meta(policy).get("namespace") or namespace
+            live_match = live_by_name.get((rns, rname)) \
+                or live_by_name.get((None, rname))
+            if live_match is None:
+                np_code = "networkpolicy-live-differs-from-rendered"
+                np_detail = (
+                    f"rendered NetworkPolicy {rname!r} has no live "
+                    "counterpart with the same name in the snapshot")
+                break
+            if not np_specs_equal(policy.get("spec") or {},
+                                  live_match.get("spec") or {}):
+                np_code = "networkpolicy-live-differs-from-rendered"
+                np_detail = (
+                    f"live NetworkPolicy {rname!r} spec "
+                    f"{live_match.get('spec')} != rendered spec "
+                    f"{policy.get('spec')}")
+                break
     if np_code:
         checks.append(check_result("networkpolicy-applies-and-denies",
                                    "FAIL", np_code, np_detail))
@@ -512,19 +950,40 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
             f"NetworkPolicy applies to the app pods in {namespace!r}, "
             "covers Ingress+Egress and denies both; render matches live"))
 
-    # 8. NetworkPolicy enforcement evidence (advisory unless --strict).
+    # 8. NetworkPolicy enforcement evidence (HDB-337 #4). PASS only
+    # with real-traffic denial evidence executed against the
+    # cluster (opts/snapshot networkpolicyEnforcement result
+    # "denied"). A CNI/DaemonSet name never yields PASS; without
+    # traffic evidence the check is NOT_RUN and --strict denies.
+    probe = opts.get("networkpolicy_enforcement")
+    if probe is None and snapshot is not None:
+        probe = snapshot.get("networkpolicyEnforcement")
+    probe_result = ""
+    probe_detail = ""
+    if isinstance(probe, dict):
+        probe_result = str(probe.get("result") or probe.get("probe") or "")
+        probe_detail = str(probe.get("detail") or "")
     cni = str((snapshot or {}).get("cni") or "").lower()
-    if cni in ENFORCING_CNIS:
+    if probe_result == "denied":
         checks.append(check_result(
             "networkpolicy-enforcement", "PASS", "",
-            f"CNI {cni!r} is a known NetworkPolicy-enforcing CNI"))
+            "real-traffic probe denied: " + (probe_detail or
+            "traffic that the NetworkPolicy must deny was denied")))
+    elif probe_result == "allowed":
+        checks.append(check_result(
+            "networkpolicy-enforcement", "NOT_RUN",
+            "networkpolicy-enforcement-not-evidenced",
+            "real-traffic probe was ALLOWED through: the CNI in this "
+            f"cluster (recorded name {cni or 'unknown'!r}) does not "
+            "enforce the NetworkPolicy here; enforcement NOT_RUN"))
     else:
         checks.append(check_result(
             "networkpolicy-enforcement", "NOT_RUN",
             "networkpolicy-enforcement-not-evidenced",
-            f"CNI is {cni or 'unknown'!r}: structural policy verified, "
-            "enforcement by the CNI NOT_RUN (kindnetd does not enforce "
-            "NetworkPolicy); a real cluster must evidence enforcement"))
+            f"no real-traffic denial evidence supplied (recorded CNI "
+            f"name {cni or 'unknown'!r} is informational only; PASS "
+            "by DaemonSet/CNI name was removed in HDB-337): "
+            "structural policy verified, enforcement NOT_RUN"))
 
     # 9/10. Storage evidence cross-checked against the snapshot.
     if csi_evidence is None:
@@ -650,12 +1109,14 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
     result = {
         "verdict": verdict,
         "strict": strict,
+        "labMode": lab_mode,
         "namespace": namespace,
         "inputs": {
             "expectedImageRepository": expected_repo,
             "expectedImageDigest": expected_digest,
             "expectedChartDigest": exp_chart or None,
             "observedChartDigest": obs_chart or None,
+            "chartDigestSource": chart_source or None,
             "allowedSecretNames": sorted(allowed_secrets),
             "csiEvidenceSupplied": csi_evidence is not None,
         },
@@ -717,14 +1178,33 @@ def cmd_check(args):
     evidence = None
     if args.csi_evidence:
         evidence = load_json_object(args.csi_evidence, "CSI evidence")
+    # Derive the observed chart digest from the registry itself in
+    # normal mode; the caller variable is lab-mode only (HDB-337).
+    derived_chart = ""
+    chart_source = ""
+    if args.chart_manifest_url:
+        derived_chart = fetch_chart_digest_from_registry(args.chart_manifest_url)
+        chart_source = "registry"
+    elif args.lab_mode and args.observed_chart_digest:
+        derived_chart = ""
+        chart_source = "caller"
+    enforcement = None
+    if args.networkpolicy_enforcement_evidence:
+        enforcement = load_json_object(
+            args.networkpolicy_enforcement_evidence,
+            "NetworkPolicy enforcement evidence")
     opts = {
         "namespace": args.namespace,
         "expected_image_repository": args.expected_image_repository,
         "expected_image_digest": args.expected_image_digest,
         "expected_chart_digest": args.expected_chart_digest,
         "observed_chart_digest": args.observed_chart_digest,
+        "chart_digest_derived": derived_chart,
+        "chart_digest_source": chart_source,
+        "networkpolicy_enforcement": enforcement,
         "allowed_secret_names": args.allowed_secret_name or [],
         "strict": args.strict,
+        "lab_mode": args.lab_mode,
     }
     result, _ctx = evaluate(rendered, snapshot, evidence, opts)
     text = json.dumps(result, indent=2, sort_keys=True) + "\n"
@@ -769,7 +1249,21 @@ def build_parser():
     check.add_argument("--expected-image-repository")
     check.add_argument("--expected-image-digest")
     check.add_argument("--expected-chart-digest")
-    check.add_argument("--observed-chart-digest")
+    check.add_argument("--observed-chart-digest",
+                       help="lab mode only: caller-supplied observed "
+                            "chart digest (normal mode derives it "
+                            "from --chart-manifest-url instead)")
+    check.add_argument("--chart-manifest-url",
+                       help="OCI registry manifest URL; the gate "
+                            "derives the observed chart digest from "
+                            "its Docker-Content-Digest header")
+    check.add_argument("--networkpolicy-enforcement-evidence",
+                       help="JSON file with a real-traffic probe "
+                            "result ({\"result\": \"denied\"|\"allowed\"})")
+    check.add_argument("--lab-mode", action="store_true",
+                       help="explicit laboratory mode: expected pins "
+                            "may be skipped, recorded in the verdict; "
+                            "never use for a real promotion")
     check.add_argument("--allowed-secret-name", action="append", default=[])
     check.add_argument("--strict", action="store_true",
                        help="deny when any check is NOT_RUN")
