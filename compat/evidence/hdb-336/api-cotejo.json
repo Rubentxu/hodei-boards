@@ -5,13 +5,13 @@
       "claimState": "held-by-other",
       "claimHolderSubject": "Ada",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798603905
+      "leaseExpiresAtUnix": 1798604607
     },
     "eligibility": {
       "claimState": "held-by-other",
       "claimHolderSubject": "Ada",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798603905
+      "leaseExpiresAtUnix": 1798604607
     },
     "coincide": true
   },
@@ -37,13 +37,13 @@
       "claimState": "held-by-other",
       "claimHolderSubject": "Ada",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798603905
+      "leaseExpiresAtUnix": 1798604607
     },
     "eligibility": {
       "claimState": "held-by-other",
       "claimHolderSubject": "Ada",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798603905
+      "leaseExpiresAtUnix": 1798604607
     },
     "coincide": true
   },
@@ -53,13 +53,13 @@
       "claimState": "expired",
       "claimHolderSubject": "Hdb336Exp",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798600322
+      "leaseExpiresAtUnix": 1798601027
     },
     "eligibility": {
       "claimState": "expired",
       "claimHolderSubject": "Hdb336Exp",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798600322
+      "leaseExpiresAtUnix": 1798601027
     },
     "coincide": true
   },
@@ -69,7 +69,51 @@
       "claimState": "released",
       "claimHolderSubject": "Ada",
       "claimGeneration": 1,
-      "leaseExpiresAtUnix": 1798603905
+      "leaseExpiresAtUnix": 1798604607
+    },
+    "eligibility": {
+      "claimState": "released",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798604607
+    },
+    "coincide": true
+  },
+  "HOD-103_corrupto": {
+    "etiqueta": "registro corrupto forzado en la copia aislada",
+    "ficheros": [
+      "project-hod/backlog/.locks/claim-hod-103.json"
+    ],
+    "hashes_antes": {
+      "project-hod/backlog/.locks/claim-hod-103.json": "5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136"
+    },
+    "lista": {
+      "claimState": "unknown",
+      "claimHolderSubject": null,
+      "claimGeneration": null,
+      "leaseExpiresAtUnix": null
+    },
+    "search": {
+      "claimState": "unknown",
+      "claimHolderSubject": null,
+      "claimGeneration": null,
+      "leaseExpiresAtUnix": null
+    },
+    "eligibility_status": 500,
+    "eligibility": {
+      "claimState": "<absent>",
+      "claimHolderSubject": "<absent>",
+      "claimGeneration": "<absent>",
+      "leaseExpiresAtUnix": "<absent>"
+    },
+    "hashes_despues": {
+      "project-hod/backlog/.locks/claim-hod-103.json": "5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136"
+    },
+    "lista_tras_restaurar": {
+      "claimState": "held-by-other",
+      "claimHolderSubject": "Hdb336Corrupt",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798604638
     }
   }
 }

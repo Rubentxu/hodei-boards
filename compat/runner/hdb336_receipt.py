@@ -77,6 +77,13 @@ CLAIM_FIELDS = [
 RESERVED_SEED_TASK = "HOD-104"
 FREE_SEED_TASK = "HOD-101"
 EXPIRING_TASK = "HOD-102"
+CORRUPT_TASK = "HOD-103"
+AC1_PASS_LABEL = "PASS (perfil local/workspace, sin actor)"
+AC1_DIVERGENCIAS = [
+	"con ?actor=<titular>, eligibility puede decir held-by-you mientras la lista (sin actor) dice held-by-other; holder, generación y lease coinciden en ambos casos",
+	"en perfil hosted la lista declara siempre unknown con nulls frente a eligibility, que resuelve por el servicio journal del gate",
+	"ante un error de lectura del claim (registro corrupto), eligibility local devuelve 500 mientras la lista y la búsqueda degradan esa tarea a unknown con nulls, nunca a free (ejercitado en el recorrido)",
+]
 
 MEASURE_JS = r"""
 () => {
@@ -155,9 +162,16 @@ def verify_receipt_object(receipt: dict[str, Any], base_dir: Path) -> list[str]:
 	if not checks or not all(c.get("pass") for c in checks):
 		failures.append("not every check passes")
 	verdicts = receipt.get("verdicts") or {}
-	for key in ("integridad_arnes", "AC1", "AC2"):
+	for key in ("integridad_arnes", "AC2"):
 		if verdicts.get(key) != "PASS":
 			failures.append(f"verdict {key} is not PASS: {verdicts.get(key)!r}")
+	api_checks = [c for c in checks if str(c.get("name", "")).startswith("api_")]
+	api_pass = bool(api_checks) and all(c.get("pass") for c in api_checks)
+	expected_ac1 = AC1_PASS_LABEL if api_pass else "FAIL"
+	if verdicts.get("AC1") != expected_ac1:
+		failures.append(f"verdict AC1 mal rotulado: {verdicts.get('AC1')!r} (esperado {expected_ac1!r})")
+	if api_pass and len(receipt.get("divergencias_ac1") or []) != 3:
+		failures.append("AC1 PASS sin las tres divergencias declaradas")
 	return failures
 
 
@@ -445,13 +459,24 @@ def full_run(args: argparse.Namespace) -> int:
 				checks.add("api_release_reservada", status == 200, f"status={status} body={released!r}")
 				_, listed3 = http_json(server.address, "GET", base + "/tasks")
 				entry3 = listed_task(listed3, RESERVED_SEED_TASK) or {}
+				_, eligibility3 = http_json(
+					server.address, "GET", f"{base}/tasks/{RESERVED_SEED_TASK}/eligibility"
+				)
 				api_cotejo[RESERVED_SEED_TASK + "_tras_release"] = {
 					"etiqueta": "liberada",
 					"lista": claim_fields_of(entry3),
+					"eligibility": claim_fields_of(eligibility3 or {}),
+					"coincide": bool(entry3 and eligibility3)
+					and claim_fields_of(entry3) == claim_fields_of(eligibility3),
 				}
 				checks.add(
 					"api_liberada_estado_released",
 					entry3.get("claimState") == "released",
+					json.dumps(api_cotejo[RESERVED_SEED_TASK + "_tras_release"], ensure_ascii=False),
+				)
+				checks.add(
+					"api_liberada_coincide_eligibility",
+					api_cotejo[RESERVED_SEED_TASK + "_tras_release"]["coincide"],
 					json.dumps(api_cotejo[RESERVED_SEED_TASK + "_tras_release"], ensure_ascii=False),
 				)
 				board_sin = capture(
@@ -480,6 +505,78 @@ def full_run(args: argparse.Namespace) -> int:
 					h_con is not None and h_con == h_sin and r_con == r_sin and lanes_con == lanes_sin,
 					f"tarjeta {h_con}->{h_sin} fila {r_con}->{r_sin} lanes {lanes_con}->{lanes_sin}",
 				)
+
+				# Fail-closed ejercitado: registro de claim corrupto en la
+				# copia aislada del arnés; se restaura y se cotejan hashes.
+				status, created_c = http_json(
+					server.address, "POST", f"{base}/tasks/{CORRUPT_TASK}/claim",
+					{"actor": "Hdb336Corrupt", "leaseTtlSeconds": 3600},
+				)
+				checks.add("api_claim_corrupto_creado", status == 200, f"status={status}")
+				record_files = sorted(seed_copy.rglob(f"claim-{CORRUPT_TASK.lower()}.json"))
+				corrupt_info: dict[str, Any] = {
+					"etiqueta": "registro corrupto forzado en la copia aislada",
+					"ficheros": [str(q.relative_to(seed_copy)) for q in record_files],
+				}
+				if record_files:
+					originals = {q: q.read_bytes() for q in record_files}
+					hashes_before = {
+						str(q.relative_to(seed_copy)): hashlib.sha256(b).hexdigest()
+						for q, b in originals.items()
+					}
+					for q in record_files:
+						q.write_bytes(b"{corrupt-json\n")
+					_, listed_c = http_json(server.address, "GET", base + "/tasks")
+					entry_c = listed_task(listed_c, CORRUPT_TASK) or {}
+					_, searched_c = http_json(
+						server.address, "GET", base + "/search?includeReadiness=true"
+					)
+					search_c = None
+					if isinstance(searched_c, list):
+						for entry in searched_c:
+							task_v = (entry or {}).get("task") or {}
+							if task_v.get("id") == CORRUPT_TASK:
+								search_c = task_v
+					elig_status, elig_c = http_json(
+						server.address, "GET", f"{base}/tasks/{CORRUPT_TASK}/eligibility"
+					)
+					corrupt_info.update({
+						"hashes_antes": hashes_before,
+						"lista": claim_fields_of(entry_c),
+						"search": claim_fields_of(search_c or {}),
+						"eligibility_status": elig_status,
+						"eligibility": claim_fields_of(elig_c or {})
+						if isinstance(elig_c, dict)
+						else str(elig_c)[:200],
+					})
+					for q, b in originals.items():
+						q.write_bytes(b)
+					corrupt_info["hashes_despues"] = {
+						str(q.relative_to(seed_copy)): hashlib.sha256(q.read_bytes()).hexdigest()
+						for q in record_files
+					}
+					_, listed_r = http_json(server.address, "GET", base + "/tasks")
+					corrupt_info["lista_tras_restaurar"] = claim_fields_of(
+						listed_task(listed_r, CORRUPT_TASK) or {}
+					)
+				api_cotejo[CORRUPT_TASK + "_corrupto"] = corrupt_info
+				nulls_unknown = lambda f: (  # noqa: E731
+					f.get("claimState") == "unknown"
+					and f.get("claimHolderSubject") is None
+					and f.get("claimGeneration") is None
+					and f.get("leaseExpiresAtUnix") is None
+				)
+				checks.add(
+					"api_corrupto_unknown_en_lista_y_search",
+					bool(record_files)
+					and nulls_unknown(corrupt_info.get("lista") or {})
+					and nulls_unknown(corrupt_info.get("search") or {})
+					and corrupt_info.get("eligibility_status") == 500
+					and corrupt_info.get("hashes_antes") == corrupt_info.get("hashes_despues")
+					and (corrupt_info.get("lista_tras_restaurar") or {}).get("claimState")
+					== "held-by-other",
+					json.dumps(corrupt_info, ensure_ascii=False),
+				)
 			finally:
 				browser.close()
 	except Exception as exc:  # noqa: BLE001
@@ -490,13 +587,18 @@ def full_run(args: argparse.Namespace) -> int:
 	(out_dir / "api-cotejo.json").write_text(
 		json.dumps(api_cotejo, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 	)
+	zona_path = out_dir / "zona-hod104-1440.json"
+	zona_info = (
+		json.loads(zona_path.read_text(encoding="utf-8")) if zona_path.is_file() else None
+	)
 	evidence_names = sorted(
 		{"api-cotejo.json", "reference-manifest.json"}
 		| {c["screenshot"] for c in captures.values() if c and c.get("screenshot")}
+		| ({"zona-hod104-1440.json"} if zona_info else set())
 	)
 	verdicts = {
 		"integridad_arnes": "PASS" if not integrity and checks.names("") else "FAIL",
-		"AC1": "PASS" if checks.names("api_") else "FAIL",
+		"AC1": AC1_PASS_LABEL if checks.names("api_") else "FAIL",
 		"AC2": "PASS"
 		if checks.names("tablero_") and checks.names("lista_") and checks.names("sin_") and checks.names("alturas_")
 		else "FAIL",
@@ -532,6 +634,8 @@ def full_run(args: argparse.Namespace) -> int:
 		"checks": checks.items,
 		"integrity_failures": integrity,
 		"verdicts": verdicts,
+		"divergencias_ac1": AC1_DIVERGENCIAS,
+		"zona_hod104_1440": zona_info,
 		"evidence_sha256": {
 			name: sha256_file(out_dir / name) for name in evidence_names if (out_dir / name).is_file()
 		},
@@ -567,8 +671,9 @@ def verify_mode(receipt_path: Path) -> int:
 def self_test() -> int:
 	base: dict[str, Any] = {
 		"tarea": "HDB-336",
-		"checks": [{"name": "x", "pass": True}],
-		"verdicts": {"integridad_arnes": "PASS", "AC1": "PASS", "AC2": "PASS"},
+		"checks": [{"name": "api_x", "pass": True}],
+		"verdicts": {"integridad_arnes": "PASS", "AC1": AC1_PASS_LABEL, "AC2": "PASS"},
+		"divergencias_ac1": ["a", "b", "c"],
 		"evidence_sha256": {},
 	}
 	base["receipt_sha256"] = receipt_digest(base)

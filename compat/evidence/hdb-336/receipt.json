@@ -18,9 +18,9 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "c40c365ae812faa22eda42c03261743b76e4a310cb45b44bd014ced2be5cb0d6",
+    "sha256": "01450682fb8a035fce3ca9177258cc64e876aad2690d52d279e031b4e8b0d341",
     "size_bytes": 37514840,
-    "version_line": "hodei-boards 0.1.0 (revision 38ea8be0688d-dirty, profile release)",
+    "version_line": "hodei-boards 0.1.0 (revision 2bd9aa6c23a9-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
@@ -95,13 +95,13 @@
         "claimState": "held-by-other",
         "claimHolderSubject": "Ada",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798603905
+        "leaseExpiresAtUnix": 1798604607
       },
       "eligibility": {
         "claimState": "held-by-other",
         "claimHolderSubject": "Ada",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798603905
+        "leaseExpiresAtUnix": 1798604607
       },
       "coincide": true
     },
@@ -127,13 +127,13 @@
         "claimState": "held-by-other",
         "claimHolderSubject": "Ada",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798603905
+        "leaseExpiresAtUnix": 1798604607
       },
       "eligibility": {
         "claimState": "held-by-other",
         "claimHolderSubject": "Ada",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798603905
+        "leaseExpiresAtUnix": 1798604607
       },
       "coincide": true
     },
@@ -143,13 +143,13 @@
         "claimState": "expired",
         "claimHolderSubject": "Hdb336Exp",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798600322
+        "leaseExpiresAtUnix": 1798601027
       },
       "eligibility": {
         "claimState": "expired",
         "claimHolderSubject": "Hdb336Exp",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798600322
+        "leaseExpiresAtUnix": 1798601027
       },
       "coincide": true
     },
@@ -159,7 +159,51 @@
         "claimState": "released",
         "claimHolderSubject": "Ada",
         "claimGeneration": 1,
-        "leaseExpiresAtUnix": 1798603905
+        "leaseExpiresAtUnix": 1798604607
+      },
+      "eligibility": {
+        "claimState": "released",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798604607
+      },
+      "coincide": true
+    },
+    "HOD-103_corrupto": {
+      "etiqueta": "registro corrupto forzado en la copia aislada",
+      "ficheros": [
+        "project-hod/backlog/.locks/claim-hod-103.json"
+      ],
+      "hashes_antes": {
+        "project-hod/backlog/.locks/claim-hod-103.json": "5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136"
+      },
+      "lista": {
+        "claimState": "unknown",
+        "claimHolderSubject": null,
+        "claimGeneration": null,
+        "leaseExpiresAtUnix": null
+      },
+      "search": {
+        "claimState": "unknown",
+        "claimHolderSubject": null,
+        "claimGeneration": null,
+        "leaseExpiresAtUnix": null
+      },
+      "eligibility_status": 500,
+      "eligibility": {
+        "claimState": "<absent>",
+        "claimHolderSubject": "<absent>",
+        "claimGeneration": "<absent>",
+        "leaseExpiresAtUnix": "<absent>"
+      },
+      "hashes_despues": {
+        "project-hod/backlog/.locks/claim-hod-103.json": "5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136"
+      },
+      "lista_tras_restaurar": {
+        "claimState": "held-by-other",
+        "claimHolderSubject": "Hdb336Corrupt",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798604638
       }
     }
   },
@@ -755,7 +799,7 @@
     {
       "name": "api_lista_coincide_eligibility_reservada",
       "pass": true,
-      "detail": "{\"etiqueta\": \"reservada\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"coincide\": true}"
+      "detail": "{\"etiqueta\": \"reservada\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"coincide\": true}"
     },
     {
       "name": "api_lista_libre_nulls_declarados",
@@ -765,7 +809,7 @@
     {
       "name": "api_search_coincide_eligibility_reservada",
       "pass": true,
-      "detail": "{\"etiqueta\": \"reservada via search (fuente del tablero web)\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"coincide\": true}"
+      "detail": "{\"etiqueta\": \"reservada via search (fuente del tablero web)\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"coincide\": true}"
     },
     {
       "name": "tablero_candado_en_reservada",
@@ -795,12 +839,12 @@
     {
       "name": "api_claim_expirable_creado",
       "pass": true,
-      "detail": "status=200 body={'scope': 'HOD-102', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'active', 'holderSubject': 'Hdb336Exp', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798600322, 'observedRevision': '99964f80b74e340e2388d90ed760f49d69fa79798fd3bf63104eb13eec8ca304', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
+      "detail": "status=200 body={'scope': 'HOD-102', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'active', 'holderSubject': 'Hdb336Exp', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798601027, 'observedRevision': 'f08e26c50bfafb5dc6cd1ee221e300d2c374c5bfb340f031add7613ecbe369e1', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
     },
     {
       "name": "api_expirada_coincide_eligibility",
       "pass": true,
-      "detail": "{\"etiqueta\": \"expirada\", \"lista\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798600322}, \"eligibility\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798600322}, \"coincide\": true}"
+      "detail": "{\"etiqueta\": \"expirada\", \"lista\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798601027}, \"eligibility\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798601027}, \"coincide\": true}"
     },
     {
       "name": "tablero_sin_candado_si_expirada",
@@ -810,12 +854,17 @@
     {
       "name": "api_release_reservada",
       "pass": true,
-      "detail": "status=200 body={'scope': 'HOD-104', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'released', 'holderSubject': 'Ada', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798603905, 'observedRevision': 'f54d51e566fb29667724af2d815c87f56102a6d44da96307502732e2c5ea17ca', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
+      "detail": "status=200 body={'scope': 'HOD-104', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'released', 'holderSubject': 'Ada', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798604607, 'observedRevision': '1005f4f78536ba3cdc270a9d6d4640fa6d6ebcc7658755fe936fb8da57b79a23', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
     },
     {
       "name": "api_liberada_estado_released",
       "pass": true,
-      "detail": "{\"etiqueta\": \"liberada\", \"lista\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}}"
+      "detail": "{\"etiqueta\": \"liberada\", \"lista\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"eligibility\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"coincide\": true}"
+    },
+    {
+      "name": "api_liberada_coincide_eligibility",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"liberada\", \"lista\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"eligibility\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604607}, \"coincide\": true}"
     },
     {
       "name": "sin_candado_tras_liberar",
@@ -826,23 +875,151 @@
       "name": "alturas_sin_cambio_con_sin_candado",
       "pass": true,
       "detail": "tarjeta 157.515625->157.515625 fila 48->48 lanes [721.0625, 721.0625, 721.0625]->[721.0625, 721.0625, 721.0625]"
+    },
+    {
+      "name": "api_claim_corrupto_creado",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "api_corrupto_unknown_en_lista_y_search",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"registro corrupto forzado en la copia aislada\", \"ficheros\": [\"project-hod/backlog/.locks/claim-hod-103.json\"], \"hashes_antes\": {\"project-hod/backlog/.locks/claim-hod-103.json\": \"5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136\"}, \"lista\": {\"claimState\": \"unknown\", \"claimHolderSubject\": null, \"claimGeneration\": null, \"leaseExpiresAtUnix\": null}, \"search\": {\"claimState\": \"unknown\", \"claimHolderSubject\": null, \"claimGeneration\": null, \"leaseExpiresAtUnix\": null}, \"eligibility_status\": 500, \"eligibility\": {\"claimState\": \"<absent>\", \"claimHolderSubject\": \"<absent>\", \"claimGeneration\": \"<absent>\", \"leaseExpiresAtUnix\": \"<absent>\"}, \"hashes_despues\": {\"project-hod/backlog/.locks/claim-hod-103.json\": \"5a24ccda7a51d98ccbeeb1da68a938d5f2f824b6ef2bbd987ec94ccd4609b136\"}, \"lista_tras_restaurar\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Hdb336Corrupt\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798604638}}"
     }
   ],
   "integrity_failures": [],
   "verdicts": {
     "integridad_arnes": "PASS",
-    "AC1": "PASS",
+    "AC1": "PASS (perfil local/workspace, sin actor)",
     "AC2": "PASS",
     "AC3_regresion_hdb311": "NOT_RUN_EN_ESTE_RECIBO (ver hdb311-rerun/ y capability-traversal.txt)"
   },
+  "divergencias_ac1": [
+    "con ?actor=<titular>, eligibility puede decir held-by-you mientras la lista (sin actor) dice held-by-other; holder, generación y lease coinciden en ambos casos",
+    "en perfil hosted la lista declara siempre unknown con nulls frente a eligibility, que resuelve por el servicio journal del gate",
+    "ante un error de lectura del claim (registro corrupto), eligibility local devuelve 500 mientras la lista y la búsqueda degradan esa tarea a unknown con nulls, nunca a free (ejercitado en el recorrido)"
+  ],
+  "zona_hod104_1440": {
+    "caso": "board 1440x900, zona HOD-104 (rect prototipo)",
+    "rect": {
+      "x": 652,
+      "y": 284,
+      "w": 371,
+      "h": 158
+    },
+    "tend_band": {
+      "y0": 394,
+      "y1": 442,
+      "height_px": 48
+    },
+    "umbral_max_rgb": 32,
+    "zona": {
+      "old_vs_proto": 967,
+      "new_vs_proto": 1000,
+      "old_vs_new": 112
+    },
+    "banda_tend": {
+      "old_vs_proto": 609,
+      "new_vs_proto": 642,
+      "old_vs_new": 112
+    },
+    "desglose_candado": {
+      "pixeles_old_vs_new_zona": 112,
+      "resueltos_por_el_candado": 33,
+      "anadidos_sobre_prototipo": 66,
+      "delta_new_vs_proto_menos_old_vs_proto": 33
+    },
+    "clusters_oscuro_banda_tend": {
+      "prototipo": [
+        [
+          671,
+          683
+        ],
+        [
+          695,
+          708
+        ],
+        [
+          719,
+          733
+        ],
+        [
+          745,
+          757
+        ],
+        [
+          950,
+          969
+        ],
+        [
+          984,
+          998
+        ]
+      ],
+      "candidato_nuevo": [
+        [
+          671,
+          683
+        ],
+        [
+          695,
+          708
+        ],
+        [
+          719,
+          733
+        ],
+        [
+          745,
+          757
+        ],
+        [
+          950,
+          969
+        ],
+        [
+          984,
+          998
+        ]
+      ],
+      "candidato_antiguo": [
+        [
+          671,
+          683
+        ],
+        [
+          695,
+          708
+        ],
+        [
+          719,
+          733
+        ],
+        [
+          950,
+          969
+        ],
+        [
+          984,
+          998
+        ]
+      ]
+    },
+    "fuentes": {
+      "proto": "/tmp/hdb336-kit.hhpKnS/referencia/pantallas/board-1440.png",
+      "old": "compat/evidence/hdb-311/board-1440.png",
+      "new": "compat/evidence/hdb-336/hdb311-rerun/board-1440.png"
+    }
+  },
   "evidence_sha256": {
-    "api-cotejo.json": "3391fcc059fc29444552fd3105d402b6417acf19d4d59ddc44be86645dd03cf4",
+    "api-cotejo.json": "1afba644b81778e9e1e8b2f42b08ccc2d68645f160719502a9e947e4b004402b",
     "lista-con-candado-1440.png": "7c0a220383da26138938a03962ee9e0cd7d994329096c8be0b2ab531c5dff56a",
     "lista-sin-candado-1440.png": "c94b8da4ced3d8af93480521818649103273cbf3f41f0187983f8e95def09f37",
     "reference-manifest.json": "af4ed1a62274d514e8c285f8eae0e35d6f513a4d8b413f4bf5ca8b0aa37b1048",
-    "tablero-con-candado-1440.png": "7f24f6f5dd28dd855e8f4a4d905b3f2f520852a253529a8ed6689ea0795ce23b",
-    "tablero-expirada-1440.png": "920fa9bc76b158ca8de67393649819a136f50d6be923877c2f68197b7eb3a630",
-    "tablero-sin-candado-1440.png": "c41b32536f9793970bc09068b4973a164130aa5171c50d600f444efbd918a1b6"
+    "tablero-con-candado-1440.png": "920fa9bc76b158ca8de67393649819a136f50d6be923877c2f68197b7eb3a630",
+    "tablero-expirada-1440.png": "2294719a6cbbf165a4b9e27a3e43ffb804257e3361092919c2208f8a57ab52fb",
+    "tablero-sin-candado-1440.png": "b5d80db813a0bcb08a2347ada595596c876fa7c3447fc8ecf32a058d5ebd8d25",
+    "zona-hod104-1440.json": "188c3ae0396552a949a5364f557d907dc120c000262c5ddf8c9b8e02a44448f9"
   },
-  "receipt_sha256": "1f6e3f71d0a2670ff8882048aa0358be88595668678609fdb88c6df11ec10905"
+  "receipt_sha256": "4092f7edd5cb9f0eedad98fd123a4e6d6d6be50b943b816a2627d09304ddf9db"
 }

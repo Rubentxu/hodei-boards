@@ -4,10 +4,23 @@
 
 | Alcance | Veredicto | Evidencia |
 | --- | --- | --- |
-| AC1 (API: lista con claim, cotejo con eligibility) | **PASS** | Recibo `receipt.json` (checks `api_*`) + `api-cotejo.json` |
+| AC1 (API: lista con claim, cotejo con eligibility) | **PASS (perfil local/workspace, sin actor)** | Recibo `receipt.json` (checks `api_*`, campo `divergencias_ac1`) + `api-cotejo.json` |
 | AC2 (candado en tablero y lista, solo vigente) | **PASS** | Recibo `receipt.json` (checks `tablero_*`/`lista_*`/`sin_*`/`alturas_*`) + capturas |
 | AC3 (sin regresión de la superficie de colección HDB-311) | **PASS** en las focales de colección | `capability-traversal.txt` (9/9), `api-tasks-read.txt` (4/4) y re-ejecución HDB-311 en `hdb311-rerun/` (integridad PASS; conteos, movimientos y rechazo PASS) |
 | Integridad del arnés 336 | **PASS** | `--self-test` PASS, `--verify` PASS, referencias del kit verificadas (138) |
+
+El rótulo AC1 va acotado al perfil ejercitado (local/workspace, sin
+actor) porque hay tres divergencias reales frente a eligibility,
+declaradas en el recibo (`divergencias_ac1`) y ejercitadas abajo:
+
+1. Con `?actor=<titular>`, eligibility puede decir `held-by-you`
+   mientras la lista (sin actor) dice `held-by-other`; holder,
+   generación y lease coinciden en ambos casos.
+2. En perfil hosted la lista declara siempre `unknown` con nulls
+   frente a eligibility, que resuelve por el servicio journal.
+3. Ante un error de lectura del claim (registro corrupto),
+   eligibility local devuelve 500 mientras la lista y la búsqueda
+   degradan esa tarea a `unknown` con nulls, nunca a `free`.
 
 La re-ejecución de HDB-311 mantiene su veredicto de producto previo
 (FAIL solo por el caso tablero 1280×720, 1,075 %, bajo la excepción
@@ -39,7 +52,8 @@ por tarea, con los nombres y la semántica de
   mismo `explain_task` que el endpoint de eligibility, sobre el
   corpus visible, sin actor (la lista no lleva principal: una
   reserva viva lee `held-by-other`, igual que eligibility sin
-  `?actor=`). Un fallo de lectura degrada esa tarea a `unknown`,
+  `?actor=`). Un fallo de lectura degrada esa tarea a `unknown`
+  (ejercitado con un registro corrupto: ver más abajo),
   nunca a `free`.
 - La búsqueda también lleva los campos porque el tablero web carga
   sus tarjetas desde `GET /api/search?includeReadiness=true`
@@ -91,7 +105,8 @@ workspace, Chromium/Playwright a 1440×900. Salida completa en
 | Tablero con candado | Exactamente 1: en HOD-104 («Reservada por Ada (generación 1)»); 0 en las demás (`tablero-con-candado-1440.png`) |
 | Lista con candado | Exactamente 1: en la fila HOD-104 (`lista-con-candado-1440.png`) |
 | Expirada sin candado | Claim API de 1 s sobre HOD-102 → `expired` en lista y eligibility (mismo holder/generación); el tablero no pinta candado en HOD-102 y conserva el de HOD-104 (`tablero-expirada-1440.png`) |
-| Liberada sin candado | Release API de HOD-104 (Ada, gen 1) → `released`; 0 candados en tablero y lista (`tablero-sin-candado-1440.png`, `lista-sin-candado-1440.png`) |
+| Liberada sin candado | Release API de HOD-104 (Ada, gen 1) → `released` en lista y en eligibility (cotejo tras el release en `api-cotejo.json`); 0 candados en tablero y lista (`tablero-sin-candado-1440.png`, `lista-sin-candado-1440.png`) |
+| Registro corrupto (fail-closed ejercitado) | Claim API sobre HOD-103 y corrupción de `claim-hod-103.json` en la copia aislada: lista y search devuelven `unknown` con nulls (nunca `free`) y eligibility devuelve 500; tras restaurar el fichero (hash idéntico antes/después en el cotejo) la lista vuelve a `held-by-other` |
 | Alturas | Tarjeta HOD-104 157,515625 px con y sin candado (Δ 0); fila 48→48; carriles 721,0625×3 Δ 0 |
 
 ## Sin regresión HDB-311 (AC3)
@@ -114,15 +129,19 @@ workspace, Chromium/Playwright a 1440×900. Salida completa en
   las píldoras de dependencias quedan idénticas; el porcentaje de
   región solo se mueve en tablero (1440: 0,820→0,824 %; 1280:
   1,070→1,075 %) y mejora en lista (1440: 0,508→0,506 %; 1280:
-  0,654→0,651 %). Descomposición medida sobre los PNG: el glifo
-  nuevo aporta 112 px de tinta en la banda de metadatos, de los que
-  79 coinciden con el candado del prototipo y 33 son fleco de
-  antialiasing del trazo (la caja del glifo coincide en x:
-  clusters idénticos 745–757 px en prototipo y candidato); el resto
-  de la zona sigue siendo la píldora «Revisión» ausente (dato de
-  propuestas, R9-20) que ya dominaba los 967 px. La excepción AC5
-  de HDB-311 queda acotada a los mismos grupos, sin controles
-  recortados nuevos.
+  0,654→0,651 %). Descomposición persistida en
+  `zona-hod104-1440.json` (script `compat/runner/hdb336_zone_diff.py`,
+  recomputable sobre los PNG del recibo 311, del rerun y del kit):
+  entre el candidato antiguo y el nuevo hay 112 px distintos, todos
+  en la banda de metadatos; por conjuntos, el glifo resuelve 33 px
+  de diferencia contra el prototipo y añade 66 (fleco de
+  antialiasing del trazo), neto +33; la caja del glifo coincide en
+  x (clusters oscuros idénticos, 745–757 px, en prototipo y
+  candidato nuevo; ausente en el antiguo). El resto de la zona
+  sigue siendo la píldora «Revisión» ausente (dato de propuestas,
+  R9-20) que ya dominaba los 967 px. La excepción AC5 de HDB-311
+  queda acotada a los mismos grupos, sin controles recortados
+  nuevos.
 - `declared_tabs` sale FAIL en la re-ejecución por causa ajena y
   preexistente: el recorrido espera el aviso «Vistas … R9-05» de
   HDB-311, pero HDB-312 (posterior) entregó Vistas como superficie
@@ -176,6 +195,11 @@ python3 scripts/rebuild_web_bundle.py --oracle <checkout-oraculo> \
 python3 compat/runner/hdb336_receipt.py --self-test
 python3 compat/runner/hdb336_receipt.py --binary <binario> --kit <kit-R9-extraido>
 python3 compat/runner/hdb336_receipt.py --verify compat/evidence/hdb-336/receipt.json
+python3 compat/runner/hdb336_zone_diff.py --proto <kit>/referencia/pantallas/board-1440.png \
+  --old compat/evidence/hdb-311/board-1440.png \
+  --new compat/evidence/hdb-336/hdb311-rerun/board-1440.png \
+  --receipt compat/evidence/hdb-336/hdb311-rerun/receipt.json \
+  --out compat/evidence/hdb-336/zona-hod104-1440.json
 python3 compat/runner/hdb311_receipt.py --binary <binario> --kit <kit-R9-extraido> \
   --out compat/evidence/hdb-336/hdb311-rerun
 CARGO_BUILD_JOBS=2 cargo test -j2 -p hodei-boards --test capability_traversal --test api_tasks_read
