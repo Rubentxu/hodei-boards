@@ -1,0 +1,1505 @@
+From 2c6470ea4944788706c305c205debf73836e6168 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 11:47:48 +0100
+Subject: [PATCH] feat(web): Documentos Studio con editor cercado y enlaces
+ (HDB-322)
+
+---
+ src/types/index.ts                         |   4 +
+ src/web/App.tsx                            |   7 +-
+ src/web/components/StudioDocumentation.tsx | 897 +++++++++++++++++++++
+ src/web/styles/source.css                  |   1 +
+ src/web/styles/studio-docs.css             | 518 ++++++++++++
+ 5 files changed, 1423 insertions(+), 4 deletions(-)
+ create mode 100644 src/web/components/StudioDocumentation.tsx
+ create mode 100644 src/web/styles/studio-docs.css
+
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 06f9338..d245a9f 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -339,6 +339,8 @@ interface DocumentFields {
+ 	createdDate: string;
+ 	updatedDate?: string;
+ 	rawContent: string; // Raw markdown content without frontmatter
++	/** SHA-256 of the stored file bytes (HDB-322): the fence an update sends back as expectedRevision. */
++	revision?: string;
+ 	tags?: string[];
+ 	// Web UI specific fields
+ 	name?: string;
+@@ -368,6 +370,8 @@ export interface DocumentUpdateInput {
+ 	type?: Document["type"];
+ 	path?: string | null;
+ 	tags?: string[];
++	/** Fence checked against the stored file digest before writing (HDB-322); a mismatch is a 409 and writes nothing. */
++	expectedRevision?: string;
+ }
+ 
+ export type SearchResultType = "task" | "document" | "decision";
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index c16b10c..a49edee 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
+ import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+-import DocumentationDetail from './components/DocumentationDetail';
+-import DocumentationIndex from './components/DocumentationIndex';
++import StudioDocumentation from './components/StudioDocumentation';
+ import DecisionDetail from './components/DecisionDetail';
+ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+@@ -775,8 +774,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       )}
+       {sections.docs && (
+         <>
+-          <Route path="documentation" element={<DocumentationIndex docs={docs} isLoading={isLoading} error={loadError} onRetry={refreshData} dateFormat={config?.dateFormat} />} />
+-          <Route path="documentation/:id/:title?" element={<DocumentationDetail refreshVersion={dataVersion} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++          <Route path="documentation" element={<StudioDocumentation />} />
++          <Route path="documentation/:id/:title?" element={<StudioDocumentation />} />
+         </>
+       )}
+       {sections.decisions && (
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+new file mode 100644
+index 0000000..8ba4597
+--- /dev/null
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -0,0 +1,897 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
++import type { Document, Task } from "../../types";
++import { DOCUMENT_TYPE_VALUES, type DocumentType } from "../../types";
++import { documentIdKey, documentKey } from "../../utils/document-id";
++import { getDocumentSubPathFromRelativePath } from "../../utils/document-path";
++import { APP_PAGES } from "../lib/app-pages";
++import { projectIdFromPath, projectPageBase } from "../lib/workspace";
++import { ApiError } from "../lib/api";
++import { documentUrlPath } from "../utils/urlHelpers";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { useTheme } from "../contexts/ThemeContext";
++import MermaidMarkdown from "./MermaidMarkdown";
++import TaskLink from "./TaskLink";
++
++/**
++ * Project documentation (HDB-322 / R9-13): folder index and reader
++ * with the served revision, a Markdown editor panel, and task links
++ * in both directions (the reader lists the tasks that document this
++ * record; the editor links and unlinks tasks). Everything reads and
++ * writes through the existing document/task contracts (`/api/docs`,
++ * `/api/tasks`): no parallel store. Saves are fenced with the
++ * SHA-256 revision the server serves on reads (`revision` ->
++ * `expectedRevision`); a concurrent change answers 409, writes
++ * nothing, and the panel keeps both texts with an explicit
++ * resolution instead of reporting a false success.
++ */
++
++function FolderIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M2.5 4.5a1 1 0 0 1 1-1h2.6l1.4 1.5h5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
++			<path d="M2.5 13.5h19M7 18h10" />
++		</svg>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<polyline points="7 10 12 15 17 10" />
++			<line x1="12" x2="12" y1="15" y2="3" />
++		</svg>
++	);
++}
++
++function PencilIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-1.694.5L2.1 22.9l6.225-1.048a2 2 0 0 0 1.5-.83l9.346-11.29a1 1 0 0 0 0-1.92z" />
++			<path d="m15 5 4 4" />
++		</svg>
++	);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function CheckSquareIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 6H3a2 2 0 0 0-2 2v8a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2V8a2 2 0 0 0-2-2z" opacity="0" />
++			<rect width="18" height="18" x="3" y="3" rx="2" />
++			<path d="m9 12 2 2 4-4" />
++		</svg>
++	);
++}
++
++function CloseIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M18 6 6 18" />
++			<path d="m6 6 12 12" />
++		</svg>
++	);
++}
++
++/** Display code of a managed document: `doc-1` under HOD reads `HOD-DOC-1`. */
++function docCode(doc: Document, prefix: string): string {
++	if (doc.kind === "file") return doc.path.split("/").pop() ?? doc.path;
++	const num = (doc.id ?? "").replace(/^doc-/i, "");
++	return prefix ? `${prefix}-DOC-${num || doc.id}` : `DOC-${num || doc.id}`;
++}
++
++function shortRevision(doc: Document | null): string {
++	return doc?.revision ? doc.revision.slice(0, 7) : "";
++}
++
++/** Folder of a document as the index groups it (sub-path, or the file's parent). */
++function docFolder(doc: Document): string {
++	if (doc.kind === "file") return doc.path.split("/").slice(0, -1).join("/");
++	return getDocumentSubPathFromRelativePath(doc.path);
++}
++
++/** A task documents this record when its documentation list names it by id or path. */
++function taskLinksDoc(task: Task, doc: Document): boolean {
++	const entries = task.documentation ?? [];
++	const candidates = new Set<string>();
++	if (doc.id) candidates.add(doc.id);
++	if (doc.path) {
++		candidates.add(doc.path);
++		candidates.add(`docs/${doc.path}`);
++		candidates.add(doc.path.split("/").pop() ?? doc.path);
++	}
++	return entries.some((entry) => candidates.has(entry));
++}
++
++type EditorMode = "split" | "text" | "preview";
++
++interface ConflictState {
++	/** The server text and revision fetched after the 409. */
++	server: Document;
++}
++
++export default function StudioDocumentation() {
++	const { apiClient, canWrite } = useBrowserAccess();
++	const { theme } = useTheme();
++	const navigate = useNavigate();
++	const location = useLocation();
++	const { id: routeId = "" } = useParams();
++	const [params, setParams] = useSearchParams();
++	const projectId = projectIdFromPath(location.pathname);
++	const prefix = (projectId ?? "").toUpperCase();
++	const base = projectId ? projectPageBase(projectId) : "";
++	const creating = routeId === "new";
++	const filePath = routeId === "file" ? params.get("path") : null;
++	const identity = filePath !== null ? filePath : !creating && routeId ? documentIdKey(routeId) ?? "" : "";
++
++	const [docs, setDocs] = useState<Document[]>([]);
++	const [archivedDocs, setArchivedDocs] = useState<Document[]>([]);
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [selected, setSelected] = useState<Document | null>(null);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState("");
++	const [onlyArchived, setOnlyArchived] = useState(false);
++	const [notice, setNotice] = useState("");
++
++	// Editor panel state. `baseRevision` fences the save (HDB-322).
++	const [editorOpen, setEditorOpen] = useState(false);
++	const [editTitle, setEditTitle] = useState("");
++	const [editFolder, setEditFolder] = useState("");
++	const [editContent, setEditContent] = useState("");
++	const [editType, setEditType] = useState<DocumentType>("other");
++	const [editMode, setEditMode] = useState<EditorMode>("split");
++	const [baseRevision, setBaseRevision] = useState<string | undefined>(undefined);
++	const [busy, setBusy] = useState(false);
++	const [saveError, setSaveError] = useState("");
++	const [conflict, setConflict] = useState<ConflictState | null>(null);
++	const [linkError, setLinkError] = useState("");
++	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
++	const editButtonRef = useRef<HTMLButtonElement | null>(null);
++
++	const search = params.get("search") ?? "";
++	const query = search.trim().toLowerCase();
++	const listSource = onlyArchived ? archivedDocs : docs;
++	const visible = useMemo(
++		() =>
++			listSource.filter(
++				(doc) =>
++					!query ||
++					doc.title.toLowerCase().includes(query) ||
++					docCode(doc, prefix).toLowerCase().includes(query) ||
++					doc.path.toLowerCase().includes(query),
++			),
++		[listSource, query, prefix],
++	);
++	const groups = useMemo(() => {
++		const byFolder = new Map<string, Document[]>();
++		for (const doc of visible) {
++			const folder = docFolder(doc);
++			const group = byFolder.get(folder);
++			if (group) group.push(doc);
++			else byFolder.set(folder, [doc]);
++		}
++		return [...byFolder.entries()].sort(([a], [b]) => a.localeCompare(b));
++	}, [visible]);
++
++	const linkedTasks = useMemo(
++		() => (selected ? tasks.filter((task) => taskLinksDoc(task, selected)) : []),
++		[tasks, selected],
++	);
++
++	const loadLists = useCallback(async () => {
++		const [docList, taskList] = await Promise.all([
++			apiClient.fetchDocuments(),
++			apiClient.fetchTasks().catch(() => [] as Task[]),
++		]);
++		setDocs(docList.filter((doc) => !doc.archived));
++		setTasks(taskList);
++		return docList;
++	}, [apiClient]);
++
++	useEffect(() => {
++		let active = true;
++		setLoading(true);
++		loadLists()
++			.then(async (docList) => {
++				if (!active) return;
++				if (onlyArchived) {
++					try {
++						setArchivedDocs(await apiClient.fetchArchivedDocs());
++					} catch {
++						setArchivedDocs([]);
++					}
++				}
++				if (creating) {
++					setSelected(null);
++					setLoading(false);
++					return;
++				}
++				if (identity) {
++					const kind = filePath !== null ? "file" : "managed";
++					try {
++						const doc = await apiClient.fetchDoc(identity, kind);
++						if (active) setSelected(doc);
++					} catch (error) {
++						if (active) setLoadError(error instanceof Error ? error.message : String(error));
++					}
++				} else if (!onlyArchived) {
++					const first = docList.find((doc) => !doc.archived) ?? null;
++					if (first && active) {
++						try {
++							const doc = await apiClient.fetchDoc(documentKey(first), first.kind === "file" ? "file" : "managed");
++							if (active) setSelected(doc);
++						} catch {
++							if (active) setSelected(first);
++						}
++					}
++				}
++				if (active) setLoading(false);
++			})
++			.catch((error: Error) => {
++				if (active) {
++					setLoadError(error.message);
++					setLoading(false);
++				}
++			});
++		return () => {
++			active = false;
++		};
++		// onlyArchived is applied by toggling below; the lists reload there.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [apiClient, identity, filePath, creating]);
++
++	useEffect(() => {
++		if (params.get("edit") === "true" && selected && !editorOpen) {
++			openEditor();
++			const next = new URLSearchParams(params);
++			next.delete("edit");
++			setParams(next, { replace: true });
++		}
++		// openEditor reads `selected`; run only when the flag arrives.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [params]);
++
++	useEffect(() => {
++		if (creating && !editorOpen && canWrite) openCreateEditor();
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [creating]);
++
++	useEffect(() => {
++		if (!notice) return;
++		const timer = window.setTimeout(() => setNotice(""), 5000);
++		return () => window.clearTimeout(timer);
++	}, [notice]);
++
++	function changeSearch(value: string) {
++		const next = new URLSearchParams(params);
++		if (value) next.set("search", value);
++		else next.delete("search");
++		setParams(next, { replace: true });
++	}
++
++	async function toggleArchived(next: boolean) {
++		setOnlyArchived(next);
++		setSelected(null);
++		if (next) {
++			try {
++				setArchivedDocs(await apiClient.fetchArchivedDocs());
++			} catch {
++				setArchivedDocs([]);
++			}
++		}
++	}
++
++	function docHref(doc: Document): string {
++		return `${base}${documentUrlPath(doc)}`;
++	}
++
++	async function selectDoc(doc: Document) {
++		setSaveError("");
++		setConflict(null);
++		try {
++			const full = await apiClient.fetchDoc(documentKey(doc), doc.kind === "file" ? "file" : "managed");
++			setSelected(full);
++		} catch {
++			setSelected(doc);
++		}
++		navigate(docHref(doc));
++	}
++
++	function openCreateEditor() {
++		setEditTitle("");
++		setEditFolder("");
++		setEditContent("");
++		setEditType("other");
++		setBaseRevision(undefined);
++		setSaveError("");
++		setConflict(null);
++		setLinkError("");
++		setEditorOpen(true);
++		window.setTimeout(() => textareaRef.current?.focus(), 50);
++	}
++
++	function openEditor() {
++		if (!selected) return;
++		setEditTitle(selected.title);
++		setEditFolder(docFolder(selected));
++		setEditContent(selected.rawContent ?? "");
++		setBaseRevision(selected.revision);
++		setSaveError("");
++		setConflict(null);
++		setLinkError("");
++		setEditorOpen(true);
++		window.setTimeout(() => textareaRef.current?.focus(), 50);
++	}
++
++	function closeEditor() {
++		setEditorOpen(false);
++		setConflict(null);
++		setSaveError("");
++		if (creating) navigate(`${base}/documentation`);
++		editButtonRef.current?.focus();
++	}
++
++	function insertMarkdown(kind: "heading" | "bold" | "list" | "code") {
++		const area = textareaRef.current;
++		const next = (value: string) => {
++			setEditContent(value);
++			window.setTimeout(() => area?.focus(), 30);
++		};
++		if (!area) {
++			if (kind === "heading") next(`## ${editContent}`);
++			else if (kind === "list") next(`- ${editContent}`);
++			else if (kind === "bold") next(`**${editContent}**`);
++			else next("```\n" + editContent + "\n```");
++			return;
++		}
++		const { selectionStart: start, selectionEnd: end, value } = area;
++		const picked = value.slice(start, end) || "texto";
++		let replacement = picked;
++		let caret = start + replacement.length;
++		if (kind === "heading") {
++			const lineStart = value.lastIndexOf("\n", start - 1) + 1;
++			replacement = "## " + value.slice(lineStart, end || start);
++			next(value.slice(0, lineStart) + replacement + value.slice(end || start));
++			caret = lineStart + replacement.length;
++		} else if (kind === "bold") {
++			replacement = `**${picked}**`;
++			next(value.slice(0, start) + replacement + value.slice(end));
++			caret = start + replacement.length;
++		} else if (kind === "list") {
++			replacement = picked.split("\n").map((line) => `- ${line}`).join("\n");
++			next(value.slice(0, start) + replacement + value.slice(end));
++			caret = start + replacement.length;
++		} else {
++			replacement = "```\n" + picked + "\n```";
++			next(value.slice(0, start) + replacement + value.slice(end));
++			caret = start + replacement.length;
++		}
++		window.setTimeout(() => {
++			area.focus();
++			area.setSelectionRange(caret, caret);
++		}, 30);
++	}
++
++	/** Declared normalization for the post-save contrast: one trailing newline. */
++	function sameContent(served: string, sent: string): boolean {
++		const strip = (text: string) => (text.endsWith("\n") ? text.slice(0, -1) : text);
++		return strip(served) === strip(sent);
++	}
++
++	async function persist(forceRevision?: string): Promise<boolean> {
++		if (!editTitle.trim()) {
++			setSaveError("El título del documento es obligatorio.");
++			return false;
++		}
++		setBusy(true);
++		setSaveError("");
++		try {
++			if (creating) {
++				const created = await apiClient.createDoc({
++					title: editTitle.trim(),
++					type: editType,
++					path: editFolder.trim() || undefined,
++					content: editContent,
++				});
++				const stored = await apiClient.fetchDoc(documentKey(created), "managed");
++				if (!sameContent(stored.rawContent ?? "", editContent)) {
++					setSaveError("El servidor respondió, pero el texto releído no coincide con el enviado; el editor queda abierto y nada se da por guardado.");
++					setSelected(stored);
++					return false;
++				}
++				await loadLists();
++				setSelected(stored);
++				setEditorOpen(false);
++				setNotice(`Documento "${stored.title}" guardado.`);
++				navigate(docHref(stored));
++				return true;
++			}
++			if (!selected) return false;
++			const selector = documentKey(selected);
++			const kind = selected.kind === "file" ? "file" : "managed";
++			const input: Parameters<typeof apiClient.updateDoc>[1] = {
++				title: editTitle.trim() !== selected.title ? editTitle.trim() : undefined,
++				content: editContent !== (selected.rawContent ?? "") ? editContent : undefined,
++				expectedRevision: forceRevision ?? baseRevision,
++			};
++			if (kind === "managed" && editFolder.trim() !== docFolder(selected)) {
++				input.path = editFolder.trim();
++			}
++			await apiClient.updateDoc(selector, input, kind);
++			// No false success: the save only counts once a fresh read
++			// returns exactly what was sent (declared newline rule).
++			const stored = await apiClient.fetchDoc(selector, kind);
++			if (!sameContent(stored.rawContent ?? "", editContent)) {
++				setSaveError("El servidor respondió, pero el texto releído no coincide con el enviado; el editor queda abierto y nada se da por guardado.");
++				setBaseRevision(stored.revision);
++				return false;
++			}
++			setSelected(stored);
++			setBaseRevision(stored.revision);
++			setConflict(null);
++			await loadLists();
++			setEditorOpen(false);
++			setNotice(`Documento "${stored.title}" guardado.`);
++			return true;
++		} catch (error) {
++			if (error instanceof ApiError && error.status === 409 && selected && !creating) {
++				try {
++					const server = await apiClient.fetchDoc(documentKey(selected), selected.kind === "file" ? "file" : "managed");
++					setConflict({ server });
++					setSaveError("");
++				} catch {
++					setSaveError("El documento cambió en el servidor y no se pudo releer su texto actual.");
++				}
++				return false;
++			}
++			setSaveError(error instanceof Error ? error.message : String(error));
++			return false;
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	function discardMine() {
++		if (!conflict) return;
++		setEditContent(conflict.server.rawContent ?? "");
++		setEditTitle(conflict.server.title);
++		if (conflict.server.kind !== "file") setEditFolder(docFolder(conflict.server));
++		setBaseRevision(conflict.server.revision);
++		setSelected(conflict.server);
++		setConflict(null);
++	}
++
++	async function toggleTaskLink(task: Task, checked: boolean) {
++		if (!selected || selected.kind === "file" || !selected.id) return;
++		setLinkError("");
++		setBusy(true);
++		try {
++			await apiClient.updateTask(
++				task.id,
++				checked
++					? { addDocumentation: [selected.id], expectedRevision: task.revision }
++					: { removeDocumentation: [selected.id], expectedRevision: task.revision },
++			);
++			setTasks((previous) =>
++				previous.map((candidate) =>
++					candidate.id === task.id
++						? {
++								...candidate,
++								documentation: checked
++									? [...new Set([...(candidate.documentation ?? []), selected.id])]
++									: (candidate.documentation ?? []).filter((entry) => entry !== selected.id),
++							}
++						: candidate,
++				),
++			);
++		} catch (error) {
++			setLinkError(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	function downloadMarkdown() {
++		if (!selected) return;
++		const name = selected.path?.split("/").pop() ?? `${selected.id || "documento"}.md`;
++		const url = URL.createObjectURL(new Blob([selected.rawContent ?? ""], { type: "text/markdown" }));
++		const anchor = document.createElement("a");
++		anchor.href = url;
++		anchor.download = name;
++		anchor.click();
++		URL.revokeObjectURL(url);
++	}
++
++	async function toggleArchive() {
++		if (!selected || selected.kind === "file" || !selected.id) return;
++		setBusy(true);
++		try {
++			if (selected.archived) await apiClient.restoreDoc(selected.id);
++			else await apiClient.archiveDoc(selected.id);
++			await loadLists();
++			setNotice(selected.archived ? "Documento restaurado." : "Documento archivado.");
++			setSelected(null);
++			navigate(`${base}/documentation`);
++		} catch (error) {
++			setNotice(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	useEffect(() => {
++		if (!editorOpen) return;
++		const onKey = (event: KeyboardEvent) => {
++			if (event.key === "Escape" && !conflict) closeEditor();
++		};
++		window.addEventListener("keydown", onKey);
++		return () => window.removeEventListener("keydown", onKey);
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [editorOpen, conflict]);
++
++	const isSelected = (doc: Document) =>
++		!!selected && documentKey(doc) === documentKey(selected) && (doc.kind ?? "managed") === (selected.kind ?? "managed");
++	const writable = canWrite && !!selected && !selected.archived;
++
++	return (
++		<div className="studio-board-root studio-docs-root" data-testid="studio-documentation">
++			<div className="studio-docs-stack">
++				<h1 className="studio-docs-title">Documentos</h1>
++				<div className="studio-docs-toolbar">
++					<input
++						type="search"
++						className="studio-docs-search"
++						data-testid="studio-docs-search"
++						aria-label="Buscar en documentos"
++						placeholder="Buscar en documentos..."
++						value={search}
++						onChange={(event) => changeSearch(event.target.value)}
++					/>
++					<label className="studio-docs-check">
++						<input
++							type="checkbox"
++							data-testid="studio-docs-only-archived"
++							checked={onlyArchived}
++							onChange={(event) => void toggleArchived(event.target.checked)}
++						/>
++						Solo archivo
++					</label>
++					{canWrite && (
++						<button
++							type="button"
++							className="studio-main studio-docs-new"
++							data-testid="studio-docs-new"
++							onClick={() => navigate(`${base}/documentation/new`)}
++						>
++							<PlusIcon />
++							Nuevo documento
++						</button>
++					)}
++				</div>
++				{loadError && (
++					<p role="alert" className="studio-docs-alert">
++						{loadError}
++					</p>
++				)}
++				<div className="studio-docs-grid">
++					<section className="studio-box studio-docs-index" data-testid="studio-docs-index" aria-label="Índice de documentos">
++						<p className="studio-docs-count" data-testid="studio-docs-count">
++							{loading ? "Cargando documentos…" : `${listSource.length} documentos`}
++						</p>
++						{groups.length === 0 && !loading && (
++							<p className="studio-docs-empty">{listSource.length ? "Ningún documento coincide con la búsqueda." : "Sin documentos."}</p>
++						)}
++						{groups.map(([folder, records]) => (
++							<div key={folder || "top"} className="studio-docs-folder-group">
++								<p className="studio-docs-folder">
++									<FolderIcon />
++									<span>{folder || "Top level"}</span>
++								</p>
++								{records.map((doc) => (
++									<Link
++										key={documentKey(doc)}
++										to={docHref(doc)}
++										className={isSelected(doc) ? "studio-docs-doc studio-docs-doc-on" : "studio-docs-doc"}
++										data-testid="studio-docs-doc"
++										data-doc-id={doc.id || doc.path}
++										onClick={(event) => {
++											event.preventDefault();
++											void selectDoc(doc);
++										}}
++									>
++										<span className="studio-docs-doc-code">{docCode(doc, prefix)}</span>
++										<span className="studio-docs-doc-title">{doc.title}</span>
++									</Link>
++								))}
++							</div>
++						))}
++					</section>
++					<section className="studio-box studio-docs-reader" data-testid="studio-docs-reader" aria-label="Lectura del documento">
++						{selected ? (
++							<>
++								<div className="studio-docs-reader-head">
++									<span className="studio-pill" data-testid="studio-docs-reader-code">
++										{docCode(selected, prefix)}
++									</span>
++									{shortRevision(selected) && (
++										<span className="studio-docs-revision" data-testid="studio-docs-revision" title={selected.revision}>
++											rev {shortRevision(selected)}
++										</span>
++									)}
++									{selected.archived && <span className="studio-badge">Archivado</span>}
++									<span className="studio-push studio-docs-actions">
++										<button type="button" data-testid="studio-docs-markdown" onClick={downloadMarkdown}>
++											<DownloadIcon />
++											Markdown
++										</button>
++										{writable && (
++											<button type="button" data-testid="studio-docs-edit" ref={editButtonRef} onClick={openEditor}>
++												<PencilIcon />
++												Editar
++											</button>
++										)}
++										{canWrite && selected.kind !== "file" && (
++											<button type="button" data-testid="studio-docs-archive" disabled={busy} onClick={() => void toggleArchive()}>
++												{selected.archived ? "Restaurar" : "Archivar"}
++											</button>
++										)}
++									</span>
++								</div>
++								<h2 className="studio-docs-reader-title" data-testid="studio-docs-reader-title">
++									{selected.title}
++								</h2>
++								<div className="record-markdown task-markdown studio-docs-prose" data-color-mode={theme} data-testid="studio-docs-prose">
++									{(selected.rawContent ?? "").trim() ? (
++										<MermaidMarkdown source={selected.rawContent ?? ""} theme={theme} />
++									) : (
++										<p className="studio-docs-muted">Sin contenido todavía.</p>
++									)}
++								</div>
++								<div className="studio-docs-relations" data-testid="studio-docs-relations">
++									<p className="studio-docs-relations-title" data-testid="studio-docs-relations-title">
++										Relaciones · {linkedTasks.length}
++									</p>
++									{linkedTasks.length === 0 && <p className="studio-docs-muted">Ninguna tarea enlaza este documento.</p>}
++									{linkedTasks.map((task) => (
++										<TaskLink
++											key={task.id}
++											task={task}
++											className="studio-docs-relation"
++											data-testid="studio-docs-relation"
++											data-task-id={task.id}
++										>
++											<CheckSquareIcon />
++											<span>
++												{task.id} · {task.title}
++											</span>
++										</TaskLink>
++									))}
++								</div>
++							</>
++						) : (
++							<p className="studio-docs-muted" data-testid="studio-docs-reader-empty">
++								{loading ? "Cargando documento…" : "Selecciona un documento del índice."}
++							</p>
++						)}
++					</section>
++				</div>
++			</div>
++			{editorOpen && (
++				<div
++					className="studio-docs-overlay"
++					onClick={(event) => {
++						if (event.target === event.currentTarget && !conflict) closeEditor();
++					}}
++				>
++					<div
++						className="studio-docs-panel"
++						role="dialog"
++						aria-modal="true"
++						aria-label={creating ? "Nuevo documento" : `Editar ${selected ? docCode(selected, prefix) : "documento"}`}
++						data-testid="studio-docs-editor"
++					>
++						<div className="studio-docs-panel-head">
++							<h2>{creating ? "Nuevo documento" : `Editar ${selected ? docCode(selected, prefix) : ""}`}</h2>
++							<button type="button" className="studio-docs-close" data-testid="studio-docs-close" onClick={closeEditor}>
++								<CloseIcon />
++								Cerrar
++							</button>
++						</div>
++						<div className="studio-docs-panel-body">
++							{conflict && (
++								<div className="studio-docs-conflict" role="alert" data-testid="studio-docs-conflict">
++									<p>
++										<strong>El documento cambió en el servidor.</strong> Tu texto no se ha guardado y el del servidor no se ha
++										sobrescribido: conserva ambos y elige cómo resolverlo.
++									</p>
++									<div className="studio-docs-conflict-cols">
++										<div>
++											<h3>Tu texto (editor)</h3>
++											<pre data-testid="studio-docs-conflict-mine">{editContent}</pre>
++										</div>
++										<div>
++											<h3>Texto del servidor</h3>
++											<pre data-testid="studio-docs-conflict-server">{conflict.server.rawContent ?? ""}</pre>
++										</div>
++									</div>
++									<div className="studio-docs-row">
++										<button
++											type="button"
++											className="studio-main"
++											data-testid="studio-docs-conflict-overwrite"
++											disabled={busy}
++											onClick={() => void persist(conflict.server.revision)}
++										>
++											Guardar mi texto sobre el servidor
++										</button>
++										<button type="button" data-testid="studio-docs-conflict-discard" disabled={busy} onClick={discardMine}>
++											Descartar mi texto y cargar el del servidor
++										</button>
++									</div>
++								</div>
++							)}
++							{saveError && !conflict && (
++								<p role="alert" className="studio-docs-alert">
++									{saveError}
++								</p>
++							)}
++							<label className="studio-docs-field">
++								Título
++								<input
++									type="text"
++									data-testid="studio-docs-editor-title"
++									aria-label="Título"
++									value={editTitle}
++									onChange={(event) => setEditTitle(event.target.value)}
++								/>
++							</label>
++							{creating && (
++								<label className="studio-docs-field">
++									Tipo
++									<select
++										data-testid="studio-docs-editor-type"
++										aria-label="Tipo"
++										value={editType}
++										onChange={(event) => setEditType(event.target.value as DocumentType)}
++									>
++										{DOCUMENT_TYPE_VALUES.map((value) => (
++											<option key={value} value={value}>
++												{value}
++											</option>
++										))}
++									</select>
++								</label>
++							)}
++							{(!selected || selected.kind !== "file") && (
++								<label className="studio-docs-field">
++									Carpeta opcional
++									<input
++										type="text"
++										data-testid="studio-docs-editor-folder"
++										aria-label="Carpeta opcional"
++										placeholder="Top level"
++										value={editFolder}
++										onChange={(event) => setEditFolder(event.target.value)}
++									/>
++								</label>
++							)}
++							<div className="studio-docs-format-row">
++								<div className="studio-docs-format-tools">
++									<button type="button" data-testid="studio-docs-format-heading" onClick={() => insertMarkdown("heading")}>
++										Encabezado
++									</button>
++									<button type="button" data-testid="studio-docs-format-bold" onClick={() => insertMarkdown("bold")}>
++										<strong>Negrita</strong>
++									</button>
++									<button type="button" data-testid="studio-docs-format-list" onClick={() => insertMarkdown("list")}>
++										Lista
++									</button>
++									<button type="button" data-testid="studio-docs-format-code" onClick={() => insertMarkdown("code")}>
++										Código
++									</button>
++								</div>
++								<select
++									className="studio-docs-mode"
++									data-testid="studio-docs-editor-mode"
++									aria-label="Modo del editor"
++									value={editMode}
++									onChange={(event) => setEditMode(event.target.value as EditorMode)}
++								>
++									<option value="split">Dividido</option>
++									<option value="text">Texto</option>
++									<option value="preview">Vista previa</option>
++								</select>
++							</div>
++							<div className="studio-docs-split" data-mode={editMode}>
++								{editMode !== "preview" && (
++									<textarea
++										ref={textareaRef}
++										className="studio-docs-textarea"
++										data-testid="studio-docs-editor-text"
++										aria-label="Document text"
++										placeholder="Write your documentation here…"
++										value={editContent}
++										onChange={(event) => setEditContent(event.target.value)}
++									/>
++								)}
++								{editMode !== "text" && (
++									<div className="studio-docs-preview" data-testid="studio-docs-editor-preview">
++										<div className="record-markdown task-markdown" data-color-mode={theme}>
++											{(editContent ?? "").trim() ? (
++												<MermaidMarkdown source={editContent} theme={theme} />
++											) : (
++												<p className="studio-docs-muted">Sin contenido todavía.</p>
++											)}
++										</div>
++									</div>
++								)}
++							</div>
++							<details className="studio-docs-linkdetails" data-testid="studio-docs-linkdetails">
++								<summary>Vincular tareas y documentos</summary>
++								{linkError && (
++									<p role="alert" className="studio-docs-alert">
++										{linkError}
++									</p>
++								)}
++								{creating ? (
++									<p className="studio-docs-muted">Guarda el documento para enlazar tareas.</p>
++								) : (
++									<div className="studio-docs-linklist">
++										{tasks.map((task) => (
++											<label key={task.id} className="studio-docs-linkitem">
++												<input
++													type="checkbox"
++													data-testid="studio-docs-link-task"
++													data-task-id={task.id}
++													aria-label={`Enlazar ${task.id}`}
++													checked={selected ? taskLinksDoc(task, selected) : false}
++													disabled={busy || !selected || selected.kind === "file"}
++													onChange={(event) => void toggleTaskLink(task, event.target.checked)}
++												/>
++												{task.id} · {task.title}
++											</label>
++										))}
++										{tasks.length === 0 && <p className="studio-docs-muted">Sin tareas disponibles.</p>}
++									</div>
++								)}
++							</details>
++							<div className="studio-docs-panel-foot">
++								<span className="studio-docs-note">Markdown básico · sin HTML ni diagramas</span>
++								<span className="studio-push studio-docs-row">
++									<button type="button" className="studio-flat" data-testid="studio-docs-cancel" disabled={busy} onClick={closeEditor}>
++										Cancelar
++									</button>
++									<button
++										type="button"
++										className="studio-main"
++										data-testid="studio-docs-save"
++										disabled={busy}
++										onClick={() => void persist()}
++									>
++										{busy ? "Guardando…" : "Guardar"}
++									</button>
++								</span>
++							</div>
++						</div>
++					</div>
++				</div>
++			)}
++			{notice && (
++				<p className="studio-docs-notice" role="status" data-testid="studio-docs-notice">
++					{notice}
++				</p>
++			)}
++		</div>
++	);
++}
++
++
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 35fd8c4..6e97f2b 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -108,6 +108,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-organize.css";
+ @import "./studio-portfolio.css";
+ @import "./studio-library.css";
++@import "./studio-docs.css";
+ @import "./studio-settings.css";
+ @import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+new file mode 100644
+index 0000000..a08632e
+--- /dev/null
++++ b/src/web/styles/studio-docs.css
+@@ -0,0 +1,518 @@
++/* Studio documentation (HDB-322 / R9-13): folder index card beside
++   the reader card (served revision, Markdown download, edit/archive
++   actions, tasks that link the record) and the right-hand Markdown
++   editor panel with split preview and the link picker. Base metrics,
++   pills, boxes and buttons come from studio-board.css under
++   .studio-board-root; the overlay tone matches studio-search.css. */
++
++.studio-docs-stack {
++	display: grid;
++	gap: 14px;
++	align-content: start;
++}
++
++.studio-docs-title {
++	font-size: 27px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.2;
++	color: var(--studio-ink);
++}
++
++.studio-docs-toolbar {
++	display: flex;
++	align-items: center;
++	gap: 14px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-search {
++	width: min(310px, 100%);
++}
++
++.studio-docs-check {
++	display: inline-flex;
++	align-items: center;
++	gap: 7px;
++	font-size: 13px;
++	font-weight: 500;
++	color: var(--studio-ink);
++	cursor: pointer;
++}
++
++.studio-docs-check input {
++	width: 15px;
++	height: 15px;
++	margin: 0;
++	padding: 0;
++	accent-color: var(--studio-accent);
++}
++
++.studio-docs-new {
++	margin-inline-start: auto;
++}
++
++.studio-docs-alert {
++	border: 1px solid #e8c9a8;
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 9px 12px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-docs-grid {
++	display: grid;
++	grid-template-columns: 320px minmax(0, 1fr);
++	gap: 16px;
++	align-items: start;
++}
++
++.studio-docs-index {
++	display: grid;
++	gap: 4px;
++	align-content: start;
++	padding: 14px 12px 12px;
++}
++
++.studio-docs-count {
++	color: var(--studio-muted);
++	font-size: 12.5px;
++	font-weight: 500;
++	padding: 0 6px 6px;
++}
++
++.studio-docs-empty,
++.studio-docs-muted {
++	color: var(--studio-muted);
++	font-size: 13px;
++}
++
++.studio-docs-folder {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	color: #3d4b63;
++	font-size: 13px;
++	font-weight: 550;
++	padding: 7px 6px 5px;
++}
++
++.studio-docs-folder svg {
++	width: 16px;
++	height: 16px;
++	color: var(--studio-muted);
++}
++
++.studio-docs-doc {
++	display: grid;
++	gap: 2px;
++	padding: 9px 11px;
++	border-radius: 8px;
++	color: var(--studio-ink);
++	text-decoration: none;
++}
++
++.studio-docs-doc:hover {
++	background: var(--studio-bg);
++}
++
++.studio-docs-doc-on,
++.studio-docs-doc-on:hover {
++	background: var(--studio-tint);
++}
++
++.studio-docs-doc-code {
++	color: var(--studio-muted);
++	font-size: 11.5px;
++	font-weight: 550;
++}
++
++.studio-docs-doc-on .studio-docs-doc-code {
++	color: var(--studio-accent);
++}
++
++.studio-docs-doc-title {
++	font-size: 13px;
++	font-weight: 600;
++	line-height: 1.35;
++	overflow-wrap: anywhere;
++}
++
++.studio-docs-doc-on .studio-docs-doc-title {
++	color: var(--studio-accent);
++}
++
++.studio-docs-reader {
++	padding: 16px 20px 18px;
++	display: grid;
++	gap: 4px;
++	align-content: start;
++}
++
++.studio-docs-reader-head {
++	display: flex;
++	align-items: center;
++	gap: 10px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-revision {
++	color: var(--studio-muted);
++	font-family: ui-monospace, "SF Mono", Menlo, monospace;
++	font-size: 11.5px;
++	font-weight: 550;
++}
++
++.studio-docs-actions {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-reader-title {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.4px;
++	line-height: 1.3;
++	margin-top: 10px;
++	color: var(--studio-ink);
++}
++
++.studio-docs-prose {
++	margin-top: 4px;
++}
++
++.studio-docs-relations {
++	margin-top: 16px;
++	padding-top: 14px;
++	border-top: 1px solid var(--studio-line);
++	display: grid;
++	gap: 8px;
++}
++
++.studio-docs-relations-title {
++	font-size: 14px;
++	font-weight: 700;
++	color: var(--studio-ink);
++}
++
++.studio-docs-root a.studio-docs-relation {
++	display: flex;
++	align-items: center;
++	gap: 10px;
++	width: 100%;
++	text-align: left;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	text-decoration: none;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	color: var(--studio-ink);
++	background: var(--studio-paper);
++	padding: 10px 12px;
++}
++
++.studio-docs-root a.studio-docs-relation:hover {
++	background: var(--studio-tint);
++}
++
++.studio-docs-relation svg {
++	width: 17px;
++	height: 17px;
++	flex: none;
++	color: var(--studio-ink);
++}
++
++/* Editor side panel */
++
++.studio-docs-overlay {
++	position: fixed;
++	inset: 0;
++	z-index: 60;
++	background: rgba(17, 27, 55, 0.34);
++	display: flex;
++	justify-content: flex-end;
++}
++
++.studio-docs-panel {
++	width: min(980px, 100%);
++	max-width: 100%;
++	height: 100dvh;
++	background: var(--studio-paper);
++	box-shadow: -8px 0 50px rgba(20, 22, 46, 0.13);
++	display: flex;
++	flex-direction: column;
++	font-family: Inter, Arial, sans-serif;
++	color: var(--studio-ink);
++}
++
++.studio-docs-panel-head {
++	display: flex;
++	align-items: center;
++	justify-content: space-between;
++	gap: 12px;
++	padding: 15px 20px;
++	border-bottom: 1px solid var(--studio-line);
++	flex: none;
++}
++
++.studio-docs-panel-head h2 {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.475px;
++	line-height: 1.48;
++}
++
++.studio-docs-close {
++	border-color: transparent;
++	background: none;
++	gap: 8px;
++	padding: 8px 11px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-docs-close:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++}
++
++.studio-docs-panel-body {
++	padding: 16px 20px 20px;
++	overflow-y: auto;
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-docs-field {
++	display: grid;
++	gap: 6px;
++	font-size: 13px;
++	font-weight: 600;
++	color: var(--studio-ink);
++}
++
++.studio-docs-field input,
++.studio-docs-field select {
++	width: 100%;
++	font-weight: 400;
++}
++
++.studio-docs-format-row {
++	display: flex;
++	align-items: center;
++	gap: 10px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-format-tools {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-format-tools button {
++	border-radius: 8px;
++	padding: 7px 12px;
++}
++
++.studio-docs-mode {
++	margin-inline-start: auto;
++	width: 118px;
++}
++
++.studio-docs-split {
++	display: grid;
++	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
++	gap: 12px;
++	align-items: stretch;
++}
++
++.studio-docs-split[data-mode="text"],
++.studio-docs-split[data-mode="preview"] {
++	grid-template-columns: minmax(0, 1fr);
++}
++
++.studio-docs-root .studio-docs-panel textarea.studio-docs-textarea {
++	width: 100%;
++	height: 272px;
++	resize: vertical;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	padding: 11px;
++	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
++	font-size: 12.5px;
++	line-height: 1.55;
++}
++
++.studio-docs-preview {
++	height: 272px;
++	overflow: hidden;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	padding: 12px 16px;
++}
++
++.studio-docs-preview .record-markdown {
++	--markdown-body-size: 13.5px;
++	--markdown-line-height: 1.55;
++	--markdown-heading-size: 17px;
++}
++
++.studio-docs-linkdetails {
++	font-size: 13px;
++	font-weight: 550;
++	color: var(--studio-ink);
++}
++
++.studio-docs-linkdetails summary {
++	cursor: pointer;
++	padding: 4px 0;
++}
++
++.studio-docs-linklist {
++	display: grid;
++	gap: 6px;
++	max-height: 190px;
++	overflow-y: auto;
++	margin-top: 8px;
++	padding: 10px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++}
++
++.studio-docs-linkitem {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	font-size: 13px;
++	font-weight: 500;
++	cursor: pointer;
++}
++
++.studio-docs-linkitem input {
++	width: 15px;
++	height: 15px;
++	margin: 0;
++	padding: 0;
++	accent-color: var(--studio-accent);
++	flex: none;
++}
++
++.studio-docs-panel-foot {
++	display: flex;
++	align-items: center;
++	gap: 12px;
++	flex-wrap: wrap;
++	padding-top: 2px;
++}
++
++.studio-docs-note {
++	color: var(--studio-muted);
++	font-size: 12px;
++	font-weight: 500;
++}
++
++.studio-docs-row {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-docs-conflict {
++	border: 1px solid #e8c9a8;
++	border-radius: 10px;
++	background: var(--studio-peach);
++	color: var(--studio-ink);
++	padding: 14px;
++	display: grid;
++	gap: 12px;
++	font-size: 13px;
++}
++
++.studio-docs-conflict-cols {
++	display: grid;
++	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
++	gap: 12px;
++}
++
++.studio-docs-conflict h3 {
++	font-size: 13px;
++	font-weight: 700;
++	margin: 0 0 6px;
++}
++
++.studio-docs-conflict pre {
++	max-height: 170px;
++	overflow: auto;
++	margin: 0;
++	padding: 10px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
++	font-size: 11.5px;
++	line-height: 1.5;
++	white-space: pre-wrap;
++	overflow-wrap: anywhere;
++}
++
++.studio-docs-notice {
++	position: fixed;
++	right: 20px;
++	bottom: 20px;
++	z-index: 70;
++	background: var(--studio-ink);
++	color: var(--studio-paper);
++	border-radius: 8px;
++	padding: 10px 14px;
++	font-size: 13px;
++	font-weight: 550;
++	box-shadow: 0 8px 24px rgba(20, 22, 46, 0.25);
++}
++
++@media (max-width: 900px) {
++	.studio-docs-grid {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
++
++@media (max-width: 640px) {
++	.studio-docs-panel {
++		width: 100%;
++	}
++
++	.studio-docs-split {
++		grid-template-columns: minmax(0, 1fr);
++	}
++
++	.studio-docs-root .studio-docs-panel textarea.studio-docs-textarea {
++		height: 258px;
++	}
++
++	.studio-docs-preview {
++		height: 210px;
++	}
++
++	.studio-docs-conflict-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++
++	.studio-docs-mode {
++		margin-inline-start: 0;
++	}
++
++	.studio-docs-format-row {
++		justify-content: space-between;
++	}
++}
+-- 
+2.56.1
+

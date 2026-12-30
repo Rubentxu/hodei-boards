@@ -1,0 +1,51 @@
+From a8e4f1a84f72825cb44f907cde864289064594f6 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:31:03 +0100
+Subject: [PATCH] fix(web): reglas de prosa en la capa utilities (HDB-322)
+
+---
+ src/web/styles/studio-docs.css | 19 ++++++++++++-------
+ 1 file changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index 71beb11..e2866fb 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -403,7 +403,7 @@
+ 	border: 1px solid var(--studio-line);
+ 	border-radius: 8px;
+ 	background: var(--studio-paper);
+-	padding: 12px 13px;
++	padding: 12px 12px;
+ }
+ 
+ .studio-docs-preview .record-markdown {
+@@ -641,14 +641,19 @@
+ 	--markdown-subheading-size: 16px;
+ }
+ 
+-.studio-docs-root .task-markdown[data-color-mode] .wmde-markdown h2 {
+-	font-size: 16px !important;
+-}
+-
+ .studio-docs-root .task-markdown[data-color-mode] .wmde-markdown :is(p, li) {
+ 	max-width: none;
+ }
+ 
+-.studio-docs-root .record-markdown .wmde-markdown-color > :first-child {
+-	margin-top: -8px;
++/* The reading-column rules above live in the utilities layer with
++   !important; matching them there is the only way to outrank them
++   (measured on HDB-322: unlayered declarations lose). */
++@layer utilities {
++	.studio-docs-root .task-markdown[data-color-mode] .wmde-markdown h2 {
++		font-size: 16px !important;
++	}
++
++	.studio-docs-root .record-markdown .wmde-markdown-color > :first-child {
++		margin-top: -8px !important;
++	}
+ }
+-- 
+2.56.1
+

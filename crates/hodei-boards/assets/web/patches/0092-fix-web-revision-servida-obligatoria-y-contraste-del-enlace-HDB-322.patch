@@ -1,0 +1,82 @@
+From ead530a88d80cee725ed047e9ead52c9618be37f Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 13:17:43 +0100
+Subject: [PATCH] fix(web): revision servida obligatoria y contraste del enlace
+ en Documentos (HDB-322)
+
+---
+ src/web/components/StudioDocumentation.tsx | 31 +++++++++++++++++++---
+ 1 file changed, 28 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+index 05c3846..e6688dd 100644
+--- a/src/web/components/StudioDocumentation.tsx
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -419,10 +419,17 @@ export default function StudioDocumentation() {
+ 			if (!selected) return false;
+ 			const selector = documentKey(selected);
+ 			const kind = selected.kind === "file" ? "file" : "managed";
++			// Fail closed: without a served revision there is no fence;
++			// refuse to save instead of sending a legacy unfenced PUT.
++			const fence = forceRevision ?? baseRevision;
++			if (!fence) {
++				setSaveError("Falta la revisión servida del documento; recarga el documento antes de guardar. No se envió ningún cambio.");
++				return false;
++			}
+ 			const input: Parameters<typeof apiClient.updateDoc>[1] = {
+ 				title: editTitle.trim() !== selected.title ? editTitle.trim() : undefined,
+ 				content: editContent !== (selected.rawContent ?? "") ? editContent : undefined,
+-				expectedRevision: forceRevision ?? baseRevision,
++				expectedRevision: fence,
+ 			};
+ 			if (kind === "managed" && editFolder.trim() !== docFolder(selected)) {
+ 				input.path = editFolder.trim();
+@@ -474,6 +481,7 @@ export default function StudioDocumentation() {
+ 	async function toggleTaskLink(task: Task, checked: boolean) {
+ 		if (!selected || selected.kind === "file" || !selected.id) return;
+ 		setLinkError("");
++		setBusy(true);
+ 		const docId = selected.id;
+ 		const apply = (list: string[]) =>
+ 			setTasks((previous) =>
+@@ -491,18 +499,35 @@ export default function StudioDocumentation() {
+ 			// update replaces `documentation` wholesale (the additive
+ 			// fields are ignored by this route, so sending them would
+ 			// answer 200 without linking anything).
+-			const fresh = await apiClient.fetchTask(task.id).catch(() => task);
++			const fresh = await apiClient.fetchTask(task.id);
++			// Fail closed: without a served revision there is no fence;
++			// never fall back to the list revision or send unfenced.
++			if (!fresh.revision) {
++				throw new Error("Falta la revisión servida de la tarea; recarga el documento antes de enlazar. No se envió ningún cambio.");
++			}
+ 			const current = fresh.documentation ?? before;
+ 			const nextList = checked
+ 				? [...new Set([...current, docId])]
+ 				: current.filter((entry) => entry !== docId);
+ 			await apiClient.updateTask(task.id, {
+ 				documentation: nextList,
+-				expectedRevision: fresh.revision ?? task.revision,
++				expectedRevision: fresh.revision,
+ 			});
++			// No false success: re-read the task and contrast the link
++			// before keeping it; on mismatch show the server list.
++			const confirmed = await apiClient.fetchTask(task.id);
++			const confirmedList = confirmed.documentation ?? [];
++			if (confirmedList.includes(docId) !== checked) {
++				apply(confirmedList);
++				setLinkError("El servidor respondió, pero la tarea releída no refleja el enlace enviado; se muestra lo que hay en el servidor.");
++				return;
++			}
++			apply(confirmedList);
+ 		} catch (error) {
+ 			apply(before);
+ 			setLinkError(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
+ 		}
+ 	}
+ 
+-- 
+2.56.1
+

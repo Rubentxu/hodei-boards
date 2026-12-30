@@ -1,0 +1,76 @@
+From b7ed310951a55fdc2521225b509e39fe0c90e469 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:47:33 +0100
+Subject: [PATCH] fix(web): fracciones de rejilla y envoltura movil de acciones
+ (HDB-322)
+
+---
+ src/web/styles/studio-docs.css | 24 ++++++++++++++++++++----
+ 1 file changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index 8e87084..0cb9968 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -72,7 +72,7 @@
+ 
+ .studio-docs-grid {
+ 	display: grid;
+-	grid-template-columns: minmax(0, 279px) minmax(0, 1fr);
++	grid-template-columns: minmax(0, 278.5px) minmax(0, 1fr);
+ 	gap: 18px;
+ 	align-items: start;
+ }
+@@ -327,7 +327,7 @@
+ }
+ 
+ .studio-docs-panel-body {
+-	padding: 20px;
++	padding: 19px 20px 20px;
+ 	overflow-y: auto;
+ 	display: grid;
+ 	gap: 12px;
+@@ -336,7 +336,7 @@
+ 
+ .studio-docs-field {
+ 	display: grid;
+-	gap: 5px;
++	gap: 6px;
+ 	font-size: 13px;
+ 	font-weight: 600;
+ 	color: var(--studio-ink);
+@@ -529,7 +529,7 @@
+ 
+ @media (min-width: 1401px) {
+ 	.studio-docs-grid {
+-		grid-template-columns: minmax(0, 322px) minmax(0, 1fr);
++		grid-template-columns: minmax(0, 321.5px) minmax(0, 1fr);
+ 	}
+ }
+ 
+@@ -583,6 +583,22 @@
+ 		grid-template-columns: minmax(0, 1fr);
+ 	}
+ 
++	.studio-docs-title {
++		font-size: 22px;
++	}
++
++	.studio-docs-actions {
++		display: contents;
++	}
++
++	.studio-docs-actions > button:first-child {
++		margin-inline-start: auto;
++	}
++
++	.studio-docs-field {
++		gap: 5px;
++	}
++
+ 	.studio-docs-panel-foot .studio-push {
+ 		margin-inline-start: 0;
+ 		display: contents;
+-- 
+2.56.1
+

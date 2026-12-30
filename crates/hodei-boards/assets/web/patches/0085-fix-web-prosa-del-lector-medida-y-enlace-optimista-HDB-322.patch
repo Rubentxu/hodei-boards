@@ -1,0 +1,182 @@
+From 15cbbade655743fdd0a175166045948b2cc94ab2 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:15:39 +0100
+Subject: [PATCH] fix(web): prosa del lector medida y enlace optimista
+ (HDB-322)
+
+---
+ src/web/components/StudioDocumentation.tsx | 34 +++++++--------
+ src/web/styles/studio-docs.css             | 50 +++++++++++++++-------
+ 2 files changed, 51 insertions(+), 33 deletions(-)
+
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+index d930948..91bb5f9 100644
+--- a/src/web/components/StudioDocumentation.tsx
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -476,37 +476,35 @@ export default function StudioDocumentation() {
+ 	async function toggleTaskLink(task: Task, checked: boolean) {
+ 		if (!selected || selected.kind === "file" || !selected.id) return;
+ 		setLinkError("");
+-		setBusy(true);
++		const docId = selected.id;
++		const apply = (list: string[]) =>
++			setTasks((previous) =>
++				previous.map((candidate) =>
++					candidate.id === task.id ? { ...candidate, documentation: list } : candidate,
++				),
++			);
++		const before = task.documentation ?? [];
++		const optimistic = checked
++			? [...new Set([...before, docId])]
++			: before.filter((entry) => entry !== docId);
++		apply(optimistic);
+ 		try {
+ 			// Fresh fence, and the full-list contract: the HTTP task
+ 			// update replaces `documentation` wholesale (the additive
+ 			// fields are ignored by this route, so sending them would
+ 			// answer 200 without linking anything).
+ 			const fresh = await apiClient.fetchTask(task.id).catch(() => task);
+-			const current = fresh.documentation ?? task.documentation ?? [];
++			const current = fresh.documentation ?? before;
+ 			const nextList = checked
+-				? [...new Set([...current, selected.id])]
+-				: current.filter((entry) => entry !== selected.id);
++				? [...new Set([...current, docId])]
++				: current.filter((entry) => entry !== docId);
+ 			await apiClient.updateTask(task.id, {
+ 				documentation: nextList,
+ 				expectedRevision: fresh.revision ?? task.revision,
+ 			});
+-			setTasks((previous) =>
+-				previous.map((candidate) =>
+-					candidate.id === task.id
+-						? {
+-								...candidate,
+-								documentation: checked
+-									? [...new Set([...(candidate.documentation ?? []), selected.id])]
+-									: (candidate.documentation ?? []).filter((entry) => entry !== selected.id),
+-							}
+-						: candidate,
+-				),
+-			);
+ 		} catch (error) {
++			apply(before);
+ 			setLinkError(error instanceof Error ? error.message : String(error));
+-		} finally {
+-			setBusy(false);
+ 		}
+ 	}
+ 
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index ddb470e..28f9286 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -80,7 +80,7 @@
+ 	display: grid;
+ 	gap: 0;
+ 	align-content: start;
+-	padding: 8px 11px 6px;
++	padding: 8px 11px 10px;
+ }
+ 
+ .studio-docs-count {
+@@ -181,21 +181,38 @@
+ }
+ 
+ .studio-docs-reader-title {
+-	font-size: 20px;
++	font-size: 19px;
+ 	font-weight: 700;
+-	letter-spacing: -0.4px;
+-	line-height: 1.4;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
+ 	margin-top: 1px;
+ 	color: var(--studio-ink);
+ }
+ 
+ .studio-docs-prose {
+-	margin-top: 8px;
++	margin-top: 0;
+ }
+ 
+ .studio-docs-root .record-markdown {
+-	--markdown-body-size: 14px;
+-	--markdown-line-height: 1.48;
++	--markdown-body-size: 15px;
++	--markdown-line-height: 1.6;
++}
++
++.studio-docs-root .wmde-markdown {
++	font-family: Inter, Arial, sans-serif;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown-color {
++	gap: 8px;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown ul {
++	margin-top: 7px;
++	padding-inline-start: 24px;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown ul + p {
++	margin-top: 7px;
+ }
+ 
+ .studio-docs-root .record-markdown .wmde-markdown h1 {
+@@ -207,13 +224,14 @@
+ .studio-docs-root .record-markdown .wmde-markdown h2 {
+ 	border-top: 0;
+ 	padding-top: 0;
+-	margin-top: 14px;
++	margin-top: 0;
+ 	font-size: 16px;
++	line-height: 1.6;
+ }
+ 
+ .studio-docs-relations {
+ 	margin-top: 16px;
+-	padding-top: 14px;
++	padding-top: 24px;
+ 	border-top: 1px solid var(--studio-line);
+ 	display: grid;
+ 	gap: 8px;
+@@ -374,9 +392,9 @@
+ 	background: var(--studio-paper);
+ 	color: var(--studio-ink);
+ 	padding: 11px;
+-	font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+-	font-size: 12.5px;
+-	line-height: 1.55;
++	font-family: monospace;
++	font-size: 14px;
++	line-height: 1.6;
+ }
+ 
+ .studio-docs-preview {
+@@ -389,8 +407,6 @@
+ }
+ 
+ .studio-docs-preview .record-markdown {
+-	--markdown-body-size: 13.5px;
+-	--markdown-line-height: 1.55;
+ 	--markdown-heading-size: 19px;
+ 	--markdown-subheading-size: 16px;
+ }
+@@ -540,7 +556,11 @@
+ 	}
+ 
+ 	.studio-board-root .studio-docs-reader {
+-		padding: 16px;
++		padding: 15px;
++	}
++
++	.studio-docs-reader-head {
++		gap: 8px;
+ 	}
+ 
+ 	.studio-board-root .studio-docs-index {
+-- 
+2.56.1
+

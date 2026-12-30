@@ -1,0 +1,119 @@
+From 02defab7609c8a2c0703e63eb7f3c7f958d630d2 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:20:09 +0100
+Subject: [PATCH] fix(web): encabezados de prosa sobre el contenedor real
+ (HDB-322)
+
+---
+ src/web/components/StudioDocumentation.tsx |  6 ++-
+ src/web/styles/studio-docs.css             | 43 +++++++++++++++++++---
+ 2 files changed, 42 insertions(+), 7 deletions(-)
+
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+index 91bb5f9..52279d7 100644
+--- a/src/web/components/StudioDocumentation.tsx
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -319,7 +319,6 @@ export default function StudioDocumentation() {
+ 		setConflict(null);
+ 		setLinkError("");
+ 		setEditorOpen(true);
+-		window.setTimeout(() => titleInputRef.current?.focus(), 50);
+ 	}
+ 
+ 	function openEditor() {
+@@ -332,7 +331,6 @@ export default function StudioDocumentation() {
+ 		setConflict(null);
+ 		setLinkError("");
+ 		setEditorOpen(true);
+-		window.setTimeout(() => titleInputRef.current?.focus(), 50);
+ 	}
+ 
+ 	function closeEditor() {
+@@ -536,6 +534,10 @@ export default function StudioDocumentation() {
+ 		}
+ 	}
+ 
++	useEffect(() => {
++		if (editorOpen) titleInputRef.current?.focus();
++	}, [editorOpen]);
++
+ 	useEffect(() => {
+ 		if (!editorOpen) return;
+ 		const onKey = (event: KeyboardEvent) => {
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index 28f9286..4cdb28f 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -230,11 +230,11 @@
+ }
+ 
+ .studio-docs-relations {
+-	margin-top: 16px;
+-	padding-top: 24px;
++	margin-top: 24px;
++	padding-top: 16px;
+ 	border-top: 1px solid var(--studio-line);
+ 	display: grid;
+-	gap: 8px;
++	gap: 12px;
+ }
+ 
+ .studio-docs-relations-title {
+@@ -391,7 +391,7 @@
+ 	border-radius: 8px;
+ 	background: var(--studio-paper);
+ 	color: var(--studio-ink);
+-	padding: 11px;
++	padding: 7px 11px 11px;
+ 	font-family: monospace;
+ 	font-size: 14px;
+ 	line-height: 1.6;
+@@ -403,7 +403,7 @@
+ 	border: 1px solid var(--studio-line);
+ 	border-radius: 8px;
+ 	background: var(--studio-paper);
+-	padding: 12px 16px;
++	padding: 12px 13px;
+ }
+ 
+ .studio-docs-preview .record-markdown {
+@@ -594,3 +594,36 @@
+ 		justify-content: space-between;
+ 	}
+ }
++
++/* Prose metrics measured on the prototype (HDB-322 patch 0085/0086):
++   the oracle renderer wraps blocks in .wmde-markdown-color (not
++   .wmde-markdown), so heading/list overrides scope to that wrapper.
++   Body 15px/1.6 Inter; H1 19px/1.6/700; H2 16px/1.6/700; list pitch
++   equal to the line height; block gaps 8px plus list margins. */
++.studio-docs-root .record-markdown .wmde-markdown-color {
++	font-family: Inter, Arial, sans-serif;
++	padding: 0;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown-color h1 {
++	font-size: 19px;
++	line-height: 1.6;
++	font-weight: 700;
++	letter-spacing: -0.475px;
++	border-bottom: 0;
++	padding: 0;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown-color h2 {
++	font-size: 16px;
++	line-height: 1.6;
++	font-weight: 700;
++	letter-spacing: -0.4px;
++	border-top: 0;
++	padding-top: 0;
++	margin-top: 0;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown-color ul {
++	gap: 0;
++}
+-- 
+2.56.1
+

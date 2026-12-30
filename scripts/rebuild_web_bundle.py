@@ -504,6 +504,12 @@ def run_build(
             )
             (assets_dir / "index.html").write_bytes(normalized_index)
 
+        # NOTICE.md is an embedded asset served at /legal/NOTICE-web.md
+        # (HDB-322 goldfish correction): register its SHA-256 in the
+        # manifest like the built assets, built from itself.
+        notice_path = assets_dir / "NOTICE.md"
+        notice_data = notice_path.read_bytes() if notice_path.is_file() else None
+
         built_map: list[tuple[str, str, bytes, str]] = [
             ("index.html", "web/index.html", normalized_index, "/"),
             (
@@ -525,6 +531,10 @@ def run_build(
                 served_favicon,
             ),
         ]
+        if notice_data is not None:
+            built_map.append(
+                ("NOTICE.md", "NOTICE.md", notice_data, "/legal/NOTICE-web.md")
+            )
 
         built_js_bytes = built_js_path.read_bytes()
         built_css_bytes = built_css_path.read_bytes()

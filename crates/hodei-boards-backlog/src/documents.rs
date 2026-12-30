@@ -320,9 +320,15 @@ impl From<MutationError> for DocumentError {
         match error {
             MutationError::Validation(message)
             | MutationError::FrontmatterReference { message, .. } => Self::Validation(message),
-            MutationError::TaskChanged { id } => Self::Validation(format!(
-                "Document {id} has changed. Refresh and discard your edits before saving."
-            )),
+            // Late CAS race in the atomic write: the stored bytes changed
+            // after the fence check above. That is a conflict (409), not a
+            // validation refusal; `MutationError::TaskChanged` carries no
+            // revisions, so both stay empty here.
+            MutationError::TaskChanged { id } => Self::Conflict {
+                id,
+                expected_revision: String::new(),
+                current_revision: String::new(),
+            },
             MutationError::Lock(error) => Self::Lock(error),
             MutationError::Io { path, message } => Self::Io { path, message },
             other => Self::Validation(other.to_string()),

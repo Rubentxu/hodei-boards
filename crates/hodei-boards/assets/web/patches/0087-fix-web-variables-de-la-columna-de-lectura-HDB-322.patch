@@ -1,0 +1,55 @@
+From 1a6095ae05c08964642a0a429f70f02adb240737 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:24:25 +0100
+Subject: [PATCH] fix(web): variables de la columna de lectura y ancho completo
+ (HDB-322)
+
+---
+ src/web/styles/studio-docs.css | 27 ++++++++++++++++++++++++++-
+ 1 file changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index 4cdb28f..71beb11 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -153,7 +153,7 @@
+ }
+ 
+ .studio-board-root .studio-docs-reader {
+-	padding: 30px;
++	padding: 28px 30px 30px;
+ 	display: grid;
+ 	gap: 0;
+ 	align-content: start;
+@@ -627,3 +627,28 @@
+ .studio-docs-root .record-markdown .wmde-markdown-color ul {
+ 	gap: 0;
+ }
++
++/* The oracle reading column sizes headings and caps prose width
++   with !important rules keyed on .task-markdown (HDB-322 0087):
++   drive them through the variables instead, put the second-level
++   heading back to its measured size, and lift the 70ch cap so the
++   reader measure matches the prototype. The renderer's wrapper
++   also sits its first block one flex gap below its own top
++   (measured 8px in Chromium); pull it back. */
++.studio-docs-root .record-markdown {
++	--font-sans: Inter, Arial, sans-serif;
++	--markdown-heading-size: 19px;
++	--markdown-subheading-size: 16px;
++}
++
++.studio-docs-root .task-markdown[data-color-mode] .wmde-markdown h2 {
++	font-size: 16px !important;
++}
++
++.studio-docs-root .task-markdown[data-color-mode] .wmde-markdown :is(p, li) {
++	max-width: none;
++}
++
++.studio-docs-root .record-markdown .wmde-markdown-color > :first-child {
++	margin-top: -8px;
++}
+-- 
+2.56.1
+

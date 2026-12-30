@@ -1,0 +1,119 @@
+From b0a2f4eb676dd06f5de50057ef126d91d2fb739f Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:00:06 +0100
+Subject: [PATCH] fix(web): padding lateral y prefijo de proyecto en Documentos
+ (HDB-322)
+
+---
+ src/web/components/StudioDocumentation.tsx | 18 ++++++++++--------
+ src/web/styles/studio-docs.css             | 14 ++++++++++++++
+ 2 files changed, 24 insertions(+), 8 deletions(-)
+
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+index 8ba4597..761fa1b 100644
+--- a/src/web/components/StudioDocumentation.tsx
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -5,7 +5,7 @@ import { DOCUMENT_TYPE_VALUES, type DocumentType } from "../../types";
+ import { documentIdKey, documentKey } from "../../utils/document-id";
+ import { getDocumentSubPathFromRelativePath } from "../../utils/document-path";
+ import { APP_PAGES } from "../lib/app-pages";
+-import { projectIdFromPath, projectPageBase } from "../lib/workspace";
++import { projectIdFromPath } from "../lib/workspace";
+ import { ApiError } from "../lib/api";
+ import { documentUrlPath } from "../utils/urlHelpers";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+@@ -28,9 +28,8 @@ import TaskLink from "./TaskLink";
+ 
+ function FolderIcon() {
+ 	return (
+-		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+ 			<path d="M2.5 4.5a1 1 0 0 1 1-1h2.6l1.4 1.5h5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z" />
+-			<path d="M2.5 13.5h19M7 18h10" />
+ 		</svg>
+ 	);
+ }
+@@ -126,9 +125,12 @@ export default function StudioDocumentation() {
+ 	const location = useLocation();
+ 	const { id: routeId = "" } = useParams();
+ 	const [params, setParams] = useSearchParams();
+-	const projectId = projectIdFromPath(location.pathname);
++	// The router basename strips /projects/<id>, so the display prefix
++	// is read from the real address-bar path; in-programme navigation
++	// stays basename-relative (the router prepends the project base).
++	const projectId = projectIdFromPath(window.location.pathname);
+ 	const prefix = (projectId ?? "").toUpperCase();
+-	const base = projectId ? projectPageBase(projectId) : "";
++	const base = "";
+ 	const creating = routeId === "new";
+ 	const filePath = routeId === "file" ? params.get("path") : null;
+ 	const identity = filePath !== null ? filePath : !creating && routeId ? documentIdKey(routeId) ?? "" : "";
+@@ -291,7 +293,7 @@ export default function StudioDocumentation() {
+ 	}
+ 
+ 	function docHref(doc: Document): string {
+-		return `${base}${documentUrlPath(doc)}`;
++		return documentUrlPath(doc);
+ 	}
+ 
+ 	async function selectDoc(doc: Document) {
+@@ -336,7 +338,7 @@ export default function StudioDocumentation() {
+ 		setEditorOpen(false);
+ 		setConflict(null);
+ 		setSaveError("");
+-		if (creating) navigate(`${base}/documentation`);
++		if (creating) navigate("/documentation");
+ 		editButtonRef.current?.focus();
+ 	}
+ 
+@@ -570,7 +572,7 @@ export default function StudioDocumentation() {
+ 							type="button"
+ 							className="studio-main studio-docs-new"
+ 							data-testid="studio-docs-new"
+-							onClick={() => navigate(`${base}/documentation/new`)}
++							onClick={() => navigate("/documentation/new")}
+ 						>
+ 							<PlusIcon />
+ 							Nuevo documento
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index ce83b7b..5497b8c 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -5,6 +5,10 @@
+    pills, boxes and buttons come from studio-board.css under
+    .studio-board-root; the overlay tone matches studio-search.css. */
+ 
++.studio-docs-root {
++	padding: 23px 2vw 0;
++}
++
+ .studio-docs-stack {
+ 	display: grid;
+ 	gap: 14px;
+@@ -185,6 +189,12 @@
+ 	margin-top: 8px;
+ }
+ 
++.studio-docs-root .record-markdown .wmde-markdown h2 {
++	border-top: 0;
++	padding-top: 0;
++	margin-top: 14px;
++}
++
+ .studio-docs-relations {
+ 	margin-top: 16px;
+ 	padding-top: 14px;
+@@ -494,6 +504,10 @@
+ }
+ 
+ @media (max-width: 640px) {
++	.studio-docs-root {
++		padding: 14px 14px 0;
++	}
++
+ 	.studio-docs-panel {
+ 		width: 100%;
+ 	}
+-- 
+2.56.1
+

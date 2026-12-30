@@ -1,0 +1,151 @@
+From 3be828fc380828d2c8a13c1c744da4bdccef6ac3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:10:06 +0100
+Subject: [PATCH] fix(web): enlace por lista completa y metricas de lector y
+ panel (HDB-322)
+
+---
+ src/web/components/StudioDocumentation.tsx | 19 ++++++++-----
+ src/web/styles/studio-docs.css             | 31 +++++++++++++++-------
+ 2 files changed, 34 insertions(+), 16 deletions(-)
+
+diff --git a/src/web/components/StudioDocumentation.tsx b/src/web/components/StudioDocumentation.tsx
+index 5cb3e98..d930948 100644
+--- a/src/web/components/StudioDocumentation.tsx
++++ b/src/web/components/StudioDocumentation.tsx
+@@ -478,14 +478,19 @@ export default function StudioDocumentation() {
+ 		setLinkError("");
+ 		setBusy(true);
+ 		try {
+-			// Fresh fence: the list revision can lag the stored task.
++			// Fresh fence, and the full-list contract: the HTTP task
++			// update replaces `documentation` wholesale (the additive
++			// fields are ignored by this route, so sending them would
++			// answer 200 without linking anything).
+ 			const fresh = await apiClient.fetchTask(task.id).catch(() => task);
+-			await apiClient.updateTask(
+-				task.id,
+-				checked
+-					? { addDocumentation: [selected.id], expectedRevision: fresh.revision ?? task.revision }
+-					: { removeDocumentation: [selected.id], expectedRevision: fresh.revision ?? task.revision },
+-			);
++			const current = fresh.documentation ?? task.documentation ?? [];
++			const nextList = checked
++				? [...new Set([...current, selected.id])]
++				: current.filter((entry) => entry !== selected.id);
++			await apiClient.updateTask(task.id, {
++				documentation: nextList,
++				expectedRevision: fresh.revision ?? task.revision,
++			});
+ 			setTasks((previous) =>
+ 				previous.map((candidate) =>
+ 					candidate.id === task.id
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index bd6fd1b..ddb470e 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -78,9 +78,9 @@
+ 
+ .studio-board-root .studio-docs-index {
+ 	display: grid;
+-	gap: 3px;
++	gap: 0;
+ 	align-content: start;
+-	padding: 8px 11px 10px;
++	padding: 8px 11px 6px;
+ }
+ 
+ .studio-docs-count {
+@@ -116,7 +116,7 @@
+ .studio-docs-doc {
+ 	display: grid;
+ 	gap: 2px;
+-	padding: 17px 11px;
++	padding: 15.5px 11px;
+ 	border-radius: 8px;
+ 	color: var(--studio-ink);
+ 	text-decoration: none;
+@@ -181,10 +181,10 @@
+ }
+ 
+ .studio-docs-reader-title {
+-	font-size: 19px;
++	font-size: 20px;
+ 	font-weight: 700;
+ 	letter-spacing: -0.4px;
+-	line-height: 1.48;
++	line-height: 1.4;
+ 	margin-top: 1px;
+ 	color: var(--studio-ink);
+ }
+@@ -193,9 +193,15 @@
+ 	margin-top: 8px;
+ }
+ 
++.studio-docs-root .record-markdown {
++	--markdown-body-size: 14px;
++	--markdown-line-height: 1.48;
++}
++
+ .studio-docs-root .record-markdown .wmde-markdown h1 {
+ 	border-bottom: 0;
+ 	font-size: 19px;
++	line-height: 1.6;
+ }
+ 
+ .studio-docs-root .record-markdown .wmde-markdown h2 {
+@@ -275,7 +281,7 @@
+ 	align-items: center;
+ 	justify-content: space-between;
+ 	gap: 12px;
+-	padding: 19px 20px 20px;
++	padding: 15px 20px;
+ 	border-bottom: 1px solid var(--studio-line);
+ 	flex: none;
+ }
+@@ -397,7 +403,8 @@
+ 
+ .studio-docs-linkdetails summary {
+ 	cursor: pointer;
+-	padding: 4px 0;
++	padding: 0;
++	line-height: 1.6;
+ }
+ 
+ .studio-docs-linklist {
+@@ -435,6 +442,7 @@
+ 	gap: 12px;
+ 	flex-wrap: wrap;
+ 	padding-top: 2px;
++	margin-top: 9px;
+ }
+ 
+ .studio-docs-note {
+@@ -524,17 +532,22 @@
+ 	}
+ 
+ 	.studio-docs-panel-head {
+-		padding: 16px 14px 17px;
++		padding: 12px 14px 13px;
+ 	}
+ 
+ 	.studio-docs-panel-body {
+ 		padding: 14px 14px 16px;
+ 	}
+ 
+-	.studio-docs-reader {
++	.studio-board-root .studio-docs-reader {
+ 		padding: 16px;
+ 	}
+ 
++	.studio-board-root .studio-docs-index {
++		max-height: 236px;
++		overflow-y: auto;
++	}
++
+ 	.studio-docs-split {
+ 		grid-template-columns: minmax(0, 1fr);
+ 	}
+-- 
+2.56.1
+

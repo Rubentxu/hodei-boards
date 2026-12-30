@@ -11266,7 +11266,10 @@ async fn get_document_file(
                 state.hosted_can_read_document(&context, &document)
             };
             if allowed {
-                json_response(StatusCode::OK, file_document_json(&document))
+                json_response(
+                    StatusCode::OK,
+                    with_document_revision(&store, &document, file_document_json(&document)),
+                )
             } else {
                 error_response(StatusCode::NOT_FOUND, "Document not found")
             }
@@ -11280,7 +11283,10 @@ async fn get_document_file(
                     state.hosted_is_gated() && state.hosted_can_read_document(&context, owner)
                 });
             match canonical_owner {
-                Some(owner) => json_response(StatusCode::OK, document_read_json(&owner)),
+                Some(owner) => json_response(
+                    StatusCode::OK,
+                    with_document_revision(&store, &owner, document_read_json(&owner)),
+                ),
                 None => error_response(StatusCode::NOT_FOUND, "Document not found"),
             }
         }
@@ -11305,7 +11311,10 @@ async fn get_document(
                     &state, &context, &project, &document, false,
                 ) =>
         {
-            json_response(StatusCode::OK, managed_document_json(&document))
+            json_response(
+                StatusCode::OK,
+                with_document_revision(&store, &document, managed_document_json(&document)),
+            )
         }
         Ok(Some(_)) => error_response(StatusCode::NOT_FOUND, "Document not found"),
         Ok(None) => error_response(StatusCode::NOT_FOUND, "Document not found"),
@@ -11441,6 +11450,9 @@ async fn create_document(
                 for (key, value) in fields {
                     response.insert(key, value);
                 }
+            }
+            if let Some(revision) = document_revision(&store, &document) {
+                response.insert("revision".to_string(), json!(revision));
             }
             json_response(StatusCode::CREATED, Value::Object(response))
         }
@@ -11613,6 +11625,9 @@ async fn put_document(
                 for (key, value) in fields {
                     response.insert(key, value);
                 }
+            }
+            if let Some(revision) = document_revision(&store, &document) {
+                response.insert("revision".to_string(), json!(revision));
             }
             json_response(StatusCode::OK, Value::Object(response))
         }
@@ -11941,6 +11956,9 @@ async fn put_document_files(
                 for (key, value) in fields {
                     response.insert(key, value);
                 }
+            }
+            if let Some(revision) = document_revision(&store, &document) {
+                response.insert("revision".to_string(), json!(revision));
             }
             json_response(StatusCode::OK, Value::Object(response))
         }
@@ -14782,6 +14800,31 @@ fn document_name(document: &Document) -> String {
 }
 
 /// Renders one managed document read with the field names of the oracle.
+/// Revision fence of one document (HDB-322): the SHA-256 of the
+/// stored file bytes, the same digest `expectedRevision` is checked
+/// against on update. Served on reads and write responses so an
+/// editor can fence its save and show the version it holds; a file
+/// that cannot be read contributes no revision field.
+fn document_revision(store: &DocumentStore, document: &Document) -> Option<String> {
+    std::fs::read(store.file_path(document))
+        .ok()
+        .map(|bytes| sha256_hex(&bytes))
+}
+
+/// Inserts the served `revision` into a document JSON object.
+fn with_document_revision(
+    store: &DocumentStore,
+    document: &Document,
+    mut value: Value,
+) -> Value {
+    if let (Value::Object(fields), Some(revision)) =
+        (&mut value, document_revision(store, document))
+    {
+        fields.insert("revision".to_string(), json!(revision));
+    }
+    value
+}
+
 fn managed_document_json(document: &Document) -> Value {
     let mut map = Map::new();
     map.insert("path".to_string(), json!(document.path));
