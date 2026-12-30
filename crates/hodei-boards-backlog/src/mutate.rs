@@ -1202,10 +1202,28 @@ pub(crate) fn resolve_dependencies(
                 let mut candidates: Vec<String> =
                     matches.iter().map(|task| task.id.clone()).collect();
                 candidates.sort_by(|left, right| compare_task_ids(left, right));
-                candidates.dedup();
+                // Keep the multiplicity of each candidate id: two
+                // files sharing ND-101 must not collapse into a
+                // single match in the refusal message.
+                let mut counted: Vec<String> = Vec::new();
+                let mut index = 0;
+                while index < candidates.len() {
+                    let mut count = 1;
+                    while index + count < candidates.len()
+                        && candidates[index + count] == candidates[index]
+                    {
+                        count += 1;
+                    }
+                    if count > 1 {
+                        counted.push(format!("{} ({count} files)", candidates[index]));
+                    } else {
+                        counted.push(candidates[index].clone());
+                    }
+                    index += count;
+                }
                 ambiguous.push(format!(
                     "\"{trimmed}\" is ambiguous: it matches {}",
-                    candidates.join(", ")
+                    counted.join(", ")
                 ));
             }
             _ => invalid.push(trimmed.to_string()),
@@ -1221,6 +1239,54 @@ pub(crate) fn resolve_dependencies(
         return Err(format_missing_dependency_message(&invalid));
     }
     Ok(valid)
+}
+
+#[cfg(test)]
+mod dependency_resolution_tests {
+    use super::*;
+
+    fn task_with_id(id: &str) -> Task {
+        Task {
+            id: id.into(),
+            ..Task::default()
+        }
+    }
+
+    #[test]
+    fn ambiguous_destination_keeps_duplicate_file_count() {
+        // HDB-318: two files sharing ND-101 must not collapse into
+        // a single match in the refusal; the destination still
+        // fails closed.
+        let tasks = vec![
+            task_with_id("ND-101"),
+            task_with_id("ND-101"),
+            task_with_id("HOD-101"),
+        ];
+        let error = resolve_dependencies(&["ND-101".to_string()], &tasks, "HOD")
+            .expect_err("an ambiguous destination must fail closed");
+        let message = error.to_string();
+        assert!(
+            message.contains("\"ND-101\" is ambiguous: it matches ND-101 (2 files)"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn ambiguous_bare_number_lists_each_candidate_once() {
+        let tasks = vec![
+            task_with_id("HOD-101"),
+            task_with_id("ND-101"),
+            task_with_id("PK-101"),
+        ];
+        let error = resolve_dependencies(&["101".to_string()], &tasks, "HOD")
+            .expect_err("an ambiguous bare number must fail closed");
+        let message = error.to_string();
+        assert!(
+            message.contains("it matches HOD-101, ND-101, PK-101"),
+            "{message}"
+        );
+        assert!(!message.contains("(2 files)"), "{message}");
+    }
 }
 
 fn milestone_refs_in_dir(dir: &Path) -> Vec<(String, String)> {
