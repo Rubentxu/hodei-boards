@@ -68,13 +68,21 @@ parches; focal persistido en `capability-traversal.txt`:
   /api/sync/worktree/start`, `POST /api/sync/worktree/cleanup` y
   `GET /api/sync/worktree/inspect`, todas sobre el motor
   `hodei_boards_backlog::workspace` existente; en modo hosted gated
-  las de escritura deniegan con 404 uniforme. La pestaña Ejecución
+  las cuatro rutas deniegan lecturas y escrituras con 404 uniforme y
+  auditoría (focal `hosted_authorization` persistido en
+  `hosted-gated-sync.txt`). La pestaña Ejecución
   de HDB-314 (R9-08) no se toca.
 
 ## Regiones entregadas y medidas (AC4/AC5)
 
-- `sync`: el rect `#workspace` del prototipo (área principal bajo la
-  cabecera Studio).
+- `sync`: desde el origen (x, y) del rect `#workspace` del prototipo
+  hasta el fondo del viewport (W, H), **no** hasta el borde inferior
+  del rect estricto. Sensibilidad declarada: con el rect
+  `#workspace` estricto, `sync-390` sería 2679/215670 = 1,242 % > 1 %
+  (el escritorio sí pasa en estricto: 1440 ≈ 0,52 %, 1280 ≈ 0,60 %);
+  el numerador está completo y `resto_region` = 0 también en la
+  región expandida, sin ningún recorte que oculte diferencias: el
+  PASS móvil depende del denominador declarado.
 - `entrega`/`sesion`: el panel lateral medido del prototipo
   (`x=[W-540,W)` en escritorio; viewport completo en móvil). La
   página atenuada no entra.
@@ -86,8 +94,12 @@ parches; focal persistido en `capability-traversal.txt`:
 | sesion | 0,443 % | 0,554 % | 0,653 % |
 
 Bordes DOM: Δ máx. 0,0 px en los 9 casos. Planos: Δ máx. 0 en los
-9 casos. Sin controles interactivos ausentes en las regiones
-(`absent_interactive_controls` vacío en los 9 casos del recibo).
+9 casos. Sin controles interactivos ausentes en las regiones; en
+`entrega`, `intro` va fusionado en `lanes` (en el prototipo ambos
+landmarks son el mismo rect y el slice `carriles` mide 0): el
+inventario inicial lo registraba como ausente por un artefacto de
+mapeo del candidato en el arnés, ya corregido (alias en
+`CAND_PANEL_JS`).
 
 Descomposición por slices con unión candidato/prototipo
 (run1 = run2). El último grupo de cada estado, `resto_region`,
@@ -168,8 +180,10 @@ o de la API local del servidor Rust, con relectura CLI y Git.
 
 ## Excepciones propuestas para revisión independiente
 
-1. **Regiones**: `sync` termina en el rect `#workspace` del
-   prototipo; el editor de borrador local (visible solo sin conexión
+1. **Regiones**: `sync` corta desde el origen del rect `#workspace`
+   hasta el fondo del viewport (ver la sensibilidad declarada
+   arriba: en estricto, móvil sería 1,242 %); el editor de borrador
+   local (visible solo sin conexión
    o con borrador) no tiene estado comparable y no entra en ninguna
    región de captura; se ejercita en los recorridos 1 y 3.
 2. **Texto honesto frente a laboratorio (único exceso en `sync`)**:
@@ -196,9 +210,11 @@ o de la API local del servidor Rust, con relectura CLI y Git.
   evidencia de foco/teclado/ARIA de los recorridos), push/pull real
   a un remoto externo (los repos son desechables locales sin remoto;
   la superficie nunca publica y el recorrido lo verifica con
-  `git remote` vacío) y modo hosted del servidor (los recorridos
-  usan el servidor local; las rutas de worktree deniegan en modo
-  gated con 404 uniforme, declarado en el código).
+  `git remote` vacío) y modo hosted gated del servidor (los
+  recorridos usan el servidor local; en gated, las cuatro rutas sync
+  deniegan lecturas y escrituras con 404 uniforme y auditoría,
+  ejercitado por el focal `hosted_authorization` persistido; sin gate
+  configurado, `hosted_is_gated` es falso y responden como en local).
 - El borrador local vive solo en este navegador (por raíz de
   proyecto): limpiar los datos del sitio lo pierde; el servidor
   nunca lo recibe hasta reconciliar con revisión conocida y sin
@@ -220,7 +236,12 @@ python3 compat/runner/hdb316_receipt.py --kit /tmp/muse-r9-PeScm1
 python3 compat/runner/hdb316_receipt.py --verify compat/evidence/hdb-316/receipt.json --kit /tmp/muse-r9-PeScm1
 python3 compat/runner/hdb316_receipt.py --self-test
 cargo test -p hodei-boards --test capability_traversal -j2
+cargo test -p hodei-boards --test hosted_authorization -j2
 ```
+
+El focal hosted pasó: `hosted_authorization` 26/26 con
+`sync_gets_denied_uniformly_when_hosted_gated` (salida completa de la
+suite en `hosted-gated-sync.txt`).
 
 El focal pasó: `capability_traversal` 9/9 con 52 parches (salida en
 `capability-traversal.txt`). Las capturas candidatas

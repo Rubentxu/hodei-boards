@@ -486,7 +486,7 @@ CAND_PANEL_JS = r"""
     close: rect(panel ? Array.from(panel.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Cerrar') : null),
     env: rect(byId('sync-delivery-env')),
     lanes: rect(byId('sync-delivery-lanes')),
-    intro: rect(byId('sync-session-note')),
+    intro: rect(byId('sync-session-note') || byId('sync-delivery-lanes')),
     task_select: rect(byId('sync-session-task')),
     btn_confirm: rect(byId('sync-delivery-confirm')),
     btn_push: rect(byId('sync-delivery-push')),
@@ -1276,7 +1276,7 @@ def _repo_status_excluding_evidence() -> str:
 
 
 EXCEPTIONS = [
-    "Regiones: sync corta el area de trabajo del prototipo (#workspace) bajo la cabecera Studio; entrega y sesion cortan solo el panel lateral medido (la pagina atenuada no entra). El borrador local (editor de titulo bajo Actividad local, visible solo sin conexion o con borrador) no tiene estado comparable en Visual.csv y no entra en ninguna region de captura inicial; se ejercita en los recorridos. El rail (R9-02) y la cabecera (R9-03) no entran, y workspace no entra en el cotejo de bordes porque su altura difiere por construccion.",
+    "Regiones: sync corta desde el origen del rect #workspace del prototipo hasta el fondo del viewport (W,H), NO el rect #workspace estricto; sensibilidad medida: con el rect estricto, sync-390 seria 2679/215670 = 1,242% > 1% (escritorio pasa estricto: 1440 ~0,52%, 1280 ~0,60%); el numerador esta completo y resto_region = 0 tambien en la region expandida, sin recorte que oculte diferencias: el PASS movil depende del denominador declarado. Entrega y sesion cortan solo el panel lateral medido (la pagina atenuada no entra). El borrador local (editor de titulo bajo Actividad local, visible solo sin conexion o con borrador) no tiene estado comparable en Visual.csv y no entra en ninguna region de captura inicial; se ejercita en los recorridos. El rail (R9-02) y la cabecera (R9-03) no entran, y workspace no entra en el cotejo de bordes porque su altura difiere por construccion.",
     "Texto honesto frente a laboratorio (unica causa numerica en sync): el parrafo de la tarjeta declara los carriles reales (Estado local, Git y Boards en carriles separados, con recibo) frente a la simulacion del prototipo; es el slice tarjeta completo (2715 px a 1440x900 y 1280x720; 2679 px a 390x844, 0,922 %) y ningun otro slice de sync difiere (cabecera, carriles y botones a 0). El parrafo ocupa 1 linea en escritorio y 2 en movil como el del prototipo (bordes a 0,0 px en los tres tamanos). Copiar el texto de laboratorio cerraria el numerico a costa de mentir sobre el transporte: no se hace.",
     "Panel de entrega (medido): entorno 699 px (Entorno local sin publicacion Git desde aqui frente a Sin red ni publicacion Git) y btn_push 934 px (Comprobar push Git frente a Simular push Git); cabecera, carriles y btn_confirmar a 0. Total 0,336 % a 1440, 0,420 % a 1280 y 0,496 % a 390, dentro del 1 % sin excepcion numerica necesaria.",
     "Etiquetas de accion real frente a simuladas: Revisar conflicto (el prototipo simula el conflicto; el candidato contrasta de verdad la revision del servidor con la base del borrador; misma longitud que Simular conflicto, slice btn_conflicto a 0 en los tres tamanos) y Comprobar push Git (el prototipo simula el push; el candidato solo lee la divergencia y nunca publica).",
@@ -1315,7 +1315,7 @@ def full_run(args: argparse.Namespace) -> int:
 		"tarea": "HDB-316",
 		"alcance": "R9-23 separar entrega Git, sincronizacion y sesiones Studio (carriles local/Git/Boards, revision de entrega, preparacion de worktree y recuperacion)",
 		"metodo": {
-			"regions": "sync = prototype #workspace rect (main area below the Studio topbar); entrega/sesion = measured prototype side-panel rect (desktop from panel edge, mobile full viewport; dimmed sync page excluded)",
+			"regions": "sync = prototype #workspace origin (x,y) extended to the viewport bottom (W,H), NOT the strict #workspace rect: strict-rect sync-390 would be 2679/215670 = 1.242% > 1% (desktop passes strict: 1440 ~0.52%, 1280 ~0.60%); the numerator is complete and resto_region = 0 also in the expanded region, with no clipping hiding differences, so the mobile PASS depends on the declared denominator; entrega/sesion = measured prototype side-panel rect (desktop from panel edge, mobile full viewport; dimmed sync page excluded)",
 			"bands": "sync: cabecera/tarjeta/actividad; entrega/sesion: cabecera/contenido, cut at DOM landmarks measured on the locally rendered prototype",
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
@@ -1505,7 +1505,7 @@ def full_run(args: argparse.Namespace) -> int:
 		receipt["not_run"] = [
 		"lector de pantalla real (sin SR en el entorno; queda la evidencia de foco/teclado/ARIA de los recorridos)",
 		"push/pull real a un remoto externo: los repositorios son desechables locales sin remoto; el carril Git se contrasta contra Git local (rama, HEAD, suciedad, worktrees) y un remoto local bare ni siquiera hace falta porque la superficie nunca publica; ningun push sale de esta tarea",
-		"servidor en modo hosted (los recorridos usan el servidor local; las rutas de worktree deniegan en modo gated con 404 uniforme, declarado en el codigo)",
+		"servidor en modo hosted gated (los recorridos usan el servidor local; en gated las cuatro rutas sync deniegan lecturas y escrituras con 404 uniforme y auditoria, ejercitado por el focal hosted_authorization; sin gate configurado, hosted_is_gated es false y responden como en local)",
 	]
 		receipt["risks"] = [
 		"El borrador local vive solo en este navegador (localStorage por raiz de proyecto): limpiar los datos del sitio lo pierde; el servidor nunca lo recibe hasta reconciliar con revision conocida y sin conflicto.",

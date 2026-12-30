@@ -2,7 +2,7 @@
   "tarea": "HDB-316",
   "alcance": "R9-23 separar entrega Git, sincronizacion y sesiones Studio (carriles local/Git/Boards, revision de entrega, preparacion de worktree y recuperacion)",
   "metodo": {
-    "regions": "sync = prototype #workspace rect (main area below the Studio topbar); entrega/sesion = measured prototype side-panel rect (desktop from panel edge, mobile full viewport; dimmed sync page excluded)",
+    "regions": "sync = prototype #workspace origin (x,y) extended to the viewport bottom (W,H), NOT the strict #workspace rect: strict-rect sync-390 would be 2679/215670 = 1.242% > 1% (desktop passes strict: 1440 ~0.52%, 1280 ~0.60%); the numerator is complete and resto_region = 0 also in the expanded region, with no clipping hiding differences, so the mobile PASS depends on the declared denominator; entrega/sesion = measured prototype side-panel rect (desktop from panel edge, mobile full viewport; dimmed sync page excluded)",
     "bands": "sync: cabecera/tarjeta/actividad; entrega/sesion: cabecera/contenido, cut at DOM landmarks measured on the locally rendered prototype",
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
@@ -20,9 +20,9 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "2e274ff56e4a30c1abefdb58aab162858930c832462b7e90c9d228077b9768d2",
-    "size_bytes": 37566552,
-    "version_line": "hodei-boards 0.1.0 (revision 88d1548f7f5f-dirty, profile release)",
+    "sha256": "5690817f572dbeb03a884633380fa95e65dd6ec56fc1fda03c39aba1938a317d",
+    "size_bytes": 37568472,
+    "version_line": "hodei-boards 0.1.0 (revision 4f2c5712ffea-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
@@ -834,7 +834,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/sync-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sync-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sync-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.268,
         "pixels_over": 2715,
@@ -1657,7 +1657,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/entrega-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/entrega-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/entrega-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.336,
         "pixels_over": 1633,
@@ -2109,7 +2109,12 @@
             "w": 500,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 920,
+            "y": 123.59375,
+            "w": 500,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 920,
@@ -2127,12 +2132,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -2143,7 +2144,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/sesion-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sesion-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sesion-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.443,
         "pixels_over": 2155,
@@ -2642,7 +2643,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/sync-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sync-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sync-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.393,
         "pixels_over": 2715,
@@ -3465,7 +3466,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/entrega-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/entrega-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/entrega-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.42,
         "pixels_over": 1633,
@@ -3917,7 +3918,12 @@
             "w": 500,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 760,
+            "y": 123.59375,
+            "w": 500,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 760,
@@ -3935,12 +3941,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -3951,7 +3953,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/sesion-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sesion-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sesion-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.554,
         "pixels_over": 2155,
@@ -4450,7 +4452,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/sync-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sync-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sync-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.922,
         "pixels_over": 2679,
@@ -5258,7 +5260,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/entrega-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/entrega-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/entrega-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.496,
         "pixels_over": 1633,
@@ -5710,7 +5712,12 @@
             "w": 362,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 14,
+            "y": 111.59375,
+            "w": 362,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 14,
@@ -5728,12 +5735,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -5744,7 +5747,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/sesion-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run1/sesion-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run1/sesion-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.653,
         "pixels_over": 2149,
@@ -6245,7 +6248,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/sync-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sync-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sync-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.268,
         "pixels_over": 2715,
@@ -7068,7 +7071,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/entrega-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/entrega-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/entrega-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.336,
         "pixels_over": 1633,
@@ -7520,7 +7523,12 @@
             "w": 500,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 920,
+            "y": 123.59375,
+            "w": 500,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 920,
@@ -7538,12 +7546,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -7554,7 +7558,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/sesion-1440.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sesion-1440.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sesion-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.443,
         "pixels_over": 2155,
@@ -8053,7 +8057,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/sync-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sync-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sync-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.393,
         "pixels_over": 2715,
@@ -8876,7 +8880,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/entrega-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/entrega-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/entrega-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.42,
         "pixels_over": 1633,
@@ -9328,7 +9332,12 @@
             "w": 500,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 760,
+            "y": 123.59375,
+            "w": 500,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 760,
@@ -9346,12 +9355,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -9362,7 +9367,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/sesion-1280.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sesion-1280.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sesion-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.554,
         "pixels_over": 2155,
@@ -9861,7 +9866,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/sync-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sync-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sync-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.922,
         "pixels_over": 2679,
@@ -10669,7 +10674,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/entrega-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/entrega-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/entrega-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.496,
         "pixels_over": 1633,
@@ -11121,7 +11126,12 @@
             "w": 362,
             "h": 41.4375
           },
-          "intro": null,
+          "intro": {
+            "x": 14,
+            "y": 111.59375,
+            "w": 362,
+            "h": 41.4375
+          },
           "task_select": null,
           "btn_confirm": {
             "x": 14,
@@ -11139,12 +11149,8 @@
           "btn_back": null
         },
         "control_inventory": {
-          "absent_candidate_vs_prototype": [
-            "intro"
-          ],
-          "absent_interactive_controls": [
-            "intro"
-          ],
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
           "candidate_rects_outside_region": [],
           "prototype_hits_count": 0,
           "candidate_hits_count": 0
@@ -11155,7 +11161,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/sesion-390.png",
-        "candidate": "/tmp/hdb316-6prmg_8a/runs/run2/sesion-390.png",
+        "candidate": "/tmp/hdb316-252wx9i8/runs/run2/sesion-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.653,
         "pixels_over": 2149,
@@ -15110,18 +15116,18 @@
       "result": "PASS",
       "git_lane_before": "Integrado",
       "boards_lane_before": "Pendiente",
-      "git_head": "367518cad4f21fbdabcd91c37cf27d47f75e48c1",
+      "git_head": "dee18ecbd20a2de59950526a0f4df02a0d976417",
       "git_branch": "main",
-      "draft_base_revision": "af69c26382c4d00596eb51999e3c36760a53c15e91eb5667dec7988a6a31105b",
-      "task_revision_after_reconcile": "58e329d31e35e131793dc6ac98a82146c10c3c81b22823afb995210827086531",
+      "draft_base_revision": "55b9b0c6d7d2992157c6abac50ae4abf88724791524ea422c3f320ff0f440707",
+      "task_revision_after_reconcile": "da854080ae1b2c3414272b4b9f760d1d81a9a403c93a039e013135f6cbfb250f",
       "git_dirty_after_reconcile": true,
       "cli_title": "Titulo offline R923",
       "push_check": "sin remoto configurado; no se publicó nada"
     },
     "sesion_worktree_interrupcion_limpieza": {
       "result": "PASS",
-      "session_id": "studio-04648cda-my9lwh0g",
-      "worktree": "/tmp/hdb316-6prmg_8a/run1-seed/project-hod-worktrees/hod-101/run1-seed-40394004",
+      "session_id": "studio-6c8e9c9a-my9mcacf",
+      "worktree": "/tmp/hdb316-252wx9i8/run1-seed/project-hod-worktrees/hod-101/run1-seed-056ff8f7",
       "branch": "hodei/hod-101",
       "cli_inspect": "ready",
       "api_inspect_status": 200,
@@ -15130,7 +15136,7 @@
     "conflicto_sin_forzar_ni_afirmar": {
       "result": "PASS",
       "cli_title": "Titulo CLI concurrente R923",
-      "file_sha256_unchanged_by_confirm": "66fe4e260f82b176926f9456b2ee0ffedc4a24311f813aa84ba9fea0378d277e",
+      "file_sha256_unchanged_by_confirm": "ab4e873d95f1a83da212bd315ea68e3011e5950bc24a0c0e81b47e4a8591f4dd",
       "draft_preserved_through_conflict": true,
       "push_forced": false,
       "sync_claimed": false
@@ -15138,46 +15144,46 @@
     "clones_homonimos_raices_distintas": {
       "result": "PASS",
       "clone_id": "hom",
-      "clone_path": "/tmp/hdb316-6prmg_8a/run1-seed/homonym-clone/project-hom",
+      "clone_path": "/tmp/hdb316-252wx9i8/run1-seed/homonym-clone/project-hom",
       "homonym_project_names": [
         "Hodei Boards",
         "Hodei Boards"
       ],
       "distinct_roots": [
-        "/tmp/hdb316-6prmg_8a/run1-seed/homonym-clone/project-hom",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-hod",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-nd",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-pk"
+        "/tmp/hdb316-252wx9i8/run1-seed/homonym-clone/project-hom",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-hod",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-nd",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-pk"
       ],
-      "clone_head": "af7ae1712ff2ac50f2e5b20b7948fc04072293b4",
+      "clone_head": "fc2beabfd539a65bc28928e161c0c6e2f89eef2e",
       "clone_branch": "main",
       "stores_isolated_by_root": true
     },
     "_page_errors": [],
     "_state": {
-      "hod_dir": "/tmp/hdb316-6prmg_8a/run1-seed/project-hod",
+      "hod_dir": "/tmp/hdb316-252wx9i8/run1-seed/project-hod",
       "lanes_before": {
-        "projectPath": "/tmp/hdb316-6prmg_8a/run1-seed/project-hod",
+        "projectPath": "/tmp/hdb316-252wx9i8/run1-seed/project-hod",
         "projectName": "Hodei Boards",
         "isGitRepo": true,
         "branch": "main",
-        "head": "367518cad4f21fbdabcd91c37cf27d47f75e48c1",
+        "head": "dee18ecbd20a2de59950526a0f4df02a0d976417",
         "dirty": false,
         "upstream": null,
         "ahead": null,
         "behind": null
       },
-      "hod_head": "367518cad4f21fbdabcd91c37cf27d47f75e48c1",
-      "hod_base_revision": "af69c26382c4d00596eb51999e3c36760a53c15e91eb5667dec7988a6a31105b",
-      "hod_task_revision_after": "58e329d31e35e131793dc6ac98a82146c10c3c81b22823afb995210827086531",
-      "session_id": "studio-04648cda-my9lwh0g",
+      "hod_head": "dee18ecbd20a2de59950526a0f4df02a0d976417",
+      "hod_base_revision": "55b9b0c6d7d2992157c6abac50ae4abf88724791524ea422c3f320ff0f440707",
+      "hod_task_revision_after": "da854080ae1b2c3414272b4b9f760d1d81a9a403c93a039e013135f6cbfb250f",
+      "session_id": "studio-6c8e9c9a-my9mcacf",
       "clone_id": "hom",
-      "clone_dir": "/tmp/hdb316-6prmg_8a/run1-seed/homonym-clone/project-hom",
+      "clone_dir": "/tmp/hdb316-252wx9i8/run1-seed/homonym-clone/project-hom",
       "homonym_paths": [
-        "/tmp/hdb316-6prmg_8a/run1-seed/homonym-clone/project-hom",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-hod",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-nd",
-        "/tmp/hdb316-6prmg_8a/run1-seed/project-pk"
+        "/tmp/hdb316-252wx9i8/run1-seed/homonym-clone/project-hom",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-hod",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-nd",
+        "/tmp/hdb316-252wx9i8/run1-seed/project-pk"
       ]
     }
   },
@@ -15204,22 +15210,22 @@
     },
     "lanes": {
       "http_status": 200,
-      "project_path": "/tmp/hdb316-6prmg_8a/run1-seed/project-hod",
+      "project_path": "/tmp/hdb316-252wx9i8/run1-seed/project-hod",
       "branch": "main",
-      "head": "367518cad4f21fbdabcd91c37cf27d47f75e48c1",
+      "head": "dee18ecbd20a2de59950526a0f4df02a0d976417",
       "dirty": true,
-      "git_head": "367518cad4f21fbdabcd91c37cf27d47f75e48c1",
+      "git_head": "dee18ecbd20a2de59950526a0f4df02a0d976417",
       "git_branch": "main",
       "head_matches_git": true,
       "branch_matches_git": true
     },
     "inspect_after_cleanup": {
       "http_status": 404,
-      "error": "no task worktree reservation binds task HOD-101 to session studio-04648cda-my9lwh0g"
+      "error": "no task worktree reservation binds task HOD-101 to session studio-6c8e9c9a-my9mcacf"
     },
     "clone_lanes": {
       "http_status": 200,
-      "project_path": "/tmp/hdb316-6prmg_8a/run1-seed/homonym-clone/project-hom",
+      "project_path": "/tmp/hdb316-252wx9i8/run1-seed/homonym-clone/project-hom",
       "branch": "main",
       "root_matches_state": true
     },
@@ -15231,7 +15237,7 @@
     }
   },
   "exceptions": [
-    "Regiones: sync corta el area de trabajo del prototipo (#workspace) bajo la cabecera Studio; entrega y sesion cortan solo el panel lateral medido (la pagina atenuada no entra). El borrador local (editor de titulo bajo Actividad local, visible solo sin conexion o con borrador) no tiene estado comparable en Visual.csv y no entra en ninguna region de captura inicial; se ejercita en los recorridos. El rail (R9-02) y la cabecera (R9-03) no entran, y workspace no entra en el cotejo de bordes porque su altura difiere por construccion.",
+    "Regiones: sync corta desde el origen del rect #workspace del prototipo hasta el fondo del viewport (W,H), NO el rect #workspace estricto; sensibilidad medida: con el rect estricto, sync-390 seria 2679/215670 = 1,242% > 1% (escritorio pasa estricto: 1440 ~0,52%, 1280 ~0,60%); el numerador esta completo y resto_region = 0 tambien en la region expandida, sin recorte que oculte diferencias: el PASS movil depende del denominador declarado. Entrega y sesion cortan solo el panel lateral medido (la pagina atenuada no entra). El borrador local (editor de titulo bajo Actividad local, visible solo sin conexion o con borrador) no tiene estado comparable en Visual.csv y no entra en ninguna region de captura inicial; se ejercita en los recorridos. El rail (R9-02) y la cabecera (R9-03) no entran, y workspace no entra en el cotejo de bordes porque su altura difiere por construccion.",
     "Texto honesto frente a laboratorio (unica causa numerica en sync): el parrafo de la tarjeta declara los carriles reales (Estado local, Git y Boards en carriles separados, con recibo) frente a la simulacion del prototipo; es el slice tarjeta completo (2715 px a 1440x900 y 1280x720; 2679 px a 390x844, 0,922 %) y ningun otro slice de sync difiere (cabecera, carriles y botones a 0). El parrafo ocupa 1 linea en escritorio y 2 en movil como el del prototipo (bordes a 0,0 px en los tres tamanos). Copiar el texto de laboratorio cerraria el numerico a costa de mentir sobre el transporte: no se hace.",
     "Panel de entrega (medido): entorno 699 px (Entorno local sin publicacion Git desde aqui frente a Sin red ni publicacion Git) y btn_push 934 px (Comprobar push Git frente a Simular push Git); cabecera, carriles y btn_confirmar a 0. Total 0,336 % a 1440, 0,420 % a 1280 y 0,496 % a 390, dentro del 1 % sin excepcion numerica necesaria.",
     "Etiquetas de accion real frente a simuladas: Revisar conflicto (el prototipo simula el conflicto; el candidato contrasta de verdad la revision del servidor con la base del borrador; misma longitud que Simular conflicto, slice btn_conflicto a 0 en los tres tamanos) y Comprobar push Git (el prototipo simula el push; el candidato solo lee la divergencia y nunca publica).",
@@ -15242,7 +15248,7 @@
   "not_run": [
     "lector de pantalla real (sin SR en el entorno; queda la evidencia de foco/teclado/ARIA de los recorridos)",
     "push/pull real a un remoto externo: los repositorios son desechables locales sin remoto; el carril Git se contrasta contra Git local (rama, HEAD, suciedad, worktrees) y un remoto local bare ni siquiera hace falta porque la superficie nunca publica; ningun push sale de esta tarea",
-    "servidor en modo hosted (los recorridos usan el servidor local; las rutas de worktree deniegan en modo gated con 404 uniforme, declarado en el codigo)"
+    "servidor en modo hosted gated (los recorridos usan el servidor local; en gated las cuatro rutas sync deniegan lecturas y escrituras con 404 uniforme y auditoria, ejercitado por el focal hosted_authorization; sin gate configurado, hosted_is_gated es false y responden como en local)"
   ],
   "risks": [
     "El borrador local vive solo en este navegador (localStorage por raiz de proyecto): limpiar los datos del sitio lo pierde; el servidor nunca lo recibe hasta reconciliar con revision conocida y sin conflicto.",
@@ -15258,8 +15264,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\nM crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\nM crates/hodei-boards/assets/web/chunk-t03whq8k.css\nM crates/hodei-boards/assets/web/manifest.json\nM crates/hodei-boards/src/interfaces/local_api.rs\nM crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb316_receipt.py\n?? crates/hodei-boards/assets/web/patches/0049-feat-web-sincronizacion-studio-entrega-git-y-sesiones-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0050-fix-web-iguala-margenes-de-carriles-y-paneles-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0051-fix-web-acorta-el-parrafo-de-carriles-a-una-linea-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0052-fix-web-parrafo-de-carriles-a-dos-lineas-en-movil-HDB-316.patch",
-      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\nM crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\nM crates/hodei-boards/assets/web/chunk-t03whq8k.css\nM crates/hodei-boards/assets/web/manifest.json\nM crates/hodei-boards/src/interfaces/local_api.rs\nM crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb316_receipt.py\n?? crates/hodei-boards/assets/web/patches/0049-feat-web-sincronizacion-studio-entrega-git-y-sesiones-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0050-fix-web-iguala-margenes-de-carriles-y-paneles-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0051-fix-web-acorta-el-parrafo-de-carriles-a-una-linea-HDB-316.patch\n?? crates/hodei-boards/assets/web/patches/0052-fix-web-parrafo-de-carriles-a-dos-lineas-en-movil-HDB-316.patch",
+      "repo_status_before_excluding_evidence": "M compat/runner/hdb316_receipt.py\nM crates/hodei-boards/src/interfaces/local_api.rs\nM crates/hodei-boards/tests/hosted_authorization/local_api.rs",
+      "repo_status_after_excluding_evidence": "M compat/runner/hdb316_receipt.py\nM crates/hodei-boards/src/interfaces/local_api.rs\nM crates/hodei-boards/tests/hosted_authorization/local_api.rs",
       "ok": true
     }
   },
@@ -15267,5 +15273,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "985c538c030c37ac42276e05aec7e8e8b556a4c511fb6003169db345ab58f836"
+  "receipt_sha256": "46519338e0b8fc811aed2f40e2e2d04d0f06fb3e05e80139c8eca0654ed32e32"
 }
