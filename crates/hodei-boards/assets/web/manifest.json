@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483202,
-      "built_name": "chunk-77h5vxsy.css",
-      "built_sha256": "6e0ec1b46ad094f590bc1c54ed9ac304d1a63443d00d1e929bf591afd267f39c",
+      "built_bytes": 483281,
+      "built_name": "chunk-2y6kbmsk.css",
+      "built_sha256": "b2b981f298e8e310be11ce6bd1e0d78c4c97a413a8aadf5c4fa013b5f13984e6",
       "byte_identical": true,
-      "embedded_bytes": 483202,
-      "embedded_sha256": "6e0ec1b46ad094f590bc1c54ed9ac304d1a63443d00d1e929bf591afd267f39c",
+      "embedded_bytes": 483281,
+      "embedded_sha256": "b2b981f298e8e310be11ce6bd1e0d78c4c97a413a8aadf5c4fa013b5f13984e6",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1627,9 +1627,14 @@
       "bytes": 661,
       "file": "0120-fix-web-margen-de-Relaciones-tras-el-cuerpo-por-secciones-HDB-326.patch",
       "sha256": "d2027adcb6ad7c30ce84c8d2672a0372c5a22c5a2e6390e6ffb6a4c90642fa05"
+    },
+    {
+      "bytes": 654,
+      "file": "0121-fix-web-titulo-del-lector-sin-margen-superior-en-escritorio-HDB-326.patch",
+      "sha256": "823bbcef712424b91dcb8662ea92648bb8cae09b0bdcc3450faece8954040bf9"
     }
   ],
-  "patches_count": 120,
+  "patches_count": 121,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
