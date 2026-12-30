@@ -1,0 +1,177 @@
+From 6e19670bb4db5151bb03d070134eb1bdb89cbfe8 Mon Sep 17 00:00:00 2001
+From: HDB-330 <hdb330@local>
+Date: Wed, 30 Dec 2026 23:54:03 +0100
+Subject: [PATCH] fix(web): titulo de Archivo a su ancho, ritmo movil y fondo
+ del workspace (HDB-330)
+
+---
+ src/web/components/StudioArchive.tsx | 46 +++++++++++++++-------------
+ src/web/components/StudioDrafts.tsx  | 21 +++++++------
+ src/web/styles/studio-archive.css    | 18 +++++++++++
+ src/web/styles/studio-drafts.css     | 17 ++++++++++
+ 4 files changed, 70 insertions(+), 32 deletions(-)
+
+diff --git a/src/web/components/StudioArchive.tsx b/src/web/components/StudioArchive.tsx
+index 04c8748..82770a8 100644
+--- a/src/web/components/StudioArchive.tsx
++++ b/src/web/components/StudioArchive.tsx
+@@ -186,18 +186,19 @@ export default function StudioArchive({ onRefreshData }: StudioArchiveProps) {
+ 			<div className="studio-row studio-wrap studio-archive-row">
+ 				<span className="studio-badge" data-testid="studio-archive-badge">{badge}</span>
+ 				<span className="studio-archive-title">{title}</span>
+-				<span className="studio-push" />
+-				<button
+-					type="button"
+-					data-testid="studio-archive-restore"
+-					data-kind={kind}
+-					aria-label={`Restaurar ${KIND_NOUNS[kind]} ${title}`}
+-					disabled={busyKey !== null}
+-					onClick={() => void restore(kind, id, title)}
+-				>
+-					<ArchiveRestoreIcon />
+-					Restaurar
+-				</button>
++				<span className="studio-push">
++					<button
++						type="button"
++						data-testid="studio-archive-restore"
++						data-kind={kind}
++						aria-label={`Restaurar ${KIND_NOUNS[kind]} ${title}`}
++						disabled={busyKey !== null}
++						onClick={() => void restore(kind, id, title)}
++					>
++						<ArchiveRestoreIcon />
++						Restaurar
++					</button>
++				</span>
+ 			</div>
+ 		</div>
+ 	);
+@@ -233,16 +234,17 @@ export default function StudioArchive({ onRefreshData }: StudioArchiveProps) {
+ 								<button type="button" data-testid="studio-archive-cleanup-cancel" disabled={cleanupBusy} onClick={cancelCleanup}>
+ 									Cancelar
+ 								</button>
+-								<span className="studio-push" />
+-								<button
+-									type="button"
+-									className="studio-main"
+-									data-testid="studio-archive-cleanup-confirm"
+-									disabled={cleanupBusy}
+-									onClick={() => void confirmCleanup()}
+-								>
+-									Archivar tareas terminadas
+-								</button>
++								<span className="studio-push">
++									<button
++										type="button"
++										className="studio-main"
++										data-testid="studio-archive-cleanup-confirm"
++										disabled={cleanupBusy}
++										onClick={() => void confirmCleanup()}
++									>
++										Archivar tareas terminadas
++									</button>
++								</span>
+ 							</div>
+ 						</section>
+ 					)}
+diff --git a/src/web/components/StudioDrafts.tsx b/src/web/components/StudioDrafts.tsx
+index 4315a42..580b4e6 100644
+--- a/src/web/components/StudioDrafts.tsx
++++ b/src/web/components/StudioDrafts.tsx
+@@ -88,16 +88,17 @@ export default function StudioDrafts({ onNewDraft, onOpenTask }: StudioDraftsPro
+ 						<div className="studio-box studio-drafts-item" data-testid="studio-drafts-item" key={draft.id}>
+ 							<div className="studio-row studio-wrap studio-drafts-row">
+ 								<span className="studio-drafts-text" data-testid="studio-drafts-text">{draft.id} · {draft.title}</span>
+-								<span className="studio-push" />
+-								<button
+-									type="button"
+-									data-testid="studio-drafts-edit"
+-									aria-label={`Editar borrador ${draft.id}: ${draft.title}`}
+-									onClick={() => onOpenTask(draft)}
+-								>
+-									<ArrowRightIcon />
+-									Editar borrador
+-								</button>
++								<span className="studio-push">
++									<button
++										type="button"
++										data-testid="studio-drafts-edit"
++										aria-label={`Editar borrador ${draft.id}: ${draft.title}`}
++										onClick={() => onOpenTask(draft)}
++									>
++										<ArrowRightIcon />
++										Editar borrador
++									</button>
++								</span>
+ 							</div>
+ 						</div>
+ 					))}
+diff --git a/src/web/styles/studio-archive.css b/src/web/styles/studio-archive.css
+index 723da91..98b2a16 100644
+--- a/src/web/styles/studio-archive.css
++++ b/src/web/styles/studio-archive.css
+@@ -5,10 +5,28 @@
+    and buttons come from studio-board.css under
+    .studio-board-root. */
+ 
++/* Measured against the prototype: the root carries the
++   workspace background to the viewport bottom, the title keeps
++   its own width (not the container width), and on mobile the
++   header gap is 12px. */
++.studio-archive-root {
++	min-height: 100dvh;
++}
++
++.studio-archive-title {
++	width: fit-content;
++}
++
+ .studio-archive-head {
+ 	margin-bottom: 20px;
+ }
+ 
++@media (max-width: 760px) {
++	.studio-archive-head {
++		margin-bottom: 12px;
++	}
++}
++
+ .studio-archive-stack {
+ 	display: grid;
+ 	gap: 12px;
+diff --git a/src/web/styles/studio-drafts.css b/src/web/styles/studio-drafts.css
+index 0e51a4a..eb0b826 100644
+--- a/src/web/styles/studio-drafts.css
++++ b/src/web/styles/studio-drafts.css
+@@ -3,10 +3,27 @@
+    metrics, boxes and buttons come from studio-board.css under
+    .studio-board-root; this file only carries the page rhythm. */
+ 
++/* Measured against the prototype: the root carries the
++   workspace background to the viewport bottom, the title keeps
++   its own width, and on mobile the header gap is 12px. */
++.studio-drafts-root {
++	min-height: 100dvh;
++}
++
++.studio-drafts-title {
++	width: fit-content;
++}
++
+ .studio-drafts-head {
+ 	margin-bottom: 20px;
+ }
+ 
++@media (max-width: 760px) {
++	.studio-drafts-head {
++		margin-bottom: 12px;
++	}
++}
++
+ .studio-drafts-stack {
+ 	display: grid;
+ 	gap: 12px;
+-- 
+2.56.1
+

@@ -1454,7 +1454,12 @@ nada). Una restauración rechazada (p. ej. por colisión de destino)
 muestra el mensaje del servidor con salida por la propia página y
 no restaura en otro lugar. Con la navegación clásica se conservan
 las páginas clásicas de borradores y papelera. Con la serie de
-HDB-330 el conteo de parches pasa a 148.
+HDB-330 el conteo de parches pasa a 148, y a 149 con el ajuste
+medido en la evidencia R9-16 (parche `0149`: el título de Archivo
+conserva su ancho, el ritmo de cabecera móvil es de 12 px, el
+botón de cada fila envuelto en su empujador se alinea a la derecha
+también al saltar de línea y el fondo del workspace llega al
+borde inferior de la ventana).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 
