@@ -847,11 +847,11 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         page.wait_for_selector('[data-testid="studio-task-proposal-open-reviews"]', timeout=10000)
         evidence1["task_file_sha_unchanged_by_submit"] = _file_sha(file102) == sha_before
         checks1["submit_does_not_touch_task"] = bool(evidence1["task_file_sha_unchanged_by_submit"])
+        token102, summary102 = list_token("HOD-102", "pending")
+        evidence1["token"] = token102
         page.locator('[data-testid="studio-task-proposal-open-reviews"]').click(timeout=10000)
         page.wait_for_selector('[data-testid="studio-reviews-apply"]', timeout=10000)
         checks1["bandeja_opens_from_ficha"] = True
-        token102, summary102 = list_token("HOD-102", "pending")
-        evidence1["token"] = token102
         evidence1["bandeja_state"] = summary102["state"]
         evidence1["proposer"] = summary102["proposerActor"]
         view = _cli_change_view328(binary, hod_dir, "Ada", token102)
@@ -1001,7 +1001,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         token104 = preview104["token"]
         code_edit, out_edit = _run_cli(
             binary, hod_dir,
-            ["task", "edit", "HOD-104", "-t", "Edición concurrente vigente", "--json"],
+            ["task", "edit", "HOD-104", "-t", "Edición concurrente vigente"],
         )
         evidence5["concurrent_edit_rc"] = code_edit
         checks5["concurrent_edit_ok"] = code_edit == 0
