@@ -32,11 +32,11 @@
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
       "NOTICE.md": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
-      "chunk-sv6qq5ky.js": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
+      "chunk-sv6qq5ky.js": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
       "chunk-t03whq8k.css": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "48d7b01cbcbfa53f78ad7d743141c82afe0cda865ded06f03d5ee48242691524",
+      "manifest.json": "745535088c29b887bc34ecb63575c094e0d7d893d3fbf11517a4bec2d01ecb3f",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -855,7 +855,7 @@
           "sum_pixels_over": 10361,
           "region_pixels_over": 10509,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -1539,7 +1539,7 @@
           "sum_pixels_over": 4180,
           "region_pixels_over": 4328,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -2206,7 +2206,7 @@
           "sum_pixels_over": 683,
           "region_pixels_over": 831,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -2910,7 +2910,7 @@
           "sum_pixels_over": 10361,
           "region_pixels_over": 10509,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -3594,7 +3594,7 @@
           "sum_pixels_over": 4180,
           "region_pixels_over": 4328,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -4261,7 +4261,7 @@
           "sum_pixels_over": 683,
           "region_pixels_over": 831,
           "remainder_pixels_over": 148,
-          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+          "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
@@ -4952,7 +4952,7 @@
         "sum_pixels_over": 10361,
         "region_pixels_over": 10509,
         "remainder_pixels_over": 148,
-        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
       },
       "stats-1280": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
@@ -5343,7 +5343,7 @@
         "sum_pixels_over": 4180,
         "region_pixels_over": 4328,
         "remainder_pixels_over": 148,
-        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
       },
       "stats-390": {
         "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
@@ -5714,7 +5714,7 @@
         "sum_pixels_over": 683,
         "region_pixels_over": 831,
         "remainder_pixels_over": 148,
-        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        "remainder_note": "El resto no atribuido a rects del prototipo vive entero en la franja del topbar compartido sobre el titulo (y=24..35 en escritorio), fuera de los rects de slice, no en huecos entre rects; es inferencia causal localizada sobre el topbar, no medicion del propio slicer; el slicer solo mide los grupos."
       }
     }
   },
@@ -6116,7 +6116,7 @@
   "exceptions": [
     "Region entregada (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las tres filas R9-24 (stats en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
     "Etiquetas de estado (dato servido, no presentacion): las tarjetas pintan los estados configurados servidos por Rust («Pendiente», «En curso», «Terminada») donde el prototipo pinta su vocabulario local («Por hacer», «En curso», «Hecho»). Los conteos 4/3/3 y las barras coinciden; la diferencia de glifo vive en los slices de tarjeta y se mide por slice.",
-    "Atencion (dato del corpus Rust, no presentacion): el prototipo deriva la fila de dependencias cruzadas de la semilla (HOD-101 espera a ND-101; HOD-102 espera a PK-101), que el constructor de semilla Rust no puede importar como dependencia de un solo proyecto (quedan registradas como enlaces entre proyectos en el id-map). El motor Rust sirve la atencion derivable del corpus autorizado del proyecto activo: HOD-103 (pregunta sin respuesta), HOD-104 (reserva de Ada) y HOD-104.1 (espera a HOD-101). Rust conserva la autoridad: el coste vive en los slices atencion_* y en el resto. En movil la altura de cada fila de atencion depende del contenido servido (chips y titulo envuelven distinto que los del prototipo), asi que attention_row_1 queda fuera de las claves de borde y su coste se mide en los slices.",
+    "Atencion (dato del corpus Rust, no presentacion): el prototipo deriva la fila de dependencias cruzadas de la semilla (HOD-101 espera a ND-101; HOD-102 espera a PK-101), que el constructor de semilla Rust no puede importar como dependencia de un solo proyecto (quedan registradas como enlaces entre proyectos en el id-map). El motor Rust sirve la atencion derivable del corpus autorizado del proyecto activo: HOD-103 (pregunta sin respuesta), HOD-104 (reserva de Ada) y HOD-104.1 (espera a HOD-101). Rust conserva la autoridad: el coste vive en los slices atencion_* y en el resto. Las filas de atencion (attention_row_1/2/3) quedan fuera de las claves de borde en TODOS los tamanos, no solo en movil (STATS_EDGE_KEYS no incluye ninguna fila de atencion en escritorio ni en movil); en escritorio la exclusion es inocua (dy=0,0 medido en las tres filas) y en movil la altura de cada fila depende del contenido servido (chips y titulo envuelven distinto que los del prototipo), asi que su coste se mide en los slices.",
     "Vincular (contrato): el boton Vincular de cada fila de atencion abre la ficha real de la tarea, donde las dependencias se editan con el contrato real; no se simula el dialogo local del prototipo (ese dialogo es alcance de R9-09). La navegacion a bloqueos se ejerce con los chips de bloqueador de cada fila.",
     "Suelo del rasterizador del kit (medido sin candidato, kit frente a prototipo local en este Chromium; ver same_rasterizer_kit_vs_local): se publica por tamano en el recibo. Si en algun tamano el suelo solo ya supera el presupuesto del 1 %, la diferencia se descompone por slices y este suelo es su causa medida, no presentacion del candidato.",
     "Residuo de iconos (presentacion): el trazo de los iconos inline del candidato frente a los glifos del kit puede dejar residuo en chips y botones con icono; se aisla por slice y, si supera el presupuesto, se propone excepcion acotada con la causa medida (presentacion, no dato)."
@@ -6151,5 +6151,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "071964a5048f501905297aec9b9e9cb2f1a699412f79d68f3ca78168846547c4"
+  "receipt_sha256": "e5eff490d623a728788061f6e41e4ae49d6e3da61945b5e26d225c61d832069b"
 }

@@ -308,7 +308,7 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.84s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 41.63s
      Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 1 test
