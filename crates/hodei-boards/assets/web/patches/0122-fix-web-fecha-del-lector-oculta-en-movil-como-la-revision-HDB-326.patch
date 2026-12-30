@@ -1,0 +1,28 @@
+From 9e77de471660b19cfd157a0ea319763dab42c870 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:07:35 +0100
+Subject: [PATCH] fix(web): fecha del lector oculta en movil como la revision
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index 2a3a3a9..334a574 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -116,6 +116,10 @@
+ 	.studio-adr-root .studio-docs-reader {
+ 		padding-top: 22px;
+ 	}
++
++	.studio-adr-root .studio-adr-date {
++		display: none;
++	}
+ }
+ 
+ @layer utilities {
+-- 
+2.56.1
+
