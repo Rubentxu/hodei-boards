@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 94026,
+      "built_bytes": 98844,
       "built_name": "NOTICE.md",
-      "built_sha256": "763f286ef10cad3d6dfcc45d20bc900410f3f85b426d299e05e59006927dcd9a",
+      "built_sha256": "8620ed933e90ec1cd316f486e9b010950b654bccd02f50dba91d0ccbcc535bf0",
       "byte_identical": true,
-      "embedded_bytes": 94026,
-      "embedded_sha256": "763f286ef10cad3d6dfcc45d20bc900410f3f85b426d299e05e59006927dcd9a",
+      "embedded_bytes": 98844,
+      "embedded_sha256": "8620ed933e90ec1cd316f486e9b010950b654bccd02f50dba91d0ccbcc535bf0",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7675942,
-      "built_name": "chunk-hd1c0w47.js",
-      "built_sha256": "4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa",
+      "built_bytes": 7697521,
+      "built_name": "chunk-2q8b98am.js",
+      "built_sha256": "a26b27d97fbde8bb1acb7a7865f94618baffaa214ba058d927afef053a8898fc",
       "byte_identical": true,
-      "embedded_bytes": 7675942,
-      "embedded_sha256": "4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa",
+      "embedded_bytes": 7697521,
+      "embedded_sha256": "a26b27d97fbde8bb1acb7a7865f94618baffaa214ba058d927afef053a8898fc",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 299687,
+      "oracle_ref_delta_bytes": 321266,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 477970,
-      "built_name": "chunk-2v8fny9k.css",
-      "built_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
+      "built_bytes": 479573,
+      "built_name": "chunk-v6xkg7d0.css",
+      "built_sha256": "575121877230b48f38cd82244d87bcfb85a8740b3f3d4fd21adf1de8de985dba",
       "byte_identical": true,
-      "embedded_bytes": 477970,
-      "embedded_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
+      "embedded_bytes": 479573,
+      "embedded_sha256": "575121877230b48f38cd82244d87bcfb85a8740b3f3d4fd21adf1de8de985dba",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1522,9 +1522,19 @@
       "bytes": 2650,
       "file": "0099-fix-web-aviso-de-conflicto-preciso-en-Planificacion-HDB-323.patch",
       "sha256": "98dfa70f7c8d5975097d27949013fedf334073da54185661c74ae25ec26b0c1c"
+    },
+    {
+      "bytes": 43701,
+      "file": "0100-feat-web-pagina-Agentes-Studio-con-coordinacion-real-HDB-324.patch",
+      "sha256": "6b81183db7549d2a29a684784fec0a3b5128f6adbdac62ea288c7c9136a299d1"
+    },
+    {
+      "bytes": 17342,
+      "file": "0101-feat-web-Mi-trabajo-Studio-por-actor-con-reserva-real-HDB-324.patch",
+      "sha256": "d3284f30f63f0f7960ababf5c8b8d8f7753e12c119f2b3165f4e84d4220b8403"
     }
   ],
-  "patches_count": 99,
+  "patches_count": 101,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
