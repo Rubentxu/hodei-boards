@@ -580,6 +580,61 @@ resultado de otro proyecto, donde el opener registrado es `body`), y
 `0041` incluye el motivo «sin revisión global disponible» en el nombre
 accesible de deshacer y rehacer, no solo en el `title`.
 
+## Filtros, vistas por actor y lote visible Studio (HDB-312 / R9-05)
+
+El parche `0042` entrega los tres cajones de organización del
+prototipo sin duplicar motores: con la navegación Studio activa, el
+botón «Filtros» abre el cajón lateral «Organizar tareas» (540 px,
+fondo `#111b3757`, cabecera con «Cerrar») cuyo borrador —texto,
+responsable, hito, agrupación del tablero y orden— llega a la URL
+solo al pulsar «Aplicar», reutilizando los filtros de página y el
+modo de carriles existentes; «Limpiar» restablece esos campos y la
+selección, y «Alternar densidad» conmuta la densidad de tareas ya
+persistida. La agrupación ofrece los modos de carril reales (sin
+grupos y por hito); «Proyecto» y «Responsable» quedan como opciones
+deshabilitadas nombradas, y el orden por prioridad o vencimiento,
+sin motor en Rust, queda deshabilitado sobre el orden manual del
+servidor. El botón «Vistas» abre «Mis vistas»: guardar la consulta
+actual del actor local compartido sobre `/api/work/saved-queries`
+(HDB-62, el mismo almacén que «Mi trabajo»), listar solo las vistas
+del actor vigente, reabrir una ejecutándola en el servidor y
+aplicando su filtro conservado a la URL, y eliminar tras
+confirmación en el propio cajón. Las dimensiones sin campo en
+`WorkFilter` (varias etiquetas, tipo, proyecto, prioridad, estados
+excluidos, listas para empezar, preguntas y «sin hito») se anuncian
+en el cajón cuando están activas en vez de perderse en silencio. El
+botón «Acciones · N» de la fila resumen abre «Edición por lotes»,
+que lista la selección visible con el recuento de ocultas excluidas,
+pide estado y/o responsable (o archivar) y confirma con los
+identificadores y el cambio antes de aplicar; la ejecución usa los
+mismos endpoints que el tablero clásico (`tasks/move` para el
+estado con sus fallos por tarea, `PUT` con `expectedRevision` para
+el responsable y el archivo por tarea), conserva la selección y el
+motivo del servidor ante un rechazo parcial y ofrece reintentar
+solo las fallidas con revisiones releídas. En Studio la selección
+sobrevive a ocultar tareas por el filtro (la poda clásica del
+tablero no aplica) y ningún arrastre ni lote muta las ocultas. Sin
+la preferencia Studio, el panel de filtros en línea y las barras
+clásicas quedan intactos. Los estilos viven en
+`src/web/styles/studio-organize.css`; los componentes, en
+`StudioFilterDrawer.tsx`, `StudioViewsDrawer.tsx` y
+`StudioBatchDrawer.tsx`; Rust conserva la autoridad de datos,
+estados configurados y revisiones.
+
+Con la serie `0001..0042`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | --- | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 530 270 | `91877a191fb51f61cba867be954ec6001b779e61fe4d474a983e764cd9dc1dc4` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 449 917 | `20b1c28ef2c7355e3b0afed7d1416323b9d792777bcc8150b6292270bf36112b` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 154 015 bytes sobre la referencia fijada (7 530 270 frente a
+7 376 255), correspondientes a la serie completa `0001..0042`; el CSS
+crece 1 317 bytes sobre la serie de HDB-310 (449 917 frente a 448 600)
+por `studio-organize.css`.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye
