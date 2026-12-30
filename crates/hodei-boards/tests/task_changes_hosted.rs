@@ -395,6 +395,157 @@ async fn hosted_change_proposals_bind_tenant_actor_scope_and_revalidate_claim() 
     let _ = fs::remove_dir_all(&root);
 }
 
+/// HDB-328 corrector (F5): the new bandeja endpoints under a
+/// hosted gate. The list returns only proposals whose tasks are
+/// visible to the verified principal (no foreign task ids or
+/// tokens leak), and taking another actor's proposal into review
+/// receives the real hosted denial (403
+/// `PREVIEW_TOKEN_NOT_TRANSFERABLE`, the strict HDB-34 binding)
+/// without mutating the sidecar (SHA-256 before/after).
+#[tokio::test]
+async fn hosted_bandeja_list_filters_by_visibility_and_take_denied_without_mutation() {
+    fn sha(bytes: &[u8]) -> String {
+        hodei_boards_backlog::locks::sha256_hex(bytes)
+    }
+    fn sidecar_hashes(root: &Path) -> Vec<(String, String)> {
+        let dir = root.join("backlog/.proposals/previews");
+        let mut out: Vec<(String, String)> = fs::read_dir(&dir)
+            .expect("previews dir")
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .map(|path| {
+                let name = path
+                    .file_name()
+                    .expect("preview file name")
+                    .to_string_lossy()
+                    .into_owned();
+                (name, sha(&fs::read(&path).expect("preview bytes")))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    let root = scratch_project("bandeja");
+    fs::write(
+        root.join("backlog/tasks/task-2 - Beta.md"),
+        "---\nid: TASK-2\ntitle: Beta\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nBeta body.\n",
+    )
+    .expect("task 2");
+    // Alice may read/write TASK-1 and TASK-2; bob only TASK-1
+    // (the shared POLICY grants bob TASK-1 alone).
+    let policy = format!(
+        "{POLICY}permit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/alice\", action == Boards::Action::\"ReadWorkItem\", resource == Boards::WorkItem::\"hrn:hodei:boards:global:acme:WorkItem/TASK-2\");\npermit(principal == Iam::User::\"hrn:hodei:iam:global:acme:User/alice\", action == Boards::Action::\"WriteWorkItem\", resource == Boards::WorkItem::\"hrn:hodei:boards:global:acme:WorkItem/TASK-2\");\n"
+    );
+    let bundle = PolicyBundleDraft::new("rev-bandeja", None, &policy)
+        .publish()
+        .expect("valid bundle");
+    let gate_authorizer = Arc::new(HostedAuthorizer::new(bundle));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let claims = Arc::new(HostedClaimService::new(store, gate_authorizer.clone()));
+    let gate = Arc::new(
+        HostedGate::new(Arc::new(TestAuthenticator), gate_authorizer, scope())
+            .with_claims(claims),
+    );
+    let project = ProjectContext::open(&root).expect("project");
+    let state =
+        LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1])).with_hosted_gate(gate);
+    let app = local_router(state);
+
+    // Alice proposes one change per task.
+    let (status, preview1) = gated_call(
+        &app,
+        "POST",
+        "/api/tasks/changes/preview",
+        "alice",
+        Some(preview_body()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview1}");
+    let token1 = preview1["token"].as_str().expect("token1").to_string();
+    let (status, preview2) = gated_call(
+        &app,
+        "POST",
+        "/api/tasks/changes/preview",
+        "alice",
+        Some(json!({
+            "items": [
+                { "taskId": "TASK-2", "edit": { "title": "Hosted Beta Renamed" } }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview2}");
+    let token2 = preview2["token"].as_str().expect("token2").to_string();
+    assert_ne!(token1, token2);
+
+    let task1_before = task_text(&root);
+    let sidecar_before = sidecar_hashes(&root);
+    assert_eq!(sidecar_before.len(), 2, "{sidecar_before:?}");
+
+    // Bob's bandeja list: only the TASK-1 proposal (visible to
+    // him); the TASK-2 proposal, its token and its task id do
+    // not leak anywhere in the response.
+    let (status, list) = gated_call(&app, "GET", "/api/tasks/changes", "bob", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let proposals = list["proposals"].as_array().expect("proposals");
+    assert_eq!(proposals.len(), 1, "{list}");
+    assert_eq!(proposals[0]["token"], json!(token1));
+    assert_eq!(proposals[0]["items"][0]["taskId"], json!("TASK-1"));
+    let list_text = list.to_string();
+    assert!(!list_text.contains(&token2), "foreign token leaked: {list}");
+    assert!(!list_text.contains("TASK-2"), "foreign task id leaked: {list}");
+
+    // Alice's list still carries both proposals.
+    let (status, alice_list) =
+        gated_call(&app, "GET", "/api/tasks/changes", "alice", None).await;
+    assert_eq!(status, StatusCode::OK, "{alice_list}");
+    assert_eq!(
+        alice_list["proposals"].as_array().expect("proposals").len(),
+        2,
+        "{alice_list}"
+    );
+
+    // Bob taking alice's proposal into review in the hosted
+    // profile receives the real denial and nothing mutates.
+    let (status, denied) = gated_call(
+        &app,
+        "POST",
+        &format!("/api/tasks/changes/{token1}/take-review"),
+        "bob",
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(denied["code"], json!("PREVIEW_TOKEN_NOT_TRANSFERABLE"));
+    let (status, denied2) = gated_call(
+        &app,
+        "POST",
+        &format!("/api/tasks/changes/{token2}/take-review"),
+        "bob",
+        Some(json!({})),
+    )
+    .await;
+    assert_ne!(status, StatusCode::OK, "{denied2}");
+    assert_eq!(sidecar_hashes(&root), sidecar_before);
+    assert_eq!(task_text(&root), task1_before);
+
+    // The original proposal still resolves for its proposer.
+    let (status, review) = gated_call(
+        &app,
+        "GET",
+        &format!("/api/tasks/changes/{token1}/review"),
+        "alice",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    assert_eq!(review["state"], json!("pending"));
+    assert_eq!(review["proposerActor"], json!("hrn:hodei:iam:global:acme:User/alice"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[tokio::test]
 async fn hosted_change_proposals_confine_the_sidecar_to_the_project_root() {
     let root = scratch_project("confine");

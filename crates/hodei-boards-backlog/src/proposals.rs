@@ -94,6 +94,19 @@ pub struct StoredPreviewItem {
     pub claim: ClaimSnapshot,
 }
 
+/// Record of a proposal withdrawn without applying it (HDB-328).
+/// The preview document is kept so the rejected change stays
+/// readable in the bandeja with its withdrawn state; it never
+/// applies afterwards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WithdrawnProposal {
+    /// Actor that withdrew the proposal.
+    pub by_actor: String,
+    /// Withdrawal instant (Unix seconds).
+    pub at_unix: i64,
+}
+
 /// Stored preview bound to its token and binder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +128,34 @@ pub struct StoredPreview {
     pub frozen_updated_date: String,
     /// Previewed targets in request order.
     pub items: Vec<StoredPreviewItem>,
+    /// Withdrawal record when the proposal was retired without
+    /// applying (HDB-328). Absent on proposals written before the
+    /// bandeja existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withdrawn: Option<WithdrawnProposal>,
+    /// Token that replaced this proposal through a redo
+    /// (HDB-328), when the candidate was rebuilt against a newer
+    /// revision. Absent on proposals written before the bandeja.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_by_token: Option<String>,
+    /// Original proposer actor preserved across a local review
+    /// take (HDB-328 corrector): when a third party takes the
+    /// proposal into review, the re-bound preview keeps the actor
+    /// that first proposed it here (and in `previous_token` /
+    /// `replaced_at_unix`), so later list, review and apply reads
+    /// still name who originally proposed the change alongside
+    /// the current binding holder (the taker). Set only by the
+    /// first take; successive takes keep the earliest original.
+    /// Absent until the first take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_proposer_actor: Option<String>,
+    /// Token retired by that first take, which the preserved
+    /// original proposer held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_token: Option<String>,
+    /// Instant of that first take (Unix seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_at_unix: Option<i64>,
 }
 
 impl StoredPreview {
@@ -137,6 +178,11 @@ impl StoredPreview {
             created_at_unix,
             frozen_updated_date,
             items,
+            withdrawn: None,
+            superseded_by_token: None,
+            previous_proposer_actor: None,
+            previous_token: None,
+            replaced_at_unix: None,
         }
     }
 }
@@ -497,6 +543,109 @@ impl FileProposalStore {
             });
         }
         Ok(Some(operation))
+    }
+
+    /// Lists every stored preview in creation order (HDB-328
+    /// bandeja). Records whose stored token does not match the
+    /// file name fail closed with an identity mismatch, exactly as
+    /// a direct load would.
+    pub fn list_previews(&self) -> Result<Vec<StoredPreview>, ProposalStoreError> {
+        let dir = self.confined_dir("previews", false)?;
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(io(&dir, error)),
+        };
+        let mut previews = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+            if let Ok(metadata) = fs::symlink_metadata(&path) {
+                if metadata.file_type().is_symlink() {
+                    return Err(io(&path, "proposal record path is a symbolic link"));
+                }
+            }
+            let Some(stem) = path.file_stem().and_then(|value| value.to_str()) else {
+                continue;
+            };
+            let Some(preview) = self.load_preview(stem)? else {
+                continue;
+            };
+            previews.push(preview);
+        }
+        previews.sort_by(|left, right| {
+            (left.created_at_unix, left.token.as_str())
+                .cmp(&(right.created_at_unix, right.token.as_str()))
+        });
+        Ok(previews)
+    }
+
+    /// Removes one preview record by token (HDB-328 review
+    /// transfer: the old token file is retired once the re-bound
+    /// preview is stored under its new token).
+    pub fn remove_preview(&self, token: &str) -> Result<(), ProposalStoreError> {
+        let dir = self.confined_dir("previews", false)?;
+        let path = self.record_path("previews", token)?;
+        if let Ok(metadata) = fs::symlink_metadata(&path) {
+            if metadata.file_type().is_symlink() {
+                return Err(io(&path, "proposal record path is a symbolic link"));
+            }
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io(&dir, error)),
+        }
+    }
+
+    /// Finds the latest operation record for one preview token and
+    /// task (HDB-328 bandeja receipt lookup). Preference order is
+    /// last updated, then operation identity, mirroring
+    /// [`Self::latest_draft`].
+    pub fn latest_operation_for(
+        &self,
+        token: &str,
+        task_id: &str,
+    ) -> Result<Option<StoredOperation>, ProposalStoreError> {
+        let dir = self.confined_dir("operations", false)?;
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(io(&dir, error)),
+        };
+        let mut best: Option<StoredOperation> = None;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+            if let Ok(metadata) = fs::symlink_metadata(&path) {
+                if metadata.file_type().is_symlink() {
+                    return Err(io(&path, "proposal operation path is a symbolic link"));
+                }
+            }
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(operation) = serde_json::from_str::<StoredOperation>(&content) else {
+                continue;
+            };
+            if operation.token == token && operation.task_id == task_id {
+                let replace = match &best {
+                    None => true,
+                    Some(current) => {
+                        (operation.updated_at_unix, operation.operation_id.clone())
+                            > (current.updated_at_unix, current.operation_id.clone())
+                    }
+                };
+                if replace {
+                    best = Some(operation);
+                }
+            }
+        }
+        Ok(best)
     }
 
     /// Saves one versioned plan-proposal document (HDB-92 /

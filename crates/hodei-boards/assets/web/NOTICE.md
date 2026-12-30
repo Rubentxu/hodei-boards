@@ -1386,6 +1386,27 @@ en total, M disponibles en este perfil») para que el total sin
 filtrar de la pestaña no se lea como conteo del contexto. Con la
 serie de HDB-327 el conteo de parches pasa a 132.
 
+La página Revisiones Studio (HDB-328, R9-20; parche `0133`) es la
+bandeja de propuestas de cambio sobre el contrato existente
+(`/api/tasks/changes`): lista con estado derivado en vivo
+(pendiente, conflicto, aplicada, retirada, reemplazada),
+comparativa base/actual/propuesta por campo servida en
+`fieldDiff`, y el recibo local vinculado tras aplicar, con
+descarga y retorno a la ficha. Desde la ficha, el botón
+«Proponer cambio» (reservado en HDB-314) abre el panel de
+propuesta: se guarda para revisión sin modificar la tarea, y otro
+actor la revisa tomando la propuesta en revisión (el servidor la
+re-liga a ese actor con un token nuevo en el perfil local,
+conservando al proponente original en la preview guardada),
+aplicándola o retirándola bajo la cerca de revisión y la reserva
+vigentes; un conflicto conserva el candidato y ningún éxito se
+anuncia sin corroborar la respuesta contra el recibo persistido
+que devuelve la relectura de la revisión (corrector de HDB-328,
+parche `0138`: si el persistido difiere del anunciado, se descarta
+el anunciado y se muestra el persistido o el error). Con la serie
+de HDB-328 el conteo de parches pasa a 138 con los ajustes de
+retícula, navegación y alineación medidos en la evidencia.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

@@ -1,0 +1,106 @@
+From 1acfeba09aaa9fb558a548d2968c81341a1ee31a Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 21:04:20 +0100
+Subject: [PATCH] fix(web): reticula 36% de Revisiones y ritmo movil medidos
+ (HDB-328)
+
+---
+ src/web/components/StudioReviews.tsx |  1 -
+ src/web/styles/studio-reviews.css    | 33 +++++++++++++++++++++++-----
+ 2 files changed, 27 insertions(+), 7 deletions(-)
+
+diff --git a/src/web/components/StudioReviews.tsx b/src/web/components/StudioReviews.tsx
+index 66b252b..8c9b2b4 100644
+--- a/src/web/components/StudioReviews.tsx
++++ b/src/web/components/StudioReviews.tsx
+@@ -736,7 +736,6 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 												)}
+ 												<button
+ 													type="button"
+-													className="studio-flat"
+ 													data-testid="studio-reviews-withdraw"
+ 													disabled={busy !== null}
+ 													onClick={() => setConfirmKind("withdraw")}
+diff --git a/src/web/styles/studio-reviews.css b/src/web/styles/studio-reviews.css
+index 82015b1..4981bd7 100644
+--- a/src/web/styles/studio-reviews.css
++++ b/src/web/styles/studio-reviews.css
+@@ -25,7 +25,7 @@
+ 
+ .studio-reviews-split {
+ 	display: grid;
+-	grid-template-columns: minmax(0, 426px) minmax(0, 1fr);
++	grid-template-columns: 36% minmax(0, 1fr);
+ 	gap: 14px;
+ 	align-items: start;
+ }
+@@ -33,7 +33,7 @@
+ .studio-reviews-list {
+ 	display: grid;
+ 	gap: 2px;
+-	padding: 6px;
++	padding: 5px;
+ }
+ 
+ .studio-board-root button.studio-reviews-list-item {
+@@ -44,7 +44,7 @@
+ 	border: 1px solid transparent;
+ 	border-radius: 12px;
+ 	background: transparent;
+-	padding: 12px 14px;
++	padding: 16px 14px;
+ }
+ 
+ .studio-board-root button.studio-reviews-list-item:hover {
+@@ -110,11 +110,12 @@
+ 
+ .studio-reviews-detail-head {
+ 	align-items: center;
+-	font-size: 16px;
++	font-size: 15px;
+ }
+ 
+ .studio-reviews-meta {
+-	font-size: 14px;
++	font-size: 13px;
++	line-height: 1.6;
+ 	color: var(--studio-muted);
+ 	margin: 0;
+ }
+@@ -307,12 +308,32 @@
+ }
+ 
+ @media (max-width: 640px) {
++	.studio-reviews-stack {
++		gap: 10px;
++	}
++
++	.studio-reviews-toolbar .studio-push {
++		display: none;
++	}
++
++	.studio-reviews-toolbar [data-testid="studio-reviews-new"] {
++		margin-left: auto;
++	}
++
++	.studio-board-root button.studio-reviews-list-item {
++		padding: 10px 12px;
++	}
++
+ 	.studio-reviews-detail {
+ 		padding: 14px;
+ 	}
+ 
++	.studio-reviews-diff {
++		padding-top: 10px;
++	}
++
+ 	.studio-reviews-row {
+ 		grid-template-columns: 76px minmax(0, 1fr);
+-		padding: 7px 8px;
++		padding: 6px 8px;
+ 	}
+ }
+-- 
+2.56.1
+

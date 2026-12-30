@@ -175,7 +175,8 @@ pub use portfolio::{
 };
 pub use proposal::{
     item_operation_id, mint_preview_token, observe_effect, preview_fingerprint, receipt_id,
-    reconcile_pending, reuse_confirmed, validate_preview_token, BatchReceipt, ClaimSnapshot,
+    reconcile_pending, reuse_confirmed, validate_preview_token, validate_preview_token_for_review,
+    BatchReceipt, ClaimSnapshot,
     ConflictView, EffectState, ItemReceipt, ObservedEffect, PreviewTargetBinding, ProposalBinding,
     ProposalError, Reconciliation, BASELINE_BATCH_CONTRACT, CHANGE_CAPABILITY, CODE_CLAIM_CHANGED,
     CODE_RECEIPT_MISSING_EVIDENCE, CODE_TASK_CHANGED, CODE_TOKEN_INVALID,

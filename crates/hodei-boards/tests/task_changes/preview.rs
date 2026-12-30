@@ -109,9 +109,12 @@ async fn ac1_preview_and_apply_share_validation_and_scope_without_reserving() {
     assert_eq!(sha256_hex(&after_bytes), proposed_revision);
     assert_eq!(String::from_utf8(after_bytes).expect("utf8"), proposed);
 
-    // View rereads clean state without conflict.
-    let (status, viewed) = call(&app, "GET", "/api/tasks/changes?actor=alice", None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{viewed}");
+    // View rereads clean state without conflict. The bare
+    // collection route is the HDB-328 bandeja list (applied here).
+    let (status, listed) = call(&app, "GET", "/api/tasks/changes?actor=alice", None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["proposals"][0]["token"], json!(token));
+    assert_eq!(listed["proposals"][0]["state"], json!("applied"));
     let (status, viewed) = call(
         &app,
         "GET",

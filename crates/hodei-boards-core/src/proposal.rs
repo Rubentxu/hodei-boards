@@ -313,13 +313,49 @@ pub fn validate_preview_token(
     targets: &[PreviewTargetBinding],
     nonce: &str,
 ) -> Result<(), ProposalError> {
+    validate_preview_token_for_review(
+        token,
+        recorded_binding,
+        presented_binding,
+        targets,
+        nonce,
+        false,
+    )
+}
+
+/// Revalidates a preview token for a review read or transfer
+/// (HDB-328). The fingerprint is always recomputed over the
+/// *recorded* binding, targets and nonce, so token integrity never
+/// depends on the presenter. Tenant and scope must always match.
+/// When `allow_actor_change` is set (the local-profile bandeja
+/// review surface, where actors are self-declared), a different
+/// presented actor is accepted and the take re-binds the stored
+/// preview to that actor preserving the original proposer
+/// (`previousProposerActor` in the sidecar, HDB-328 corrector);
+/// otherwise any binding difference is not transferable, exactly
+/// as in [`validate_preview_token`]. Hosted callers pass `false`
+/// and keep the verified-principal binding of HDB-34.
+pub fn validate_preview_token_for_review(
+    token: &str,
+    recorded_binding: &ProposalBinding,
+    presented_binding: &ProposalBinding,
+    targets: &[PreviewTargetBinding],
+    nonce: &str,
+    allow_actor_change: bool,
+) -> Result<(), ProposalError> {
     let Some(fingerprint) = token.strip_prefix(&format!("{PREVIEW_TOKEN_PREFIX}-")) else {
         return Err(ProposalError::InvalidToken);
     };
     if !is_sha256_hex(fingerprint) {
         return Err(ProposalError::InvalidToken);
     }
-    if recorded_binding != presented_binding {
+    let binding_ok = if allow_actor_change {
+        recorded_binding.tenant == presented_binding.tenant
+            && recorded_binding.scope == presented_binding.scope
+    } else {
+        recorded_binding == presented_binding
+    };
+    if !binding_ok {
         return Err(ProposalError::TokenNotTransferable);
     }
     let expected = preview_fingerprint(recorded_binding, targets, nonce);

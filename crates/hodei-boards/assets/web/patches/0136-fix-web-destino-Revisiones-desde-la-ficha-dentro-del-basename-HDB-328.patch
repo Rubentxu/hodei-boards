@@ -1,0 +1,35 @@
+From 56e74094767ffeb529b114affba1d119a322874a Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 21:09:30 +0100
+Subject: [PATCH] fix(web): destino Revisiones desde la ficha dentro del
+ basename (HDB-328)
+
+---
+ src/web/components/TaskDetails.tsx | 11 ++++-------
+ 1 file changed, 4 insertions(+), 7 deletions(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index d997d64..eadb9c1 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -1660,13 +1660,10 @@ export default function TaskDetails({
+ 
+   const openReviewsWithProposal = () => {
+     if (!proposalSavedToken) return;
+-    const parts = window.location.pathname.split("/").filter(Boolean);
+-    const projectsAt = parts.indexOf("projects");
+-    const base =
+-      projectsAt >= 0 && parts[projectsAt + 1]
+-        ? `/${parts.slice(0, projectsAt + 2).join("/")}`
+-        : "";
+-    navigate(`${base}/review?proposal=${encodeURIComponent(proposalSavedToken)}`);
++    // The router basename already carries the project prefix in
++    // workspace mode; navigate inside it (a computed absolute
++    // prefix would double it and land on the 404 view).
++    navigate(`/review?proposal=${encodeURIComponent(proposalSavedToken)}`);
+   };
+ 
+   const handleStudioRefreshDiscard = () => {
+-- 
+2.56.1
+
