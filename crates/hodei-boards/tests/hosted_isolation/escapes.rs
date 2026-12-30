@@ -1566,6 +1566,7 @@ async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
     // Accept, reject and substitute answer the real denial for a
     // principal who can read the record but cannot write it: 403
     // Forbidden from the hosted guard, before the store is touched.
+    let mut denied_body = String::new();
     for payload in [
         r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#,
         r#"{"status":"rejected","resolutionReason":"Sin permiso HDB-326"}"#,
@@ -1580,7 +1581,32 @@ async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        denied_body = body;
     }
+    // No existence oracle (HDB-326 correction): a nonexistent
+    // decision answers the same route-gate 403 with the same body
+    // as an existing decision the principal may not write, and no
+    // file appears for the invented ID.
+    let (status, _, body) = call(
+        app.clone(),
+        "PUT",
+        Some("tok-alice-SECRET"),
+        "/api/decisions/decision-9999",
+        Some(r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body, denied_body, "missing decision must not differ");
+    assert!(
+        !std::fs::read_dir(&decisions_dir)
+            .expect("decisions dir")
+            .filter_map(Result::ok)
+            .any(|entry| entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("decision-9999")),
+        "403 must not create the invented decision"
+    );
     // A principal without decision write access at all (bob has no
     // ReadDecision either) is denied by the same route-level write
     // gate with the same 403; neither response touches the store.
