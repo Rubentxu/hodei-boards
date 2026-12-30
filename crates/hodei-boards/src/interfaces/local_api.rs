@@ -5821,7 +5821,7 @@ async fn get_work_statistics(
         let priorities: Vec<String> =
             hodei_boards_backlog::config::priority_options(&project.config)
                 .into_iter()
-                .map(|(_, value)| value.to_string())
+                .map(|(label, _)| label)
                 .collect();
         let summary = crate::work_experience::statistics_summary_authorized(
             &visible,

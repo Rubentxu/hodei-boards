@@ -1571,7 +1571,7 @@ pub fn statistics_summary_local(
     let scope = local_scope(project);
     let priorities: Vec<String> = hodei_boards_backlog::config::priority_options(&project.config)
         .into_iter()
-        .map(|(_, value)| value.to_string())
+        .map(|(label, _)| label)
         .collect();
     Ok(statistics_summary_authorized(
         &tasks,

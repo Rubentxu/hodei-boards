@@ -11,25 +11,25 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7698332,
-      "built_name": "chunk-b3gap5hb.js",
-      "built_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
+      "built_bytes": 7709453,
+      "built_name": "chunk-c1zf4n0w.js",
+      "built_sha256": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
       "byte_identical": true,
-      "embedded_bytes": 7698332,
-      "embedded_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
+      "embedded_bytes": 7709453,
+      "embedded_sha256": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 322077,
+      "oracle_ref_delta_bytes": 333198,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 479569,
-      "built_name": "chunk-2bdmtaj2.css",
-      "built_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
+      "built_bytes": 481256,
+      "built_name": "chunk-01c6fr2t.css",
+      "built_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
       "byte_identical": true,
-      "embedded_bytes": 479569,
-      "embedded_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
+      "embedded_bytes": 481256,
+      "embedded_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1567,9 +1567,14 @@
       "bytes": 3076,
       "file": "0108-fix-web-impedimentos-bloqueantes-y-cierre-del-panel-al-cambiar-de-actor-HDB-324.patch",
       "sha256": "f472348e1ffe440d146b9948c1d64b1f7d93c5ab7335781f70aa1182a69bda43"
+    },
+    {
+      "bytes": 27875,
+      "file": "0109-feat-web-pagina-Estadisticas-Studio-navegable-a-la-coleccion-explicada-HDB-325.patch",
+      "sha256": "bf47e9fa35c5728e50d75a87f51743e819319147c3b4f404b9dff32aadd1ccea"
     }
   ],
-  "patches_count": 108,
+  "patches_count": 109,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
