@@ -1,18 +1,9 @@
 $ cargo test -j2 -p hodei-boards --test team_plan_http
-warning: unused imports: `format_decision_plain_text` and `render_decision_view_json`
-warning: unused import: `summary_of`
-warning: unused import: `task_readiness`
-warning: unused imports: `HashMap` and `HashSet`
-warning: unused import: `std::path::PathBuf`
-warning: unused imports: `AtomicU64`, `AtomicUsize`, and `Ordering`
-warning: unused imports: `Arc` and `Mutex`
-warning: unused import: `hodei_boards_store::daemon::DaemonMetrics`
-warning: unused import: `hodei_boards_store::SqliteOperationStore`
-warning: unused import: `recovery::SystemClock`
-running 2 tests
+running 3 tests
 test stale_revision_degrades_to_conflict_and_writes_nothing ... ok
+test apply_without_expected_revisions_is_400_and_writes_nothing ... ok
 test preview_writes_nothing_and_apply_keeps_omitted_milestone ... ok
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
 $ cargo test -j2 -p hodei-boards --test capability_traversal s24
 running 1 test

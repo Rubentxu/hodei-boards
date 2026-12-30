@@ -5808,6 +5808,11 @@ async fn get_work_hierarchy(
 /// `apply_team_plan_local`. Preview writes nothing; apply writes
 /// only eligible entries and degrades stale revisions to per-task
 /// conflicts. An omitted milestone keeps its value (`Keep`).
+/// The HTTP apply additionally requires `expectedRevisions` for
+/// every requested task (400, no write, when one is missing): the
+/// engine's internal fallback to the apply-start revision stays
+/// for non-HTTP callers, but an API client must fence explicitly
+/// so a concurrent edit can never slip through unfenced.
 /// Local profile only: the hosted gate answers uniform absence.
 async fn post_work_team_plan_preview(State(state): State<LocalApiState>, body: Bytes) -> Response {
     work_team_plan_response(&state, &body, false)
@@ -5837,6 +5842,30 @@ fn work_team_plan_response(state: &LocalApiState, body: &Bytes, apply: bool) -> 
                 return error_response(StatusCode::BAD_REQUEST, &error.to_string());
             }
         };
+    if apply {
+        // Fail closed before any engine call: every requested task
+        // must carry an expected revision (key match is
+        // case-insensitive, mirroring the engine guard). A missing
+        // fence is a 400 with no write, never a silent apply over
+        // the apply-start revision.
+        let missing = request
+            .requested_ids
+            .iter()
+            .find(|id| {
+                !request
+                    .expected_revisions
+                    .keys()
+                    .any(|key| key.eq_ignore_ascii_case(id.as_str()))
+            });
+        if let Some(id) = missing {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!(
+                    "expectedRevisions required for every requested task on apply; missing: {id}"
+                ),
+            );
+        }
+    }
     let result = if apply {
         crate::work_experience::apply_team_plan_local(&project, &request)
     } else {

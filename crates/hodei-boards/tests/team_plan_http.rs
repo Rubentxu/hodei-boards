@@ -8,6 +8,10 @@
 //!   (`Keep`, the serde default) preserves each task's milestone.
 //! - An apply fenced with a stale revision degrades only that
 //!   task to a `conflict` entry and leaves its file untouched.
+//! - An HTTP apply without `expectedRevisions` for every
+//!   requested task is a 400 and writes nothing, even over a
+//!   concurrent edit (the engine's internal apply-start fallback
+//!   never applies on this route).
 //! - An empty team string is a 400, never a silent clear.
 
 use std::fs;
@@ -206,4 +210,98 @@ async fn stale_revision_degrades_to_conflict_and_writes_nothing() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "empty team answers 400");
+}
+
+#[tokio::test]
+async fn apply_without_expected_revisions_is_400_and_writes_nothing() {
+    let root = init_project("omit");
+    let app = local_app(&root);
+    let before1 = task_bytes(&root, "task-1 - Parent.md");
+    let before2 = task_bytes(&root, "task-2 - Other.md");
+
+    // No expectedRevisions at all: 400, and neither file moves.
+    let (status, body) = call(
+        app.clone(),
+        "POST",
+        "/api/work/team-plan/apply",
+        Some(json!({
+            "requestedIds": ["TASK-1", "TASK-2"],
+            "targetIteration": "2027-03",
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "apply without revisions answers 400: {body}"
+    );
+    assert_eq!(
+        task_bytes(&root, "task-1 - Parent.md"),
+        before1,
+        "unfenced apply must write nothing (task-1)"
+    );
+    assert_eq!(
+        task_bytes(&root, "task-2 - Other.md"),
+        before2,
+        "unfenced apply must write nothing (task-2)"
+    );
+
+    // A fence for only one of the two tasks is still incomplete.
+    let (status, body) = call(
+        app.clone(),
+        "POST",
+        "/api/work/team-plan/apply",
+        Some(json!({
+            "requestedIds": ["TASK-1", "TASK-2"],
+            "targetIteration": "2027-03",
+            "expectedRevisions": { "TASK-1": "0".repeat(64) },
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "partially fenced apply answers 400: {body}"
+    );
+    assert_eq!(task_bytes(&root, "task-1 - Parent.md"), before1);
+    assert_eq!(task_bytes(&root, "task-2 - Other.md"), before2);
+
+    // Preview, then a concurrent edit lands on disk; an unfenced
+    // apply must still refuse (400) instead of applying over it.
+    let (status, preview) = call(
+        app.clone(),
+        "POST",
+        "/api/work/team-plan/preview",
+        Some(json!({
+            "requestedIds": ["TASK-1"],
+            "targetIteration": "2027-03",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "preview answers 200: {preview}");
+    let path = root.join("backlog/tasks/task-1 - Parent.md");
+    let concurrent = String::from_utf8_lossy(&before1)
+        .replace("title: Parent", "title: Parent concurrent");
+    fs::write(&path, &concurrent).expect("write concurrent edit");
+    let (status, body) = call(
+        app,
+        "POST",
+        "/api/work/team-plan/apply",
+        Some(json!({
+            "requestedIds": ["TASK-1"],
+            "targetIteration": "2027-03",
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "unfenced apply over a concurrent edit answers 400: {body}"
+    );
+    let after = String::from_utf8_lossy(&task_bytes(&root, "task-1 - Parent.md")).to_string();
+    assert_eq!(after, concurrent, "concurrent edit stands untouched");
+    assert!(
+        !after.contains("2027-03"),
+        "unfenced apply must not move the iteration: {after}"
+    );
 }
