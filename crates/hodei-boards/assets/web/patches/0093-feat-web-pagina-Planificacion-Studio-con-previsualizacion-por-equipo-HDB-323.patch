@@ -1,0 +1,1345 @@
+From e2fe6f77289c8bc146a2c587fe6efb9c66458028 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 13:40:00 +0100
+Subject: [PATCH] feat(web): pagina Planificacion Studio con previsualizacion
+ por equipo (HDB-323)
+
+---
+ src/web/App.tsx                       |   5 +-
+ src/web/components/StudioPlanning.tsx | 905 ++++++++++++++++++++++++++
+ src/web/lib/api.ts                    |  87 +++
+ src/web/styles/source.css             |   1 +
+ src/web/styles/studio-plan.css        | 262 ++++++++
+ 5 files changed, 1258 insertions(+), 2 deletions(-)
+ create mode 100644 src/web/components/StudioPlanning.tsx
+ create mode 100644 src/web/styles/studio-plan.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index a49edee..735c16f 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation,
+ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
++import StudioPlanning from './components/StudioPlanning';
+ import DecisionDetail from './components/DecisionDetail';
+ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+@@ -14,7 +15,7 @@ import StudioLibrary from './components/StudioLibrary';
+ import Settings from './components/Settings';
+ import StudioSync from './components/StudioSync';
+ import Statistics from './components/Statistics';
+-import MilestonesPage from './components/MilestonesPage';
++
+ import TaskDetails from './components/TaskDetails';
+ import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from './lib/studio-navigation';
+ import TaskPageLayout from './components/TaskPageLayout';
+@@ -760,7 +761,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+         <Route
+           path="milestones"
+           element={
+-            <MilestonesPage
++            <StudioPlanning
+               tasks={tasks}
+               statuses={statuses}
+               priorities={config?.priorities}
+diff --git a/src/web/components/StudioPlanning.tsx b/src/web/components/StudioPlanning.tsx
+new file mode 100644
+index 0000000..a35dcd3
+--- /dev/null
++++ b/src/web/components/StudioPlanning.tsx
+@@ -0,0 +1,905 @@
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { useNavigate } from "react-router-dom";
++import type { Milestone, Task } from "../../types";
++import { buildMilestoneBuckets } from "../utils/milestones";
++import { isTerminalStatus } from "../../utils/terminal-status.ts";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	readStudioNavigationEnabled,
++	STUDIO_NAVIGATION_CHANGED_EVENT,
++} from "../lib/studio-navigation";
++import type { PlanningBacklogView, TeamPlanReportView, TeamPlanRequestInput } from "../lib/api";
++import MilestonesPage from "./MilestonesPage";
++import TaskLink from "./TaskLink";
++import ConfirmDialog from "./ConfirmDialog";
++
++/**
++ * Team planning with preview (HDB-323 / R9-15): milestones with
++ * progress, due dates and their tasks, plus the batch assign
++ * panel. The preview is the planning motor's forecast
++ * (`POST /api/work/team-plan/preview`), never a client estimate:
++ * it shows the resulting distribution by team and per-task
++ * from/to iteration, team and milestone before anything is
++ * applied. Confirming applies with the previewed revisions
++ * fenced; a task changed since the preview degrades to a
++ * conflict entry and the panel warns instead of reporting a
++ * false success. Omitting the milestone selection keeps each
++ * task's milestone (`Keep` in the motor contract).
++ *
++ * With the Studio frame off, the classic Milestones page renders
++ * unchanged over the same props App already passes.
++ */
++
++interface StudioPlanningProps {
++	tasks: Task[];
++	statuses: string[];
++	priorities?: string[];
++	milestoneEntities: Milestone[];
++	archivedMilestones: Milestone[];
++	onRefreshData?: () => Promise<void>;
++	dateFormat?: string;
++}
++
++const PEOPLE = ["Ilargia", "Ane", "Mikel", "Ada", "Unai"];
++
++function CalendarRangeIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M8 2v4" /><path d="M16 2v4" />
++			<rect width="18" height="18" x="3" y="4" rx="2" />
++			<path d="M3 10h18" /><path d="M8 14h8" />
++		</svg>
++	);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" /><path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function ListPlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M11 5h10" /><path d="M11 12h10" /><path d="M11 19h10" />
++			<path d="m3 17 2 2 4-4" />
++		</svg>
++	);
++}
++
++function ColumnsIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="18" height="18" x="3" y="3" rx="2" />
++			<path d="M9 3v18" /><path d="M15 3v18" />
++		</svg>
++	);
++}
++
++function PencilIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-1.694.5L2.1 22.9l6.225-1.048a2 2 0 0 0 1.5-.83l9.346-11.29a1 1 0 0 0 0-1.92z" />
++			<path d="m15 5 4 4" />
++		</svg>
++	);
++}
++
++function ArchiveIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="20" height="5" x="2" y="3" rx="1" />
++			<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
++			<path d="M10 12h4" />
++		</svg>
++	);
++}
++
++function EyeIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
++			<circle cx="12" cy="12" r="3" />
++		</svg>
++	);
++}
++
++function CloseIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M18 6 6 18" /><path d="m6 6 12 12" />
++		</svg>
++	);
++}
++
++function CircleDashedIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false">
++			<circle cx="12" cy="12" r="9" strokeDasharray="3.2 2.6" />
++		</svg>
++	);
++}
++
++function CircleDotIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<circle cx="12" cy="12" r="9" />
++			<circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
++		</svg>
++	);
++}
++
++function CircleCheckIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<circle cx="12" cy="12" r="9" />
++			<path d="m9 12.2 2.2 2.2L15.5 10" />
++		</svg>
++	);
++}
++
++function avatarClass(name: string): string {
++	const index = PEOPLE.indexOf(name);
++	return index > 0 ? ` studio-av-${index}` : "";
++}
++
++function dominant(values: Array<string | null | undefined>): string | null {
++	const counts = new Map<string, number>();
++	for (const value of values) {
++		const trimmed = value?.trim();
++		if (trimmed) counts.set(trimmed, (counts.get(trimmed) ?? 0) + 1);
++	}
++	let best: string | null = null;
++	let bestCount = 0;
++	for (const name of [...counts.keys()].sort()) {
++		const count = counts.get(name) ?? 0;
++		if (count > bestCount) {
++			best = name;
++			bestCount = count;
++		}
++	}
++	return best;
++}
++
++function errorText(error: unknown): string {
++	return error instanceof Error ? error.message : String(error);
++}
++
++export default function StudioPlanning(props: StudioPlanningProps) {
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++
++	useEffect(() => {
++		const update = (event: Event) =>
++			setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
++
++	if (!studioFrame) {
++		return <MilestonesPage {...props} />;
++	}
++	return <StudioPlanningFrame {...props} />;
++}
++
++function StudioPlanningFrame(props: StudioPlanningProps) {
++	const { apiClient, canWrite } = useBrowserAccess();
++	const navigate = useNavigate();
++
++
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [milestones, setMilestones] = useState<Milestone[]>([]);
++	const [archivedMilestones, setArchivedMilestones] = useState<Milestone[]>([]);
++	const [planning, setPlanning] = useState<PlanningBacklogView | null>(null);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState("");
++	const [notice, setNotice] = useState("");
++
++	// Assign panel state: form step, then the motor preview step.
++	const [assignOpen, setAssignOpen] = useState(false);
++	const [step, setStep] = useState<"form" | "preview">("form");
++	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
++	const [msChoice, setMsChoice] = useState("__keep");
++	const [iterationInput, setIterationInput] = useState("");
++	const [teamInput, setTeamInput] = useState("");
++	const [previewReport, setPreviewReport] = useState<TeamPlanReportView | null>(null);
++	const [applyConflicts, setApplyConflicts] = useState<string[]>([]);
++	const [assignError, setAssignError] = useState("");
++	const [busy, setBusy] = useState(false);
++
++	// Milestone create/edit panel and archive confirmation.
++	const [msPanel, setMsPanel] = useState<null | { mode: "new" } | { mode: "edit"; milestone: Milestone }>(null);
++	const [msName, setMsName] = useState("");
++	const [msDue, setMsDue] = useState("");
++	const [msError, setMsError] = useState("");
++	const [archiveTarget, setArchiveTarget] = useState<Milestone | null>(null);
++
++	const loadAll = useCallback(async () => {
++		const [taskList, milestoneList, archivedList, backlog] = await Promise.all([
++			apiClient.fetchTasks().catch(() => [] as Task[]),
++			apiClient.fetchMilestones().catch(() => [] as Milestone[]),
++			apiClient.fetchArchivedMilestones().catch(() => [] as Milestone[]),
++			apiClient.fetchPlanningBacklog().catch(() => null),
++		]);
++		setTasks(taskList);
++		setMilestones(milestoneList);
++		setArchivedMilestones(archivedList);
++		setPlanning(backlog);
++	}, [apiClient]);
++
++	useEffect(() => {
++		let cancelled = false;
++		void (async () => {
++			try {
++				await loadAll();
++			} catch (error) {
++				if (!cancelled) setLoadError(errorText(error));
++			} finally {
++				if (!cancelled) setLoading(false);
++			}
++		})();
++		return () => {
++			cancelled = true;
++		};
++	}, [loadAll]);
++
++	useEffect(() => {
++		if (!assignOpen && !msPanel) return;
++		const onKey = (event: KeyboardEvent) => {
++			if (event.key === "Escape" && !archiveTarget) {
++				setAssignOpen(false);
++				setMsPanel(null);
++			}
++		};
++		window.addEventListener("keydown", onKey);
++		return () => window.removeEventListener("keydown", onKey);
++	}, [assignOpen, msPanel, archiveTarget]);
++
++	const statuses = useMemo(() => {
++		const configured = planning?.configuredStatuses ?? [];
++		return configured.length > 0 ? configured : props.statuses;
++	}, [planning, props.statuses]);
++
++	const planningByTask = useMemo(() => {
++		const byId = new Map<string, { team?: string | null; iteration?: string | null }>();
++		for (const group of planning?.groups ?? []) {
++			for (const item of group.items) {
++				byId.set(item.taskId.toLowerCase(), { team: item.team, iteration: item.iteration });
++			}
++		}
++		return byId;
++	}, [planning]);
++
++	const headerIteration = useMemo(() => {
++		const values: Array<string | null | undefined> = [];
++		for (const group of planning?.groups ?? []) {
++			for (const item of group.items) values.push(item.iteration);
++		}
++		return dominant(values) ?? "Sin iteración";
++	}, [planning]);
++
++	const headerTeam = useMemo(() => {
++		const values: Array<string | null | undefined> = [];
++		for (const group of planning?.groups ?? []) {
++			for (const item of group.items) values.push(item.team);
++		}
++		return dominant(values) ?? "Sin equipo";
++	}, [planning]);
++
++	const buckets = useMemo(() => {
++		// Row order follows the project ordinal (the board column
++		// order): subtasks keep their ordinal place instead of
++		// sorting beside their parent by dotted id.
++		const sorted = [...tasks].sort((a, b) => {
++			const byOrdinal = (a.ordinal ?? Number.MAX_SAFE_INTEGER) - (b.ordinal ?? Number.MAX_SAFE_INTEGER);
++			return byOrdinal !== 0 ? byOrdinal : a.id.localeCompare(b.id, undefined, { numeric: true });
++		});
++		const all = buildMilestoneBuckets(sorted, milestones, statuses, { archivedMilestones });
++		const withMilestone = all.filter((bucket) => !bucket.isNoMilestone);
++		const without = all.filter((bucket) => bucket.isNoMilestone);
++		return [...withMilestone, ...without];
++	}, [tasks, milestones, archivedMilestones, statuses]);
++
++	const entityFor = useCallback(
++		(bucket: { milestone?: string; label: string }): Milestone | undefined =>
++			milestones.find((milestone) => milestone.id === bucket.milestone) ??
++			milestones.find((milestone) => milestone.title === bucket.label),
++		[milestones],
++	);
++
++	const taskTitle = useCallback(
++		(taskId: string) =>
++			tasks.find((task) => task.id.toLowerCase() === taskId.toLowerCase())?.title ?? taskId,
++		[tasks],
++	);
++
++	function openAssign() {
++		setStep("form");
++		setPreviewReport(null);
++		setApplyConflicts([]);
++		setAssignError("");
++		setMsChoice("__keep");
++		setIterationInput(headerIteration === "Sin iteración" ? "" : headerIteration);
++		setTeamInput("");
++		setAssignOpen(true);
++	}
++
++	function toggleSelected(taskId: string, checked: boolean) {
++		setSelectedIds((previous) => {
++			const next = new Set(previous);
++			if (checked) next.add(taskId);
++			else next.delete(taskId);
++			return next;
++		});
++	}
++
++	function buildRequest(withRevisions: boolean): TeamPlanRequestInput | null {
++		const requestedIds = tasks.filter((task) => selectedIds.has(task.id)).map((task) => task.id);
++		if (requestedIds.length === 0) {
++			setAssignError("Selecciona al menos una tarea.");
++			return null;
++		}
++		const targetIteration = iterationInput.trim();
++		if (!targetIteration) {
++			setAssignError("Indica la iteración destino.");
++			return null;
++		}
++		const team = teamInput.trim();
++		const milestone: TeamPlanRequestInput["milestone"] =
++			msChoice === "__keep"
++				? { mode: "keep" }
++				: msChoice === "__clear"
++					? { mode: "clear" }
++					: { mode: "assign", value: msChoice.replace(/^id:/, "") };
++		const input: TeamPlanRequestInput = {
++			requestedIds,
++			targetIteration,
++			team: team ? team : null,
++			milestone,
++		};
++		if (withRevisions && previewReport) {
++			const expectedRevisions: Record<string, string> = {};
++			for (const entry of previewReport.entries) {
++				if (entry.currentRevision) expectedRevisions[entry.taskId] = entry.currentRevision;
++			}
++			input.expectedRevisions = expectedRevisions;
++		}
++		return input;
++	}
++
++	async function submitPreview() {
++		setAssignError("");
++		const input = buildRequest(false);
++		if (!input) return;
++		setBusy(true);
++		try {
++			const report = await apiClient.previewTeamPlan(input);
++			setPreviewReport(report);
++			setApplyConflicts([]);
++			setStep("preview");
++		} catch (error) {
++			setAssignError(errorText(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	async function confirmApply() {
++		setAssignError("");
++		const input = buildRequest(true);
++		if (!input) return;
++		setBusy(true);
++		try {
++			const report = await apiClient.applyTeamPlan(input);
++			setPreviewReport(report);
++			const conflicts = report.entries
++				.filter((entry) => entry.action === "conflict")
++				.map((entry) => entry.taskId);
++			await loadAll();
++			if (conflicts.length > 0) {
++				setApplyConflicts(conflicts);
++				return;
++			}
++			setAssignOpen(false);
++			setNotice("Plan actualizado");
++		} catch (error) {
++			setAssignError(errorText(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	function openNewMilestone() {
++		setMsPanel({ mode: "new" });
++		setMsName("");
++		setMsDue("");
++		setMsError("");
++	}
++
++	function openEditMilestone(milestone: Milestone) {
++		setMsPanel({ mode: "edit", milestone });
++		setMsName(milestone.title);
++		setMsDue(milestone.dueDate ?? "");
++		setMsError("");
++	}
++
++	async function saveMilestone() {
++		if (!msPanel) return;
++		const title = msName.trim();
++		if (!title) {
++			setMsError("Falta el nombre del hito.");
++			return;
++		}
++		setBusy(true);
++		setMsError("");
++		try {
++			if (msPanel.mode === "new") {
++				await apiClient.createMilestone(title, undefined, msDue || undefined);
++			} else {
++				await apiClient.updateMilestone(msPanel.milestone.id, title, msDue || null);
++			}
++			setMsPanel(null);
++			await loadAll();
++			setNotice("Hito guardado");
++		} catch (error) {
++			setMsError(errorText(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	async function confirmArchive() {
++		if (!archiveTarget) return;
++		setBusy(true);
++		try {
++			await apiClient.archiveMilestone(archiveTarget.id);
++			setArchiveTarget(null);
++			await loadAll();
++			setNotice("Hito archivado");
++		} catch (error) {
++			setLoadError(errorText(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	const distribution = useMemo(() => {
++		const counts = new Map<string, number>();
++		for (const entry of previewReport?.entries ?? []) {
++			if (entry.action === "conflict") continue;
++			const team = entry.toTeam?.trim() ? entry.toTeam : "Sin equipo";
++			counts.set(team, (counts.get(team) ?? 0) + 1);
++		}
++		return [...counts.entries()]
++			.sort(([a], [b]) => a.localeCompare(b))
++			.map(([team, count]) => ({ team, count }));
++	}, [previewReport]);
++
++	const previewConflictCount = (previewReport?.entries ?? []).filter(
++		(entry) => entry.action === "conflict",
++	).length;
++
++	const msChoiceLabel =
++		msChoice === "__keep"
++			? "Conservar hito actual"
++			: msChoice === "__clear"
++				? "Sin hito"
++				: (milestones.find((milestone) => `id:${milestone.id}` === msChoice)?.title ?? "Hito");
++
++	function entryDetail(entry: TeamPlanReportView["entries"][number]): string {
++		const fromIteration = entry.fromIteration?.trim() ? entry.fromIteration : "Sin iteración";
++		const fromTeam = entry.fromTeam?.trim() ? entry.fromTeam : "Sin equipo";
++		const toTeam = entry.toTeam?.trim() ? entry.toTeam : "Sin equipo";
++		const milestonePart = entry.milestonePreserved
++			? "el hito se conserva"
++			: `hito: ${entry.fromMilestone ?? "Sin hito"} → ${entry.toMilestone ?? "Sin hito"}`;
++		return `${fromIteration} → ${entry.toIteration} · ${fromTeam} → ${toTeam} · ${milestonePart} · ${entry.reason ?? "Sin impedimentos"}`;
++	}
++
++	return (
++		<div className="studio-board-root studio-plan-root" data-testid="studio-plan">
++			<div className="studio-plan-stack">
++				<div className="studio-plan-title-row">
++					<h1 className="studio-plan-title">Planificación</h1>
++					{canWrite && (
++						<button
++							type="button"
++							className="studio-main studio-plan-new"
++							data-testid="studio-plan-new-milestone"
++							onClick={openNewMilestone}
++						>
++							<PlusIcon />
++							Nuevo hito
++						</button>
++					)}
++				</div>
++				<div className="studio-row studio-wrap studio-plan-head">
++					<CalendarRangeIcon />
++					<span>
++						<b>{headerIteration}</b> · {headerTeam}
++					</span>
++					<span className="studio-push">
++						{canWrite && (
++							<button
++								type="button"
++								className="studio-main"
++								data-testid="studio-plan-assign-open"
++								onClick={openAssign}
++							>
++								<ListPlusIcon />
++								Asignar tareas
++							</button>
++						)}
++					</span>
++					<button
++						type="button"
++						data-testid="studio-plan-by-milestones"
++						onClick={() => navigate("/board")}
++					>
++						<ColumnsIcon />
++						Ver por hitos
++					</button>
++				</div>
++				{loadError && (
++					<p role="alert" className="studio-plan-alert">
++						{loadError}
++					</p>
++				)}
++				{notice && (
++					<p className="studio-plan-notice" data-testid="studio-plan-notice">
++						{notice}
++					</p>
++				)}
++				{loading ? (
++					<p className="studio-plan-muted">Cargando planificación…</p>
++				) : (
++					buckets.map((bucket) => {
++						const entity = bucket.isNoMilestone ? undefined : entityFor(bucket);
++						const pct = bucket.total > 0 ? Math.round((100 * bucket.doneCount) / bucket.total) : 0;
++						return (
++							<section
++								key={bucket.key}
++								className="studio-box studio-plan-box"
++								data-testid="studio-plan-milestone-box"
++								data-milestone-key={bucket.key}
++								aria-label={bucket.isNoMilestone ? "Sin hito" : bucket.label}
++							>
++								<div className="studio-row studio-wrap studio-plan-box-head">
++									<h3 data-testid="studio-plan-milestone-title">
++										{bucket.isNoMilestone ? "Sin hito" : bucket.label}
++									</h3>
++									<span className="studio-badge" data-testid="studio-plan-milestone-count">
++										{bucket.doneCount} / {bucket.total}
++									</span>
++									{entity?.dueDate && (
++										<small data-testid="studio-plan-milestone-due">{entity.dueDate}</small>
++									)}
++									{entity && canWrite && (
++										<>
++											<span className="studio-push">
++												<button
++													type="button"
++													className="studio-flat"
++													data-testid="studio-plan-milestone-edit"
++													onClick={() => openEditMilestone(entity)}
++												>
++													<PencilIcon />
++													Editar
++												</button>
++											</span>
++											<button
++												type="button"
++												className="studio-flat"
++												data-testid="studio-plan-milestone-archive"
++												onClick={() => setArchiveTarget(entity)}
++											>
++												<ArchiveIcon />
++												Archivar
++											</button>
++										</>
++									)}
++								</div>
++								<div
++									className="studio-plan-track"
++									role="progressbar"
++									aria-label={`${bucket.doneCount} de ${bucket.total}`}
++									aria-valuemin={0}
++									aria-valuemax={bucket.total}
++									aria-valuenow={bucket.doneCount}
++									data-testid="studio-plan-progress"
++								>
++									<div style={{ width: `${pct}%` }} />
++								</div>
++								{bucket.tasks.map((task) => {
++									const done = isTerminalStatus(task.status, statuses);
++									const inProgress =
++										!done &&
++										statuses.length > 1 &&
++										task.status.trim().toLowerCase() === statuses[1].trim().toLowerCase();
++									const planned = planningByTask.get(task.id.toLowerCase());
++									const assigneeName = task.assignee?.[0] ?? "";
++									return (
++										<div
++											key={task.id}
++											className="studio-row studio-wrap studio-plan-task"
++											data-testid="studio-plan-task"
++											data-task-id={task.id}
++										>
++											{done ? <CircleCheckIcon /> : inProgress ? <CircleDotIcon /> : <CircleDashedIcon />}
++											<small>{task.id}</small>
++											<TaskLink
++												task={task}
++												className="studio-plan-task-title"
++												data-testid="studio-plan-task-title"
++												data-task-id={task.id}
++											>
++												{task.title}
++											</TaskLink>
++											<span
++												className="studio-push studio-plan-task-iteration"
++												data-testid="studio-plan-task-iteration"
++											>
++												{planned?.iteration?.trim() ? planned.iteration : "Sin iteración"}
++											</span>
++											<span
++												className={`studio-av${avatarClass(assigneeName)}`}
++												title={assigneeName || undefined}
++												aria-label={assigneeName || undefined}
++											>
++												{assigneeName ? assigneeName.slice(0, 2).toUpperCase() : "—"}
++											</span>
++										</div>
++									);
++								})}
++							</section>
++						);
++					})
++				)}
++			</div>
++
++			{assignOpen && (
++				<div
++					className="studio-plan-overlay"
++					onClick={(event) => {
++						if (event.target === event.currentTarget) setAssignOpen(false);
++					}}
++				>
++					<div
++						className="studio-plan-panel"
++						role="dialog"
++						aria-modal="true"
++						aria-labelledby="studio-plan-assign-title"
++						data-testid="studio-plan-assign-panel"
++					>
++						<div className="studio-plan-panel-head">
++							<h2 id="studio-plan-assign-title">
++								{step === "preview" ? "Comprobar el reparto" : "Planificar un lote"}
++							</h2>
++							<button
++								type="button"
++								className="studio-plan-close"
++								data-testid="studio-plan-assign-close"
++								onClick={() => setAssignOpen(false)}
++							>
++								<CloseIcon />
++								Cerrar
++							</button>
++						</div>
++						<div className="studio-plan-panel-body">
++							{step === "form" ? (
++								<>
++									<label className="studio-plan-field">
++										Hito
++										<select
++											data-testid="studio-plan-ms-select"
++											value={msChoice}
++											onChange={(event) => setMsChoice(event.target.value)}
++										>
++											<option value="__keep">Conservar hito actual</option>
++											{milestones.map((milestone) => (
++												<option key={milestone.id} value={`id:${milestone.id}`}>
++													{milestone.title}
++												</option>
++											))}
++											<option value="__clear">Sin hito</option>
++										</select>
++									</label>
++									<label className="studio-plan-field">
++										Iteración
++										<input
++											data-testid="studio-plan-iteration-input"
++											value={iterationInput}
++											placeholder="Sin iteración"
++											onChange={(event) => setIterationInput(event.target.value)}
++										/>
++									</label>
++									<label className="studio-plan-field">
++										Equipo
++										<input
++											data-testid="studio-plan-team-input"
++											value={teamInput}
++											placeholder="Sin cambio de equipo"
++											onChange={(event) => setTeamInput(event.target.value)}
++										/>
++									</label>
++									{tasks.map((task) => (
++										<label key={task.id} className="studio-plan-check">
++											<input
++												type="checkbox"
++												data-testid="studio-plan-task-check"
++												data-task-id={task.id}
++												checked={selectedIds.has(task.id)}
++												onChange={(event) => toggleSelected(task.id, event.target.checked)}
++											/>
++											<span>
++												{task.id} · {task.title}
++											</span>
++										</label>
++									))}
++									{assignError && (
++										<p role="alert" className="studio-plan-alert">
++											{assignError}
++										</p>
++									)}
++									<button
++										type="button"
++										className="studio-main studio-plan-wide"
++										data-testid="studio-plan-preview-btn"
++										disabled={busy}
++										onClick={() => void submitPreview()}
++									>
++										<EyeIcon />
++										Previsualizar
++									</button>
++								</>
++							) : (
++								<>
++									<p className="studio-plan-preview-summary">
++										{msChoiceLabel} · {iterationInput.trim()}
++									</p>
++									<div className="studio-plan-distribution" data-testid="studio-plan-distribution">
++										<p className="studio-plan-distribution-title">Distribución por equipo</p>
++										{distribution.map((line) => (
++											<p key={line.team}>
++												{line.team} · {line.count} {line.count === 1 ? "tarea" : "tareas"}
++											</p>
++										))}
++										{previewConflictCount > 0 && (
++											<p>
++												{previewConflictCount}{" "}
++												{previewConflictCount === 1 ? "tarea en conflicto" : "tareas en conflicto"} (no se
++												aplicarán)
++											</p>
++										)}
++									</div>
++									{(previewReport?.entries ?? []).map((entry) => (
++										<p
++											key={entry.taskId}
++											className="studio-plan-preview-entry"
++											data-testid="studio-plan-preview-entry"
++											data-task-id={entry.taskId}
++											data-action={entry.action}
++										>
++											{entry.taskId} · {taskTitle(entry.taskId)}
++											<br />
++											<small>{entryDetail(entry)}</small>
++										</p>
++									))}
++									{applyConflicts.length > 0 && (
++										<div role="alert" className="studio-plan-alert" data-testid="studio-plan-conflict">
++											<p>
++												Aviso: {applyConflicts.join(", ")}{" "}
++												{applyConflicts.length === 1 ? "cambió" : "cambiaron"} desde la previsualización y no se
++												aplicaron. Revisa los cambios y vuelve a previsualizar antes de confirmar.
++											</p>
++										</div>
++									)}
++									{assignError && (
++										<p role="alert" className="studio-plan-alert">
++											{assignError}
++										</p>
++									)}
++									<div className="studio-row">
++										<button
++											type="button"
++											data-testid="studio-plan-back-btn"
++											disabled={busy}
++											onClick={() => setStep("form")}
++										>
++											Volver
++										</button>
++										<button
++											type="button"
++											className="studio-main"
++											data-testid="studio-plan-confirm-btn"
++											disabled={busy}
++											onClick={() => void confirmApply()}
++										>
++											Confirmar plan
++										</button>
++									</div>
++								</>
++							)}
++						</div>
++					</div>
++				</div>
++			)}
++
++			{msPanel && (
++				<div
++					className="studio-plan-overlay"
++					onClick={(event) => {
++						if (event.target === event.currentTarget) setMsPanel(null);
++					}}
++				>
++					<div
++						className="studio-plan-panel"
++						role="dialog"
++						aria-modal="true"
++						aria-labelledby="studio-plan-ms-title"
++						data-testid="studio-plan-milestone-panel"
++					>
++						<div className="studio-plan-panel-head">
++							<h2 id="studio-plan-ms-title">Hito</h2>
++							<button
++								type="button"
++								className="studio-plan-close"
++								data-testid="studio-plan-ms-close"
++								onClick={() => setMsPanel(null)}
++							>
++								<CloseIcon />
++								Cerrar
++							</button>
++						</div>
++						<div className="studio-plan-panel-body">
++							<label className="studio-plan-field">
++								Nombre
++								<input
++									data-testid="studio-plan-ms-name"
++									value={msName}
++									onChange={(event) => setMsName(event.target.value)}
++								/>
++							</label>
++							<label className="studio-plan-field">
++								Entrega
++								<input
++									type="date"
++									data-testid="studio-plan-ms-due"
++									value={msDue}
++									onChange={(event) => setMsDue(event.target.value)}
++								/>
++							</label>
++							{msError && (
++								<p role="alert" className="studio-plan-alert">
++									{msError}
++								</p>
++							)}
++							<button
++								type="button"
++								className="studio-main studio-plan-wide"
++								data-testid="studio-plan-ms-save"
++								disabled={busy}
++								onClick={() => void saveMilestone()}
++							>
++								Guardar hito
++							</button>
++						</div>
++					</div>
++				</div>
++			)}
++
++			<ConfirmDialog
++				isOpen={archiveTarget !== null}
++				title="Archivar hito"
++				description="El hito se archiva; las tareas conservan su referencia y volverán a mostrarse en este hito si se restaura."
++				confirmLabel="Confirmar"
++				cancelLabel="Cancelar"
++				busy={busy}
++				testId="studio-plan-archive-confirm"
++				onConfirm={() => void confirmArchive()}
++				onCancel={() => setArchiveTarget(null)}
++			/>
++		</div>
++	);
++}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index b3d2fd7..d70a6a9 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -321,6 +321,58 @@ export interface WorkFilterInput {
+ 	withoutAssigneeOnly?: boolean;
+ }
+ 
++/** One per-task entry of a team-plan preview/apply report (HDB-323). */
++export interface TeamPlanEntryView {
++	taskId: string;
++	action: string;
++	fromIteration?: string | null;
++	toIteration: string;
++	fromTeam?: string | null;
++	toTeam?: string | null;
++	fromMilestone?: string | null;
++	toMilestone?: string | null;
++	milestonePreserved: boolean;
++	currentRevision?: string | null;
++	reason?: string | null;
++}
++
++/** Report of POST /api/work/team-plan/preview or /apply (HDB-323). */
++export interface TeamPlanReportView {
++	schemaVersion: number;
++	targetIteration: string;
++	team?: string | null;
++	previewOnly: boolean;
++	entries: TeamPlanEntryView[];
++}
++
++/** Body of the team-plan routes (HDB-323); an omitted milestone keeps its value. */
++export interface TeamPlanRequestInput {
++	requestedIds: string[];
++	targetIteration: string;
++	team?: string | null;
++	milestone?: { mode: "keep" } | { mode: "clear" } | { mode: "assign"; value: string };
++	expectedRevisions?: Record<string, string>;
++}
++
++/** One planning-backlog item as the plan page joins it (HDB-323). */
++export interface PlanningBacklogItemView {
++	taskId: string;
++	title: string;
++	status: string;
++	team?: string | null;
++	iteration?: string | null;
++}
++
++/** Planning backlog view of GET /api/work/backlog (HDB-323 join). */
++export interface PlanningBacklogView {
++	schemaVersion: number;
++	mode: string;
++	configuredStatuses: string[];
++	terminalStatus?: string | null;
++	groups: Array<{ key: string; kind: string; items: PlanningBacklogItemView[] }>;
++	totalItems: number;
++}
++
+ export interface MoveTasksResult {
+ 	success: boolean;
+ 	tasks: Task[];
+@@ -1304,6 +1356,41 @@ export class ApiClient {
+ 		return response.json();
+ 	}
+ 
++	/** Planning backlog join for the plan page (HDB-323): per-task team/iteration. */
++	async fetchPlanningBacklog(): Promise<PlanningBacklogView> {
++		if (this.snapshot) {
++			return {
++				schemaVersion: 0,
++				mode: "backlog",
++				configuredStatuses: this.snapshot.config.statuses,
++				groups: [],
++				totalItems: 0,
++			};
++		}
++		return this.fetchJson<PlanningBacklogView>(`${API_BASE}/work/backlog`);
++	}
++
++	/** Preview a team/iteration batch plan; writes nothing (HDB-323). */
++	async previewTeamPlan(input: TeamPlanRequestInput): Promise<TeamPlanReportView> {
++		return this.fetchJson<TeamPlanReportView>(`${API_BASE}/work/team-plan/preview`, {
++			method: "POST",
++			body: JSON.stringify(input),
++		});
++	}
++
++	/**
++	 * Apply a team/iteration batch plan (HDB-323). The motor is
++	 * idempotent per task, so a retried apply answers `unchanged`
++	 * instead of writing twice; stale revisions degrade to
++	 * per-task `conflict` entries in the report.
++	 */
++	async applyTeamPlan(input: TeamPlanRequestInput): Promise<TeamPlanReportView> {
++		return this.fetchJson<TeamPlanReportView>(`${API_BASE}/work/team-plan/apply`, {
++			method: "POST",
++			body: JSON.stringify(input),
++		});
++	}
++
+ 	async fetchArchivedMilestones(): Promise<Milestone[]> {
+ 		if (this.snapshot) return [];
+ 		const response = await this.fetchLive(`${API_BASE}/milestones/archived`);
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 6e97f2b..72a9955 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -109,6 +109,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-portfolio.css";
+ @import "./studio-library.css";
+ @import "./studio-docs.css";
++@import "./studio-plan.css";
+ @import "./studio-settings.css";
+ @import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+diff --git a/src/web/styles/studio-plan.css b/src/web/styles/studio-plan.css
+new file mode 100644
+index 0000000..0a940a3
+--- /dev/null
++++ b/src/web/styles/studio-plan.css
+@@ -0,0 +1,262 @@
++/* Studio planning (HDB-323 / R9-15): milestone boxes with
++   progress, due dates and task rows over the shared studio-board
++   base (boxes, badges, avatars, main/flat buttons), plus the
++   right-hand assign panel (540px in the prototype) whose second
++   step previews the planning motor forecast with the resulting
++   distribution by team before confirming. The overlay tone and
++   panel head/body metrics match studio-docs.css. */
++
++.studio-plan-root {
++	padding: 23px 2vw 0;
++}
++
++.studio-plan-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-plan-title-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-plan-title {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
++	width: fit-content;
++	color: var(--studio-ink);
++}
++
++.studio-plan-new {
++	margin-inline-start: auto;
++}
++
++.studio-plan-head {
++	font-weight: 650;
++}
++
++.studio-plan-alert {
++	border: 1px solid #e8c9a8;
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 9px 12px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-plan-notice {
++	position: fixed;
++	right: 20px;
++	bottom: 20px;
++	z-index: 70;
++	background: var(--studio-ink);
++	color: var(--studio-paper);
++	border-radius: 8px;
++	padding: 10px 14px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-plan-muted {
++	color: var(--studio-muted);
++	font-size: 13px;
++}
++
++.studio-plan-box {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-plan-box-head h3 {
++	font-size: 16px;
++	font-weight: 650;
++	color: var(--studio-ink);
++}
++
++.studio-plan-track {
++	height: 6px;
++	background: var(--studio-line);
++	border-radius: 10px;
++	overflow: hidden;
++}
++
++.studio-plan-track div {
++	height: 100%;
++	background: #20ac8c;
++	border-radius: 10px;
++}
++
++.studio-plan-task {
++	font-weight: 650;
++	margin-bottom: 4px;
++}
++
++.studio-plan-task-title {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	padding: 8px 11px;
++	border: 1px solid transparent;
++	border-radius: 8px;
++	background: none;
++	color: var(--studio-ink);
++	font-weight: 550;
++	line-height: 1.45;
++	text-decoration: none;
++}
++
++.studio-plan-task-title:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	border-color: transparent;
++}
++
++.studio-plan-task-iteration {
++	color: var(--studio-muted);
++	font-weight: 400;
++}
++
++.studio-plan-overlay {
++	position: fixed;
++	inset: 0;
++	z-index: 60;
++	background: rgba(17, 27, 55, 0.34);
++	display: flex;
++	justify-content: flex-end;
++}
++
++.studio-plan-panel {
++	width: min(540px, 100%);
++	max-width: 100%;
++	height: 100dvh;
++	background: var(--studio-paper);
++	box-shadow: -8px 0 50px rgba(20, 22, 46, 0.13);
++	display: flex;
++	flex-direction: column;
++	font-family: Inter, Arial, sans-serif;
++	color: var(--studio-ink);
++}
++
++.studio-plan-panel-head {
++	display: flex;
++	align-items: center;
++	justify-content: space-between;
++	gap: 12px;
++	padding: 15px 20px;
++	border-bottom: 1px solid var(--studio-line);
++	flex: none;
++}
++
++.studio-plan-panel-head h2 {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.475px;
++	line-height: 1.48;
++}
++
++.studio-plan-close {
++	border-color: transparent;
++	background: none;
++	gap: 8px;
++	padding: 8px 11px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-plan-close:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++}
++
++.studio-plan-panel-body {
++	padding: 20px;
++	overflow-y: auto;
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-plan-field {
++	display: flex;
++	flex-direction: column;
++	gap: 5px;
++	font-weight: 550;
++	font-size: 13px;
++	color: var(--studio-ink);
++}
++
++.studio-plan-field input,
++.studio-plan-field select {
++	width: 100%;
++	font-weight: 400;
++}
++
++.studio-plan-check {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	font-size: 14px;
++	color: var(--studio-ink);
++	cursor: pointer;
++}
++
++.studio-plan-check input {
++	width: 13px;
++	height: 13px;
++	margin: 0;
++	flex: none;
++	accent-color: var(--studio-accent);
++}
++
++.studio-plan-wide {
++	width: 100%;
++}
++
++.studio-plan-preview-summary {
++	font-size: 14px;
++}
++
++.studio-plan-distribution-title {
++	font-weight: 550;
++	margin-bottom: 4px;
++}
++
++.studio-plan-distribution p {
++	font-size: 14px;
++}
++
++.studio-plan-preview-entry small {
++	color: var(--studio-muted);
++}
++
++@media (max-width: 640px) {
++	.studio-plan-root {
++		padding: 14px 14px 0;
++	}
++
++	.studio-plan-panel {
++		width: 100%;
++	}
++
++	.studio-plan-panel-head {
++		padding: 12px 14px 12px;
++	}
++
++	.studio-plan-panel-body {
++		padding: 14px 14px 16px;
++	}
++
++	.studio-plan-title {
++		font-size: 22px;
++	}
++
++	.studio-plan-field {
++		gap: 5px;
++	}
++}
+-- 
+2.56.1
+

@@ -1,0 +1,75 @@
+From 41812bbc4e8092d1790faa5ddf1f1df3606c642a Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 14:35:00 +0100
+Subject: [PATCH] fix(web): orden ordinal en las casillas de asignacion
+ (HDB-323)
+
+---
+ src/web/components/StudioPlanning.tsx | 26 ++++++++++++++++----------
+ src/web/styles/studio-plan.css        |  2 +-
+ 2 files changed, 17 insertions(+), 11 deletions(-)
+
+diff --git a/src/web/components/StudioPlanning.tsx b/src/web/components/StudioPlanning.tsx
+index df0c38f..b7439dd 100644
+--- a/src/web/components/StudioPlanning.tsx
++++ b/src/web/components/StudioPlanning.tsx
+@@ -288,19 +288,25 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 		return dominant(values) ?? "Sin equipo";
+ 	}, [planning]);
+ 
++	// Row order follows the project ordinal (the board column
++	// order): subtasks keep their ordinal place instead of
++	// sorting beside their parent by dotted id. Shared by the
++	// milestone boxes and the assign panel checklist.
++	const sortedTasks = useMemo(
++		() =>
++			[...tasks].sort((a, b) => {
++				const byOrdinal = (a.ordinal ?? Number.MAX_SAFE_INTEGER) - (b.ordinal ?? Number.MAX_SAFE_INTEGER);
++				return byOrdinal !== 0 ? byOrdinal : a.id.localeCompare(b.id, undefined, { numeric: true });
++			}),
++		[tasks],
++	);
++
+ 	const buckets = useMemo(() => {
+-		// Row order follows the project ordinal (the board column
+-		// order): subtasks keep their ordinal place instead of
+-		// sorting beside their parent by dotted id.
+-		const sorted = [...tasks].sort((a, b) => {
+-			const byOrdinal = (a.ordinal ?? Number.MAX_SAFE_INTEGER) - (b.ordinal ?? Number.MAX_SAFE_INTEGER);
+-			return byOrdinal !== 0 ? byOrdinal : a.id.localeCompare(b.id, undefined, { numeric: true });
+-		});
+-		const all = buildMilestoneBuckets(sorted, milestones, statuses, { archivedMilestones });
++		const all = buildMilestoneBuckets(sortedTasks, milestones, statuses, { archivedMilestones });
+ 		const withMilestone = all.filter((bucket) => !bucket.isNoMilestone);
+ 		const without = all.filter((bucket) => bucket.isNoMilestone);
+ 		return [...withMilestone, ...without];
+-	}, [tasks, milestones, archivedMilestones, statuses]);
++	}, [sortedTasks, milestones, archivedMilestones, statuses]);
+ 
+ 	const entityFor = useCallback(
+ 		(bucket: { milestone?: string; label: string }): Milestone | undefined =>
+@@ -731,7 +737,7 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 											onChange={(event) => setIterationInput(event.target.value)}
+ 										/>
+ 									</label>
+-									{tasks.map((task) => (
++									{sortedTasks.map((task) => (
+ 										<label key={task.id} className="studio-plan-check">
+ 											<input
+ 												type="checkbox"
+diff --git a/src/web/styles/studio-plan.css b/src/web/styles/studio-plan.css
+index a8f1238..e0e9782 100644
+--- a/src/web/styles/studio-plan.css
++++ b/src/web/styles/studio-plan.css
+@@ -261,7 +261,7 @@
+ 	}
+ 
+ 	.studio-plan-panel-head {
+-		padding: 12px 14px 12px;
++		padding: 12px;
+ 	}
+ 
+ 	.studio-plan-panel-body {
+-- 
+2.56.1
+

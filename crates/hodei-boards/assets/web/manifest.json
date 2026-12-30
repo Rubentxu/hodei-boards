@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 89739,
+      "built_bytes": 93708,
       "built_name": "NOTICE.md",
-      "built_sha256": "9e7ecd3cbe5cc3a88a4fc57ee3c250f674332cbf703a31b79a78b2c6ecf03c31",
+      "built_sha256": "54e98e559cc37f563aafece7e862fcf13063c14aecb11fcd0265b6b9f8dc869b",
       "byte_identical": true,
-      "embedded_bytes": 89739,
-      "embedded_sha256": "9e7ecd3cbe5cc3a88a4fc57ee3c250f674332cbf703a31b79a78b2c6ecf03c31",
+      "embedded_bytes": 93708,
+      "embedded_sha256": "54e98e559cc37f563aafece7e862fcf13063c14aecb11fcd0265b6b9f8dc869b",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7657832,
-      "built_name": "chunk-7f450qfn.js",
-      "built_sha256": "4b50c2347b16fdfac45dcb429e4fce5a2a3dc93dd470384d510788ae449700b6",
+      "built_bytes": 7675670,
+      "built_name": "chunk-v9d6rmt0.js",
+      "built_sha256": "073a9e9363e417900e72ee1f8e7e5acdd98f9c865b6f9c97b5564c809d3923ad",
       "byte_identical": true,
-      "embedded_bytes": 7657832,
-      "embedded_sha256": "4b50c2347b16fdfac45dcb429e4fce5a2a3dc93dd470384d510788ae449700b6",
+      "embedded_bytes": 7675670,
+      "embedded_sha256": "073a9e9363e417900e72ee1f8e7e5acdd98f9c865b6f9c97b5564c809d3923ad",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 281577,
+      "oracle_ref_delta_bytes": 299415,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 474432,
-      "built_name": "chunk-jxxmrm6f.css",
-      "built_sha256": "15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e",
+      "built_bytes": 477970,
+      "built_name": "chunk-2v8fny9k.css",
+      "built_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
       "byte_identical": true,
-      "embedded_bytes": 474432,
-      "embedded_sha256": "15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e",
+      "embedded_bytes": 477970,
+      "embedded_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1487,9 +1487,39 @@
       "bytes": 3606,
       "file": "0092-fix-web-revision-servida-obligatoria-y-contraste-del-enlace-HDB-322.patch",
       "sha256": "8a69da4e0b4cb8a96c753407989a890544c049f707154a8041b86239a58f00ad"
+    },
+    {
+      "bytes": 41158,
+      "file": "0093-feat-web-pagina-Planificacion-Studio-con-previsualizacion-por-equipo-HDB-323.patch",
+      "sha256": "c5a2a0d0f9ea22a69696b3c43c02b7ccbed5d841cad63511cd19abb179e2a279"
+    },
+    {
+      "bytes": 7387,
+      "file": "0094-fix-web-metricas-finas-de-Planificacion-y-equipo-en-la-previsualizacion-HDB-323.patch",
+      "sha256": "a6ed08acca4bf01b41c217dfb91331a58ce85bfecb3f6d75799d368cc4ffddc0"
+    },
+    {
+      "bytes": 1060,
+      "file": "0095-fix-web-peso-de-la-clave-y-casillas-en-flujo-en-Planificacion-HDB-323.patch",
+      "sha256": "9b47cf5af017a179d02b12973b92ef5a6015fe728aed39546221333aaa0d22c3"
+    },
+    {
+      "bytes": 612,
+      "file": "0096-fix-web-margenes-nativos-de-las-casillas-de-asignacion-HDB-323.patch",
+      "sha256": "d45fcdeb927c9a4821ca1b723c64561c2024c25fba1dd1e5c7939da7e5e5059c"
+    },
+    {
+      "bytes": 894,
+      "file": "0097-fix-web-espacio-entre-casilla-y-texto-en-asignacion-HDB-323.patch",
+      "sha256": "7b0c141ab808e2694b5a6ef70b2fed7fb5a41391f0508a848e77f55c0f18b836"
+    },
+    {
+      "bytes": 3031,
+      "file": "0098-fix-web-orden-ordinal-en-las-casillas-de-asignacion-HDB-323.patch",
+      "sha256": "70eb42f2912bd3f81f69e766acf6811daf712ca3e568fa0f1ad64af1f05772eb"
     }
   ],
-  "patches_count": 92,
+  "patches_count": 98,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1,0 +1,236 @@
+From 67981addcb6694929cc07f9e17ba4326c84632d1 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 13:55:00 +0100
+Subject: [PATCH] fix(web): metricas finas de Planificacion y equipo en la
+ previsualizacion (HDB-323)
+
+---
+ src/web/components/StudioPlanning.tsx | 87 ++++++++++++++++++---------
+ src/web/styles/studio-plan.css        | 22 ++++++-
+ 2 files changed, 77 insertions(+), 32 deletions(-)
+
+diff --git a/src/web/components/StudioPlanning.tsx b/src/web/components/StudioPlanning.tsx
+index a35dcd3..7fbcd7d 100644
+--- a/src/web/components/StudioPlanning.tsx
++++ b/src/web/components/StudioPlanning.tsx
+@@ -202,7 +202,8 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+ 	const [msChoice, setMsChoice] = useState("__keep");
+ 	const [iterationInput, setIterationInput] = useState("");
+-	const [teamInput, setTeamInput] = useState("");
++	const [previewTeamInput, setPreviewTeamInput] = useState("");
++	const [baseRequest, setBaseRequest] = useState<TeamPlanRequestInput | null>(null);
+ 	const [previewReport, setPreviewReport] = useState<TeamPlanReportView | null>(null);
+ 	const [applyConflicts, setApplyConflicts] = useState<string[]>([]);
+ 	const [assignError, setAssignError] = useState("");
+@@ -321,7 +322,8 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 		setAssignError("");
+ 		setMsChoice("__keep");
+ 		setIterationInput(headerIteration === "Sin iteración" ? "" : headerIteration);
+-		setTeamInput("");
++		setPreviewTeamInput("");
++		setBaseRequest(null);
+ 		setAssignOpen(true);
+ 	}
+ 
+@@ -334,7 +336,7 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 		});
+ 	}
+ 
+-	function buildRequest(withRevisions: boolean): TeamPlanRequestInput | null {
++	function buildBaseRequest(): TeamPlanRequestInput | null {
+ 		const requestedIds = tasks.filter((task) => selectedIds.has(task.id)).map((task) => task.id);
+ 		if (requestedIds.length === 0) {
+ 			setAssignError("Selecciona al menos una tarea.");
+@@ -345,36 +347,23 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 			setAssignError("Indica la iteración destino.");
+ 			return null;
+ 		}
+-		const team = teamInput.trim();
+ 		const milestone: TeamPlanRequestInput["milestone"] =
+ 			msChoice === "__keep"
+ 				? { mode: "keep" }
+ 				: msChoice === "__clear"
+ 					? { mode: "clear" }
+ 					: { mode: "assign", value: msChoice.replace(/^id:/, "") };
+-		const input: TeamPlanRequestInput = {
+-			requestedIds,
+-			targetIteration,
+-			team: team ? team : null,
+-			milestone,
+-		};
+-		if (withRevisions && previewReport) {
+-			const expectedRevisions: Record<string, string> = {};
+-			for (const entry of previewReport.entries) {
+-				if (entry.currentRevision) expectedRevisions[entry.taskId] = entry.currentRevision;
+-			}
+-			input.expectedRevisions = expectedRevisions;
+-		}
+-		return input;
++		return { requestedIds, targetIteration, team: null, milestone };
+ 	}
+ 
+ 	async function submitPreview() {
+ 		setAssignError("");
+-		const input = buildRequest(false);
++		const input = buildBaseRequest();
+ 		if (!input) return;
+ 		setBusy(true);
+ 		try {
+ 			const report = await apiClient.previewTeamPlan(input);
++			setBaseRequest(input);
+ 			setPreviewReport(report);
+ 			setApplyConflicts([]);
+ 			setStep("preview");
+@@ -385,10 +374,38 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 		}
+ 	}
+ 
++	// The team is chosen on the preview step itself: re-running the
++	// motor forecast with the new team refreshes the distribution
++	// by team before confirming, without displacing the form.
++	async function repreviewWithTeam() {
++		if (!baseRequest) return;
++		setAssignError("");
++		const team = previewTeamInput.trim();
++		const input: TeamPlanRequestInput = { ...baseRequest, team: team ? team : null };
++		setBusy(true);
++		try {
++			const report = await apiClient.previewTeamPlan(input);
++			setBaseRequest(input);
++			setPreviewReport(report);
++			setApplyConflicts([]);
++		} catch (error) {
++			setAssignError(errorText(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
+ 	async function confirmApply() {
+ 		setAssignError("");
+-		const input = buildRequest(true);
+-		if (!input) return;
++		if (!baseRequest || !previewReport) {
++			setAssignError("Previsualiza el plan antes de confirmar.");
++			return;
++		}
++		const expectedRevisions: Record<string, string> = {};
++		for (const entry of previewReport.entries) {
++			if (entry.currentRevision) expectedRevisions[entry.taskId] = entry.currentRevision;
++		}
++		const input: TeamPlanRequestInput = { ...baseRequest, expectedRevisions };
+ 		setBusy(true);
+ 		try {
+ 			const report = await apiClient.applyTeamPlan(input);
+@@ -714,15 +731,6 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 											onChange={(event) => setIterationInput(event.target.value)}
+ 										/>
+ 									</label>
+-									<label className="studio-plan-field">
+-										Equipo
+-										<input
+-											data-testid="studio-plan-team-input"
+-											value={teamInput}
+-											placeholder="Sin cambio de equipo"
+-											onChange={(event) => setTeamInput(event.target.value)}
+-										/>
+-									</label>
+ 									{tasks.map((task) => (
+ 										<label key={task.id} className="studio-plan-check">
+ 											<input
+@@ -773,6 +781,25 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 											</p>
+ 										)}
+ 									</div>
++									<div className="studio-plan-team-row">
++										<label className="studio-plan-field">
++											Equipo
++											<input
++												data-testid="studio-plan-team-input"
++												value={previewTeamInput}
++												placeholder="Sin cambio de equipo"
++												onChange={(event) => setPreviewTeamInput(event.target.value)}
++											/>
++										</label>
++										<button
++											type="button"
++											data-testid="studio-plan-team-apply"
++											disabled={busy}
++											onClick={() => void repreviewWithTeam()}
++										>
++											Actualizar equipo
++										</button>
++									</div>
+ 									{(previewReport?.entries ?? []).map((entry) => (
+ 										<p
+ 											key={entry.taskId}
+diff --git a/src/web/styles/studio-plan.css b/src/web/styles/studio-plan.css
+index 0a940a3..f8d80c8 100644
+--- a/src/web/styles/studio-plan.css
++++ b/src/web/styles/studio-plan.css
+@@ -22,6 +22,12 @@
+ 	gap: 8px;
+ }
+ 
++@media (min-width: 641px) {
++	.studio-plan-title-row {
++		margin-bottom: 8px;
++	}
++}
++
+ .studio-plan-title {
+ 	font-size: 26px;
+ 	font-weight: 700;
+@@ -75,7 +81,8 @@
+ 
+ .studio-plan-box-head h3 {
+ 	font-size: 16px;
+-	font-weight: 650;
++	font-weight: 700;
++	letter-spacing: -0.4px;
+ 	color: var(--studio-ink);
+ }
+ 
+@@ -94,7 +101,6 @@
+ 
+ .studio-plan-task {
+ 	font-weight: 650;
+-	margin-bottom: 4px;
+ }
+ 
+ .studio-plan-task-title {
+@@ -106,6 +112,7 @@
+ 	border-radius: 8px;
+ 	background: none;
+ 	color: var(--studio-ink);
++	font-size: 13px;
+ 	font-weight: 550;
+ 	line-height: 1.45;
+ 	text-decoration: none;
+@@ -201,11 +208,22 @@
+ 	display: flex;
+ 	align-items: center;
+ 	gap: 8px;
++	min-height: 21.72px;
+ 	font-size: 14px;
+ 	color: var(--studio-ink);
+ 	cursor: pointer;
+ }
+ 
++.studio-plan-team-row {
++	display: flex;
++	align-items: flex-end;
++	gap: 8px;
++}
++
++.studio-plan-team-row .studio-plan-field {
++	flex: 1;
++}
++
+ .studio-plan-check input {
+ 	width: 13px;
+ 	height: 13px;
+-- 
+2.56.1
+
