@@ -1,0 +1,1831 @@
+From fa66f374414cfd32417d5f2caad1cf07b3991652 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 20:41:45 +0100
+Subject: [PATCH] feat(web): pagina Revisiones Studio con bandeja y propuesta
+ desde la ficha (HDB-328)
+
+---
+ src/web/App.tsx                        |   3 +-
+ src/web/components/SideNavigation.tsx  |  27 +-
+ src/web/components/StudioReviews.tsx   | 907 +++++++++++++++++++++++++
+ src/web/components/StudioTaskPanel.tsx |   4 +-
+ src/web/components/TaskDetails.tsx     | 138 +++-
+ src/web/lib/api.ts                     | 174 +++++
+ src/web/lib/studio-frame.ts            |   2 +-
+ src/web/styles/source.css              |   1 +
+ src/web/styles/studio-reviews.css      | 318 +++++++++
+ src/web/styles/studio-task.css         |  75 ++
+ 10 files changed, 1643 insertions(+), 6 deletions(-)
+ create mode 100644 src/web/components/StudioReviews.tsx
+ create mode 100644 src/web/styles/studio-reviews.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index c0738cd..5ebeb2b 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -4,6 +4,7 @@ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioDecisions from './components/StudioDecisions';
++import StudioReviews from './components/StudioReviews';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+ import StudioStatistics from './components/StudioStatistics';
+@@ -885,7 +886,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             <Route path="agents" element={<StudioAgents tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} docs={docs} onOpenTask={handleOpenTask} onRefreshData={refreshData} />} />
+             <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
+             <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
+-            <Route path="review" element={<StudioDeclaredView viewKey="review" title="Revisiones" taskRef="R9-20" />} />
++            <Route path="review" element={<StudioReviews tasks={tasksPageTasks} statuses={statuses} onOpenTask={handleOpenTask} />} />
+             <Route path="sync" element={<StudioSync />} />
+             <Route path="guide" element={<StudioDeclaredView viewKey="guide" title="Recorridos" taskRef="R9-26" />} />
+             {canWrite
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index b5f5765..d736094 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -9,7 +9,7 @@ import { type Decision, type Document, EntityType } from '../../types';
+ import { ApiClient } from '../lib/api';
+ import { projectPageBase } from '../lib/workspace';
+ import { getPrefixForType } from '../../utils/prefix-config';
+-import { LOCAL_ACTOR_CHANGED_EVENT, persistLocalActor, readStoredLocalActor } from '../lib/local-actor';
++import { LOCAL_ACTOR_CHANGED_EVENT, loadLocalActor, persistLocalActor, readStoredLocalActor } from '../lib/local-actor';
+ import {
+ 	STUDIO_COORDINATION_DESTINATIONS,
+ 	STUDIO_FOOTER_DESTINATION,
+@@ -494,12 +494,34 @@ const SideNavigation = memo(function SideNavigation({
+ 			settings: true,
+ 			guide: true,
+ 		};
+-		const studioCounts: Partial<Record<StudioDestinationKey, number | undefined>> = {
++		// Pending reviews badge (HDB-328): served bandeja count of
++	// pending plus conflict proposals for the current actor.
++	const [pendingReviewCount, setPendingReviewCount] = useState<number | undefined>(undefined);
++	useEffect(() => {
++		if (!studioEnabled) return;
++		let active = true;
++		apiClient
++			.fetchChangeProposals(loadLocalActor())
++			.then((proposals) => {
++				if (active) {
++					setPendingReviewCount(
++						proposals.filter((p) => p.state === 'pending' || p.state === 'conflict').length,
++					);
++				}
++			})
++			.catch(() => {});
++		return () => {
++			active = false;
++		};
++	}, [studioEnabled, apiClient, storedActor, location.pathname]);
++
++	const studioCounts: Partial<Record<StudioDestinationKey, number | undefined>> = {
+ 			portfolio: inWorkspace ? workspace!.projects.length : 1,
+ 			mine: studioMineCount,
+ 			board: taskCount,
+ 			feedback: feedbackCount,
+ 			drafts: studioDraftCount,
++			review: pendingReviewCount,
+ 		};
+ 		const studioPathFor = (dest: StudioDestination): string => {
+ 			if (dest.key === 'portfolio') return '/';
+@@ -518,6 +540,7 @@ const SideNavigation = memo(function SideNavigation({
+ 				case 'drafts': return p === '/drafts';
+ 				case 'docs': return p === '/documentation' || p.startsWith('/documentation/');
+ 				case 'adr': return p === '/decisions' || p.startsWith('/decisions/');
++				case 'review': return p === '/review' || p.endsWith('/review');
+ 				case 'stats': return p === '/statistics';
+ 				case 'archive': return p === '/archived';
+ 				case 'settings': return p === '/settings';
+diff --git a/src/web/components/StudioReviews.tsx b/src/web/components/StudioReviews.tsx
+new file mode 100644
+index 0000000..66b252b
+--- /dev/null
++++ b/src/web/components/StudioReviews.tsx
+@@ -0,0 +1,907 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { useSearchParams } from "react-router-dom";
++import type { Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	loadLocalActor,
++	LOCAL_ACTOR_CHANGED_EVENT,
++} from "../lib/local-actor";
++import type {
++	ChangeFieldDiff,
++	ChangeItemReceipt,
++	ChangeProposalSummary,
++	ChangeReview,
++} from "../lib/api";
++
++/**
++ * Studio reviews bandeja (HDB-328 / R9-20): stored change proposals
++ * over the existing proposal contract (`/api/tasks/changes*`): no
++ * parallel store. The list derives each proposal state live from
++ * the server (pending, conflict when the revision diverged,
++ * applied, withdrawn, superseded); the detail compares base,
++ * current and proposed values field by field from the served
++ * `fieldDiff`. A reviewer different from the proposer first takes
++ * the proposal into review (server-side re-binding under a new
++ * token, local profile), then applies or withdraws it under the
++ * strict binding; the selection alone never grants anything — the
++ * server revalidates the token, the claim snapshot and the
++ * expected revision on every write, preserves the candidate on a
++ * conflict refusal, and a confirmation is only announced with a
++ * pertinent receipt (state, receipt identity and resulting
++ * revision). Applied proposals keep their linked receipt readable
++ * here, with a download and a return to the task sheet.
++ */
++
++const STATE_LABELS: Record<string, string> = {
++	pending: "Pendiente",
++	conflict: "Conflicto",
++	applied: "Aplicada",
++	withdrawn: "Retirada",
++	superseded: "Reemplazada",
++};
++
++const FIELD_LABELS: Record<string, string> = {
++	title: "Título",
++	status: "Estado",
++	description: "Descripción",
++	assignee: "Responsable",
++	priority: "Prioridad",
++	labels: "Etiquetas",
++	dueDate: "Fecha límite",
++	milestone: "Hito",
++	acceptanceCriteria: "Criterios de aceptación",
++	definitionOfDone: "Definición de hecho",
++	dependencies: "Dependencias",
++	references: "Referencias",
++	documentation: "Documentación",
++	implementationPlan: "Plan de implementación",
++	implementationNotes: "Notas de implementación",
++	finalSummary: "Resumen final",
++};
++
++const HEX_64 = /^[0-9a-f]{64}$/i;
++
++function taskKey(id: string): string {
++	return id.replace(/^([a-z]+)-(\d)/, (_m, prefix: string, digit: string) => `${prefix.toUpperCase()}-${digit}`);
++}
++
++function shortRevision(revision?: string | null): string {
++	return revision ? revision.slice(0, 7) : "—";
++}
++
++function receiptConfirmed(entry: ChangeItemReceipt | null | undefined): boolean {
++	return Boolean(
++		entry &&
++		entry.state === "confirmed" &&
++		typeof entry.receiptId === "string" &&
++		entry.receiptId.indexOf("rcpt-") === 0 &&
++		typeof entry.resultingRevision === "string" &&
++		HEX_64.test(entry.resultingRevision),
++	);
++}
++
++function errorText(error: unknown): string {
++	if (error instanceof Error && error.message) return error.message;
++	return String(error);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function CheckIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M20 6 9 17l-5-5" />
++		</svg>
++	);
++}
++
++function XIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++			<path d="M18 6 6 18" />
++			<path d="m6 6 12 12" />
++		</svg>
++	);
++}
++
++function ExternalIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M15 3h6v6" />
++			<path d="M10 14 21 3" />
++			<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
++		</svg>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<polyline points="7 10 12 15 17 10" />
++			<line x1="12" x2="15" y1="15" y2="15" />
++			<line x1="12" x2="12" y1="3" y2="15" />
++		</svg>
++	);
++}
++
++function RefreshIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
++			<path d="M21 3v5h-5" />
++			<path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
++			<path d="M3 21v-5h5" />
++		</svg>
++	);
++}
++
++interface StudioReviewsProps {
++	tasks: Task[];
++	statuses?: string[];
++	onOpenTask: (task: Pick<Task, "id" | "title">) => void;
++}
++
++interface PanelState {
++	mode: "new" | "redo";
++	taskId: string;
++	title: string;
++	status: string;
++}
++
++const FALLBACK_STATUSES = ["To Do", "In Progress", "Done"];
++
++export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioReviewsProps) {
++	const { apiClient } = useBrowserAccess();
++	const [searchParams] = useSearchParams();
++	const [actor, setActor] = useState<string>(() => loadLocalActor());
++	const [proposals, setProposals] = useState<ChangeProposalSummary[]>([]);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState<string | null>(null);
++	const [filter, setFilter] = useState(0);
++	const [selectedToken, setSelectedToken] = useState<string | null>(
++		() => searchParams.get("proposal"),
++	);
++	const [review, setReview] = useState<ChangeReview | null>(null);
++	const [reviewError, setReviewError] = useState<string | null>(null);
++	const [busy, setBusy] = useState<string | null>(null);
++	const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
++	const [lastReceipt, setLastReceipt] = useState<ChangeItemReceipt | null>(null);
++	const [confirmKind, setConfirmKind] = useState<"apply" | "withdraw" | null>(null);
++	const [panel, setPanel] = useState<PanelState | null>(null);
++	const [panelError, setPanelError] = useState<string | null>(null);
++	const panelTitleRef = useRef<HTMLInputElement | null>(null);
++	const panelOpenerRef = useRef<HTMLElement | null>(null);
++	const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
++	const statusOptions = statuses && statuses.length ? statuses : FALLBACK_STATUSES;
++
++	useEffect(() => {
++		const onActorChanged = () => setActor(loadLocalActor());
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++	}, []);
++
++	const reloadList = useCallback(async () => {
++		setLoading(true);
++		setLoadError(null);
++		try {
++			const list = await apiClient.fetchChangeProposals(actor);
++			setProposals(list);
++			return list;
++		} catch (error) {
++			setLoadError(errorText(error));
++			return [];
++		} finally {
++			setLoading(false);
++		}
++	}, [apiClient, actor]);
++
++	useEffect(() => {
++		void reloadList();
++	}, [reloadList]);
++
++	const numbering = useMemo(() => {
++		const map = new Map<string, number>();
++		[...proposals]
++			.sort((a, b) => a.createdAtUnix - b.createdAtUnix || a.token.localeCompare(b.token))
++			.forEach((proposal, index) => map.set(proposal.token, index + 1));
++		return map;
++	}, [proposals]);
++
++	const filtered = useMemo(() => {
++		if (filter === 1) return proposals.filter((p) => p.state === "pending" || p.state === "conflict");
++		if (filter === 2) return proposals.filter((p) => p.state !== "pending" && p.state !== "conflict");
++		return proposals;
++	}, [proposals, filter]);
++
++	const selected = useMemo(() => {
++		if (!filtered.length) return null;
++		return filtered.find((p) => p.token === selectedToken) ?? filtered[0];
++	}, [filtered, selectedToken]);
++
++	useEffect(() => {
++		if (selected && selected.token !== selectedToken) setSelectedToken(selected.token);
++	}, [selected, selectedToken]);
++
++	const reloadReview = useCallback(
++		async (token: string) => {
++			setReviewError(null);
++			try {
++				const doc = await apiClient.fetchChangeReview(token, actor);
++				setReview(doc);
++				return doc;
++			} catch (error) {
++				setReview(null);
++				setReviewError(errorText(error));
++				return null;
++			}
++		},
++		[apiClient, actor],
++	);
++
++	useEffect(() => {
++		setReview(null);
++		setConfirmKind(null);
++		if (selectedToken) void reloadReview(selectedToken);
++	}, [selectedToken, reloadReview]);
++
++	const refreshAll = useCallback(
++		async (token?: string | null) => {
++			const list = await reloadList();
++			const target = token ?? selectedToken;
++			if (target && list.some((p) => p.token === target)) {
++				await reloadReview(target);
++			}
++			return list;
++		},
++		[reloadList, reloadReview, selectedToken],
++	);
++
++	/** Returns a token bound to the current actor: takes the
++	 * proposal into review server-side first when the viewer is
++	 * not the recorded proposer. */
++	const ensureOwned = useCallback(
++		async (token: string): Promise<string> => {
++			const doc = review && review.token === token ? review : await apiClient.fetchChangeReview(token, actor);
++			if (doc.viewerIsProposer) return token;
++			const taken = await apiClient.takeChangeReview(token, actor);
++			setSelectedToken(taken.token);
++			return taken.token;
++		},
++		[apiClient, actor, review],
++	);
++
++	const handleApply = useCallback(async () => {
++		if (!selected) return;
++		setBusy("apply");
++		setNotice(null);
++		try {
++			const token = await ensureOwned(selected.token);
++			const result = await apiClient.applyTaskChange(token, actor);
++			const items = result.receipt?.items ?? [];
++			const allConfirmed = items.length > 0 && items.every((entry) => receiptConfirmed(entry));
++			if (allConfirmed) {
++				const first = items[0];
++				setLastReceipt(first);
++				setNotice({
++					kind: "success",
++					text: `Propuesta aplicada · recibo ${first.receiptId} · revisión resultante ${first.resultingRevision}`,
++				});
++			} else {
++				const detail = items
++					.map((entry) => `${entry.taskId}: ${entry.state}${entry.code ? ` · ${entry.code}` : ""}${entry.message ? ` · ${entry.message}` : ""}`)
++					.join("; ");
++				setNotice({
++					kind: "error",
++					text: `La propuesta no se aplicó por completo; el servidor reporta: ${detail || "sin recibos"}. Ningún éxito se anuncia sin recibo válido.`,
++				});
++				setLastReceipt(null);
++			}
++			setConfirmKind(null);
++			await refreshAll(token);
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudo aplicar la propuesta: ${errorText(error)}` });
++			setLastReceipt(null);
++		} finally {
++			setBusy(null);
++		}
++	}, [apiClient, actor, ensureOwned, refreshAll, selected]);
++
++	const handleWithdraw = useCallback(async () => {
++		if (!selected) return;
++		setBusy("withdraw");
++		setNotice(null);
++		try {
++			const token = await ensureOwned(selected.token);
++			const result = await apiClient.withdrawTaskChange(token, actor);
++			if (result.state === "withdrawn") {
++				setNotice({ kind: "success", text: "Propuesta retirada · no se aplicó ningún cambio; se conserva en el historial." });
++			} else {
++				setNotice({ kind: "error", text: `Retirada no confirmada por el servidor (estado: ${result.state}).` });
++			}
++			setConfirmKind(null);
++			await refreshAll(token);
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudo retirar la propuesta: ${errorText(error)}` });
++		} finally {
++			setBusy(null);
++		}
++	}, [apiClient, actor, ensureOwned, refreshAll, selected]);
++
++	const openPanel = (next: PanelState, opener: HTMLElement | null) => {
++		panelOpenerRef.current = opener;
++		setPanelError(null);
++		setPanel(next);
++	};
++
++	const closePanel = useCallback(() => {
++		setPanel(null);
++		panelOpenerRef.current?.focus();
++	}, []);
++
++	useEffect(() => {
++		if (!panel) return;
++		panelTitleRef.current?.focus();
++		const onKeyDown = (event: KeyboardEvent) => {
++			if (event.key === "Escape") closePanel();
++		};
++		window.addEventListener("keydown", onKeyDown);
++		return () => window.removeEventListener("keydown", onKeyDown);
++	}, [panel, closePanel]);
++
++	const submitPanel = useCallback(async () => {
++		if (!panel) return;
++		const title = panel.title.trim();
++		const task = tasksById.get(panel.taskId);
++		setPanelError(null);
++		if (!title || !task) {
++			setPanelError("Revisa el título, la revisión y los cambios.");
++			return;
++		}
++		setBusy("panel");
++		try {
++			if (panel.mode === "new") {
++				const titleChanged = title !== task.title;
++				const statusChanged = panel.status !== task.status;
++				if (!titleChanged && !statusChanged) {
++					setPanelError("Revisa el título, la revisión y los cambios.");
++					return;
++				}
++				const edit: Record<string, unknown> = {};
++				if (titleChanged) edit.title = title;
++				if (statusChanged) edit.status = panel.status;
++				const created = await apiClient.previewTaskChange(actor, [
++					{ taskId: task.id, edit },
++				]);
++				setPanel(null);
++				setSelectedToken(created.token);
++				setFilter(0);
++				const list = await reloadList();
++				if (list.some((p) => p.token === created.token)) await reloadReview(created.token);
++				setNotice({ kind: "success", text: "Propuesta preparada; la tarea no se ha modificado." });
++			} else {
++				if (!selected) return;
++				const owned = await ensureOwned(selected.token);
++				const item = review?.items?.[0];
++				const proposedTitle =
++					item?.fieldDiff?.find((d) => d.field === "title")?.local ?? item?.proposed ?? "";
++				const proposedStatus =
++					item?.fieldDiff?.find((d) => d.field === "status")?.local ?? task.status;
++				const unchanged =
++					title === proposedTitle.trim() && panel.status === proposedStatus;
++				if (unchanged) {
++					const redone = await apiClient.redoTaskChange(owned, actor);
++					setPanel(null);
++					setSelectedToken(redone.token);
++					await refreshAll(redone.token);
++					setNotice({ kind: "success", text: "Propuesta rehecha sobre la revisión vigente; la anterior queda en el historial." });
++				} else {
++					const edit: Record<string, unknown> = { title };
++					if (panel.status !== task.status) edit.status = panel.status;
++					const created = await apiClient.previewTaskChange(actor, [
++						{ taskId: task.id, edit },
++					]);
++					await apiClient.withdrawTaskChange(owned, actor);
++					setPanel(null);
++					setSelectedToken(created.token);
++					setFilter(0);
++					await refreshAll(created.token);
++					setNotice({ kind: "success", text: "Nueva propuesta preparada; la anterior queda retirada en el historial." });
++				}
++			}
++		} catch (error) {
++			setPanelError(errorText(error));
++		} finally {
++			setBusy(null);
++		}
++	}, [actor, apiClient, ensureOwned, panel, refreshAll, reloadList, reloadReview, review, selected, tasksById]);
++
++	const visibleDiffs = useCallback((doc: ChangeReview | null) => {
++		const diffs = doc?.items?.[0]?.fieldDiff ?? [];
++		const shown = diffs.filter((d) => d.local !== d.base || d.remote !== d.base);
++		return shown;
++	}, []);
++
++	const downloadReceipt = useCallback(
++		(payload: Record<string, unknown>, name: string) => {
++			const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json" });
++			const url = URL.createObjectURL(blob);
++			const link = document.createElement("a");
++			link.href = url;
++			link.download = name;
++			link.click();
++			URL.revokeObjectURL(url);
++		},
++		[],
++	);
++
++	const stateLabel = (state: string) => STATE_LABELS[state] ?? state;
++	const numberOf = (token: string | null | undefined) =>
++		token ? numbering.get(token) : undefined;
++
++	const renderDiffSection = (diff: ChangeFieldDiff) => (
++		<div className="studio-reviews-diff" key={diff.field}>
++			<strong className="studio-reviews-diff-title">
++				{FIELD_LABELS[diff.field] ?? diff.field}
++			</strong>
++			<div className="studio-reviews-row">
++				<span className="studio-reviews-row-label">Base</span>
++				<span className="studio-reviews-row-value">{diff.base || "—"}</span>
++			</div>
++			<div className="studio-reviews-row">
++				<span className="studio-reviews-row-label">Actual</span>
++				<span className="studio-reviews-row-value">{diff.remote || "—"}</span>
++			</div>
++			<div className="studio-reviews-row studio-reviews-row-proposed">
++				<span className="studio-reviews-row-label">Propuesta</span>
++				<span className="studio-reviews-row-value">
++					{diff.local || "—"}
++					{diff.status === "conflict" ? " (en conflicto)" : ""}
++				</span>
++			</div>
++		</div>
++	);
++
++	const detailItem = review?.items?.[0] ?? null;
++	const detailTaskId = selected?.items?.[0]?.taskId ?? detailItem?.taskId ?? "";
++	const detailTask = detailTaskId ? tasksById.get(detailTaskId) : undefined;
++	const detailNumber = selected ? numberOf(selected.token) : undefined;
++	const persistedReceipt = detailItem?.receipt ?? null;
++	const shownReceipt = lastReceipt && receiptConfirmed(lastReceipt) ? lastReceipt : persistedReceipt;
++	const diffs = visibleDiffs(review);
++	const supersededByNumber = review?.supersededByToken
++		? numberOf(review.supersededByToken)
++		: selected?.supersededByToken
++			? numberOf(selected.supersededByToken)
++			: undefined;
++
++	return (
++		<div className="studio-board-root studio-reviews-root" data-testid="studio-reviews">
++			<div className="studio-board-workspace studio-reviews-workspace">
++				<div className="studio-reviews-stack">
++					<h1 className="studio-reviews-title">Revisiones</h1>
++					<div className="studio-row studio-wrap studio-reviews-toolbar">
++						<div className="studio-tabs" role="group" aria-label="Vista de propuestas">
++							{["Todas", "Pendientes", "Historial"].map((label, index) => (
++								<button
++									key={label}
++									type="button"
++									className={filter === index ? "studio-on" : undefined}
++									aria-pressed={filter === index}
++									data-testid={`studio-reviews-tab-${index === 0 ? "all" : index === 1 ? "pending" : "history"}`}
++									onClick={() => setFilter(index)}
++								>
++									{label}
++								</button>
++							))}
++						</div>
++						<span className="studio-push" />
++						<button
++							type="button"
++							className="studio-main"
++							data-testid="studio-reviews-new"
++							disabled={!tasks.length}
++							onClick={(event) => {
++								const first = tasks[0];
++								if (!first) return;
++								openPanel(
++									{ mode: "new", taskId: first.id, title: first.title, status: first.status },
++									event.currentTarget,
++								);
++							}}
++						>
++							<PlusIcon />
++							Nueva propuesta
++						</button>
++					</div>
++
++					{notice && (
++						<p
++							role={notice.kind === "success" ? "status" : "alert"}
++							className={notice.kind === "success" ? "studio-reviews-notice-ok" : "studio-reviews-notice-error"}
++							data-testid="studio-reviews-notice"
++						>
++							{notice.text}
++						</p>
++					)}
++					{loadError && (
++						<div className="studio-reviews-error" role="alert" data-testid="studio-reviews-load-error">
++							<p>No se pudieron cargar las propuestas: {loadError}</p>
++							<button type="button" onClick={() => void reloadList()}>Reintentar</button>
++						</div>
++					)}
++
++					{!loading && !filtered.length && !loadError && (
++						<div className="studio-box studio-reviews-empty">No hay propuestas en esta vista.</div>
++					)}
++
++					{filtered.length > 0 && (
++						<div className="studio-reviews-split">
++							<div className="studio-box studio-reviews-list" role="list" aria-label="Propuestas">
++								{filtered.map((proposal) => {
++									const item = proposal.items[0];
++									const task = item ? tasksById.get(item.taskId) : undefined;
++									const proposedTitle =
++										(item as { proposedTitle?: string } | undefined)?.proposedTitle ??
++										task?.title ??
++										item?.taskId ??
++										"";
++									const current = selected?.token === proposal.token;
++									return (
++										<button
++											key={proposal.token}
++											type="button"
++											role="listitem"
++											className={`studio-reviews-list-item${current ? " studio-reviews-list-current" : ""}`}
++											aria-current={current ? "true" : undefined}
++											data-testid="studio-reviews-list-item"
++											data-task-id={item?.taskId ?? ""}
++											data-state={proposal.state}
++											onClick={() => {
++												setSelectedToken(proposal.token);
++												setLastReceipt(null);
++												setNotice(null);
++											}}
++										>
++											<span className="studio-reviews-list-head">
++												<span className="studio-reviews-list-ref">
++													#{numberOf(proposal.token)} · {item ? taskKey(item.taskId) : "—"}
++												</span>
++												<span className={`studio-reviews-state studio-reviews-state-${proposal.state}`}>
++													{stateLabel(proposal.state)}
++												</span>
++											</span>
++											<strong className="studio-reviews-list-title">{proposedTitle}</strong>
++											<span className="studio-reviews-list-meta">
++												{proposal.proposerActor} · r{shortRevision(item?.expectedRevision)}
++											</span>
++										</button>
++									);
++								})}
++							</div>
++
++							<div className="studio-box studio-reviews-detail" data-testid="studio-reviews-detail">
++								{reviewError && (
++									<p className="studio-reviews-notice-error" role="alert" data-testid="studio-reviews-detail-error">
++										No se pudo cargar la propuesta: {reviewError}
++									</p>
++								)}
++								{!review && !reviewError && <p className="studio-reviews-muted">Cargando propuesta…</p>}
++								{review && detailItem && (
++									<>
++										<div className="studio-row studio-wrap studio-reviews-detail-head">
++											<strong>
++												Propuesta #{detailNumber} · {taskKey(detailTaskId)}
++											</strong>
++											<span className="studio-push" />
++											<button
++												type="button"
++												className="studio-flat"
++												data-testid="studio-reviews-open-task"
++												disabled={!detailTask}
++												onClick={() => detailTask && onOpenTask(detailTask)}
++											>
++												<ExternalIcon />
++												Abrir tarea
++											</button>
++										</div>
++										<p className="studio-reviews-meta">
++											{review.proposerActor} · Base r{shortRevision(detailItem.expectedRevision)} · Actual r
++											{shortRevision(detailItem.currentRevision)} · {stateLabel(review.state)}
++											{supersededByNumber ? ` · Sustituye a #${supersededByNumber}` : ""}
++											{review.supersededByToken && numberOf(review.supersededByToken)
++												? ` · Reemplazada por #${numberOf(review.supersededByToken)}`
++												: ""}
++										</p>
++
++										{review.state === "conflict" && (
++											<p className="studio-reviews-conflict" role="alert" data-testid="studio-reviews-conflict">
++												TASK_CHANGED · La revisión ha cambiado
++												{detailItem.preservedCandidate ? " · Candidato conservado visible abajo." : ""}
++												{detailItem.claimChanged ? " · La reserva también cambió." : ""}
++											</p>
++										)}
++										{review.state === "withdrawn" && (
++											<p className="studio-reviews-muted" role="status" data-testid="studio-reviews-withdrawn-note">
++												Propuesta retirada
++												{review.withdrawn ? ` por ${review.withdrawn.byActor}` : ""}. Se conserva legible; no se aplicó.
++											</p>
++										)}
++										{review.state === "superseded" && (
++											<p className="studio-reviews-muted" role="status">
++												Propuesta reemplazada por una versión rehecha; se conserva en el historial.
++											</p>
++										)}
++
++										{diffs.length > 0 ? (
++											diffs.map(renderDiffSection)
++										) : (
++											<p className="studio-reviews-muted">
++												Campos: {(detailItem.changedFields ?? []).join(", ") || "sin cambios"}
++											</p>
++										)}
++										{detailItem.preservedDraft && (
++											<p className="studio-reviews-muted" data-testid="studio-reviews-preserved">
++												Candidato preservado ({detailItem.preservedDraft.reason}):{" "}
++												{detailItem.fieldDiff?.find((d) => d.field === "title")?.local ??
++													detailItem.preservedDraft.proposedContent}
++											</p>
++										)}
++
++										{confirmKind && (
++											<div className="studio-reviews-confirm" role="alertdialog" aria-label="Confirmar decisión" data-testid="studio-reviews-confirm">
++												<p>
++													{confirmKind === "apply"
++														? `¿Aplicar la propuesta #${detailNumber} de ${taskKey(detailTaskId)}?`
++														: `¿Retirar la propuesta #${detailNumber} de ${taskKey(detailTaskId)}? No se aplicará ningún cambio.`}
++												</p>
++												<div className="studio-row studio-wrap">
++													{confirmKind === "apply" ? (
++														<button
++															type="button"
++															className="studio-main"
++															data-testid="studio-reviews-confirm-apply"
++															disabled={busy !== null}
++															autoFocus
++															onClick={() => void handleApply()}
++														>
++															<CheckIcon />
++															Confirmar aplicación
++														</button>
++													) : (
++														<button
++															type="button"
++															data-testid="studio-reviews-confirm-withdraw"
++															disabled={busy !== null}
++															autoFocus
++															onClick={() => void handleWithdraw()}
++														>
++															<XIcon />
++															Confirmar retirada
++														</button>
++													)}
++													<button type="button" data-testid="studio-reviews-confirm-cancel" disabled={busy !== null} onClick={() => setConfirmKind(null)}>
++														Cancelar
++													</button>
++												</div>
++											</div>
++										)}
++
++										{(review.state === "pending" || review.state === "conflict") && !confirmKind && (
++											<div className="studio-row studio-wrap studio-reviews-actions">
++												{review.state === "pending" ? (
++													<button
++														type="button"
++														className="studio-main"
++														data-testid="studio-reviews-apply"
++														disabled={busy !== null}
++														onClick={() => setConfirmKind("apply")}
++													>
++														<CheckIcon />
++														Aplicar propuesta
++													</button>
++												) : (
++													<button
++														type="button"
++														className="studio-main"
++														data-testid="studio-reviews-redo"
++														disabled={busy !== null || !detailTask}
++														onClick={(event) =>
++															detailTask &&
++															openPanel(
++																{
++																	mode: "redo",
++																	taskId: detailTask.id,
++																	title:
++																		detailItem.fieldDiff?.find((d) => d.field === "title")?.local ??
++																		detailTask.title,
++																	status:
++																		detailItem.fieldDiff?.find((d) => d.field === "status")?.local ??
++																		detailTask.status,
++																},
++																event.currentTarget,
++															)
++														}
++													>
++														<RefreshIcon />
++														Volver a preparar
++													</button>
++												)}
++												<button
++													type="button"
++													className="studio-flat"
++													data-testid="studio-reviews-withdraw"
++													disabled={busy !== null}
++													onClick={() => setConfirmKind("withdraw")}
++												>
++													<XIcon />
++													Retirar
++												</button>
++											</div>
++										)}
++
++										{shownReceipt && receiptConfirmed(shownReceipt) && (
++											<div className="studio-reviews-receipt" data-testid="studio-reviews-receipt">
++												<strong>Recibo local</strong>
++												<pre className="studio-reviews-pre">
++													{JSON.stringify(
++														{
++															propuesta: detailNumber,
++															actor: review.binding?.actor ?? review.proposerActor,
++															tarea: taskKey(detailTaskId),
++															resultado: "applied",
++															recibo: shownReceipt.receiptId,
++															operacion: shownReceipt.operationId,
++															revisionEsperada: shownReceipt.expectedRevision,
++															revisionResultante: shownReceipt.resultingRevision,
++															reconciliado: Boolean(shownReceipt.reconciled),
++														},
++														null,
++														2,
++													)}
++												</pre>
++												<div className="studio-row studio-wrap">
++													<button
++														type="button"
++														className="studio-flat"
++														data-testid="studio-reviews-receipt-download"
++														onClick={() =>
++															downloadReceipt(
++																{
++																	propuesta: detailNumber,
++																	actor: review.binding?.actor ?? review.proposerActor,
++																	tarea: taskKey(detailTaskId),
++																	resultado: "applied",
++																	recibo: shownReceipt.receiptId,
++																	operacion: shownReceipt.operationId,
++																	revisionEsperada: shownReceipt.expectedRevision,
++																	revisionResultante: shownReceipt.resultingRevision,
++																	reconciliado: Boolean(shownReceipt.reconciled),
++																},
++																`recibo-${detailNumber ?? detailTaskId}.json`,
++															)
++														}
++													>
++														<DownloadIcon />
++														Descargar recibo
++													</button>
++													<button
++														type="button"
++														className="studio-flat"
++														data-testid="studio-reviews-receipt-open-task"
++														disabled={!detailTask}
++														onClick={() => detailTask && onOpenTask(detailTask)}
++													>
++														<ExternalIcon />
++														Abrir tarea
++													</button>
++												</div>
++											</div>
++										)}
++										{review.state === "applied" && !shownReceipt && (
++											<p className="studio-reviews-muted" role="status">
++												Propuesta aplicada; el recibo se conserva en el historial de operaciones.
++											</p>
++										)}
++									</>
++								)}
++							</div>
++						</div>
++					)}
++
++					{panel && (
++						<div className="studio-reviews-backdrop" data-testid="studio-reviews-panel-backdrop" onClick={closePanel}>
++							<div
++								className="studio-reviews-panel"
++								role="dialog"
++								aria-modal="true"
++								aria-label={panel.mode === "new" ? "Preparar propuesta" : "Volver a preparar propuesta"}
++								data-testid="studio-reviews-panel"
++								onClick={(event) => event.stopPropagation()}
++							>
++								<strong>{panel.mode === "new" ? "Preparar propuesta" : "Volver a preparar"}</strong>
++								{panel.mode === "new" ? (
++									<label className="studio-reviews-field">
++										Tarea
++										<select
++											data-testid="studio-reviews-panel-task"
++											value={panel.taskId}
++											onChange={(event) => {
++												const next = tasksById.get(event.target.value);
++												setPanel({
++													...panel,
++													taskId: event.target.value,
++													title: next?.title ?? panel.title,
++													status: next?.status ?? panel.status,
++												});
++											}}
++										>
++											{tasks.map((task) => (
++												<option key={task.id} value={task.id}>
++													{taskKey(task.id)} · {task.title}
++												</option>
++											))}
++										</select>
++									</label>
++								) : (
++									<p className="studio-reviews-muted">
++										{taskKey(panel.taskId)} · La propuesta anterior permanecerá en el historial.
++									</p>
++								)}
++								<label className="studio-reviews-field">
++									Título
++									<input
++										ref={panelTitleRef}
++										data-testid="studio-reviews-panel-title"
++										value={panel.title}
++										onChange={(event) => setPanel({ ...panel, title: event.target.value })}
++									/>
++								</label>
++								<label className="studio-reviews-field">
++									Estado
++									<select
++										data-testid="studio-reviews-panel-status"
++										value={panel.status}
++										onChange={(event) => setPanel({ ...panel, status: event.target.value })}
++									>
++										{statusOptions.map((status) => (
++											<option key={status} value={status}>{status}</option>
++										))}
++									</select>
++								</label>
++								<p className="studio-reviews-muted">Se guardará para revisión sin modificar la tarea.</p>
++								{panelError && (
++									<p className="studio-reviews-notice-error" role="alert" data-testid="studio-reviews-panel-error">
++										{panelError}
++									</p>
++								)}
++								<div className="studio-row studio-wrap">
++									<button
++										type="button"
++										className="studio-main"
++										data-testid="studio-reviews-panel-submit"
++										disabled={busy !== null}
++										onClick={() => void submitPanel()}
++									>
++										<CheckIcon />
++										Enviar a revisión
++									</button>
++									<button type="button" data-testid="studio-reviews-panel-cancel" disabled={busy !== null} onClick={closePanel}>
++										Cancelar
++									</button>
++								</div>
++							</div>
++						</div>
++					)}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index e35c180..71631f1 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useRef } from "react";
++import React, { useEffect, useRef, type ReactNode } from "react";
+ import type { AcceptanceCriterion, TaskComment, TaskQuestion } from "../../types";
+ import type {
+ 	DossierClaimView,
+@@ -39,6 +39,7 @@ export interface StudioTaskPanelProps {
+ 	metaHint: string;
+ 	showProposal: boolean;
+ 	proposalNotice: string | null;
++	proposalPanel?: ReactNode;
+ 	onProposal: () => void;
+ 	tab: number;
+ 	onTabChange: (tab: number) => void;
+@@ -1156,6 +1157,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 								{props.proposalNotice}
+ 							</p>
+ 						)}
++						{props.proposalPanel}
+ 						<div className="studio-task-tabs" role="group" aria-label="Secciones de tarea">
+ 							{TAB_LABELS.map((label, i) => (
+ 								<button
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 772cfa9..d997d64 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -330,6 +330,13 @@ export default function TaskDetails({
+   const expedienteDecisionIdsRef = useRef<Set<string>>(new Set());
+   const expedienteLoadSeqRef = useRef(0);
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
++  const [proposalPanelOpen, setProposalPanelOpen] = useState(false);
++  const [proposalTitle, setProposalTitle] = useState("");
++  const [proposalDescription, setProposalDescription] = useState("");
++  const [proposalStatus, setProposalStatus] = useState("");
++  const [proposalBusy, setProposalBusy] = useState(false);
++  const [proposalPanelError, setProposalPanelError] = useState<string | null>(null);
++  const [proposalSavedToken, setProposalSavedToken] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+   const [studioModifiedFilesText, setStudioModifiedFilesText] = useState(() => (task?.modifiedFiles || []).join("\n"));
+   const [studioReferencesText, setStudioReferencesText] = useState(() => (task?.references || []).join("\n"));
+@@ -1611,7 +1618,55 @@ export default function TaskDetails({
+       return;
+     }
+     setError(null);
+-    setProposalNotice("Las propuestas se revisan con R9-20: este botón queda reservado en el marco de la ficha.");
++    setProposalNotice(null);
++    setProposalSavedToken(null);
++    setProposalPanelError(null);
++    setProposalTitle(title);
++    setProposalDescription(description);
++    setProposalStatus(status);
++    setProposalPanelOpen(true);
++  };
++
++  const handleSubmitStudioProposal = async () => {
++    if (!task || proposalBusy) return;
++    const nextTitle = proposalTitle.trim();
++    const edit: Record<string, unknown> = {};
++    if (!nextTitle) {
++      setProposalPanelError("Revisa el título, la revisión y los cambios.");
++      return;
++    }
++    if (nextTitle !== title) edit.title = nextTitle;
++    if (proposalDescription !== description) edit.description = proposalDescription;
++    if (proposalStatus !== status) edit.status = proposalStatus;
++    if (!Object.keys(edit).length) {
++      setProposalPanelError("Revisa el título, la revisión y los cambios.");
++      return;
++    }
++    setProposalBusy(true);
++    setProposalPanelError(null);
++    try {
++      const created = await apiClient.previewTaskChange(loadLocalActor(), [
++        { taskId: task.id, edit },
++      ]);
++      setProposalSavedToken(created.token);
++    } catch (error) {
++      setProposalPanelError(
++        error instanceof Error && error.message ? error.message : String(error),
++      );
++    } finally {
++      setProposalBusy(false);
++    }
++  };
++
++  const openReviewsWithProposal = () => {
++    if (!proposalSavedToken) return;
++    const parts = window.location.pathname.split("/").filter(Boolean);
++    const projectsAt = parts.indexOf("projects");
++    const base =
++      projectsAt >= 0 && parts[projectsAt + 1]
++        ? `/${parts.slice(0, projectsAt + 2).join("/")}`
++        : "";
++    navigate(`${base}/review?proposal=${encodeURIComponent(proposalSavedToken)}`);
+   };
+ 
+   const handleStudioRefreshDiscard = () => {
+@@ -2570,6 +2625,87 @@ export default function TaskDetails({
+           metaHint={studioTouchedRef.current && studioDirtyDisplay ? "Sin guardar \u00b7 Ctrl + Intro para guardar" : "Esc conserva la edición en esta pestaña"}
+           showProposal={!isCreateMode && !isReadOnlyRecord && !isOpenDraft}
+           proposalNotice={proposalNotice}
++          proposalPanel={
++            proposalPanelOpen ? (
++              <div className="studio-task-proposal-panel" data-testid="studio-task-proposal-panel">
++                {proposalSavedToken ? (
++                  <>
++                    <p role="status" className="studio-task-proposal-done">
++                      Propuesta preparada sin modificar la tarea. Otro actor puede revisarla y aplicarla o retirarla.
++                    </p>
++                    <div className="studio-task-proposal-actions">
++                      <button
++                        type="button"
++                        className="studio-task-main-btn"
++                        data-testid="studio-task-proposal-open-reviews"
++                        onClick={openReviewsWithProposal}
++                      >
++                        Ver en Revisiones
++                      </button>
++                      <button type="button" onClick={() => setProposalPanelOpen(false)}>
++                        Cerrar
++                      </button>
++                    </div>
++                  </>
++                ) : (
++                  <>
++                    <p className="studio-task-proposal-hint">
++                      Se guardará para revisión sin modificar la tarea.
++                    </p>
++                    <label className="studio-task-proposal-field">
++                      Título propuesto
++                      <input
++                        data-testid="studio-task-proposal-title"
++                        value={proposalTitle}
++                        onChange={(event) => setProposalTitle(event.target.value)}
++                      />
++                    </label>
++                    <label className="studio-task-proposal-field">
++                      Estado propuesto
++                      <select
++                        data-testid="studio-task-proposal-status"
++                        value={proposalStatus}
++                        onChange={(event) => setProposalStatus(event.target.value)}
++                      >
++                        {statusValues.map((value) => (
++                          <option key={value} value={value}>
++                            {value}
++                          </option>
++                        ))}
++                      </select>
++                    </label>
++                    <label className="studio-task-proposal-field">
++                      Descripción propuesta
++                      <textarea
++                        data-testid="studio-task-proposal-description"
++                        value={proposalDescription}
++                        onChange={(event) => setProposalDescription(event.target.value)}
++                      />
++                    </label>
++                    {proposalPanelError && (
++                      <p role="alert" className="studio-task-proposal-error" data-testid="studio-task-proposal-error">
++                        {proposalPanelError}
++                      </p>
++                    )}
++                    <div className="studio-task-proposal-actions">
++                      <button
++                        type="button"
++                        className="studio-task-main-btn"
++                        data-testid="studio-task-proposal-submit"
++                        disabled={proposalBusy}
++                        onClick={() => void handleSubmitStudioProposal()}
++                      >
++                        Enviar a revisión
++                      </button>
++                      <button type="button" disabled={proposalBusy} onClick={() => setProposalPanelOpen(false)}>
++                        Cancelar
++                      </button>
++                    </div>
++                  </>
++                )}
++              </div>
++            ) : undefined
++          }
+           onProposal={handleStudioProposal}
+           tab={studioTab}
+           onTabChange={setStudioTab}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index a802bdd..28bfc3b 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -75,6 +75,108 @@ export interface CatalogCapability {
+ 	cliHelp?: string[];
+ }
+ 
++/** Bandeja entry of `GET /api/tasks/changes` (HDB-328 / R9-20):
++ * one stored proposal with its derived state. `state` is one of
++ * pending, conflict, applied, withdrawn or superseded. */
++export interface ChangeProposalSummary {
++	token: string;
++	state: string;
++	proposerActor: string;
++	createdAtUnix: number;
++	withdrawn?: { byActor: string; atUnix: number } | null;
++	supersededByToken?: string | null;
++	items: Array<{
++		taskId: string;
++		expectedRevision: string;
++		currentRevision?: string | null;
++		proposedRevision?: string | null;
++		changedFields: string[];
++		mutated: boolean;
++		applied: boolean;
++		conflict: boolean;
++		proposedTitle?: string;
++		missing?: boolean;
++	}>;
++}
++
++/** One field of the legible three-version comparison served in the
++ * review read (`fieldDiff`): rendered base, local (proposed) and
++ * remote (current) values plus the relation status. */
++export interface ChangeFieldDiff {
++	field: string;
++	status: string;
++	conflictKind?: string | null;
++	base: string;
++	local: string;
++	remote: string;
++	merged?: string | null;
++}
++
++/** Per-item receipt of `POST /api/tasks/changes/apply`: a
++ * confirmation is only valid with state confirmed, a receipt id
++ * and a resulting revision (HDB-328 never announces success
++ * without all three). */
++export interface ChangeItemReceipt {
++	operationId: string;
++	taskId: string;
++	state: string;
++	code?: string | null;
++	message?: string | null;
++	expectedRevision?: string | null;
++	resultingRevision?: string | null;
++	receiptId?: string | null;
++	reconciled?: boolean;
++}
++
++/** Review read of `GET /api/tasks/changes/{token}/review` (HDB-328). */
++export interface ChangeReview {
++	token: string;
++	state: string;
++	proposerActor: string;
++	presentedActor?: string;
++	viewerIsProposer?: boolean;
++	binding?: { tenant?: string; actor?: string; scope?: string };
++	createdAtUnix: number;
++	withdrawn?: { byActor: string; atUnix: number } | null;
++	supersededByToken?: string | null;
++	items: Array<{
++		taskId: string;
++		expectedRevision: string;
++		currentRevision?: string | null;
++		proposedRevision?: string | null;
++		changedFields: string[];
++		mutated: boolean;
++		applied: boolean;
++		missing?: boolean;
++		original?: string | null;
++		proposed?: string | null;
++		current?: string | null;
++		claimChanged?: boolean;
++		conflict?: unknown | null;
++		preservedCandidate?: boolean;
++		preservedDraft?: {
++			draftId: string;
++			reason: string;
++			preservedAtUnix: number;
++			currentRevision?: string | null;
++			proposedContent: string;
++		} | null;
++		fieldDiff?: ChangeFieldDiff[];
++		mergeOutcome?: string;
++		receipt?: ChangeItemReceipt | null;
++		operationState?: string | null;
++	}>;
++}
++
++/** Apply result of `POST /api/tasks/changes/apply` (HDB-328). */
++export interface ChangeApplyResult {
++	receipt?: {
++		batchId?: string;
++		items?: ChangeItemReceipt[];
++	};
++	conflicts?: unknown[];
++}
++
+ /** Discovery document of `GET /api/capabilities/discover` (HDB-327). */
+ export interface CapabilityDiscovery {
+ 	schemaVersion?: number;
+@@ -1387,6 +1489,78 @@ export class ApiClient {
+ 		return this.fetchJson<ServerCapabilities>(`${API_BASE}/capabilities`);
+ 	}
+ 
++	/** Bandeja list of change proposals (HDB-328 / R9-20). */
++	async fetchChangeProposals(actor: string): Promise<ChangeProposalSummary[]> {
++		if (this.snapshot) return [];
++		const params = new URLSearchParams({ actor });
++		const doc = await this.fetchJson<{ proposals?: ChangeProposalSummary[] }>(
++			`${API_BASE}/tasks/changes?${params.toString()}`,
++		);
++		return doc.proposals ?? [];
++	}
++
++	/** Review read of one proposal (HDB-328): three-version compare. */
++	async fetchChangeReview(token: string, actor: string): Promise<ChangeReview> {
++		const params = new URLSearchParams({ actor });
++		return this.fetchJson<ChangeReview>(
++			`${API_BASE}/tasks/changes/${encodeURIComponent(token)}/review?${params.toString()}`,
++		);
++	}
++
++	/** Creates a proposal preview bound to `actor` (HDB-328). */
++	async previewTaskChange(
++		actor: string,
++		items: Array<{ taskId: string; edit: Record<string, unknown> }>,
++	): Promise<{ token: string }> {
++		return this.fetchJson<{ token: string }>(`${API_BASE}/tasks/changes/preview`, {
++			method: "POST",
++			body: JSON.stringify({ actor, items }),
++		});
++	}
++
++	/** Takes a proposal into review by `actor` (HDB-328, local
++	 * profile): returns the re-bound token the reviewer applies or
++	 * withdraws under the strict binding. */
++	async takeChangeReview(
++		token: string,
++		actor: string,
++	): Promise<{ token: string; transferred: boolean; replacesToken?: string }> {
++		return this.fetchJson(`${API_BASE}/tasks/changes/${encodeURIComponent(token)}/take-review`, {
++			method: "POST",
++			body: JSON.stringify({ actor }),
++		});
++	}
++
++	/** Applies a proposal atomically per item with receipts (HDB-328). */
++	async applyTaskChange(token: string, actor: string): Promise<ChangeApplyResult> {
++		return this.fetchJson<ChangeApplyResult>(`${API_BASE}/tasks/changes/apply`, {
++			method: "POST",
++			body: JSON.stringify({ actor, token }),
++		});
++	}
++
++	/** Withdraws a proposal without applying it (HDB-328). */
++	async withdrawTaskChange(
++		token: string,
++		actor: string,
++	): Promise<{ token: string; state: string }> {
++		return this.fetchJson(`${API_BASE}/tasks/changes/withdraw`, {
++			method: "POST",
++			body: JSON.stringify({ actor, token }),
++		});
++	}
++
++	/** Rebuilds a proposal against the current revision (HDB-328 redo). */
++	async redoTaskChange(
++		token: string,
++		actor: string,
++	): Promise<{ token: string; replacesToken?: string }> {
++		return this.fetchJson(`${API_BASE}/tasks/changes/redo`, {
++			method: "POST",
++			body: JSON.stringify({ actor, token }),
++		});
++	}
++
+ 	async fetchStatuses(): Promise<string[]> {
+ 		if (this.snapshot) return publishedStatuses(this.snapshot.config);
+ 		const response = await this.fetchLive(`${API_BASE}/statuses`);
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index bdd2fd0..d6fc9b4 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -54,7 +54,7 @@ export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
+ 	{ key: 'agents', label: 'Agentes', projectPath: null, declaredTask: 'R9-18' },
+ 	{ key: 'recipes', label: 'Recetas y relevos', projectPath: null, declaredTask: 'R9-21' },
+ 	{ key: 'execution', label: 'Ejecuciones', projectPath: null, declaredTask: 'R9-22' },
+-	{ key: 'review', label: 'Revisiones', projectPath: null, declaredTask: 'R9-20' },
++	{ key: 'review', label: 'Revisiones', projectPath: '/review', declaredTask: null },
+ 	{ key: 'sync', label: 'Sincronización', projectPath: null, declaredTask: 'R9-23' },
+ 	{ key: 'stats', label: 'Estadísticas', projectPath: '/statistics', declaredTask: null },
+ 	{ key: 'archive', label: 'Archivo', projectPath: '/archived', declaredTask: null },
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 0a06efb..93c9827 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -110,6 +110,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-library.css";
+ @import "./studio-docs.css";
+ @import "./studio-adr.css";
++@import "./studio-reviews.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-reviews.css b/src/web/styles/studio-reviews.css
+new file mode 100644
+index 0000000..82015b1
+--- /dev/null
++++ b/src/web/styles/studio-reviews.css
+@@ -0,0 +1,318 @@
++/* Studio reviews bandeja (HDB-328 / R9-20): proposal list beside
++   the compare detail (base / current / proposed rows, the linked
++   receipt and the apply/withdraw decisions). Base metrics, pills,
++   boxes and buttons come from studio-board.css under
++   .studio-board-root. */
++
++.studio-reviews-stack {
++	display: grid;
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-reviews-title {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
++	width: fit-content;
++	color: var(--studio-ink);
++}
++
++.studio-reviews-toolbar {
++	align-items: center;
++}
++
++.studio-reviews-split {
++	display: grid;
++	grid-template-columns: minmax(0, 426px) minmax(0, 1fr);
++	gap: 14px;
++	align-items: start;
++}
++
++.studio-reviews-list {
++	display: grid;
++	gap: 2px;
++	padding: 6px;
++}
++
++.studio-board-root button.studio-reviews-list-item {
++	display: grid;
++	gap: 3px;
++	width: 100%;
++	text-align: left;
++	border: 1px solid transparent;
++	border-radius: 12px;
++	background: transparent;
++	padding: 12px 14px;
++}
++
++.studio-board-root button.studio-reviews-list-item:hover {
++	background: var(--studio-tint);
++}
++
++.studio-board-root button.studio-reviews-list-current {
++	background: #f2f1ff;
++	border-color: var(--studio-accent);
++}
++
++.studio-reviews-list-head {
++	display: flex;
++	align-items: baseline;
++	justify-content: space-between;
++	gap: 12px;
++}
++
++.studio-reviews-list-ref {
++	font-size: 13px;
++	color: var(--studio-muted);
++}
++
++.studio-reviews-state {
++	font-size: 12px;
++	font-weight: 700;
++	color: var(--studio-accent);
++	white-space: nowrap;
++}
++
++.studio-reviews-state-conflict {
++	color: var(--studio-warn);
++}
++
++.studio-reviews-state-applied {
++	color: var(--studio-green);
++}
++
++.studio-reviews-state-withdrawn,
++.studio-reviews-state-superseded {
++	color: var(--studio-muted);
++}
++
++.studio-reviews-list-title {
++	font-size: 15px;
++	font-weight: 700;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	overflow-wrap: anywhere;
++}
++
++.studio-reviews-list-meta {
++	font-size: 13px;
++	color: var(--studio-muted);
++}
++
++.studio-reviews-detail {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++	padding: 20px;
++}
++
++.studio-reviews-detail-head {
++	align-items: center;
++	font-size: 16px;
++}
++
++.studio-reviews-meta {
++	font-size: 14px;
++	color: var(--studio-muted);
++	margin: 0;
++}
++
++.studio-reviews-muted {
++	font-size: 13px;
++	color: var(--studio-muted);
++	margin: 0;
++}
++
++.studio-reviews-conflict {
++	margin: 0;
++	padding: 10px 12px;
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: #7a3b06;
++	font-size: 13px;
++	font-weight: 600;
++}
++
++.studio-reviews-diff {
++	display: grid;
++	gap: 2px;
++	border-top: 1px solid var(--studio-line);
++	padding-top: 12px;
++}
++
++.studio-reviews-diff-title {
++	font-size: 15px;
++	font-weight: 700;
++	color: var(--studio-ink);
++	margin-bottom: 6px;
++}
++
++.studio-reviews-row {
++	display: grid;
++	grid-template-columns: 92px minmax(0, 1fr);
++	gap: 12px;
++	align-items: baseline;
++	padding: 7px 10px;
++	border-radius: 8px;
++}
++
++.studio-reviews-row-label {
++	font-size: 13px;
++	color: var(--studio-muted);
++}
++
++.studio-reviews-row-value {
++	font-size: 14px;
++	line-height: 1.55;
++	color: var(--studio-ink);
++	overflow-wrap: anywhere;
++	white-space: pre-wrap;
++}
++
++.studio-reviews-row-proposed {
++	background: var(--studio-tint);
++}
++
++.studio-reviews-row-proposed .studio-reviews-row-value {
++	color: var(--studio-accent);
++	font-weight: 600;
++}
++
++.studio-reviews-actions {
++	align-items: center;
++}
++
++.studio-reviews-confirm {
++	display: grid;
++	gap: 10px;
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-paper);
++	padding: 14px;
++}
++
++.studio-reviews-confirm p {
++	margin: 0;
++	font-size: 14px;
++	color: var(--studio-ink);
++}
++
++.studio-reviews-receipt {
++	display: grid;
++	gap: 10px;
++	border-top: 1px solid var(--studio-line);
++	padding-top: 12px;
++}
++
++.studio-reviews-pre {
++	margin: 0;
++	padding: 12px;
++	border-radius: 8px;
++	background: #111827;
++	color: #f5f5f5;
++	font-size: 12px;
++	line-height: 1.6;
++	overflow: auto;
++	white-space: pre-wrap;
++	overflow-wrap: anywhere;
++}
++
++.studio-reviews-notice-ok {
++	margin: 0;
++	padding: 10px 12px;
++	border-radius: 8px;
++	background: #e6f4ee;
++	color: #075547;
++	font-size: 13px;
++	font-weight: 600;
++}
++
++.studio-reviews-notice-error {
++	margin: 0;
++	padding: 10px 12px;
++	border-radius: 8px;
++	background: #fdecea;
++	color: #8a1f11;
++	font-size: 13px;
++	font-weight: 600;
++}
++
++.studio-reviews-error {
++	display: grid;
++	gap: 8px;
++	justify-items: start;
++}
++
++.studio-reviews-error p {
++	margin: 0;
++	font-size: 14px;
++	color: #8a1f11;
++}
++
++.studio-reviews-empty {
++	padding: 20px;
++	font-size: 14px;
++	color: var(--studio-muted);
++}
++
++.studio-reviews-backdrop {
++	position: fixed;
++	inset: 0;
++	z-index: 70;
++	background: rgba(23, 34, 57, 0.45);
++	display: flex;
++	align-items: flex-start;
++	justify-content: center;
++	padding: 48px 16px 16px;
++	overflow-y: auto;
++}
++
++.studio-reviews-panel {
++	display: grid;
++	gap: 12px;
++	width: min(520px, 100%);
++	background: var(--studio-paper);
++	border: 1px solid var(--studio-line);
++	border-radius: 14px;
++	padding: 20px;
++	color: var(--studio-ink);
++}
++
++.studio-reviews-field {
++	display: grid;
++	gap: 6px;
++	font-size: 13px;
++	font-weight: 600;
++}
++
++.studio-reviews-field input,
++.studio-reviews-field select {
++	height: 38px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	font: inherit;
++	font-size: 14px;
++	padding: 0 10px;
++	width: 100%;
++}
++
++@media (max-width: 900px) {
++	.studio-reviews-split {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
++
++@media (max-width: 640px) {
++	.studio-reviews-detail {
++		padding: 14px;
++	}
++
++	.studio-reviews-row {
++		grid-template-columns: 76px minmax(0, 1fr);
++		padding: 7px 8px;
++	}
++}
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index b69d7ca..78b908e 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -390,6 +390,81 @@
+ 	color: #58667b;
+ }
+ 
++.studio-task-proposal-panel {
++	display: grid;
++	gap: 10px;
++	margin-top: 10px;
++	padding: 12px;
++	border: 1px solid #dfe3ed;
++	border-radius: 9px;
++	background: #ffffff;
++}
++
++.studio-task-proposal-hint,
++.studio-task-proposal-done {
++	margin: 0;
++	font-size: 13px;
++	line-height: 1.5;
++	color: #58667b;
++}
++
++.studio-task-proposal-field {
++	display: grid;
++	gap: 5px;
++	font-size: 13px;
++	font-weight: 600;
++	color: #172239;
++}
++
++.studio-task-proposal-field input,
++.studio-task-proposal-field select,
++.studio-task-proposal-field textarea {
++	width: 100%;
++	min-width: 0;
++	border: 1px solid #dfe3ed;
++	border-radius: 8px;
++	background: #ffffff;
++	color: #172239;
++	font: inherit;
++	font-size: 14px;
++	font-weight: 400;
++	padding: 8px 10px;
++}
++
++.studio-task-proposal-field textarea {
++	min-height: 72px;
++	resize: vertical;
++}
++
++.studio-task-proposal-error {
++	margin: 0;
++	font-size: 13px;
++	font-weight: 600;
++	color: #8a1f11;
++}
++
++.studio-task-proposal-actions {
++	display: flex;
++	flex-wrap: wrap;
++	gap: 8px;
++	align-items: center;
++}
++
++.studio-task-proposal-actions .studio-task-main-btn {
++	border: 0;
++	border-radius: 8px;
++	background: #5044c9;
++	color: #ffffff;
++	font-weight: 600;
++	padding: 8px 14px;
++	cursor: pointer;
++}
++
++.studio-task-proposal-actions .studio-task-main-btn:disabled {
++	opacity: 0.6;
++	cursor: not-allowed;
++}
++
+ .studio-task-foot {
+ 	margin-inline: 20px;
+ 	position: sticky;
+-- 
+2.56.1
+
