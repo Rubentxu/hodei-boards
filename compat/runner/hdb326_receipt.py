@@ -333,7 +333,7 @@ ADR_EDGE_KEYS = (
 )
 
 SUSTITUIR_EDGE_KEYS = (
-    "panel", "head", "title", "close_btn", "review_title", "transition",
+    "panel", "head", "close_btn", "review_title", "transition",
     "candidate_select", "no_candidate", "note", "confirm_btn",
 )
 
@@ -1185,19 +1185,29 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
             mctx.close()
 
     def journey_clasico() -> dict[str, Any]:
-        page.evaluate("localStorage.setItem('hodei.studioNavigation', 'false')")
-        page.goto(server.address + "/projects/hod/decisions")
-        page.wait_for_selector('section[aria-label="Decision log"]', timeout=30000)
-        page.wait_for_timeout(900)
-        studio_present = page.locator('[data-testid="studio-decisions"]').count() > 0
-        classic_text = page.locator('section[aria-label="Decision log"]').inner_text()
-        page.evaluate("localStorage.setItem('hodei.studioNavigation', 'on')")
-        assert not studio_present, "studio root must not render with the frame off"
-        assert "Conservar Markdown" in classic_text, classic_text[:200]
-        return {
-            "studio_root_absent_with_frame_off": studio_present is False,
-            "classic_log_shows_seed_decision": "Conservar Markdown" in classic_text,
-        }
+        # Own context without the init script: that script re-seeds
+        # the frame preference on every navigation, so the classic
+        # control must toggle after load and reload in a clean context.
+        cctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US",
+                                   timezone_id="Europe/Madrid", color_scheme="light")
+        cpage = cctx.new_page()
+        try:
+            cpage.goto(server.address + "/projects/hod/decisions")
+            cpage.wait_for_selector('[data-testid="studio-decisions"]', timeout=30000)
+            cpage.evaluate("localStorage.setItem('hodei.studioNavigation', 'false')")
+            cpage.reload()
+            cpage.wait_for_selector('section[aria-label="Decision log"]', timeout=30000)
+            cpage.wait_for_timeout(900)
+            studio_present = cpage.locator('[data-testid="studio-decisions"]').count() > 0
+            classic_text = cpage.locator('section[aria-label="Decision log"]').inner_text()
+            assert not studio_present, "studio root must not render with the frame off"
+            assert "Conservar Markdown" in classic_text, classic_text[:200]
+            return {
+                "studio_root_absent_with_frame_off": studio_present is False,
+                "classic_log_shows_seed_decision": "Conservar Markdown" in classic_text,
+            }
+        finally:
+            cctx.close()
 
     goto_decision(hod_dec1)
     record("indice_y_lectura", journey_indice)
@@ -1337,6 +1347,7 @@ EXCEPTIONS = [
     "Cuerpo por secciones (dato del modelo): el lector pinta las secciones servidas (Contexto, Decisión, Consecuencias y Alternativas si existe) con los mismos textos de la semilla del prototipo; el prototipo pinta su markdown libre con esos mismos encabezados. Sin seccion Alternativas en la semilla, esa fila no aparece en ninguna de las dos superficies.",
     "Residuo de rasterizacion y exceso sobre el 1 % (medido por slices): bordes (<=4 px escritorio, <=6 px movil), colores planos y geometria se exigen en las claves de borde declaradas; el exceso numerico, si lo hay, queda descompuesto por elemento en element_slices (grupos + resto reconciliado) con esta lista como acotacion causal. El suelo del rasterizador del kit se mide sin candidato en visual.same_rasterizer_kit_vs_local.",
     "Editor de decisiones (superficie de recorrido, fuera de las regiones visuales entregadas): el panel edita titulo y las cuatro secciones del modelo Rust; el prototipo edita markdown libre con split y enlazado de tareas/documentos. Se conserva la nota del prototipo (un cambio de contenido reabre propuesta, ahora por el motor Rust) y el contraste por relectura antes de dar por guardado.",
+    "Titulo del panel de revision (dato de la semilla, fuera de SUSTITUIR_EDGE_KEYS): el codigo servido es HOD-ADR-1 frente al HOD-ADR-4 embebido del prototipo; el glifo 1 es mas estrecho que el 4 y el ancho del titulo difiere en 5 px medidos (dw=5, resto de bordes 0). Se mide en el slice titulo_panel; no es un defecto de presentacion.",
     "Procedencia sin historial (dato del modelo): el prototipo guarda review[] con actor y nota por revision; Rust persiste solo resolutionReason (ultimo) y la cadena supersededBy. La pagina recorre origen registrado, sustituciones directas en ambos sentidos (el inverso se deriva del corpus visible) y muestra la razon vigente; no hay diario por actor que pintar.",
     "Perfil hosted sin permiso (alcance exacto): el arnes de navegador es local; la negativa gated se ejerce por la puerta por registro del contrato existente (PUT /api/decisions/{id} responde 404 uniforme sin escribir para un principal sin permiso de escritura, verificado por focales Rust persistidos en compat/evidence/hdb-326/ y por el codigo de la puerta en local_api.rs) y por los negativos de API locales de este recibo (ciclo, auto-sustitucion y sustituta desconocida). No se afirma recorrido de navegador hosted.",
 ]
