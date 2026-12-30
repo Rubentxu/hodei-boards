@@ -37,9 +37,12 @@ Declaradas antes de empezar, porque condicionan cada paso:
   con variables (`<registry>`), nunca con secretos versionados.
 - **La red la restringe la política, el CNI decide si la aplica**:
   el chart renderiza una `NetworkPolicy` que denega entrada y
-  salida. kindnetd (el CNI de kind) **no** aplica NetworkPolicy:
-  en kind la política queda verificada estructuralmente y su
-  aplicación es `NOT_RUN`. En un clúster real exige un CNI que la
+  salida. Que el CNI la aplique se prueba con **tráfico real**
+  (sonda contra un listener seleccionado por la política), no por
+  el nombre del CNI: sin esa evidencia la aplicación es `NOT_RUN`
+  aunque la política sea estructuralmente correcta. En el
+  ejercicio HDB-337 (kind v0.33.0) la sonda fue denegada en los 30
+  intentos. En un clúster real exige un CNI que la
   aplique (Cilium, Calico, …) y **evidencia de tráfico real
   denegado** contra ese clúster: desde HDB-337 el gate nunca da
   PASS por el nombre del CNI o de su DaemonSet; sin sonda de
@@ -562,10 +565,13 @@ Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
   usuario a un rol privilegiado (`cluster-admin`, comodín o
   lectura de Secretos) deniega igual que a la ServiceAccount de la
   app (`system:masters` → `cluster-admin` incluido). Un binding a
-  un rol estrecho no deniega. Única excepción: el binding bootstrap
-  de kubeadm llamado `cluster-admin` (Group `system:masters`) en el
-  snapshot vivo, propiedad de la plataforma y presente en todo
-  clúster; su nombre no puede reutilizarlo otro binding.
+  un rol estrecho no deniega. Excepción acotada: los bindings
+  **bootstrap de plataforma por nombre exacto** en el snapshot vivo
+  (`cluster-admin`, `kubeadm:*`, `system:kube-controller-manager`,
+  …; conjunto `PLATFORM_BOOTSTRAP_BINDINGS` en el gate), presentes
+  en todo clúster kubeadm y con nombre irreutilizable por otro
+  binding. Sus subjects no se re-auditan (confianza por nombre
+  exacto, declarada); cualquier otro nombre deniega.
 - **`envFrom.secretRef`, `hostNetwork`/`hostPID`/`hostIPC` e
   `initContainers`/`ephemeralContainers` privilegiados deniegan**
   (también en el Deployment vivo para los flags de host).
@@ -581,9 +587,12 @@ Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
   solo pasa con evidencia de **tráfico real denegado** ejecutada
   contra el clúster (`--networkpolicy-enforcement-evidence` con
   `{"result": "denied"}`, o el campo equivalente del snapshot);
-  en cualquier otro caso es `NOT_RUN` y `--strict` deniega. En
-  kind con kindnetd la sonda de tráfico es **permitida**, así que
-  el resultado honesto es `NOT_RUN` (ver
+  en cualquier otro caso es `NOT_RUN` y `--strict` deniega. La
+  sonda ejercitada en vivo (HDB-337: 30 intentos desde un pod
+  fuera del selector contra un listener seleccionado por la
+  política) fue **denegada** en ese clúster kind, y con esa
+  evidencia el gate dio PASS de enforcement; sin pasar la
+  evidencia, el mismo gate deja el chequeo en `NOT_RUN` (ver
   [`compat/evidence/hdb-337/`](../../compat/evidence/hdb-337/)).
 
 Huecos restantes (declarados, no escondidos; lo que el gate **no**

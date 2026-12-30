@@ -92,6 +92,31 @@ REPO_RE = re.compile(r"^[a-z0-9][a-z0-9.-]*(:[0-9]+)?/[a-z0-9][a-z0-9._/-]*$")
 TOKEN_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
 NODEPORT_ALLOW_ANNOTATION = "hodei-boards/promotion-allow-nodeport"
 NODEPORT_REASON_ANNOTATION = "hodei-boards/promotion-allow-nodeport-reason"
+# Exact names of kubeadm/platform bootstrap bindings present in
+# every cluster (observed in fresh kind/kubeadm clusters). Live
+# Group/User findings for these names are platform-owned, not
+# promotion artifacts; names are unique so they cannot be reused
+# to smuggle a privileged binding past the gate.
+PLATFORM_BOOTSTRAP_BINDINGS = {
+    "cluster-admin",
+    "kubeadm:apiserver-kubelet-client",
+    "kubeadm:cluster-admins",
+    "kubeadm:get-nodes",
+    "kubeadm:kubelet-bootstrap",
+    "kubeadm:node-autoapprove-bootstrap",
+    "kubeadm:node-autoapprove-certificate-rotation",
+    "kubeadm:node-proxier",
+    "system:basic-user",
+    "system:cluster-trust-bundle-discovery",
+    "system:discovery",
+    "system:kube-controller-manager",
+    "system:kube-scheduler",
+    "system:monitoring",
+    "system:node-proxier",
+    "system:public-info-viewer",
+    "system:service-account-issuer-discovery",
+    "system:volume-scheduler",
+}
 
 
 class InputError(Exception):
@@ -490,14 +515,16 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
         why = privileged_reason(binding)
         # Group/User subjects bound to a privileged role deny exactly
         # like the app ServiceAccount (HDB-337 #2). Narrow roles pass.
-        # Exception: the kubeadm bootstrap ClusterRoleBinding named
-        # "cluster-admin" (Group system:masters) is platform-owned
-        # and present in every cluster; it is not a promotion
-        # artifact and its name cannot be reused by another binding.
-        # The exclusion applies only to live snapshot bindings.
-        is_bootstrap = (not _is_rendered and bname == "cluster-admin"
-                        and any(s.get("name") == "system:masters"
-                                for s in group_subjects))
+        # Exception: kubeadm/platform bootstrap bindings are
+        # platform-owned and present in every cluster (e.g. the
+        # "cluster-admin" binding for Group system:masters, or
+        # "system:kube-controller-manager" for its User); they are
+        # not promotion artifacts and their exact names cannot be
+        # reused by another binding. The exclusion applies only to
+        # live snapshot bindings in this exact set. A privileged
+        # Group/User binding under any other name still denies.
+        is_bootstrap = (not _is_rendered
+                        and bname in PLATFORM_BOOTSTRAP_BINDINGS)
         if why and group_subjects and not is_bootstrap:
             gname = group_subjects[0].get("name")
             broad_code = "broad-credentials-group-binding"
@@ -507,7 +534,7 @@ def evaluate(rendered, snapshot, csi_evidence, opts):
                 f"({why}); a group binding is as broad as a "
                 "ServiceAccount binding")
             break
-        if why and user_subjects:
+        if why and user_subjects and not is_bootstrap:
             uname = user_subjects[0].get("name")
             broad_code = "broad-credentials-user-binding"
             broad_detail = (
