@@ -20,12 +20,12 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "6c56db44c9462f257532dcdc0fcf46759649d63f199c90c5fda3e7a1c74b5a89",
-    "size_bytes": 38223704,
-    "version_line": "hodei-boards 0.1.0 (revision 9821e7f63d0a, profile release)",
-    "build_once_receipt_sha256": "c766623b0e29e78e67a55a5f83ee8bf4a6085f2314e53771ebf0ac151913d888",
-    "build_once_source_sha": "52f68ea78261b0b642d4258a0098cdc10f522a4a",
-    "build_once_artifact_matches": false
+    "sha256": "3ef486b78fa5bfef51e94e4c30d6ed0dfb82c4ad54afeceff6affc30c1e407b2",
+    "size_bytes": 38218584,
+    "version_line": "hodei-boards 0.1.0 (revision 42e735ffee04, profile release)",
+    "build_once_receipt_sha256": "025e951eca8f229c600bcb57108c9da82ba5d2908fdc6b721cdb905d6cc8b938",
+    "build_once_source_sha": "42e735ffee045e865dc5e22f308afe7a608fae34",
+    "build_once_artifact_matches": true
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
@@ -425,7 +425,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run6/runs/run1/stats-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run1/stats-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.968,
         "pixels_over": 10509,
@@ -1119,7 +1119,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run6/runs/run1/stats-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run1/stats-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.575,
         "pixels_over": 4328,
@@ -1806,7 +1806,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run6/runs/run1/stats-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run1/stats-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.252,
         "pixels_over": 831,
@@ -2480,7 +2480,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/stats-1440.png",
-        "candidate": "/tmp/hdb325-run6/runs/run2/stats-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run2/stats-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.968,
         "pixels_over": 10509,
@@ -3174,7 +3174,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/stats-1280.png",
-        "candidate": "/tmp/hdb325-run6/runs/run2/stats-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run2/stats-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.575,
         "pixels_over": 4328,
@@ -3861,7 +3861,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/stats-390.png",
-        "candidate": "/tmp/hdb325-run6/runs/run2/stats-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb325-2olkzduj/runs/run2/stats-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.252,
         "pixels_over": 831,
@@ -5790,7 +5790,11 @@
           "HOD-103",
           "HOD-104.1"
         ],
-        "counts_after_back": []
+        "counts_after_back": [
+          "4",
+          "3",
+          "3"
+        ]
       }
     },
     "cero_datos_sin_dividir_por_cero": {
@@ -6135,7 +6139,7 @@
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
-      "workdir_removed": false,
+      "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
       "repo_status_before_excluding_evidence": "",
@@ -6147,5 +6151,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "be018da9ae2af274140615bda2c615b749f95d2225633436137df1f54c5e0471"
+  "receipt_sha256": "071964a5048f501905297aec9b9e9cb2f1a699412f79d68f3ca78168846547c4"
 }
