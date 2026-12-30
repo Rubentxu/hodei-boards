@@ -1,4 +1,4 @@
-From 243593c205068747974bdfc26778353642629cd1 Mon Sep 17 00:00:00 2001
+From ef901a99c95b748112d0f7f5048b6d3815a0b59b Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
 Date: Wed, 30 Dec 2026 03:19:54 +0100
 Subject: [PATCH] feat(web): ajustes studio con copia, diagnostico y avisos
@@ -7,10 +7,10 @@ Subject: [PATCH] feat(web): ajustes studio con copia, diagnostico y avisos
 ---
  src/web/components/Settings.tsx        |  38 +-
  src/web/components/StudioPortfolio.tsx |   2 +-
- src/web/components/StudioSettings.tsx  | 675 +++++++++++++++++++++++++
+ src/web/components/StudioSettings.tsx  | 671 +++++++++++++++++++++++++
  src/web/styles/source.css              |   1 +
- src/web/styles/studio-settings.css     | 165 ++++++
- 5 files changed, 876 insertions(+), 5 deletions(-)
+ src/web/styles/studio-settings.css     | 183 +++++++
+ 5 files changed, 890 insertions(+), 5 deletions(-)
  create mode 100644 src/web/components/StudioSettings.tsx
  create mode 100644 src/web/styles/studio-settings.css
 
@@ -100,10 +100,10 @@ index 73ee995..a7ce270 100644
  	const [path, setPath] = useState("");
 diff --git a/src/web/components/StudioSettings.tsx b/src/web/components/StudioSettings.tsx
 new file mode 100644
-index 0000000..a2edc2f
+index 0000000..b872fd5
 --- /dev/null
 +++ b/src/web/components/StudioSettings.tsx
-@@ -0,0 +1,675 @@
+@@ -0,0 +1,671 @@
 +import { useCallback, useEffect, useState, type ReactNode } from "react";
 +import type { BacklogConfig } from "../../types";
 +import { useBrowserAccess } from "../contexts/BrowserAccessContext";
@@ -540,12 +540,8 @@ index 0000000..a2edc2f
 +					</section>
 +
 +					<section className="studio-settings-box" aria-label="Copia y recuperación">
-+						<h2>Copia y recuperación de preferencias</h2>
-+						<p>
-+							Las preferencias se guardan solo en este navegador. Exportar descarga únicamente esas
-+							preferencias; recuperarlas tampoco toca los proyectos ni sustituye la copia de seguridad
-+							del servidor.
-+						</p>
++						<h2>Copia y recuperación</h2>
++						<p>Las preferencias se guardan solo en este navegador: exportarlas o recuperarlas no toca proyectos ni sustituye la copia de seguridad del servidor.</p>
 +						{notice && (
 +							<p role="status" data-testid="studio-settings-status" className="studio-settings-status">
 +								{notice}
@@ -625,7 +621,7 @@ index 0000000..a2edc2f
 +			<Modal
 +				isOpen={diagnoseOpen}
 +				onClose={() => setDiagnoseOpen(false)}
-+				title="Diagnóstico de claves"
++				title="Diagnóstico local"
 +				testId="studio-settings-diagnose-dialog"
 +				placement="side"
 +				closeLabel="Cerrar"
@@ -793,10 +789,10 @@ index 1a62752..53f98bf 100644
  
 diff --git a/src/web/styles/studio-settings.css b/src/web/styles/studio-settings.css
 new file mode 100644
-index 0000000..3f0e179
+index 0000000..ade18b4
 --- /dev/null
 +++ b/src/web/styles/studio-settings.css
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,183 @@
 +/* Studio settings (HDB-315 / R9-25): grouped settings boxes, the
 +   preferences copy group and the key-diagnostic panel. Metrics follow
 +   the prototype (`#workspace` padding, `.box` padding from `--gap`,
@@ -819,11 +815,12 @@ index 0000000..3f0e179
 +}
 +
 +.studio-settings-title {
++	display: inline-block;
 +	font-size: 26px;
 +	font-weight: 700;
-+	letter-spacing: -0.5px;
-+	line-height: 1.2;
-+	margin: 0 0 16px;
++	letter-spacing: -0.025em;
++	line-height: 1.48;
++	margin: 0 0 20px;
 +}
 +
 +.studio-settings-stack {
@@ -846,13 +843,13 @@ index 0000000..3f0e179
 +.studio-settings-box > h2 {
 +	font-size: 19px;
 +	font-weight: 700;
-+	letter-spacing: -0.4px;
++	letter-spacing: -0.025em;
 +	line-height: 1.48;
 +	margin: 0;
 +}
 +
 +.studio-settings-box > p {
-+	margin: 0;
++	margin: 6px 0 12px;
 +	font-size: 14px;
 +}
 +
@@ -893,7 +890,7 @@ index 0000000..3f0e179
 +.studio-settings-legacy-title {
 +	font-size: 19px;
 +	font-weight: 700;
-+	letter-spacing: -0.4px;
++	letter-spacing: -0.025em;
 +	margin: 0;
 +}
 +
@@ -936,6 +933,22 @@ index 0000000..3f0e179
 +	--studio-gap: 10px;
 +}
 +
++.studio-settings-root[data-density="compact"] .studio-settings-workspace {
++	padding-top: 12px;
++}
++
++.studio-settings-root[data-density="compact"] .studio-settings-title {
++	margin-bottom: 10px;
++}
++
++[data-testid="studio-settings-diagnose-dialog"] .studio-settings-panel-body > p:first-child {
++	margin-top: 6px;
++}
++
++[data-testid="studio-settings-diagnose-dialog"] .studio-settings-panel-body > p:last-of-type {
++	margin-top: -6px;
++}
++
 +.dark .studio-settings-root {
 +	--studio-bg: #101624;
 +	--studio-paper: #1c2537;
@@ -960,6 +973,7 @@ index 0000000..3f0e179
 +
 +	.studio-settings-title {
 +		font-size: 22px;
++		margin-bottom: 12px;
 +	}
 +}
 -- 
