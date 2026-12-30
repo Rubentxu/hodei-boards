@@ -18,8 +18,9 @@ use super::task_read::{
     TaskDetailRead, TaskListRead, TaskListRequest,
 };
 use super::{
-    attach_task_readiness, collect_delimited_query, json_response, query_all, query_first,
-    query_pairs, task_detail_json, task_json_with, task_json_with_override, TaskJsonOptions,
+    attach_task_claim, attach_task_readiness, collect_delimited_query, json_response, query_all,
+    query_first, query_pairs, task_detail_json, task_json_with, task_json_with_override,
+    TaskJsonOptions,
 };
 
 /// Decodes the `GET /api/tasks` query string preserving repeated
@@ -88,6 +89,9 @@ fn render_task_list(state: &super::LocalApiState, read: TaskListRead) -> Respons
                 read.metadata.get(&task.id).map(String::as_str),
             );
             attach_task_readiness(&mut value, task, &read.corpus, &read.config);
+            if let Some(summary) = read.claims.get(&task.id) {
+                attach_task_claim(&mut value, summary);
+            }
             state.hosted_scrub_task_value(
                 &mut value,
                 &read.corpus,

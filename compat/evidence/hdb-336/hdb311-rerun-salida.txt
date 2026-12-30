@@ -1,0 +1,9 @@
+HDB311 visual board 1440x900: REQUIERE_REVISION pct=0.824 edge_max=0.0 flat_max=0
+HDB311 visual lista 1440x900: REQUIERE_REVISION pct=0.506 edge_max=0.0 flat_max=0
+HDB311 visual board 1280x720: DIFERENCIA pct=1.075 edge_max=0.0 flat_max=0
+HDB311 visual lista 1280x720: REQUIERE_REVISION pct=0.651 edge_max=0.0 flat_max=0
+HDB311 visual board 390x844: REQUIERE_REVISION pct=0.482 edge_max=0.0 flat_max=0
+HDB311 visual lista 390x844: REQUIERE_REVISION pct=0.561 edge_max=0.0 flat_max=0
+HDB311 product verdict: FAIL (collection diverges from Studio or a journey failed; see visual cases, journeys and exceptions (board-1280 excess decomposed in element_slices: configured lane-head names, absent cross-project dependency pills, absent Revision pill as absent proposals data with R9-20 scope, and the unwired claim lock tracked as HDB-336))
+HDB311 harness integrity: PASS failures=[]
+HDB311 receipt: compat/evidence/hdb-336/hdb311-rerun/receipt.json sha256=00cb30fd182789c86e983aa1fdb67ad78946d6884c821379f18e45bce49c7bd2

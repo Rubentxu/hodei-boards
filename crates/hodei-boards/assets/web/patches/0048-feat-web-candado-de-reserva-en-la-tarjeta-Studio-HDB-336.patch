@@ -1,0 +1,80 @@
+From 5d3ff46b47949befa30c85f16efda8b3541c2d26 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 04:04:09 +0100
+Subject: [PATCH] feat(web): candado de reserva en la tarjeta Studio (HDB-336)
+
+---
+ src/types/index.ts              | 10 ++++++++++
+ src/web/components/TaskCard.tsx | 21 +++++++++++++++++++++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 1e7897c..06f9338 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -105,6 +105,16 @@ export interface Task {
+ 	source?: "local" | "remote" | "archived" | "local-branch";
+ 	/** Optional per-task callback command to run on status change (overrides global config) */
+ 	onStatusChange?: string;
++	/**
++	 * Claim dimension as `GET /api/tasks` reports it (HDB-336), with the same
++	 * names and null semantics as the eligibility report: an absent record
++	 * reads `free` with null holder, generation and lease. Absent on
++	 * payloads from servers that predate the list claim wiring.
++	 */
++	claimState?: string;
++	claimHolderSubject?: string | null;
++	claimGeneration?: number | null;
++	leaseExpiresAtUnix?: number | null;
+ }
+ 
+ export interface MilestoneBucket {
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 7fc0cc1..07ac93d 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -75,6 +75,17 @@ const BookOpenIcon = () => (
+   </svg>
+ );
+ 
++// Reservation lock (HDB-336), the prototype's lucide lock-keyhole glyph: the
++// bare svg takes the tend row's shared 17px sizing, so painting it inside
++// the existing row never changes the tile height.
++const LockKeyholeIcon = ({ label }: { label: string }) => (
++  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label} title={label} data-testid="studio-claim-lock" focusable="false">
++    <circle cx="12" cy="16" r="1" />
++    <rect x="3" y="10" width="18" height="12" rx="2" />
++    <path d="M7 10V7a5 5 0 0 1 10 0v3" />
++  </svg>
++);
++
+ // Dragging a selected card moves the whole selection, so the drag image has to show it. Stacking
+ // empty cards (up to two) behind a copy of the dragged one, plus the count of every task that will
+ // move, keeps the board's own card styling.
+@@ -435,6 +446,15 @@ const TaskCard: React.FC<TaskCardProps> = ({
+         {task.title}
+       </TaskLink>
+     );
++    // A claim is vigente exactly when eligibility reports it live
++    // (held-by-you / held-by-other with a generation): free, expired,
++    // released, quarantined and unknown reservations paint no lock.
++    const claimVigente =
++      (task.claimState === 'held-by-you' || task.claimState === 'held-by-other') &&
++      task.claimGeneration != null;
++    const claimLabel = task.claimHolderSubject
++      ? `Reservada por ${task.claimHolderSubject} (generación ${task.claimGeneration})`
++      : `Tarea reservada (generación ${task.claimGeneration})`;
+     const tendRow = (
+       <div className="studio-board-tend">
+         <ListChecksIcon />
+@@ -442,6 +462,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+           {acCounts.checked}/{acCounts.total}
+         </span>
+         {(task.documentation?.length ?? 0) > 0 && <BookOpenIcon />}
++        {claimVigente && <LockKeyholeIcon label={claimLabel} />}
+         <span className="studio-push">{assigneeName}</span>
+         <span className={`studio-av${avatarIndex > 0 ? ` studio-av-${avatarIndex}` : ''}`} title={assigneeName || undefined}>
+           {(assigneeName || '—').slice(0, 2).toUpperCase()}
+-- 
+2.56.1
+

@@ -9257,8 +9257,11 @@ async fn search(
     // oracle byte for byte; serde_json would print small values in exponent form.
     const SCORE_PLACEHOLDER: &str = "\"score\":\"__hdb16_raw_score__\"";
     // Readiness resolves against the visible active plus archived
-    // corpus, like the detail read; without the flag the search
-    // payload stays byte-identical to the oracle surface.
+    // corpus, like the detail read; without the flag no readiness
+    // fields are attached. The claim dimension (HDB-336) is always
+    // attached below, so search task values are no longer identical
+    // to the oracle surface: they carry the same additive claim
+    // fields as the list read.
     let readiness_corpus = if include_readiness {
         let archived =
             state.hosted_visible_tasks(&context, load_archived_tasks(&project).unwrap_or_default());
@@ -9268,6 +9271,11 @@ async fn search(
     } else {
         Vec::new()
     };
+    // Claim dimension (HDB-336): the web board and list tiles read
+    // their tasks from this search payload, so their task values
+    // carry the same claim fields as the list read, from the same
+    // eligibility source. One summary per visible active task.
+    let claim_summaries = task_read::list_claim_summaries(&state, &project, &tasks, &tasks);
     let mut body = Vec::with_capacity(results.len());
     for result in &results {
         let marker = match result.score {
@@ -9284,6 +9292,9 @@ async fn search(
                         &readiness_corpus,
                         &project.config,
                     );
+                }
+                if let Some(summary) = claim_summaries.get(&task.id) {
+                    attach_task_claim(&mut task_value, summary);
                 }
                 let prefix = project
                     .config
@@ -13985,6 +13996,41 @@ fn readiness_value(readiness: &task::TaskReadiness) -> Value {
 /// same verdict the detail nests under `readiness`, computed over
 /// the corpus the caller passes. Callers scrub the value afterwards
 /// in the gated profile, exactly like the detail read.
+/// Adds the claim dimension to one serialized task value (HDB-336),
+/// under the same field names and null semantics as
+/// `GET /api/tasks/{id}/eligibility`: `claimState` plus null-or-value
+/// `claimHolderSubject`, `claimGeneration` and `leaseExpiresAtUnix`.
+/// Additive only; consumers that ignore unknown keys are unaffected.
+/// Shared by the list read (`routes_tasks`) and the search read,
+/// whose task values feed the web board and list tiles.
+fn attach_task_claim(value: &mut Value, summary: &task_read::TaskClaimSummary) {
+    if let Value::Object(map) = value {
+        map.insert(
+            "claimState".to_string(),
+            json!(summary.claim_state),
+        );
+        map.insert(
+            "claimHolderSubject".to_string(),
+            match &summary.holder_subject {
+                Some(holder) => json!(holder),
+                None => Value::Null,
+            },
+        );
+        map.insert(
+            "claimGeneration".to_string(),
+            summary
+                .generation
+                .map_or(Value::Null, |generation| json!(generation)),
+        );
+        map.insert(
+            "leaseExpiresAtUnix".to_string(),
+            summary
+                .lease_expires_at_unix
+                .map_or(Value::Null, |lease| json!(lease)),
+        );
+    }
+}
+
 fn attach_task_readiness(
     value: &mut Value,
     task: &Task,

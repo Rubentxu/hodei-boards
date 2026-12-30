@@ -1,0 +1,112 @@
+{
+  "caso": "board 1440x900, zona HOD-104 (rect prototipo)",
+  "rect": {
+    "x": 652,
+    "y": 284,
+    "w": 371,
+    "h": 158
+  },
+  "tend_band": {
+    "y0": 394,
+    "y1": 442,
+    "height_px": 48
+  },
+  "umbral_max_rgb": 32,
+  "zona": {
+    "old_vs_proto": 967,
+    "new_vs_proto": 1000,
+    "old_vs_new": 112
+  },
+  "banda_tend": {
+    "old_vs_proto": 609,
+    "new_vs_proto": 642,
+    "old_vs_new": 112
+  },
+  "desglose_candado": {
+    "pixeles_old_vs_new_zona": 112,
+    "resueltos_por_el_candado": 33,
+    "anadidos_sobre_prototipo": 66,
+    "delta_new_vs_proto_menos_old_vs_proto": 33
+  },
+  "clusters_oscuro_banda_tend": {
+    "prototipo": [
+      [
+        671,
+        683
+      ],
+      [
+        695,
+        708
+      ],
+      [
+        719,
+        733
+      ],
+      [
+        745,
+        757
+      ],
+      [
+        950,
+        969
+      ],
+      [
+        984,
+        998
+      ]
+    ],
+    "candidato_nuevo": [
+      [
+        671,
+        683
+      ],
+      [
+        695,
+        708
+      ],
+      [
+        719,
+        733
+      ],
+      [
+        745,
+        757
+      ],
+      [
+        950,
+        969
+      ],
+      [
+        984,
+        998
+      ]
+    ],
+    "candidato_antiguo": [
+      [
+        671,
+        683
+      ],
+      [
+        695,
+        708
+      ],
+      [
+        719,
+        733
+      ],
+      [
+        950,
+        969
+      ],
+      [
+        984,
+        998
+      ]
+    ]
+  },
+  "fuentes": {
+    "proto": "/tmp/hdb336-kit.hhpKnS/referencia/pantallas/board-1440.png",
+    "old": "compat/evidence/hdb-311/board-1440.png",
+    "new": "compat/evidence/hdb-336/hdb311-rerun/board-1440.png"
+  }
+}
