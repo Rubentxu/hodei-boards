@@ -2061,6 +2061,19 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
         .route("/api/work/library", get(get_work_library))
+        .route("/api/sync/lanes", get(get_sync_lanes))
+        .route(
+            "/api/sync/worktree/start",
+            post(post_sync_worktree_start),
+        )
+        .route(
+            "/api/sync/worktree/cleanup",
+            post(post_sync_worktree_cleanup),
+        )
+        .route(
+            "/api/sync/worktree/inspect",
+            get(get_sync_worktree_inspect),
+        )
         .route(
             "/api/work/tasks/{id}/references",
             get(get_work_task_references),
@@ -3216,6 +3229,205 @@ async fn get_status(State(state): State<LocalApiState>) -> Response {
                 .to_string(),
         }),
     )
+}
+
+/// Bounded read-only Git query inside the served checkout (HDB-316):
+/// the lane facts the Studio sync surface shows. No network, no writes;
+/// any failure reads as absent, never as confirmed.
+fn sync_git_text(root: &std::path::Path, args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+/// Reports the Git lane of the served checkout for the Studio sync
+/// surface (HDB-316 / R9-23): branch, HEAD revision, dirtiness scoped
+/// to the project root and upstream divergence when one is configured.
+/// The Boards lane is derived by the client from local draft state and
+/// server readback (see `sync_presentation`); this route only speaks
+/// for Git and never claims a publication.
+async fn get_sync_lanes(State(state): State<LocalApiState>) -> Response {
+    let project = state.project.read().expect("project lock");
+    let root = project.root.clone();
+    let project_name = project.config.project_name.clone();
+    drop(project);
+    let is_git_repo = sync_git_text(&root, &["rev-parse", "--git-dir"]).is_some();
+    let branch = hodei_boards_backlog::workspace::current_git_branch(&root);
+    let head = sync_git_text(&root, &["rev-parse", "HEAD"]);
+    let dirty = is_git_repo
+        && sync_git_text(&root, &["status", "--porcelain", "--", "."])
+            .is_some_and(|text| !text.is_empty());
+    let upstream = sync_git_text(&root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    let ahead = upstream.as_ref().and_then(|_| {
+        sync_git_text(&root, &["rev-list", "--count", "@{u}..HEAD"])
+            .and_then(|text| text.parse::<i64>().ok())
+    });
+    let behind = upstream.as_ref().and_then(|_| {
+        sync_git_text(&root, &["rev-list", "--count", "HEAD..@{u}"])
+            .and_then(|text| text.parse::<i64>().ok())
+    });
+    json_response(
+        StatusCode::OK,
+        json!({
+            "projectPath": root.display().to_string(),
+            "projectName": project_name,
+            "isGitRepo": is_git_repo,
+            "branch": branch,
+            "head": head,
+            "dirty": dirty,
+            "upstream": upstream,
+            "ahead": ahead,
+            "behind": behind,
+        }),
+    )
+}
+
+fn sync_worktree_fields(payload: &Value) -> Result<(String, String, String), Response> {
+    let object = payload
+        .as_object()
+        .ok_or_else(|| error_response(StatusCode::BAD_REQUEST, "Invalid sync worktree request"))?;
+    let field = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(ToString::to_string)
+            .ok_or_else(|| {
+                error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Missing '{key}' in sync worktree request"),
+                )
+            })
+    };
+    Ok((field("taskId")?, field("sessionId")?, field("actor")?))
+}
+
+/// Prepares (or resumes) the task worktree of the served checkout
+/// through the same HDB-86 start the CLI runs: the manifest is
+/// durable before the first tree is created and a contended
+/// reservation creates nothing (HDB-316 / R9-23).
+async fn post_sync_worktree_start(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "sync.worktree_start", "traversal_denied");
+        return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+    }
+    let payload = match parse_body(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let (task_id, session_id, actor) = match sync_worktree_fields(&payload) {
+        Ok(fields) => fields,
+        Err(response) => return response,
+    };
+    let project = state.project.read().expect("project lock");
+    let request = hodei_boards_backlog::workspace::TaskWorktreeStartRequest {
+        task_id,
+        session_id,
+        actor,
+        repos: vec![hodei_boards_backlog::workspace::TaskWorktreeRepoRequest {
+            source: project.root.clone(),
+            branch: None,
+        }],
+        worktrees_dir: None,
+        branch: None,
+        ttl_secs: 3600,
+        now_unix: hodei_boards_backlog::claims::now_unix(),
+    };
+    match hodei_boards_backlog::workspace::start_task_worktrees(&project, &request) {
+        Ok(report) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::workspace::task_worktree_start_json(&report),
+        ),
+        Err(hodei_boards_backlog::TaskWorktreeError::PartialFailure(report)) => json_response(
+            StatusCode::CONFLICT,
+            hodei_boards_backlog::workspace::task_worktree_start_json(&report),
+        ),
+        Err(error) => error_response(StatusCode::CONFLICT, &error.to_string()),
+    }
+}
+
+/// Confirmed cleanup of the session's worktrees (HDB-316): only
+/// registered, clean, identity-matching trees are removed, without
+/// `--force`; anything else is preserved and reported, never deleted.
+async fn post_sync_worktree_cleanup(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "sync.worktree_cleanup", "traversal_denied");
+        return hosted_rejection(StatusCode::NOT_FOUND, "Not Found");
+    }
+    let payload = match parse_body(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let (task_id, session_id, actor) = match sync_worktree_fields(&payload) {
+        Ok(fields) => fields,
+        Err(response) => return response,
+    };
+    let project = state.project.read().expect("project lock");
+    let request = hodei_boards_backlog::workspace::TaskWorktreeCleanupRequest {
+        task_id,
+        session_id,
+        actor,
+        confirm: true,
+        now_unix: hodei_boards_backlog::claims::now_unix(),
+    };
+    match hodei_boards_backlog::workspace::cleanup_task_worktrees(&project, &request) {
+        Ok(report) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::workspace::task_worktree_cleanup_json(&report),
+        ),
+        Err(error) => error_response(StatusCode::CONFLICT, &error.to_string()),
+    }
+}
+
+/// Verifies a prepared session without changing anything (HDB-316):
+/// registration, identity, dirtiness and the live reservation.
+async fn get_sync_worktree_inspect(
+    State(state): State<LocalApiState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let task_id = params.get("taskId").map(|text| text.trim().to_string());
+    let session_id = params.get("sessionId").map(|text| text.trim().to_string());
+    let (Some(task_id), Some(session_id)) = (task_id, session_id) else {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Missing 'taskId' or 'sessionId' query parameter",
+        );
+    };
+    if task_id.is_empty() || session_id.is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Missing 'taskId' or 'sessionId' query parameter",
+        );
+    }
+    let project = state.project.read().expect("project lock");
+    match hodei_boards_backlog::workspace::inspect_task_worktrees(
+        &project,
+        &task_id,
+        Some(&session_id),
+        hodei_boards_backlog::claims::now_unix(),
+    ) {
+        Ok(report) => json_response(
+            StatusCode::OK,
+            hodei_boards_backlog::workspace::task_worktree_inspect_json(&report),
+        ),
+        Err(error) => error_response(StatusCode::NOT_FOUND, &error.to_string()),
+    }
 }
 
 /// Parses the loose boolean accepted by the init payload: booleans and the
