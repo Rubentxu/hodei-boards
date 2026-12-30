@@ -93,26 +93,49 @@ controles interactivos ausentes en las regiones (inventario en el
 recibo: `absent_interactive_controls` vacío en los 9 casos).
 
 Descomposición por slices con unión candidato/prototipo
-(run1 = run2; el grupo `resto_region` cubre el rect de la región y
-el resto no atribuido es 0 por construcción en los 9 casos):
+(run1 = run2). El último grupo de cada estado, `resto_region`,
+cubre el rect completo de la región **por construcción**, así que
+el resto no atribuido es 0 por construcción y no una medición
+independiente: el residuo medido es el conteo del propio grupo
+`resto_region` (fondo y huecos fuera de todo rect de elemento), y
+la suma de grupos cuadra con el total de la región:
 
-- `portfolio` 1440: cabecera 0, resumen 1660 (\"Entregas locales\"
-  frente a «Entregas simuladas»), tarjeta HOD 2296, PK 1636,
-  ND 2614 (línea de repositorio «project-hod · sin rama» frente a
-  «Rubentxu/hodei-boards · main», «Git · Sin rama» frente a
-  «Integrado» y la iteración «Ciclo 12» ausente por falta de campo).
-  En móvil las tarjetas pesan más por la región más estrecha
-  (5219/4221/3534).
-- `multi` 1440: cabecera 0, pestañas 1068 (\"Flujo\" deshabilitado
-  nombrado), resumen 11, lane_heads 609 (nombres de estado
-  configurados frente a «Por hacer/Hecho»),
-  hod101_hod102_cards 7423, hod104_zone 3715, hod105_card 3440,
-  hod106_card 4367, other_cards 21668 y resto_region 1658 (huecos y
-  fondo entre tarjetas). Hereda la superficie R9-04 de HDB-311/312:
-  píldoras de dependencia entre proyectos ausentes por semilla
-  NOT_IMPORTED, píldora «Revisión» de HOD-104 sin propuesta importada
-  e id punteado HOD-104.1 de la subtarea ocupando el hueco de
-  HOD-116/PK-102 en la primera columna.
+- `portfolio` 1440: cabecera 0, resumen 1660 ("Entregas locales"
+  frente a «Entregas simuladas»), y dentro de las tarjetas los
+  sub-slices medidos con rects del prototipo: linea_repo 1873
+  («project-hod/pk/nd · sin rama» frente a
+  «Rubentxu/hodei-boards · main»), pildora_git 759 («Git · Sin
+  rama» frente a «Integrado»), hueco_iteracion 456 (el texto
+  «Ciclo 12» del prototipo sin equivalente candidato) y el resto
+  de cada tarjeta (HOD 1216, PK 618, ND 1624). Suma: 8206 px =
+  1,933 % de la región. A 1280×720: cabecera 1, resumen 1660,
+  linea_repo 1873, pildora_git 759, hueco_iteracion 456,
+  tarjetas 1120/618/1468. En móvil (390×844): resumen 2130,
+  linea_repo 2134, pildora_git 949, hueco_iteracion 456,
+  tarjetas 3919/2969/2547; total 5,198 %.
+- `multi` 1440: cabecera 0, pestañas 1068 ("Flujo" deshabilitado
+  nombrado), resumen 11, lane_heads 609 (solo el primer rect de
+  cabecera; ver excepción), hod101_hod102_cards 7423,
+  hod104_zone 3715, hod105_card 3440, hod106_card 4367 y
+  `other_cards` **por tarjeta**: HOD-103 4144, HOD-104.1 3436,
+  HOD-107 3296, HOD-108 3023, HOD-109 3071, ND-102 1906,
+  PK-101 2792, y ND-101/PK-102/HOD-116 a 0 (bajo el pliegue en
+  ambos lados); resto_region 1658 (huecos y fondo; el último
+  grupo cubre la región por construcción). A 1280×720:
+  hod101_hod102 7405, hod104_zone 3729, hod105 3437, hod106 3179,
+  other por tarjeta HOD-103 2608, HOD-107 3301, HOD-108 3011,
+  HOD-109 2319 (HOD-104.1/ND-102/PK-101 a 0 en región). A
+  390×844: hod101_hod102 7259 y other solo HOD-103 2777, con
+  hod104_zone/hod105/hod106 a 0 en región.
+  Δ medidos contra HDB-312 `lote` (misma semilla y rasterizador):
+  a 1440, lane_heads −258, hod101_hod102 +6400, hod104_zone
+  +2010, hod105 −540, hod106 −80, other_cards +21555;
+  a 1280, lane_heads −258, hod101_hod102 +6382, hod104_zone
+  +2124, hod105 −346, hod106 +380, other_cards +11239;
+  a 390, lane_heads +289, hod101_hod102 +6236, hod104/hod105/
+  hod106 0, other_cards +2777. El Δ de lane_heads **no** es
+  comparable en definición (312 midió las tres cabeceras; 313,
+  solo la primera) y no se interpreta.
 - `alta` 1440: cabecera 0, nombre/prefijo/repo 0, equipo 330 e
   iteración 144 (interior de controles nativos; el mismo
   rasterizador mide 816 px constantes dentro del panel en los tres
@@ -163,9 +186,14 @@ Los siete en PASS, con la salida CLI/API persistida en el recibo:
    restaurar el nombre, la cartera vuelve a la normalidad.
 6. `ruta_fuera_de_ambito_sin_mezclar` (AC3): un proyecto EVL creado
    por CLI fuera de la raíz del workspace se rechaza en la UI con
-   `PROJECT_OUT_OF_SCOPE`; su id no existe en el listado, su tarea
-   no aparece en el tablero conjunto ni en la búsqueda del tablero
-   de HOD, y la CLI confirma que la tarea EVL-1 existe solo en su
+   `PROJECT_OUT_OF_SCOPE`; su id no existe en el listado y su tarea
+   no aparece en el tablero conjunto. La búsqueda se ejercita de
+   verdad: en el tablero de HOD se abre el panel de búsqueda
+   (Ctrl+K no respondió sobre esa página en este arnés y se abrió
+   con el botón de la cabecera, `search_opened_via` en el recibo),
+   se teclea «Fuera de ambito R906EVL» en `global-search-input` y
+   las opciones resultantes (0) no contienen el título ni la clave
+   EVL-1. La CLI confirma que la tarea EVL-1 existe solo en su
    directorio.
 7. `fallback_clasico`: con la preferencia Studio desactivada no hay
    cartera Studio y el overview clásico («Overview») sigue en pie.
@@ -175,6 +203,16 @@ Negativos API directos (persistidos): duplicado → 409
 `PROJECT_OUT_OF_SCOPE`; sin `path` → 400 `PROJECT_INVALID`; ruta
 inexistente dentro de la raíz → 422 `PROJECT_NOT_FOUND`; tras el
 reinicio el listado marca `lab` servido y `evl` ausente.
+Seguridad del ámbito (canonicalize + prefijo por componentes,
+ejercitado, no presupuesto): traversal a ruta inexistente fuera
+(`<raíz>/../fuera-r9-06`) → 422 `PROJECT_NOT_FOUND`; traversal al
+proyecto EVL existente (`<raíz>/../outside/project-evil`) → 403
+`PROJECT_OUT_OF_SCOPE`; symlink dentro de la raíz que apunta a EVL
+→ 403; la raíz del workspace en sí → 403; ruta relativa
+`../outside/project-evil` (resuelta contra el cwd del servidor) →
+403; ruta relativa `project-hod` → 409 duplicada. El SHA-256 del
+manifiesto es idéntico antes y después de los seis intentos
+(`manifest_unchanged: true` en el recibo): ningún negativo escribió.
 
 Este arnés **no usa MCP**: cada campo afirmado se leyó de la CLI
 (`task view --json`, cuyos campos cuelgan del objeto `task` de la
@@ -193,16 +231,34 @@ título corto.
    reales (carpeta `project-*`, init `--no-git` sin rama) frente a
    «Rubentxu/… · main»; «Git · Sin rama» donde el prototipo dice
    «Integrado»; la iteración «Ciclo 12» no existe como campo del
-   proyecto en Rust y la tarjeta no la muestra. Es el grueso de los
-   slices de tarjeta (1440: 2296/1636/2614 px) y del resumen
+   proyecto en Rust y la tarjeta no la muestra. En proyectos
+   nuevos esa ausencia es en parte autoinducida: el cajón recoge
+   la iteración activa y el servidor la descarta, ya anunciado en
+   el aviso del propio cajón. Los sub-slices
+   linea_repo/pildora_git/hueco_iteracion miden esa parte por
+   separado en los tres tamaños (1440: 1873/759/456 px). Es el
+   grueso de los slices de tarjeta y del resumen
    («Entregas locales», honesto, frente a «simuladas»).
-3. **«Multi» heredado (causa: dato)**: nombres de estado
-   configurados, dependencias entre proyectos NOT_IMPORTED (sin
-   píldoras «Espera a ND-101/PK-101» ni filas en la sección de
-   dependencias), propuesta de HOD-104 sin píldora «Revisión» e id
-   punteado HOD-104.1. Se hereda la excepción de HDB-311/312 con
-   identidad medida por slices (`other_cards` incluye el
-   desplazamiento de la subtarea en la primera columna).
+3. **«Multi» medido contra HDB-312, no heredado por analogía
+   (causa: dato + tarjeta simplificada)**: Δ por grupo contra
+   `lote` de HDB-312 en la tabla de slices (hod101_hod102
+   +6400/+6382/+6236 px a 1440/1280/390; other_cards
+   +21555/+11239/+2777). `lane_heads` difiere en definición
+   (312: tres cabeceras; 313: solo el primer rect) y su Δ no se
+   interpreta. `other_cards` va acotado por tarjeta en el recibo
+   (1440: HOD-103 4144, HOD-104.1 3436, HOD-107 3296, HOD-108 3023,
+   HOD-109 3071, PK-101 2792, ND-102 1906; ND-101/PK-102/HOD-116
+   a 0 bajo el pliegue). Atribución solo de lo medido: faltan las
+   píldoras «Espera a ND-101» (HOD-101) y «Espera a PK-101»
+   (HOD-102) por dependencias entre proyectos NOT_IMPORTED; falta
+   la píldora «Revisión» de HOD-104 por propuesta no importada;
+   HOD-104.1 es una tarjeta solo-candidata dentro de la región
+   (la HOD-116 del prototipo queda bajo el pliegue). El resto por
+   tarjeta —por ejemplo HOD-103/107/108/109 y PK-101, cuyo
+   contenido visible coincide en la captura— queda como residual
+   declarado **sin causa atribuida**: deriva de render de la
+   tarjeta multiproyecto simplificada frente a la tarjeta de
+   tablero de HDB-311/312, no de las dependencias.
 4. **Alta**: equipo, iteración activa y definición de terminado
    viajan en el formulario pero el servidor solo registra raíz,
    nombre y prefijo (el aviso del cajón lo declara recortado). El

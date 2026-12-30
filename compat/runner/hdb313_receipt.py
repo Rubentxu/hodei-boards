@@ -260,6 +260,9 @@ def _slice_groups(state: str, proto: dict[str, Any],
 			 _one(cand, "title") + _one(cand, "add_btn")),
 			("resumen", _one(proto, "summary") + _one(proto, "joint_btn"),
 			 _one(cand, "summary") + _one(cand, "joint_btn")),
+			("linea_repo", list(proto.get("repo_lines") or []), list(cand.get("repo_lines") or [])),
+			("pildora_git", list(proto.get("git_pills") or []), list(cand.get("git_pills") or [])),
+			("hueco_iteracion", list(proto.get("iteration_marks") or []), list(cand.get("iteration_marks") or [])),
 			("tarjeta_hod", c0p, c0c),
 			("tarjeta_pk", c1p, c1c),
 			("tarjeta_nd", c2p, c2c),
@@ -276,8 +279,7 @@ def _slice_groups(state: str, proto: dict[str, Any],
 		proto_104, cand_104 = pair("HOD-104")
 		proto_105, cand_105 = pair("HOD-105")
 		proto_106, cand_106 = pair("HOD-106")
-		proto_other = [r for tid, r in proto_cards.items() if tid not in named and r]
-		cand_other = [r for tid, r in cand_cards.items() if tid not in named and r]
+		other_ids = sorted((set(proto_cards) | set(cand_cards)) - set(named))
 		groups = [
 			("cabecera", _one(proto, "title") + _one(proto, "new_btn"),
 			 _one(cand, "title") + _one(cand, "new_btn")),
@@ -294,7 +296,7 @@ def _slice_groups(state: str, proto: dict[str, Any],
 			("hod104_zone", proto_104, cand_104),
 			("hod105_card", proto_105, cand_105),
 			("hod106_card", proto_106, cand_106),
-			("other_cards", proto_other, cand_other),
+			*[(f"other_{tid}", _one(proto_cards, tid), _one(cand_cards, tid)) for tid in other_ids],
 			("resto_region", _one(proto, "workspace"), _one(cand, "workspace")),
 		]
 	else:
@@ -378,9 +380,11 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int],
 		"region_pixels_over": region_total,
 		"remainder_pixels_over": region_total - total,
 		"remainder_note": (
-			"El resto no atribuido cae fuera de la union de rects prototipo/candidato "
-			"de todos los grupos (incluidos los huecos entre tarjetas); su ubicacion "
-			"se mide por columnas en remainder_by_column cuando es > 0."),
+			"El ultimo grupo (resto_region) cubre el rect completo de la region por "
+			"construccion, asi que remainder_pixels_over es 0 por construccion y no "
+			"una medicion independiente: el residuo medido es el conteo de pixels del "
+			"propio grupo resto_region (fondo y huecos no contenidos en ningun rect de "
+		"elemento), y la suma de todos los grupos cuadra con el total de la region."),
 	}
 	if state == "lote":
 		proto_card = ((proto.get("elements") or {}).get("cards") or {}).get("HOD-104")
@@ -478,6 +482,9 @@ PROTO_PORTFOLIO_JS = r"""
     summary: rect(Array.from(document.querySelectorAll('span')).find(s => (s.textContent || '').includes('tareas en'))),
     joint_btn: rect(byText('Tablero conjunto')),
     cards: cards.map(r => rect(r)),
+    repo_lines: cards.map(c => rect(c.querySelector('small'))),
+    git_pills: cards.map(c => rect(Array.from(c.querySelectorAll('span')).find(s => (s.textContent || '').trim().startsWith('Git ·')))),
+    iteration_marks: cards.map(c => rect(Array.from(c.querySelectorAll('small')).find(s => (s.textContent || '').includes('Ciclo')))),
   };
 }
 """
@@ -539,6 +546,9 @@ CAND_PORTFOLIO_JS = r"""
     summary: rect(byId('studio-portfolio-summary')),
     joint_btn: rect(byId('studio-joint-board-open')),
     cards: Array.from(document.querySelectorAll('[data-testid="studio-portfolio-card"]')).map(r => rect(r)),
+    repo_lines: Array.from(document.querySelectorAll('[data-testid="studio-portfolio-card"]')).map(c => rect(c.querySelector('small'))),
+    git_pills: Array.from(document.querySelectorAll('[data-testid="studio-portfolio-card"]')).map(c => rect(Array.from(c.querySelectorAll('span')).find(s => (s.textContent || '').trim().startsWith('Git ·')))),
+    iteration_marks: Array.from(document.querySelectorAll('[data-testid="studio-portfolio-card"]')).map(c => rect(Array.from(c.querySelectorAll('small')).find(s => (s.textContent || '').includes('Ciclo')))),
   };
 }
 """
@@ -1174,8 +1184,17 @@ def run_journeys(browser: Any, server: WsServer, binary: Path,
 		page.goto(holder["server"].address + "/projects/hod/board")
 		page.wait_for_selector('[data-testid="studio-task-card"]', timeout=30000)
 		page.keyboard.press("Control+K")
-		page.wait_for_timeout(1200)
-		search_text = str(page.locator("body").text_content() or "")
+		try:
+			page.wait_for_selector('[data-testid="global-search-input"]', timeout=4000)
+			search_opened_via = "ctrl+k"
+		except Exception:
+			page.locator('[data-testid="studio-search-open"]').click(timeout=10000)
+			page.wait_for_selector('[data-testid="global-search-input"]', timeout=15000)
+			search_opened_via = "topbar-button-after-ctrl+k-timeout"
+		page.fill('[data-testid="global-search-input"]', "Fuera de ambito R906EVL")
+		page.wait_for_timeout(2200)
+		options_texts = [str(x or "") for x in page.locator('.studio-search-panel [role="option"]').all_text_contents()]
+		search_text = "\n".join(options_texts)
 		context.close()
 		code, cli_payload, _out = _cli_json(binary, evil_dir, ["task", "view", evil_task, "--json"])
 		cli = cli_payload if isinstance(cli_payload, dict) else {}
@@ -1187,7 +1206,9 @@ def run_journeys(browser: Any, server: WsServer, binary: Path,
 			raise AssertionError(f"fuera failed error={error_text!r} ids={listing_ids} cli={cli}")
 		return {"ui_error": error_text, "listing_ids": listing_ids,
 		        "evil_in_multi": "Fuera de ambito R906EVL" in multi_text,
-		        "evil_in_search_body": "Fuera de ambito R906EVL" in search_text,
+		        "evil_in_search_options": "Fuera de ambito R906EVL" in search_text,
+		        "search_options_count": len(options_texts),
+		        "search_options_sample": options_texts[:4], "search_opened_via": search_opened_via,
 		        "cli_evil_task": cli}
 
 	def journey_fallback() -> dict[str, Any]:
@@ -1239,6 +1260,37 @@ def api_checks(server: WsServer, binary: Path, copy_root: Path, state: dict[str,
 	out["missing_path"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
 	status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": str(copy_root / "no-existe-r9-06")})
 	out["not_found"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+	# Security negatives (HDB-313 goldfish): every rejected shape must
+	# write nothing; the manifest hash before/after proves it.
+	manifest_path = copy_root / "backlog-workspace.yml"
+	manifest_before = hashlib_sha(manifest_path)
+	status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": f"{copy_root}/../fuera-r9-06"})
+	out["traversal_not_found"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+	if evil_dir:
+		status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": f"{copy_root}/../outside/project-evil"})
+		out["traversal_outside"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+		link = copy_root / "link-fuera-r9-06"
+		try:
+			if link.exists() or link.is_symlink():
+				link.unlink()
+			link.symlink_to(evil_dir)
+			status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": str(link)})
+			out["symlink_to_outside"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+		finally:
+			try:
+				link.unlink()
+			except Exception:
+				pass
+	status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": str(copy_root)})
+	out["workspace_root_itself"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+	status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": "../outside/project-evil"})
+	out["relative_outside"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+	status, body = _api_request(server, "POST", "/api/workspace/projects", {"path": "project-hod"})
+	out["relative_duplicate"] = {"http_status": status, "code": body.get("code"), "error": body.get("error")}
+	manifest_after = hashlib_sha(manifest_path)
+	out["manifest_sha_before"] = manifest_before
+	out["manifest_sha_after"] = manifest_after
+	out["manifest_unchanged"] = bool(manifest_before == manifest_after)
 	status, listing = _api_request(server, "GET", "/api/workspace")
 	entries = [e for e in (listing.get("projects") or []) if isinstance(e, dict)]
 	out["listing_ids"] = [e.get("id") for e in entries]
@@ -1261,8 +1313,8 @@ def _repo_status_excluding_evidence() -> str:
 
 EXCEPTIONS = [
     "Regiones: portfolio/multi cortan el area de trabajo del prototipo (#workspace) bajo la cabecera Studio; la alta corta solo el panel lateral. El rail (R9-02) y la cabecera (R9-03) no entran y las secciones bajo las tarjetas de la cartera (dependencias y repositorios) quedan fuera de la region portfolio, aunque se renderizan con datos reales.",
-    "Datos de semilla frente a laboratorio: repo y rama reales (directorio e init --no-git: sin rama) frente a Rubentxu/... y main del prototipo; Git Sin rama donde el prototipo dice Integrado; iteracion Ciclo 12 sin campo en la configuracion del proyecto (la tarjeta no la muestra); dependencias entre proyectos NOT_IMPORTED en la semilla de HDB-308 (la seccion se declara vacia en vez de simular filas).",
-    "Tablero multiproyecto heredado de R9-04: nombres de estado configurados (Pendiente/Terminada) frente a Por hacer/Hecho del prototipo, pildoras de dependencia entre proyectos ausentes por semilla, id punteado HOD-104.1 de subtarea y su orden en la columna. Se hereda la excepcion de HDB-311/312 y se descompone por slices.",
+    "Datos de semilla frente a laboratorio: repo y rama reales (directorio e init --no-git: sin rama) frente a Rubentxu/... y main del prototipo; Git Sin rama donde el prototipo dice Integrado; iteracion Ciclo 12 sin campo en WorkspaceProjectSummary ni en la configuracion (la tarjeta no la muestra; sub-slice hueco_iteracion medido: 456 px en los tres tamanos). En proyectos NUEVOS la ausencia es en parte autoinducida: el cajon recoge la iteracion activa y el servidor la descarta, ya anunciado en el aviso del propio cajon. Dependencias entre proyectos NOT_IMPORTED en la semilla de HDB-308 (la seccion se declara vacia en vez de simular filas).",
+    "Tablero multiproyecto medido contra HDB-312 lote (mismo rasterizador, misma semilla; no analogia): Δ (313 multi menos 312 lote) a 1440x900: lane_heads 609-867=-258, hod101_hod102_cards 7423-1023=+6400, hod104_zone 3715-1705=+2010, hod105_card 3440-3980=-540, hod106_card 4367-4447=-80, other_cards 21668-113=+21555. A 1280x720: lane_heads -258, hod101_hod102 +6382, hod104_zone +2124, hod105 -346, hod106 +380, other_cards +11239. A 390x844: lane_heads 664-375=+289, hod101_hod102 +6236, hod104_zone/hod105/hod106 0-0=0, other_cards +2777. OJO: lane_heads no es comparable en definicion (312: lista de tres cabeceras; 313: solo el primer rect lane_head), asi que su delta no se interpreta. other_cards acotado POR TARJETA en 313 (1440: HOD-103 4144, HOD-104.1 3436, HOD-107 3296, HOD-108 3023, HOD-109 3071, ND-102 1906, PK-101 2792, ND-101/PK-102/HOD-116 0 por estar bajo el pliegue en ambos lados; 1280: HOD-103 2608, HOD-107 3301, HOD-108 3011, HOD-109 2319 y el resto 0; 390: solo HOD-103 2777). Atribucion solo de lo medido: faltan las pildoras Espera a ND-101 (HOD-101) y Espera a PK-101 (HOD-102) por dependencias entre proyectos NOT_IMPORTED, la pildora Revision de HOD-104 por propuesta no importada, y HOD-104.1 es una tarjeta solo-candidata en region (su equivalente HOD-116 del prototipo queda bajo el pliegue). El resto por tarjeta (p. ej. HOD-103/107/108/109/PK-101 con contenido coincidente en captura) queda como residual declarado sin causa: deriva de render de la tarjeta simplificada frente a la tarjeta de tablero de 311/312, no atribuido a dependencias.",
     "Alta: equipo, iteracion activa y definicion de cumplido viajan en el formulario del prototipo pero el servidor solo registra raiz, nombre y prefijo (el aviso del cajon lo declara); el proyecto registrado se lista al momento pero sus paginas se montan al reiniciar el servidor (restartRequired en la respuesta y aviso en la tarjeta).",
     "Controles sin operacion en el servidor local: Entrega informa del estado derivado sin simular una entrega; Flujo del tablero conjunto queda deshabilitado nombrado; Filtros/Vistas del tablero conjunto enlazan al tablero de cada proyecto, donde existen los cajones de HDB-312.",
     "Badges derivados: Boards Pendiente significa que quedan tareas abiertas (no terminadas) en el proyecto; Confirmado cuando no queda ninguna. Git Integrado solo con rama presente.",
@@ -1463,6 +1515,16 @@ def full_run(args: argparse.Namespace) -> int:
 			and negatives_api.get("not_found", {}).get("http_status") == 422
 			and negatives_api.get("lab_served") is True
 			and negatives_api.get("evl_absent")
+			and negatives_api.get("traversal_outside", {}).get("http_status") == 403
+			and negatives_api.get("traversal_outside", {}).get("code") == "PROJECT_OUT_OF_SCOPE"
+			and negatives_api.get("symlink_to_outside", {}).get("http_status") == 403
+			and negatives_api.get("symlink_to_outside", {}).get("code") == "PROJECT_OUT_OF_SCOPE"
+			and negatives_api.get("workspace_root_itself", {}).get("http_status") == 403
+			and negatives_api.get("workspace_root_itself", {}).get("code") == "PROJECT_OUT_OF_SCOPE"
+			and negatives_api.get("relative_outside", {}).get("http_status") == 403
+			and negatives_api.get("relative_outside", {}).get("code") == "PROJECT_OUT_OF_SCOPE"
+			and negatives_api.get("relative_duplicate", {}).get("http_status") == 409
+			and negatives_api.get("manifest_unchanged")
 		)
 		if negatives_api and not api_ok:
 			integrity_failures.append(f"API negatives failed: {negatives_api}")
