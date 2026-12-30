@@ -8,6 +8,12 @@
 //!   answers 409 and the file stays byte-for-byte unchanged (no
 //!   false success, no silent overwrite). Without a revision the
 //!   legacy unfenced write still works.
+//! - A fenced PUT whose stored bytes cannot be read back as text
+//!   inside the update (the listing still resolves the document,
+//!   but the strict re-read fails) answers 409 and writes nothing:
+//!   the fence is never skipped into recreating the file. A file
+//!   deleted between requests instead answers 404 (resolution
+//!   fails before the fence) and is likewise never recreated.
 
 use std::fs;
 use std::net::IpAddr;
@@ -65,6 +71,18 @@ fn seed_document(root: &Path) -> String {
         .expect("seed document");
     assert_eq!(document.id, "doc-1");
     document.id
+}
+
+fn seed_file_path(root: &Path) -> PathBuf {
+    let project = ProjectContext::open(root).expect("load project");
+    let store = DocumentStore::from_project(&project);
+    let document = store
+        .list_documents()
+        .expect("list documents")
+        .into_iter()
+        .find(|document| document.id == "doc-1")
+        .expect("doc-1 must exist");
+    store.file_path(&document)
 }
 
 fn seed_file_bytes(root: &Path) -> Vec<u8> {
@@ -164,4 +182,73 @@ async fn served_revision_fences_put_and_stale_put_writes_nothing() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// Goldfish correction (HDB-322): a fenced PUT must never skip the
+/// fence when the stored bytes cannot be re-read inside the update.
+/// Appending invalid UTF-8 to the body keeps the document
+/// resolvable (the listing decodes lossily) while the strict
+/// re-read fails, so the update window sees no original source:
+/// the fenced PUT answers 409 and the bytes stay untouched
+/// instead of recreating the file. Deleting the file between
+/// requests answers 404 at resolution and never recreates it.
+#[tokio::test]
+async fn fenced_put_with_unreadable_bytes_conflicts_and_writes_nothing() {
+    let root = init_project("unreadable");
+    seed_document(&root);
+    let app = local_app(&root);
+    let file_path = seed_file_path(&root);
+
+    // Corrupt the body bytes after the frontmatter (invalid UTF-8).
+    let mut corrupted = seed_file_bytes(&root);
+    corrupted.extend_from_slice(&[0xff, 0xfe]);
+    fs::write(&file_path, &corrupted).expect("corrupt seed file");
+
+    // The read still resolves doc-1 and serves the raw-byte revision.
+    let (status, read) = call(app.clone(), "GET", "/api/docs/doc-1", None).await;
+    assert_eq!(status, StatusCode::OK, "GET answers 200: {read}");
+    let served = read["revision"]
+        .as_str()
+        .expect("revision served for corrupted bytes");
+    assert_eq!(served, sha256_hex(&corrupted));
+
+    // The fenced PUT with that very revision conflicts (409) and
+    // writes nothing: no skip, no recreation.
+    let (status, conflict) = call(
+        app.clone(),
+        "PUT",
+        "/api/docs/doc-1",
+        Some(json!({ "content": "# Nuevo\n", "expectedRevision": served })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "unreadable-bytes PUT answers 409: {conflict}"
+    );
+    assert_eq!(
+        fs::read(&file_path).expect("read corrupted file"),
+        corrupted,
+        "409 must not write a byte"
+    );
+
+    // Deleting the file between requests: resolution answers 404
+    // and the fenced PUT does not recreate the file.
+    fs::remove_file(&file_path).expect("delete seed file");
+    let (status, missing) = call(
+        app,
+        "PUT",
+        "/api/docs/doc-1",
+        Some(json!({ "content": "# Nuevo\n", "expectedRevision": served })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "deleted-file PUT answers 404: {missing}"
+    );
+    assert!(
+        !file_path.exists(),
+        "404 must not recreate the deleted file"
+    );
 }

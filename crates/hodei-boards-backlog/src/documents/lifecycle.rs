@@ -202,16 +202,29 @@ impl DocumentStore {
         updated.tags = tags;
         let old_path = self.file_path(existing);
         let original_source = fs::read_to_string(&old_path).ok();
-        if let (Some(expected), Some(source)) =
-            (input.expected_revision.as_deref(), original_source.as_deref())
-        {
-            let current_revision = sha256_hex(source.as_bytes());
-            if current_revision != expected {
-                return Err(DocumentError::Conflict {
-                    id: existing.id.clone(),
-                    expected_revision: expected.to_string(),
-                    current_revision,
-                });
+        if let Some(expected) = input.expected_revision.as_deref() {
+            match original_source.as_deref() {
+                Some(source) => {
+                    let current_revision = sha256_hex(source.as_bytes());
+                    if current_revision != expected {
+                        return Err(DocumentError::Conflict {
+                            id: existing.id.clone(),
+                            expected_revision: expected.to_string(),
+                            current_revision,
+                        });
+                    }
+                }
+                // Fenced update but the stored bytes vanished or cannot be
+                // read as text in this window: fail closed as a conflict
+                // instead of skipping the fence and recreating the file.
+                // The current revision is unknown (no bytes were read).
+                None => {
+                    return Err(DocumentError::Conflict {
+                        id: existing.id.clone(),
+                        expected_revision: expected.to_string(),
+                        current_revision: String::new(),
+                    });
+                }
             }
         }
         if let Some(source) = original_source.as_deref() {
