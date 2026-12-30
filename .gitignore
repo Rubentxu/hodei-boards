@@ -7,3 +7,8 @@
 __pycache__/
 compat/evidence/hdb-41/receipt.json
 compat/evidence/hdb-42/receipt.json
+# HDB-306: generated disconnected kits are export artifacts, not
+# source (regenerate with deploy/disconnected-kit/build_kit.py;
+# the scripts, catalog metadata and evidence are versioned).
+/hodei-boards-kit*/
+/hodei-boards-kit*.tar.gz
