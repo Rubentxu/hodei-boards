@@ -1,0 +1,25 @@
+From 92521b50f192ed460e5c14350b856955b4f2d694 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 07:17:05 +0100
+Subject: [PATCH] fix(web): las etiquetas de Relaciones respiran igual que el
+ prototipo (HDB-318)
+
+---
+ src/web/styles/studio-task.css | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 2d9b6c2..ed4864c 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -323,6 +323,7 @@
+ 	font-weight: 460;
+ 	font-size: 14px;
+ 	line-height: 1.45;
++	padding-top: 3px;
+ }
+ 
+ .studio-task-slot {
+-- 
+2.56.1
+

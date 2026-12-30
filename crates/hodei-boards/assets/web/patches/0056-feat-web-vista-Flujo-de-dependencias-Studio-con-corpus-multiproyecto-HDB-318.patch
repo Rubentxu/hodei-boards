@@ -1,0 +1,953 @@
+From 399060a963e678503c50b349d2ed479d35ee57bc Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 05:57:21 +0100
+Subject: [PATCH] feat(web): vista Flujo de dependencias Studio con corpus
+ multiproyecto (HDB-318)
+
+---
+ src/web/components/StudioFlow.tsx | 409 ++++++++++++++++++++++++++++++
+ src/web/components/TasksPage.tsx  | 103 +++++++-
+ src/web/lib/api.ts                |  26 ++
+ src/web/lib/workspace.ts          | 100 ++++++++
+ src/web/styles/source.css         |   1 +
+ src/web/styles/studio-flow.css    | 189 ++++++++++++++
+ 6 files changed, 815 insertions(+), 13 deletions(-)
+ create mode 100644 src/web/components/StudioFlow.tsx
+ create mode 100644 src/web/styles/studio-flow.css
+
+diff --git a/src/web/components/StudioFlow.tsx b/src/web/components/StudioFlow.tsx
+new file mode 100644
+index 0000000..2d4fff9
+--- /dev/null
++++ b/src/web/components/StudioFlow.tsx
+@@ -0,0 +1,409 @@
++import { useEffect, useMemo, useRef, useState } from "react";
++import type { Task } from "../../types";
++import { readStoredLocalActor } from "../lib/local-actor";
++import { updateTaskDependenciesInProject, type RelationTask } from "../lib/workspace";
++import { isTerminalStatus } from "../../utils/terminal-status";
++import Modal from "./Modal";
++
++/**
++ * Studio dependency flow (HDB-318 / R9-09): the prototype's
++ * «Ruta de dependencias» over the workspace corpus. It only draws
++ * and traverses: resolution is exact-id matching over the union of
++ * the projects' own endpoints (plus a bare-number shorthand when
++ * it names exactly one task), and every write goes to the owning
++ * project's API, where the server validates existence, ambiguity,
++ * self-dependency and cycles. No second graph engine lives here.
++ */
++
++function LinkIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
++			<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
++		</svg>
++	);
++}
++
++function ArrowRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="m12 5 7 7-7 7" />
++		</svg>
++	);
++}
++
++function GitForkIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<circle cx="12" cy="18" r="3" />
++			<circle cx="6" cy="6" r="3" />
++			<circle cx="18" cy="6" r="3" />
++			<path d="M18 9v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9" />
++			<path d="M12 12v3" />
++		</svg>
++	);
++}
++
++function CircleIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<circle cx="12" cy="12" r="10" />
++		</svg>
++	);
++}
++
++function BotIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 8V4H8" />
++			<rect width="16" height="12" x="4" y="8" rx="2" />
++			<path d="M2 14h2" />
++			<path d="M20 14h2" />
++			<path d="M15 13v2" />
++			<path d="M9 13v2" />
++		</svg>
++	);
++}
++
++function CheckIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M20 6 9 17l-5-5" />
++		</svg>
++	);
++}
++
++function canonicalBody(id: string): string {
++	const trimmed = id.trim();
++	const dash = trimmed.indexOf("-");
++	const body = dash >= 0 ? trimmed.slice(dash + 1) : trimmed;
++	return body
++		.split(".")
++		.map((segment) => segment.replace(/^0+(?=\d)/, ""))
++		.join(".");
++}
++
++/**
++ * Resolves one stored dependency reference against the corpus:
++ * an exact (case-insensitive) id first, then a bare number when
++ * it names exactly one task. Anything else stays unresolved.
++ */
++function resolveRelation(corpus: RelationTask[], dependency: string): RelationTask | undefined {
++	const wanted = dependency.trim().toLowerCase();
++	const exact = corpus.find((task) => task.id.toLowerCase() === wanted);
++	if (exact) return exact;
++	if (dependency.trim().includes("-")) return undefined;
++	const body = canonicalBody(dependency);
++	const matches = corpus.filter((task) => canonicalBody(task.id) === body);
++	return matches.length === 1 ? matches[0] : undefined;
++}
++
++function initials(name: string): string {
++	return (name || "—").slice(0, 2).toUpperCase();
++}
++
++interface StudioDependencyFlowProps {
++	/** Tasks of the current project after the page filters (the prototype's rows). */
++	visibleTasks: Task[];
++	/** Union corpus of every workspace project, tagged by owner. */
++	corpus: RelationTask[];
++	statuses: string[];
++	onOpenTask: (task: RelationTask) => void;
++	onAgentNotice: () => void;
++	onCorpusChanged: () => void | Promise<void>;
++}
++
++export default function StudioDependencyFlow({
++	visibleTasks,
++	corpus,
++	statuses,
++	onOpenTask,
++	onAgentNotice,
++	onCorpusChanged,
++}: StudioDependencyFlowProps) {
++	const [focusId, setFocusId] = useState<string | null>(null);
++	const [linkOpen, setLinkOpen] = useState(false);
++	const [selection, setSelection] = useState<string[]>([]);
++	const [linkError, setLinkError] = useState<string | null>(null);
++	const [linkSaving, setLinkSaving] = useState(false);
++	const focusCenterAfterPick = useRef(false);
++
++	const resolvedCorpus = useMemo(() => corpus, [corpus]);
++
++	const dependentsById = useMemo(() => {
++		const map = new Map<string, RelationTask[]>();
++		for (const task of resolvedCorpus) {
++			for (const dependency of task.dependencies ?? []) {
++				const target = resolveRelation(resolvedCorpus, dependency);
++				if (!target || target.id === task.id) continue;
++				const list = map.get(target.id) ?? [];
++				if (!list.some((entry) => entry.id === task.id && entry.projectId === task.projectId)) {
++					list.push(task);
++				}
++				map.set(target.id, list);
++			}
++		}
++		return map;
++	}, [resolvedCorpus]);
++
++	const linkedVisible = useMemo(() => {
++		const rows = visibleTasks
++			.map((task) => resolvedCorpus.find((entry) => entry.id === task.id))
++			.filter((entry): entry is RelationTask => Boolean(entry));
++		return rows.filter(
++			(task) => (task.dependencies ?? []).length > 0 || (dependentsById.get(task.id) ?? []).length > 0,
++		);
++	}, [visibleTasks, resolvedCorpus, dependentsById]);
++
++	const focus =
++		resolvedCorpus.find((task) => task.id === focusId) ??
++		linkedVisible[0] ??
++		resolvedCorpus.find((task) => task.id === visibleTasks[0]?.id) ??
++		resolvedCorpus[0];
++
++	useEffect(() => {
++		if (focusId && resolvedCorpus.some((task) => task.id === focusId)) return;
++		if (focus) setFocusId(focus.id);
++	}, [resolvedCorpus]);
++
++	useEffect(() => {
++		if (!focusCenterAfterPick.current) return;
++		focusCenterAfterPick.current = false;
++		document.querySelector<HTMLElement>('[data-testid="studio-flow-node-center"]')?.focus({ preventScroll: true });
++	}, [focus?.id]);
++
++	if (!focus) {
++		return <p className="studio-flow-nodata" data-testid="studio-flow-empty">No hay tareas para recorrer.</p>;
++	}
++
++	const requirements = (focus.dependencies ?? [])
++		.map((dependency) => resolveRelation(resolvedCorpus, dependency))
++		.filter((task): task is RelationTask => Boolean(task));
++	const dependents = dependentsById.get(focus.id) ?? [];
++	const actor = readStoredLocalActor();
++	const reasons: string[] = [];
++	if (focus.source === "archived") reasons.push("Fuera de la cola");
++	if (focus.claimState === "held-by-other") {
++		reasons.push(`Reserva de ${focus.claimHolderSubject ?? "otro actor"}`);
++	}
++	for (const dependency of focus.dependencies ?? []) {
++		const target = resolveRelation(resolvedCorpus, dependency);
++		if (!target) reasons.push("Espera a referencia ausente");
++		else if (!isTerminalStatus(target.status, statuses)) reasons.push(`Espera a ${target.id}`);
++	}
++	if ((focus.questions ?? []).some((question) => !(question as { answer?: string }).answer)) {
++		reasons.push("Falta respuesta");
++	}
++	const terminal = isTerminalStatus(focus.status, statuses);
++	const reasonText = terminal ? "Completada" : reasons.join(" · ") || "Disponible para empezar";
++
++	const pickNode = (task: RelationTask) => {
++		focusCenterAfterPick.current = true;
++		setFocusId(task.id);
++	};
++
++	const node = (task: RelationTask, center: boolean) => {
++		const assignee = task.assignee?.[0] ?? "";
++		return (
++			<button
++				type="button"
++				className={`studio-flow-node${center ? " studio-flow-node-focus" : ""}`}
++				data-testid={center ? "studio-flow-node-center" : `studio-flow-node-${task.id}`}
++				aria-label={`${center ? "Abrir ficha de" : "Seguir ruta a"} ${task.id} · ${task.title}`}
++				onClick={() => (center ? onOpenTask(task) : pickNode(task))}
++			>
++				<span className="studio-flow-row">
++					<span className="studio-flow-pill">{task.id}</span>
++					<small>{task.status}</small>
++				</span>
++				<b>{task.title}</b>
++				<span className="studio-flow-row">
++					<span className="studio-flow-avatar" aria-hidden="true">{initials(assignee)}</span>
++					<span>{assignee || "Sin asignar"}</span>
++					<small className="studio-push">{center ? "Abrir ficha" : "Seguir ruta"}</small>
++				</span>
++			</button>
++		);
++	};
++
++	const branch = (tasks: RelationTask[], emptyText: string) =>
++		tasks.length ? (
++			tasks.map((task) => <div key={`${task.projectId}:${task.id}`}>{node(task, false)}</div>)
++		) : (
++			<p className="studio-flow-nodata">{emptyText}</p>
++		);
++
++	const openLinkDialog = () => {
++		const selected: string[] = [];
++		for (const dependency of focus.dependencies ?? []) {
++			const target = resolveRelation(resolvedCorpus, dependency);
++			const id = target?.id ?? dependency;
++			if (!selected.includes(id)) selected.push(id);
++		}
++		setSelection(selected);
++		setLinkError(null);
++		setLinkOpen(true);
++	};
++
++	const saveLinks = async () => {
++		setLinkSaving(true);
++		setLinkError(null);
++		try {
++			await updateTaskDependenciesInProject(focus.projectId, focus.id, selection, focus.revision);
++			setLinkOpen(false);
++			await onCorpusChanged();
++		} catch (error) {
++			setLinkError(error instanceof Error ? error.message : String(error));
++		} finally {
++			setLinkSaving(false);
++		}
++	};
++
++	const linkChoices = resolvedCorpus.filter((task) => task.id !== focus.id);
++	const independentVisible = visibleTasks.filter(
++		(task) => !linkedVisible.some((entry) => entry.id === task.id),
++	);
++
++	return (
++		<div className="studio-flow-stack" data-testid="studio-flow">
++			<div className="studio-flow-box">
++				<div className="studio-flow-row studio-flow-wrap">
++					<h3>Ruta de dependencias</h3>
++					<span className="studio-flow-muted">{focus.projectName}</span>
++					<span className="studio-push">
++						<button
++							type="button"
++							data-testid="studio-flow-link-open"
++							onClick={openLinkDialog}
++						>
++							<LinkIcon />
++							Vincular
++						</button>
++					</span>
++				</div>
++				<div className="studio-flow-path">
++					<div className="studio-flow-branch">
++						<small>Requisitos · {requirements.length}</small>
++						{branch(requirements, "Sin requisitos previos")}
++					</div>
++					<ArrowRightIcon />
++					<div className="studio-flow-branch">
++						<small>Tarea seleccionada</small>
++						{node(focus, true)}
++					</div>
++					<ArrowRightIcon />
++					<div className="studio-flow-branch">
++						<small>Dependen de ella · {dependents.length}</small>
++						{branch(dependents, "Sin tareas dependientes")}
++					</div>
++				</div>
++				<div className="studio-flow-row studio-flow-wrap">
++					<span
++						className={`studio-flow-pill${reasons.length && !terminal ? " studio-flow-pill-warning" : ""}`}
++						data-testid="studio-flow-reason"
++						role="status"
++					>
++						{reasonText}
++					</span>
++					<span className="studio-push">
++						<button
++							type="button"
++							className="studio-flat"
++							data-testid="studio-flow-agent"
++							onClick={onAgentNotice}
++						>
++							<BotIcon />
++							Ir al agente
++						</button>
++					</span>
++				</div>
++			</div>
++			<h3 className="studio-flow-section-title">Tareas con dependencias</h3>
++			<div className="studio-flow-cols">
++				{linkedVisible.map((task) => (
++					<button
++						type="button"
++						key={`${task.projectId}:${task.id}`}
++						className={task.id === focus.id ? "studio-on studio-flow-list-btn" : "studio-flow-list-btn"}
++						data-testid={`studio-flow-linked-${task.id}`}
++						onClick={() => pickNode(task)}
++					>
++						<GitForkIcon />
++						{task.id} · {task.title}
++					</button>
++				))}
++				{linkedVisible.length === 0 && <p className="studio-flow-nodata">No hay relaciones</p>}
++			</div>
++			<h3 className="studio-flow-section-title">Trabajo independiente</h3>
++			<div className="studio-flow-cols">
++				{independentVisible.map((task) => {
++					const entry = resolvedCorpus.find((candidate) => candidate.id === task.id);
++					if (!entry) return null;
++					return (
++						<button
++							type="button"
++							key={task.id}
++							className={task.id === focus.id ? "studio-on studio-flow-list-btn" : "studio-flow-list-btn"}
++							data-testid={`studio-flow-independent-${task.id}`}
++							onClick={() => pickNode(entry)}
++						>
++							<CircleIcon />
++							{task.id} · {task.title}
++						</button>
++					);
++				})}
++			</div>
++			<Modal
++				isOpen={linkOpen}
++				onClose={() => setLinkOpen(false)}
++				title={`Dependencias de ${focus.id}`}
++				testId="studio-flow-link-dialog"
++				disableEscapeClose={linkSaving}
++			>
++				<div className="studio-flow-link-body">
++					{linkChoices.map((task, index) => {
++						const checked = selection.includes(task.id);
++						return (
++							<label key={`${task.projectId}:${task.id}:${index}`} data-testid="studio-flow-link-task">
++								<input
++									type="checkbox"
++									checked={checked}
++									disabled={linkSaving}
++									data-testid={`studio-flow-link-check-${index}`}
++									aria-label={`Depender de ${task.id}`}
++									onChange={(event) => {
++										setSelection((current) =>
++											event.target.checked
++												? [...current.filter((id) => id !== task.id), task.id]
++												: current.filter((id) => id !== task.id),
++										);
++									}}
++								/>{" "}
++								{task.id} · {task.title}
++							</label>
++						);
++					})}
++					{linkChoices.length === 0 && <p className="studio-flow-muted">No hay tareas disponibles.</p>}
++					{linkError && (
++						<p className="studio-flow-link-error" role="alert" data-testid="studio-flow-link-error">
++							{linkError}
++						</p>
++					)}
++					<div className="studio-flow-row">
++						<button
++							type="button"
++							className="studio-main"
++							data-testid="studio-flow-link-save"
++							disabled={linkSaving}
++							onClick={() => void saveLinks()}
++						>
++							<CheckIcon />
++							Guardar dependencias
++						</button>
++					</div>
++				</div>
++			</Modal>
++		</div>
++	);
++}
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 246fcb7..92170a0 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -40,6 +40,9 @@ import { SuccessToast } from "./SuccessToast";
+ import TaskFilterPanel from "./TaskFilterPanel";
+ import TaskList from "./TaskList";
+ import TaskToolbar from "./TaskToolbar";
++import StudioDependencyFlow from "./StudioFlow";
++import StudioSummaryRow from "./StudioSummaryRow";
++import { fetchRelationCorpus, projectPageBase, type RelationTask } from "../lib/workspace";
+ 
+ interface TasksPageProps {
+ 	/** Which layout this route shows: /tasks is the list, /board the board. */
+@@ -268,13 +271,44 @@ export default function TasksPage({
+ 	}, []);
+ 	const [studioSelectedIds, setStudioSelectedIds] = useState<string[]>([]);
+ 	const [studioDeclaredNotice, setStudioDeclaredNotice] = useState<string | null>(null);
++	// Dependency flow (HDB-318 / R9-09): a third Studio layout over the
++	// same route, with its workspace corpus loaded from every project.
++	const [studioFlowOpen, setStudioFlowOpen] = useState(false);
++	const [studioFlowCorpus, setStudioFlowCorpus] = useState<RelationTask[] | null>(null);
++	const studioViewKey = studioFlowOpen ? "flow" : layout;
++	const loadStudioFlowCorpus = useCallback(async () => {
++		const ownProjectId =
++			typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++		const ownProjectName =
++			typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : undefined;
++		setStudioFlowCorpus(await fetchRelationCorpus(ownProjectId, tasks, ownProjectName));
++	}, [pageOwner, tasks]);
++	useEffect(() => {
++		if (studioEnabled && studioFlowOpen) void loadStudioFlowCorpus();
++	}, [studioEnabled, studioFlowOpen, loadStudioFlowCorpus]);
++	const openStudioFlowTask = useCallback(
++		(task: RelationTask) => {
++			const ownProjectId =
++				typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++			if (!ownProjectId || task.projectId === ownProjectId || task.projectId === "single") {
++				onOpenTask(task);
++				return;
++			}
++			// A sibling task's sheet lives in its owning project; the
++			// panel query opens it there over that project's board.
++			navigate(
++				`${projectPageBase(task.projectId)}${TASK_LAYOUT_PATHS.board}?task=${encodeURIComponent(task.id)}`,
++			);
++		},
++		[navigate, onOpenTask, pageOwner],
++	);
+ 	const studioScrollRef = useRef<HTMLDivElement | null>(null);
+ 	const studioScrollByLayout = useRef<Record<string, number>>({});
+ 	const studioPreviousLayout = useRef(layout);
+-	const studioLayoutRef = useRef(layout);
++	const studioLayoutRef = useRef(studioViewKey);
+ 	useEffect(() => {
+-		studioLayoutRef.current = layout;
+-	}, [layout]);
++		studioLayoutRef.current = studioViewKey;
++	}, [studioViewKey]);
+ 	useEffect(() => {
+ 		if (!studioEnabled) return;
+ 		const scroller = studioScrollRef.current;
+@@ -286,10 +320,10 @@ export default function TasksPage({
+ 		// scroller below), because by the time the layout changes the
+ 		// shorter sibling layout has already clamped scrollTop to its max.
+ 		if (!isLoading) {
+-			const target = studioScrollByLayout.current[layout] ?? 0;
++			const target = studioScrollByLayout.current[studioViewKey] ?? 0;
+ 			if (Math.abs(scroller.scrollTop - target) > 1) scroller.scrollTop = target;
+ 		}
+-	}, [layout, studioEnabled, isLoading]);
++	}, [layout, studioViewKey, studioEnabled, isLoading]);
+ 
+ 	// Writes only the filters a control changed, so an edit made before the configuration has loaded keeps the
+ 	// values that cannot be resolved yet.
+@@ -716,9 +750,12 @@ export default function TasksPage({
+ 							<button
+ 								type="button"
+ 								data-testid="studio-layout-board"
+-								aria-current={layout === "board" ? "page" : undefined}
+-								className={layout === "board" ? "studio-on" : undefined}
+-								onClick={() => navigate({ pathname: TASK_LAYOUT_PATHS.board, search: location.search })}
++								aria-current={layout === "board" && !studioFlowOpen ? "page" : undefined}
++								className={layout === "board" && !studioFlowOpen ? "studio-on" : undefined}
++								onClick={() => {
++									setStudioFlowOpen(false);
++									navigate({ pathname: TASK_LAYOUT_PATHS.board, search: location.search });
++								}}
+ 							>
+ 								<StudioColumnsIcon />
+ 								Tablero
+@@ -726,16 +763,22 @@ export default function TasksPage({
+ 							<button
+ 								type="button"
+ 								data-testid="studio-layout-list"
+-								aria-current={layout === "list" ? "page" : undefined}
+-								className={layout === "list" ? "studio-on" : undefined}
+-								onClick={() => navigate({ pathname: TASK_LAYOUT_PATHS.list, search: location.search })}
++								aria-current={layout === "list" && !studioFlowOpen ? "page" : undefined}
++								className={layout === "list" && !studioFlowOpen ? "studio-on" : undefined}
++								onClick={() => {
++									setStudioFlowOpen(false);
++									navigate({ pathname: TASK_LAYOUT_PATHS.list, search: location.search });
++								}}
+ 							>
+ 								<StudioListIcon />
+ 								Lista
+ 							</button>
+ 							<button
+ 								type="button"
+-								onClick={() => setStudioDeclaredNotice("Flujo: la vista de dependencias llega con R9-09.")}
++								data-testid="studio-layout-flow"
++								aria-current={studioFlowOpen ? "page" : undefined}
++								className={studioFlowOpen ? "studio-on" : undefined}
++								onClick={() => setStudioFlowOpen(true)}
+ 							>
+ 								<StudioFlowIcon />
+ 								Flujo
+@@ -855,7 +898,41 @@ export default function TasksPage({
+ 									<p className="py-10 text-center text-sm">No hay resultados con esta selección.</p>
+ 								)}
+ 								<div hidden={showsNoMatches}>
+-									{layout === "list" ? (
++									{studioFlowOpen ? (
++										studioFlowCorpus ? (
++											<>
++												<StudioSummaryRow
++													visibleCount={visibleTasks.length}
++													completedCount={
++														visibleTasks.filter((task) => isTerminalStatus(task.status, statuses)).length
++													}
++													isFiltered={filtered}
++													onClearFilters={clearAllFilters}
++													selectedCount={studioVisibleSelected.length}
++													onToggleBatch={openBatchDrawer}
++													onClearSelection={() => setStudioSelectedIds([])}
++													onSelectVisible={() =>
++														setStudioSelectedIds(visibleTasks.map((task) => task.id))
++													}
++												/>
++												<StudioDependencyFlow
++												visibleTasks={visibleTasks}
++												corpus={studioFlowCorpus}
++												statuses={statuses}
++												onOpenTask={openStudioFlowTask}
++												onAgentNotice={() =>
++													setStudioDeclaredNotice("Ir al agente: la vista de agentes llega con R9-18.")
++												}
++												onCorpusChanged={async () => {
++													await onRefreshData();
++													await loadStudioFlowCorpus();
++												}}
++												/>
++											</>
++										) : (
++											<p className="py-10 text-center text-sm">Cargando el flujo…</p>
++										)
++									) : layout === "list" ? (
+ 										<TaskList
+ 											tasks={visibleTasks}
+ 											density={density}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 0f00e4e..dbe40a1 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1028,6 +1028,32 @@ export class ApiClient {
+ 		await this.fetchWithoutRetry(`${API_BASE}/decisions/${encodeURIComponent(id)}/archive`, { method: "POST" });
+ 	}
+ 
++	/** The active documents of this project (HDB-318: Relaciones pick list). */
++	async fetchDocuments(): Promise<Document[]> {
++		if (this.snapshot) return this.snapshot.docs ?? [];
++		const response = await this.fetchLive(`${API_BASE}/docs`);
++		if (!response.ok) throw new Error("Failed to fetch documents");
++		const data: unknown = await response.json();
++		if (Array.isArray(data)) return data as Document[];
++		if (data && typeof data === "object" && Array.isArray((data as { documents?: unknown }).documents)) {
++			return (data as { documents: Document[] }).documents;
++		}
++		return [];
++	}
++
++	/** The active decisions of this project (HDB-318: Relaciones pick list). */
++	async fetchDecisions(): Promise<Decision[]> {
++		if (this.snapshot) return this.snapshot.decisions ?? [];
++		const response = await this.fetchLive(`${API_BASE}/decisions`);
++		if (!response.ok) throw new Error("Failed to fetch decisions");
++		const data: unknown = await response.json();
++		if (Array.isArray(data)) return data as Decision[];
++		if (data && typeof data === "object" && Array.isArray((data as { decisions?: unknown }).decisions)) {
++			return (data as { decisions: Decision[] }).decisions;
++		}
++		return [];
++	}
++
+ 	/** The archived documents, for the Archived page (HDB-60). */
+ 	async fetchArchivedDocs(): Promise<Document[]> {
+ 		if (this.snapshot) return [];
+diff --git a/src/web/lib/workspace.ts b/src/web/lib/workspace.ts
+index 803f2f2..52e321a 100644
+--- a/src/web/lib/workspace.ts
++++ b/src/web/lib/workspace.ts
+@@ -1,4 +1,5 @@
+ import type { WorkspaceProject } from "../../file-system/workspace.ts";
++import type { Task } from "../../types/index.ts";
+ 
+ export type BrowserWorkspace =
+ 	| { mode: "single" }
+@@ -26,3 +27,102 @@ export async function fetchBrowserWorkspace(): Promise<BrowserWorkspace> {
+ 	if (!response.ok) throw new Error(`Unable to load the workspace (${response.status}).`);
+ 	return response.json();
+ }
++
++/** A task plus the workspace project that owns it (HDB-318 / R9-09). */
++export type RelationTask = Task & { projectId: string; projectName: string };
++
++function projectDisplayName(project: WorkspaceProject & { projectName?: string }): string {
++	return project.projectName ?? project.name ?? project.id;
++}
++
++async function fetchProjectTasks(projectId: string): Promise<Task[]> {
++	const response = await fetch(`${projectPageBase(projectId)}/api/tasks?crossBranch=true`);
++	if (!response.ok) throw new Error(`Unable to load tasks of ${projectId} (${response.status}).`);
++	const data: unknown = await response.json();
++	if (Array.isArray(data)) return data as Task[];
++	if (data && typeof data === "object" && Array.isArray((data as { tasks?: unknown }).tasks)) {
++		return (data as { tasks: Task[] }).tasks;
++	}
++	return [];
++}
++
++/**
++ * The task corpus of every project in the workspace, in manifest
++ * order, each task tagged with its owning project (HDB-318). The
++ * current project's tasks are the ones the page already loaded;
++ * siblings come from their own project endpoints. A sibling that
++ * cannot be read contributes nothing instead of failing the view.
++ */
++export async function fetchRelationCorpus(
++	ownProjectId: string | undefined,
++	ownTasks: Task[],
++	ownProjectName?: string,
++): Promise<RelationTask[]> {
++	const tagOwn = (workspaceName?: string): RelationTask[] =>
++		ownTasks.map((task) => ({
++			...task,
++			projectId: ownProjectId ?? "single",
++			projectName: ownProjectName ?? workspaceName ?? ownProjectId ?? "single",
++		}));
++	if (!ownProjectId) return tagOwn();
++	let workspace: BrowserWorkspace;
++	try {
++		workspace = await fetchBrowserWorkspace();
++	} catch {
++		return tagOwn();
++	}
++	if (workspace.mode !== "workspace") return tagOwn();
++	const corpus: RelationTask[] = [];
++	let ownSeen = false;
++	for (const project of workspace.projects) {
++		if (project.id === ownProjectId) {
++			corpus.push(...tagOwn(projectDisplayName(project)));
++			ownSeen = true;
++			continue;
++		}
++		if (project.error) continue;
++		try {
++			const tasks = await fetchProjectTasks(project.id);
++			const name = projectDisplayName(project);
++			corpus.push(...tasks.map((task) => ({ ...task, projectId: project.id, projectName: name })));
++		} catch {
++			// An unreadable sibling is absent from the corpus, never
++			// represented by invented tasks.
++		}
++	}
++	if (!ownSeen) corpus.unshift(...tagOwn());
++	return corpus;
++}
++
++/**
++ * Replaces one task's dependencies through its owning project's
++ * endpoint (HDB-318). The server validates existence, ambiguity,
++ * self-dependency and cycles over the workspace union; its error
++ * message is thrown verbatim so the dialog shows the real refusal.
++ */
++export async function updateTaskDependenciesInProject(
++	projectId: string,
++	taskId: string,
++	dependencies: string[],
++	expectedRevision: string | undefined,
++): Promise<void> {
++	const response = await fetch(`${projectPageBase(projectId)}/api/tasks/${encodeURIComponent(taskId)}`, {
++		method: "PUT",
++		headers: { "Content-Type": "application/json" },
++		body: JSON.stringify({ dependencies, expectedRevision }),
++	});
++	if (!response.ok) {
++		let message = `Unable to save dependencies (${response.status}).`;
++		try {
++			const data: unknown = await response.json();
++			if (data && typeof data === "object") {
++				const record = data as { error?: unknown; message?: unknown };
++				if (typeof record.error === "string" && record.error) message = record.error;
++				else if (typeof record.message === "string" && record.message) message = record.message;
++			}
++		} catch {
++			// Keep the status line when the body is not JSON.
++		}
++		throw new Error(message);
++	}
++}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index e5258da..029def0 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -102,6 +102,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-navigation.css";
+ @import "./studio-board.css";
+ @import "./studio-task.css";
++@import "./studio-flow.css";
+ @import "./studio-topbar.css";
+ @import "./studio-search.css";
+ @import "./studio-organize.css";
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+new file mode 100644
+index 0000000..b27af0a
+--- /dev/null
++++ b/src/web/styles/studio-flow.css
+@@ -0,0 +1,189 @@
++/* Studio dependency flow (HDB-318 / R9-09): the prototype's
++   «Ruta de dependencias» (dependencyView, .pathGrid/.pathNode in
++   Hodei-Boards-Studio-Montanas.html) over the board surface.
++   Metrics, colors and type follow the prototype; every rule is
++   scoped under .studio-board-root so the classic presentation is
++   untouched. */
++
++.studio-board-root .studio-flow-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-board-root .studio-flow-box {
++	border: 1px solid var(--studio-line);
++	padding: var(--studio-gap);
++	background: var(--studio-paper);
++	border-radius: 13px;
++	box-shadow: 0 2px 3px rgba(22, 38, 69, 0.016);
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-board-root .studio-flow-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-board-root .studio-flow-wrap {
++	flex-wrap: wrap;
++}
++
++.studio-board-root .studio-flow-box h3 {
++	margin: 0;
++	letter-spacing: -0.025em;
++}
++
++.studio-board-root .studio-flow-section-title {
++	margin: 0;
++	letter-spacing: -0.025em;
++}
++
++.studio-board-root .studio-flow-muted {
++	color: var(--studio-muted);
++}
++
++.studio-board-root .studio-flow-path {
++	display: grid;
++	grid-template-columns: 1fr 30px 1fr 30px 1fr;
++	gap: 14px;
++	align-items: center;
++	padding: 20px;
++	border: 1px solid var(--studio-line);
++	border-radius: 12px;
++	background: radial-gradient(var(--studio-line) 1px, transparent 1px) var(--studio-bg);
++	background-size: 15px 15px;
++}
++
++.studio-board-root .studio-flow-path > svg {
++	width: 28px;
++	height: 28px;
++	color: var(--studio-accent);
++}
++
++.studio-board-root .studio-flow-branch {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-board-root button.studio-flow-node {
++	width: 100%;
++	display: grid;
++	text-align: left;
++	justify-content: stretch;
++	gap: 12px;
++	padding: 15px;
++	border-radius: 12px;
++	box-shadow: 0 3px 9px rgba(21, 41, 75, 0.035);
++	background: var(--studio-paper);
++}
++
++.studio-board-root button.studio-flow-node:hover {
++	background: var(--studio-paper);
++	color: inherit;
++	border-color: var(--studio-line);
++}
++
++.studio-board-root button.studio-flow-node:focus-visible {
++	outline: 3px solid #9487ff;
++	outline-offset: 2px;
++}
++
++.studio-board-root .studio-flow-node b {
++	font-size: 14px;
++	line-height: 1.55;
++}
++
++.studio-board-root button.studio-flow-node-focus {
++	border: 2px solid var(--studio-accent);
++	box-shadow: 0 3px 14px rgba(81, 75, 193, 0.1);
++}
++
++.studio-board-root .studio-flow-pill {
++	display: inline-flex;
++	align-items: center;
++	gap: 5px;
++	font-size: 11.5px;
++	font-weight: 580;
++	border-radius: 6px;
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	padding: 3px 7px;
++}
++
++.studio-board-root .studio-flow-pill-warning {
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++}
++
++.studio-board-root .studio-flow-avatar {
++	display: inline-grid;
++	place-items: center;
++	width: 26px;
++	height: 26px;
++	flex-shrink: 0;
++	border-radius: 50%;
++	font-size: 11px;
++	font-weight: 700;
++	color: #313560;
++	background: #dbdcff;
++}
++
++.studio-board-root .studio-flow-nodata {
++	background: var(--studio-bg);
++	border: 1px dashed var(--studio-line);
++	padding: 22px;
++	border-radius: 12px;
++	text-align: center;
++	color: var(--studio-muted);
++	margin: 0;
++}
++
++.studio-board-root .studio-flow-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-board-root button.studio-flow-list-btn {
++	justify-content: flex-start;
++	text-align: left;
++	width: 100%;
++}
++
++.studio-board-root .studio-flow-link-body {
++	display: grid;
++	gap: 10px;
++	align-content: start;
++}
++
++.studio-board-root .studio-flow-link-body label {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	font-weight: 460;
++}
++
++.studio-board-root .studio-flow-link-error {
++	color: var(--studio-warn);
++	font-weight: 550;
++	margin: 0;
++}
++
++@media (max-width: 800px) {
++	.studio-board-root .studio-flow-path {
++		grid-template-columns: 1fr;
++	}
++	.studio-board-root .studio-flow-path > svg {
++		transform: rotate(90deg);
++		margin: auto;
++	}
++	.studio-board-root .studio-flow-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
+-- 
+2.56.1
+

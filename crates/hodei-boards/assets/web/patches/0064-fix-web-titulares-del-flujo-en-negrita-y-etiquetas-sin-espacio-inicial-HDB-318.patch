@@ -1,0 +1,59 @@
+From f77265ea375e27f012b4fdada0d2b8ba53affda3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 07:21:16 +0100
+Subject: [PATCH] fix(web): titulares del flujo en negrita y etiquetas sin
+ espacio inicial (HDB-318)
+
+---
+ src/web/components/StudioTaskPanel.tsx | 4 ++--
+ src/web/styles/studio-flow.css         | 6 ++++--
+ 2 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 0cbd000..d527c2c 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -530,7 +530,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 							onChange={(e) =>
+ 								toggleRelation(props.dependencies, props.onDependenciesChange, option.id, e.target.checked)
+ 							}
+-						/> {" "}
++						/>
+ 						{option.id} · {option.title}
+ 					</label>
+ 				))}
+@@ -549,7 +549,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 							onChange={(e) =>
+ 								toggleRelation(props.documentation, props.onDocumentationChange, option.id, e.target.checked)
+ 							}
+-						/> {" "}
++						/>
+ 						{option.label}
+ 					</label>
+ 				))}
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+index 315d950..c498c17 100644
+--- a/src/web/styles/studio-flow.css
++++ b/src/web/styles/studio-flow.css
+@@ -35,14 +35,16 @@
+ .studio-board-root .studio-flow-box h3 {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
+-	font-size: 16px;
++	font-size: 1.17em;
++	font-weight: 700;
+ 	line-height: 24px;
+ }
+ 
+ .studio-board-root .studio-flow-section-title {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
+-	font-size: 16px;
++	font-size: 1.17em;
++	font-weight: 700;
+ 	line-height: 24px;
+ }
+ 
+-- 
+2.56.1
+

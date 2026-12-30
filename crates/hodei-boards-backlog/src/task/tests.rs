@@ -44,6 +44,17 @@ fn task_ids_match_numeric_shorthand_and_custom_prefix() {
 }
 
 #[test]
+fn task_ids_with_different_explicit_prefixes_never_match_on_body() {
+    // HDB-318: a cross-project dependency (HOD-101 -> ND-101) must
+    // not read as a self-dependency or resolve to the wrong project.
+    assert!(!task_ids_equal("ND-101", "HOD-101", "HOD"));
+    assert!(!task_ids_equal("HOD-101", "ND-101", "HOD"));
+    assert!(!task_ids_equal("nd-101", "HOD-101", "HOD"));
+    assert!(task_ids_equal("ND-101", "nd-0101", "HOD"));
+    assert!(task_ids_equal("101", "ND-101", "HOD"));
+}
+
+#[test]
 fn readiness_index_matches_linear_readiness_on_tricky_ids() {
     fn task(id: &str, status: &str, dependencies: &[&str]) -> Task {
         Task {

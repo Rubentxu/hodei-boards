@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7585468,
-      "built_name": "chunk-h3cer0fk.js",
-      "built_sha256": "bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66",
+      "built_bytes": 7600524,
+      "built_name": "chunk-mk9h6at7.js",
+      "built_sha256": "79ca3f88275c96c960454125187ca57da8b8be13e5a5ea4f5e6af25ddfd9c832",
       "byte_identical": true,
-      "embedded_bytes": 7585468,
-      "embedded_sha256": "bac67b8a02f24098a819683a660a4973c069c02ca2b5c8c990694bf6ad619a66",
+      "embedded_bytes": 7600524,
+      "embedded_sha256": "79ca3f88275c96c960454125187ca57da8b8be13e5a5ea4f5e6af25ddfd9c832",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 209213,
+      "oracle_ref_delta_bytes": 224269,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 456979,
-      "built_name": "chunk-vs5pf0yd.css",
-      "built_sha256": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b",
+      "built_bytes": 460536,
+      "built_name": "chunk-b86eg53k.css",
+      "built_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
       "byte_identical": true,
-      "embedded_bytes": 456979,
-      "embedded_sha256": "a0b29acb970f2ace3860519518807f3b0f3bc82e0215b4a80bb2341830f6647b",
+      "embedded_bytes": 460536,
+      "embedded_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1293,9 +1293,59 @@
       "bytes": 6063,
       "file": "0055-fix-web-campo-archivos-modificados-en-Ejecucion-con-el-mismo-guardado-HDB-317.patch",
       "sha256": "f76b3100a39f01754241c7f0f83620f7497794b813342007d2bc4271d0cdc689"
+    },
+    {
+      "bytes": 33258,
+      "file": "0056-feat-web-vista-Flujo-de-dependencias-Studio-con-corpus-multiproyecto-HDB-318.patch",
+      "sha256": "f9d89f702487d196ba91b36d92a239d4c7d720ea9e801e07fcd2b9976a8ea912"
+    },
+    {
+      "bytes": 18727,
+      "file": "0057-feat-web-pestana-Relaciones-editable-con-dependencias-documentos-y-referencias-HDB-318.patch",
+      "sha256": "4f5450142d3501fb22729333b58ae10fd506c1de7b1d8685a11e782fe830dfa3"
+    },
+    {
+      "bytes": 5166,
+      "file": "0058-fix-web-corpus-de-relaciones-sin-bucle-de-fetch-y-apertura-en-proyecto-propietario-HDB-318.patch",
+      "sha256": "3121ccec0711e55decdd875de14a064ba41cb0fd2dbed25e8323f9d909f3ff00"
+    },
+    {
+      "bytes": 1042,
+      "file": "0059-fix-web-peso-y-paso-de-botones-de-flujo-y-sangria-de-listas-de-Relaciones-HDB-318.patch",
+      "sha256": "ef787927de5a982beaabf48c33dadd39da0a53db5eed08ea835d14f7e20d00dd"
+    },
+    {
+      "bytes": 1118,
+      "file": "0060-fix-web-metricas-exactas-de-botones-de-lista-del-flujo-y-sangria-de-labels-HDB-318.patch",
+      "sha256": "09093fbcad87c5b7b21325a70bfb1c2971d7d640412d792aaabc7e45c67f80e8"
+    },
+    {
+      "bytes": 658,
+      "file": "0061-fix-web-los-textos-de-Relaciones-arrancan-en-el-mismo-pixel-que-el-prototipo-HDB-318.patch",
+      "sha256": "bfea4bcfbb0f889aeb3ded79a3209eafe5bfe612cee74a0b38e0e3daf39b6c6c"
+    },
+    {
+      "bytes": 1616,
+      "file": "0062-fix-web-etiquetas-de-Relaciones-en-flujo-en-linea-como-el-prototipo-HDB-318.patch",
+      "sha256": "c1e1a78e8dff584527ffdc223586ce414af1442ccb545b2b2e4845c6e308cdba"
+    },
+    {
+      "bytes": 628,
+      "file": "0063-fix-web-las-etiquetas-de-Relaciones-respiran-igual-que-el-prototipo-HDB-318.patch",
+      "sha256": "a68ba4ea2a59bc797ae2ae17e5611a91a4ced5df62c5dce32f9c8f40d25c1336"
+    },
+    {
+      "bytes": 1778,
+      "file": "0064-fix-web-titulares-del-flujo-en-negrita-y-etiquetas-sin-espacio-inicial-HDB-318.patch",
+      "sha256": "68442f08603d72811f8add37cb19fb34ee1767f6208d5ed2b9e959ccb2f2ae18"
+    },
+    {
+      "bytes": 1354,
+      "file": "0065-fix-web-sangria-de-la-leyenda-y-metricas-de-titulares-del-flujo-HDB-318.patch",
+      "sha256": "e1e77c2f1682a5e0c051d220cf7977500cd93d80605544ac24f54bbacadfb19c"
     }
   ],
-  "patches_count": 55,
+  "patches_count": 65,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
