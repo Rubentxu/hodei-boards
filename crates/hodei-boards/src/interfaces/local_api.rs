@@ -7263,7 +7263,9 @@ const LIBRARY_IMPORT_MAX_CONTENT_BYTES: usize = 262_144;
 /// document, or `"replace"` with `replaceId` naming the existing
 /// document, whose current file revision fences the update inside
 /// the store. Success answers like document creation, plus the
-/// destination taken.
+/// destination taken. In the gated profile a duplicate the
+/// principal may not write answers the uniform 404 before any
+/// 409 identity is revealed (HDB-321).
 async fn post_work_library_import(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
@@ -7365,24 +7367,38 @@ async fn post_work_library_import(
             }),
         )
     };
+    // The duplicate identity is only revealed to a principal the
+    // gated profile lets write that record (HDB-321 correction):
+    // without the per-record write gate the answer is the same
+    // uniform 404 as `put_document`, never a 409 oracle of
+    // existence or title. Locally the gate is always open, so the
+    // local contract below is unchanged.
+    let duplicate_write_allowed = |existing: &Document| {
+        !state.hosted_is_gated()
+            || (state.hosted_can_write_document(&context, existing)
+                && hosted_canonical_document_allows(&state, &context, &project, existing, true))
+    };
     if destination.as_deref() == Some("replace") {
         let Some(existing) = duplicate else {
+            // Gated replace of a missing title answers the same
+            // uniform 404 as a withheld one, so the status alone
+            // cannot oracle existence either.
+            if state.hosted_is_gated() {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
             return error_response(
                 StatusCode::CONFLICT,
                 "There is no existing document with this title to replace; nothing was imported.",
             );
         };
+        if !duplicate_write_allowed(existing) {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
         if replace_id.as_deref() != Some(existing.id.as_str()) {
             return duplicate_conflict(
                 "replaceId does not match the existing document with this title; nothing was imported.",
                 existing,
             );
-        }
-        if state.hosted_is_gated()
-            && !(state.hosted_can_write_document(&context, existing)
-                && hosted_canonical_document_allows(&state, &context, &project, existing, true))
-        {
-            return error_response(StatusCode::NOT_FOUND, "Document not found");
         }
         let expected_revision = std::fs::read(store.file_path(existing))
             .ok()
@@ -7417,6 +7433,9 @@ async fn post_work_library_import(
     }
     if let Some(existing) = duplicate {
         if destination.is_none() {
+            if !duplicate_write_allowed(existing) {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
             return duplicate_conflict(
                 "A document with this title already exists in this project. Choose an explicit destination to import.",
                 existing,
