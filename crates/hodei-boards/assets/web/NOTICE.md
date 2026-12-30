@@ -996,7 +996,7 @@ por los parches `0072` a `0074`.
 
 ## Biblioteca transversal e importación Markdown Studio (HDB-321 / R9-12)
 
-Los parches `0075` a `0077` entregan la página Biblioteca Studio
+Los parches `0075` a `0078` entregan la página Biblioteca Studio
 (ruta `library` bajo el marco, que sustituye a la vista declarada
 R9-12: `declaredTask` pasa a `null` en `studio-frame.ts`), que lee
 todos los proyectos del workspace a través de los contratos Rust
@@ -1052,17 +1052,19 @@ nuevos. Nuevos `data-testid`: `studio-library`,
 `studio-library-import-server-error`, `studio-library-imported`,
 `studio-library-error` y `studio-library-retry`.
 
-Con la serie `0001..0077`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0078`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
 | `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 638 676 | `ccea33e511c98c761422e3db5182d9b9400b3abf3bc1687666096aa39ae57ded` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 464 495 | `701707b0ace7ac101dd22dc200933150779d7386f5e7d220a7bebd66083b462f` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 464 497 | `fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 14 468 bytes y el CSS 2 956 sobre la serie de HDB-320
-por los parches `0075` a `0077`.
+El JS crece 14 468 bytes y el CSS 2 958 sobre la serie de HDB-320
+por los parches `0075` a `0078` (el `0078` fija el espaciado de
+letra del título de referencias en el valor medido del prototipo,
+-0,475 px).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

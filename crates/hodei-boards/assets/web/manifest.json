@@ -15,12 +15,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 464495,
-      "built_name": "chunk-q2g8yd4t.css",
-      "built_sha256": "701707b0ace7ac101dd22dc200933150779d7386f5e7d220a7bebd66083b462f",
+      "built_bytes": 464497,
+      "built_name": "chunk-yn4pfbwc.css",
+      "built_sha256": "fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c",
       "byte_identical": true,
-      "embedded_bytes": 464495,
-      "embedded_sha256": "701707b0ace7ac101dd22dc200933150779d7386f5e7d220a7bebd66083b462f",
+      "embedded_bytes": 464497,
+      "embedded_sha256": "fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1403,9 +1403,14 @@
       "bytes": 2892,
       "file": "0077-fix-web-enlaces-de-biblioteca-y-rejilla-movil-HDB-321.patch",
       "sha256": "c2773578529d1020dfcdaa412c91e5f7bc29e46bb556d029a4f0747e537d3274"
+    },
+    {
+      "bytes": 688,
+      "file": "0078-fix-web-espaciado-del-titulo-de-referencias-HDB-321.patch",
+      "sha256": "ea98e2d2b378f72a7c23b1f5617d7272e23800dcfc75eb8eaad4b76b53571b75"
     }
   ],
-  "patches_count": 77,
+  "patches_count": 78,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
