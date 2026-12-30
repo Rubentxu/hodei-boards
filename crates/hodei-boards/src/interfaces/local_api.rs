@@ -2033,6 +2033,16 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/tasks/changes/apply", post(post_task_changes_apply))
         .route("/api/tasks/changes/draft", post(post_task_changes_draft))
         .route("/api/tasks/changes/redo", post(post_task_changes_redo))
+        .route("/api/tasks/changes/withdraw", post(post_task_changes_withdraw))
+        .route("/api/tasks/changes", get(get_tasks_changes_list))
+        .route(
+            "/api/tasks/changes/{token}/review",
+            get(get_task_change_review),
+        )
+        .route(
+            "/api/tasks/changes/{token}/take-review",
+            post(post_task_change_take_review),
+        )
         .route("/api/tasks/changes/{token}", get(get_task_change))
         .route("/api/work/my-work", get(get_work_my_work))
         .route("/api/work/next", get(get_work_next))
@@ -8731,6 +8741,223 @@ async fn post_task_changes_redo(
         &claims,
         now,
         visible_ids.as_ref(),
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Bandeja list handler (HDB-328): every proposal of the scope
+/// with its derived state. Any actor of the scope may list.
+async fn get_tasks_changes_list(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.list", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let Some(actor) = query
+            .get("actor")
+            .map(|value| value.trim().to_string())
+            .filter(|actor| !actor.is_empty())
+        else {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "--actor is required; assignee, session and claim references do not substitute the acting principal",
+            );
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    match crate::task_changes::list_changes(&project, &binding, visible_ids.as_ref()) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Bandeja review read (HDB-328). In the local profile any actor
+/// of the scope may read the comparison (integrity revalidated
+/// against the recorded binding); in the hosted profile the
+/// strict HDB-34 binding applies.
+async fn get_task_change_review(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(token): AxPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.review", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let now = crate::task_claims::claim_now();
+    let ids = changes_store_ids(&project, &token);
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let Some(actor) = query
+            .get("actor")
+            .map(|value| value.trim().to_string())
+            .filter(|actor| !actor.is_empty())
+        else {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "--actor is required; assignee, session and claim references do not substitute the acting principal",
+            );
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    let claims = match preload_changes_claims(&state, &context, &project, &ids, now, false).await {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    match crate::task_changes::review_change(
+        &project,
+        &token,
+        &binding,
+        &claims,
+        now,
+        visible_ids.as_ref(),
+        !gated,
+    ) {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Withdraws a proposal without applying it (HDB-328). The
+/// presenter must be the recorded binding actor; the withdrawn
+/// proposal stays readable in the bandeja and can never apply.
+async fn post_task_changes_withdraw(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.withdraw", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let Some(token) = value
+        .get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(ToString::to_string)
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "token is required");
+    };
+    let now = crate::task_claims::claim_now();
+    let visible_ids = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        return match crate::task_changes::withdraw_change(
+            &project,
+            &token,
+            &binding,
+            now,
+            visible_ids.as_ref(),
+        ) {
+            Ok(value) => json_response(StatusCode::OK, value),
+            Err(error) => change_error_response(&error, gated),
+        };
+    } else {
+        None
+    };
+    let actor = match changes_local_actor(&value) {
+        Ok(actor) => actor,
+        Err(response) => return response,
+    };
+    let binding = crate::task_changes::local_binding(&project, &actor);
+    match crate::task_changes::withdraw_change(&project, &token, &binding, now, visible_ids.as_ref())
+    {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => change_error_response(&error, gated),
+    }
+}
+
+/// Takes a proposal into review by another actor (HDB-328, local
+/// profile only): re-binds the preview to the presented actor
+/// under a new token so the reviewer can then apply or withdraw
+/// it under the strict binding. Hosted callers keep the strict
+/// HDB-34 non-transferable check.
+async fn post_task_change_take_review(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(token): AxPath<String>,
+    body: Bytes,
+) -> Response {
+    let project = state.project.read().expect("project lock").clone();
+    let gated = state.hosted_is_gated();
+    if gated
+        && (!state.hosted_task_store_confined(&project)
+            || !state.hosted_dir_confined(&project, &project.backlog_path.join(".proposals")))
+    {
+        state.hosted_audit(&context, "task.changes.take_review", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let (binding, visible_ids) = if gated {
+        let binding = match hosted_changes_binding(&state, &context) {
+            Ok(binding) => binding,
+            Err(response) => return response,
+        };
+        let tasks = task::load_tasks(&project).unwrap_or_default();
+        let visible_ids = state.hosted_visible_task_id_set(&context, &tasks);
+        (binding, visible_ids)
+    } else {
+        let actor = match changes_local_actor(&value) {
+            Ok(actor) => actor,
+            Err(response) => return response,
+        };
+        (crate::task_changes::local_binding(&project, &actor), None)
+    };
+    match crate::task_changes::take_review(
+        &project,
+        &token,
+        &binding,
+        visible_ids.as_ref(),
+        !gated,
     ) {
         Ok(value) => json_response(StatusCode::OK, value),
         Err(error) => change_error_response(&error, gated),

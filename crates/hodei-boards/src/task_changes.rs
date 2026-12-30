@@ -71,14 +71,15 @@ use hodei_boards_backlog::mutate::{
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::proposals::{
     FileProposalStore, StoredDraft, StoredOperation, StoredPreview, StoredPreviewItem,
-    PROPOSALS_SCHEMA_VERSION,
+    WithdrawnProposal, PROPOSALS_SCHEMA_VERSION,
 };
 use hodei_boards_backlog::structured::TaskComment;
 use hodei_boards_backlog::task::{self, ChecklistItem, Task};
 use hodei_boards_core::{
     classify_sensitive, cyclic_dependencies, diff_fields, item_operation_id, merge_tasks,
     merge_tasks_with_resolutions, mint_preview_token, plan_sync_item, reconcile_pending,
-    validate_preview_token, BatchReceipt, ClaimRecord, ClaimSnapshot, ConflictView, DiffStatus,
+    validate_preview_token, validate_preview_token_for_review, BatchReceipt, ClaimRecord,
+    ClaimSnapshot, ConflictView, DiffStatus,
     EffectState, FieldConflict, ItemReceipt, MergeChecklistItem, MergeComment, MergeConflictKind,
     MergeOutcome, MergeSide, MergeTask, PreviewTargetBinding, ProposalBinding, ProposalError,
     Reconciliation, RemoteEvent, RemoteEventKind, SensitiveDecision, SyncItemDisposition,
@@ -1349,6 +1350,7 @@ pub fn view_change(
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
     let mut items = Vec::with_capacity(preview.items.len());
+    let mut flags = Vec::with_capacity(preview.items.len());
     for item in &preview.items {
         let claim_record = claims
             .current_claim(&item.task_id)
@@ -1391,6 +1393,8 @@ pub fn view_change(
             let _ = draft;
         }
         let (field_diff, merge_outcome_word) = merge_explanation(item, &snapshot.content);
+        let (receipt, operation_state) = latest_receipt_json(&store, token, &item.task_id)?;
+        flags.push((applied, conflict.is_some()));
         items.push(json!({
             "taskId": item.task_id,
             "expectedRevision": item.expected_revision,
@@ -1408,16 +1412,399 @@ pub fn view_change(
             "canRedo": true,
             "fieldDiff": field_diff,
             "mergeOutcome": merge_outcome_word,
+            "receipt": receipt,
+            "operationState": operation_state,
         }));
     }
     Ok(json!({
         "capability": CHANGE_CAPABILITY,
         "baselineBatchContract": BASELINE_BATCH_CONTRACT,
         "token": preview.token,
+        "state": bandeja_state(&preview, &flags),
+        "proposerActor": preview.binding.actor,
+        "withdrawn": preview.withdrawn,
+        "supersededByToken": preview.superseded_by_token,
         "binding": preview.binding,
         "createdAtUnix": preview.created_at_unix,
         "items": items,
     }))
+}
+
+/// Bandeja state word for one preview (HDB-328). Precedence:
+/// withdrawn, then applied (every item observed at its proposed
+/// revision), then superseded (a redo replaced it), then conflict
+/// (any item diverged from its expected revision), else pending.
+fn bandeja_state(
+    preview: &StoredPreview,
+    item_flags: &[(bool, bool)],
+) -> &'static str {
+    if preview.withdrawn.is_some() {
+        return "withdrawn";
+    }
+    if !item_flags.is_empty() && item_flags.iter().all(|(applied, _)| *applied) {
+        return "applied";
+    }
+    if preview.superseded_by_token.is_some() {
+        return "superseded";
+    }
+    if item_flags.iter().any(|(_, conflict)| *conflict) {
+        return "conflict";
+    }
+    "pending"
+}
+
+fn item_is_applied(item: &StoredPreviewItem, current_revision: Option<&str>) -> bool {
+    current_revision.is_some()
+        && item.proposed_revision.as_deref() == current_revision
+        && item.mutated
+}
+
+/// Loads a preview and revalidates its token integrity for a review
+/// read or transfer (HDB-328). Tenant and scope always must match
+/// the presented binding; the actor may differ only when
+/// `allow_actor_change` is set. The fingerprint is always checked
+/// against the recorded binding, targets and nonce.
+fn load_preview_for_review(
+    store: &FileProposalStore,
+    token: &str,
+    presented: &ProposalBinding,
+    allow_actor_change: bool,
+) -> Result<StoredPreview, ChangeError> {
+    presented.validate()?;
+    let preview = store
+        .load_preview(token)
+        .map_err(store_error)?
+        .ok_or_else(|| ChangeError::NotFound("preview".to_string()))?;
+    let targets = preview_targets(&preview);
+    validate_preview_token_for_review(
+        token,
+        &preview.binding,
+        presented,
+        &targets,
+        &preview.nonce,
+        allow_actor_change,
+    )?;
+    Ok(preview)
+}
+
+fn latest_receipt_json(
+    store: &FileProposalStore,
+    token: &str,
+    task_id: &str,
+) -> Result<(Value, Option<String>), ChangeError> {
+    let operation = store
+        .latest_operation_for(token, task_id)
+        .map_err(store_error)?;
+    match operation {
+        Some(operation) => {
+            let receipt = operation
+                .receipt
+                .as_ref()
+                .map(|receipt| serde_json::to_value(receipt).unwrap_or(Value::Null))
+                .unwrap_or(Value::Null);
+            Ok((receipt, Some(operation.state)))
+        }
+        None => Ok((Value::Null, None)),
+    }
+}
+
+/// Lists the bandeja of stored proposals for one tenant and scope
+/// (HDB-328). Any actor of the scope may list (the list carries no
+/// token secrets beyond the presented token itself, which the
+/// bandeja needs to open the review); callers in the hosted profile
+/// only see proposals whose targets are all visible to them.
+/// States are derived live from the current task revisions, so a
+/// proposal applied elsewhere reads `applied` and a diverged one
+/// reads `conflict` without any stored-state duplication.
+pub fn list_changes(
+    project: &ProjectContext,
+    presented: &ProposalBinding,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    presented.validate()?;
+    let store = FileProposalStore::for_project(project);
+    let previews = store.list_previews().map_err(store_error)?;
+    let mut proposals = Vec::new();
+    for preview in &previews {
+        if preview.binding.tenant != presented.tenant
+            || preview.binding.scope != presented.scope
+        {
+            continue;
+        }
+        if let Some(visible) = visible_ids {
+            if preview.items.iter().any(|item| !visible.contains(&item.task_id)) {
+                continue;
+            }
+        }
+        let mut flags = Vec::with_capacity(preview.items.len());
+        let mut items = Vec::with_capacity(preview.items.len());
+        for item in &preview.items {
+            let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+            let current_revision = snapshot.as_ref().map(|(_, snap)| snap.revision.clone());
+            let applied = item_is_applied(item, current_revision.as_deref());
+            let missing = current_revision.is_none();
+            let conflict = missing
+                || (current_revision.as_deref() != Some(item.expected_revision.as_str())
+                    && !applied);
+            flags.push((applied, conflict));
+            items.push(json!({
+                "taskId": item.task_id,
+                "expectedRevision": item.expected_revision,
+                "currentRevision": current_revision,
+                "proposedRevision": item.proposed_revision,
+                "changedFields": item.changed_fields,
+                "mutated": item.mutated,
+                "applied": applied,
+                "conflict": conflict,
+                "missing": missing,
+            }));
+        }
+        proposals.push(json!({
+            "token": preview.token,
+            "state": bandeja_state(preview, &flags),
+            "proposerActor": preview.binding.actor,
+            "binding": preview.binding,
+            "createdAtUnix": preview.created_at_unix,
+            "withdrawn": preview.withdrawn,
+            "supersededByToken": preview.superseded_by_token,
+            "items": items,
+        }));
+    }
+    Ok(json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "proposals": proposals,
+    }))
+}
+
+/// Review read for the bandeja (HDB-328): original, proposed and
+/// current content per item plus the legible field comparison, the
+/// derived state, any preserved candidate and the latest operation
+/// receipt. Reading never writes: a diverged item is reported as a
+/// conflict with its candidate preserved (the apply path is what
+/// persists a fresh preserved draft on refusal). The claim snapshot
+/// is reported as `claimChanged` instead of failing the read, so a
+/// reviewer can still compare before deciding; apply revalidates
+/// the claim and fences the revision.
+#[allow(clippy::too_many_arguments)]
+pub fn review_change(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    claims: &dyn ClaimSource,
+    now_unix: i64,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+    allow_actor_change: bool,
+) -> Result<Value, ChangeError> {
+    let store = FileProposalStore::for_project(project);
+    let preview = load_preview_for_review(&store, token, presented, allow_actor_change)?;
+    if let Some(visible) = visible_ids {
+        if preview.items.iter().any(|item| !visible.contains(&item.task_id)) {
+            return Err(ChangeError::NotFound("preview".to_string()));
+        }
+    }
+    let mut flags = Vec::with_capacity(preview.items.len());
+    let mut items = Vec::with_capacity(preview.items.len());
+    for item in &preview.items {
+        let claim_record = claims
+            .current_claim(&item.task_id)
+            .map_err(ChangeError::Store)?;
+        let claim_changed = item
+            .claim
+            .still_valid(claim_record.as_ref(), now_unix)
+            .is_err();
+        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+        let (current_revision, missing) = match &snapshot {
+            Some((_, snap)) => (Some(snap.revision.clone()), false),
+            None => (None, true),
+        };
+        let applied = item_is_applied(item, current_revision.as_deref());
+        let conflict = missing
+            || (current_revision.as_deref() != Some(item.expected_revision.as_str())
+                && !applied);
+        flags.push((applied, conflict));
+        let (field_diff, merge_outcome_word) = match &snapshot {
+            Some((_, snap)) => merge_explanation(item, &snap.content),
+            None => (json!([]), "missing".to_string()),
+        };
+        let preserved = store
+            .latest_draft(token, &item.task_id)
+            .map_err(store_error)?;
+        let preserved_json = preserved.as_ref().map(|draft| {
+            json!({
+                "draftId": draft.draft_id,
+                "reason": draft.reason,
+                "preservedAtUnix": draft.preserved_at_unix,
+                "currentRevision": draft.current_revision,
+                "proposedContent": draft.proposed_content,
+            })
+        });
+        let (receipt, operation_state) = latest_receipt_json(&store, token, &item.task_id)?;
+        items.push(json!({
+            "taskId": item.task_id,
+            "expectedRevision": item.expected_revision,
+            "currentRevision": current_revision,
+            "proposedRevision": item.proposed_revision,
+            "changedFields": item.changed_fields,
+            "mutated": item.mutated,
+            "applied": applied,
+            "missing": missing,
+            "original": item.original_content,
+            "proposed": item.proposed_content,
+            "current": snapshot.as_ref().map(|(_, snap)| snap.content.clone()),
+            "claim": item.claim,
+            "claimChanged": claim_changed,
+            "conflict": if conflict && !missing {
+                Some(json!({
+                    "code": CODE_TASK_CHANGED,
+                    "taskId": item.task_id,
+                    "original": item.original_content,
+                    "proposed": item.proposed_content.clone().unwrap_or_else(|| item.original_content.clone()),
+                    "current": snapshot.as_ref().map(|(_, snap)| snap.content.clone()).unwrap_or_default(),
+                    "expectedRevision": item.expected_revision,
+                    "currentRevision": current_revision,
+                    "preservedCandidate": preserved.is_some(),
+                    "canRedo": true,
+                }))
+            } else {
+                None
+            },
+            "preservedCandidate": preserved.is_some(),
+            "preservedDraft": preserved_json,
+            "canRedo": true,
+            "fieldDiff": field_diff,
+            "mergeOutcome": merge_outcome_word,
+            "receipt": receipt,
+            "operationState": operation_state,
+        }));
+    }
+    Ok(json!({
+        "capability": CHANGE_CAPABILITY,
+        "baselineBatchContract": BASELINE_BATCH_CONTRACT,
+        "token": preview.token,
+        "state": bandeja_state(&preview, &flags),
+        "proposerActor": preview.binding.actor,
+        "binding": preview.binding,
+        "presentedActor": presented.actor,
+        "viewerIsProposer": presented.actor == preview.binding.actor,
+        "createdAtUnix": preview.created_at_unix,
+        "withdrawn": preview.withdrawn,
+        "supersededByToken": preview.superseded_by_token,
+        "items": items,
+    }))
+}
+
+/// Transfers a proposal into review by another actor (HDB-328):
+/// re-binds the stored preview to the presented actor under a new
+/// token, retiring the old token file. The targets, revisions and
+/// frozen date are unchanged, so the fingerprint of the new token
+/// binds the reviewer to exactly the same candidate; the old token
+/// stops resolving (a second reviewer lists the bandeja to find
+/// the current token). With `allow_transfer` unset this is the
+/// strict HDB-34 check (hosted profile). Transferring a proposal
+/// the presenter already owns is an idempotent no-op returning the
+/// same token.
+pub fn take_review(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+    allow_transfer: bool,
+) -> Result<Value, ChangeError> {
+    let store = FileProposalStore::for_project(project);
+    let preview = load_preview_for_review(&store, token, presented, allow_transfer)?;
+    if let Some(visible) = visible_ids {
+        if preview.items.iter().any(|item| !visible.contains(&item.task_id)) {
+            return Err(ChangeError::NotFound("preview".to_string()));
+        }
+    }
+    if preview.withdrawn.is_some() {
+        return Err(ChangeError::Invalid(
+            "proposal withdrawn; it cannot be taken into review".to_string(),
+        ));
+    }
+    if presented == &preview.binding {
+        let mut value = preview_json(&preview);
+        if let Value::Object(map) = &mut value {
+            map.insert("transferred".to_string(), Value::Bool(false));
+            map.insert("replacesToken".to_string(), Value::String(token.to_string()));
+        }
+        return Ok(value);
+    }
+    let targets = preview_targets(&preview);
+    let nonce_counter = PREVIEW_NONCE.fetch_add(1, Ordering::SeqCst);
+    let nonce = format!("review-{}-{nonce_counter}", std::process::id());
+    let new_token = mint_preview_token(presented, &targets, &nonce)?;
+    let rebound = StoredPreview::new(
+        new_token,
+        nonce,
+        presented.clone(),
+        preview.created_at_unix,
+        preview.frozen_updated_date.clone(),
+        preview.items.clone(),
+    );
+    store.save_preview(&rebound).map_err(store_error)?;
+    store.remove_preview(token).map_err(store_error)?;
+    let mut value = preview_json(&rebound);
+    if let Value::Object(map) = &mut value {
+        map.insert("transferred".to_string(), Value::Bool(true));
+        map.insert(
+            "replacesToken".to_string(),
+            Value::String(token.to_string()),
+        );
+    }
+    Ok(value)
+}
+
+fn withdraw_json(preview: &StoredPreview) -> Value {
+    json!({
+        "capability": CHANGE_CAPABILITY,
+        "token": preview.token,
+        "state": "withdrawn",
+        "withdrawn": preview.withdrawn,
+        "binding": preview.binding,
+    })
+}
+
+/// Withdraws a proposal without applying it (HDB-328). The
+/// preview document is preserved with its withdrawal record so the
+/// rejected change stays legible in the bandeja; applying it
+/// afterwards is refused. The presenter must be the recorded
+/// binding actor (after a review transfer, the reviewing actor),
+/// revalidated strictly. Withdrawing an already withdrawn
+/// proposal is idempotent; withdrawing a fully applied one is
+/// refused without touching anything.
+pub fn withdraw_change(
+    project: &ProjectContext,
+    token: &str,
+    presented: &ProposalBinding,
+    now_unix: i64,
+    visible_ids: Option<&std::collections::BTreeSet<String>>,
+) -> Result<Value, ChangeError> {
+    let store = FileProposalStore::for_project(project);
+    let mut preview = revalidate_preview(&store, token, presented)?;
+    if preview.withdrawn.is_some() {
+        return Ok(withdraw_json(&preview));
+    }
+    let mut all_applied = !preview.items.is_empty();
+    for item in &preview.items {
+        let snapshot = task_snapshot(project, &item.task_id, visible_ids)?;
+        let current = snapshot.as_ref().map(|(_, snap)| snap.revision.clone());
+        if !item_is_applied(item, current.as_deref()) {
+            all_applied = false;
+        }
+    }
+    if all_applied {
+        return Err(ChangeError::Invalid(
+            "proposal already applied; it cannot be withdrawn".to_string(),
+        ));
+    }
+    preview.withdrawn = Some(WithdrawnProposal {
+        by_actor: presented.actor.clone(),
+        at_unix: now_unix,
+    });
+    store.save_preview(&preview).map_err(store_error)?;
+    Ok(withdraw_json(&preview))
 }
 
 fn edit_from_stored(value: &Value) -> Result<ChangeEdit, ChangeError> {
@@ -1763,6 +2150,11 @@ pub fn apply_change(
 ) -> Result<Value, ChangeError> {
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
+    if preview.withdrawn.is_some() {
+        return Err(ChangeError::Invalid(
+            "proposal withdrawn; it cannot be applied".to_string(),
+        ));
+    }
     let batch_id = batch_id_for(token, batch_id);
     let effect = |item: &StoredPreviewItem,
                   _snapshot: &TaskSnapshot|
@@ -1912,6 +2304,11 @@ pub fn redo_change(
 ) -> Result<Value, ChangeError> {
     let store = FileProposalStore::for_project(project);
     let preview = revalidate_preview(&store, token, presented)?;
+    if preview.withdrawn.is_some() {
+        return Err(ChangeError::Invalid(
+            "proposal withdrawn; it cannot be redone".to_string(),
+        ));
+    }
     for item in &preview.items {
         let current_revision = task_snapshot(project, &item.task_id, visible_ids)?
             .map(|(_, snapshot)| snapshot.revision);
@@ -1941,6 +2338,20 @@ pub fn redo_change(
             Value::String(preview.token.clone()),
         );
         map.insert("capability".to_string(), json!(CHANGE_CAPABILITY));
+    }
+    // The rebuilt preview replaces this one in the bandeja
+    // (HDB-328): the old candidate stays preserved above and the
+    // old token keeps resolving for reads, but its derived state
+    // becomes `superseded` pointing at the new token.
+    if let Some(new_token) = value.get("token").and_then(Value::as_str) {
+        let mut old = store
+            .load_preview(token)
+            .map_err(store_error)?
+            .ok_or_else(|| ChangeError::NotFound("preview".to_string()))?;
+        if old.binding == preview.binding && old.superseded_by_token.is_none() {
+            old.superseded_by_token = Some(new_token.to_string());
+            store.save_preview(&old).map_err(store_error)?;
+        }
     }
     Ok(value)
 }
