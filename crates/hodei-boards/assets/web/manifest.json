@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 102056,
+      "built_bytes": 104032,
       "built_name": "NOTICE.md",
-      "built_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
+      "built_sha256": "041c67ef987d5fb48eaebbd8dc84296832a3049660ef54ad98b2933bde8feb31",
       "byte_identical": true,
-      "embedded_bytes": 102056,
-      "embedded_sha256": "a1a320b05ff7b5e2411452d774aa15d122e6b2c5511bd1ab19aa75191344f494",
+      "embedded_bytes": 104032,
+      "embedded_sha256": "041c67ef987d5fb48eaebbd8dc84296832a3049660ef54ad98b2933bde8feb31",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7730948,
-      "built_name": "chunk-j55hsh2m.js",
-      "built_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
+      "built_bytes": 7743838,
+      "built_name": "chunk-ycwrq5cb.js",
+      "built_sha256": "b009f75c1f7207f97b92a104ca1932c70e31b4b5325832dbe54c3382a693ac23",
       "byte_identical": true,
-      "embedded_bytes": 7730948,
-      "embedded_sha256": "72e376f6b3d4f47e7301a254ff24a23ceb96e27ca01ae6e2e18dce33ed30d670",
+      "embedded_bytes": 7743838,
+      "embedded_sha256": "b009f75c1f7207f97b92a104ca1932c70e31b4b5325832dbe54c3382a693ac23",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 354693,
+      "oracle_ref_delta_bytes": 367583,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483437,
-      "built_name": "chunk-mqnv7ayg.css",
-      "built_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
+      "built_bytes": 485467,
+      "built_name": "chunk-mxq04g4a.css",
+      "built_sha256": "46102836444ab87cd87cd6cccfc8a1aa09ecc7311e92549d681ffa1b91a306d0",
       "byte_identical": true,
-      "embedded_bytes": 483437,
-      "embedded_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
+      "embedded_bytes": 485467,
+      "embedded_sha256": "46102836444ab87cd87cd6cccfc8a1aa09ecc7311e92549d681ffa1b91a306d0",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1662,9 +1662,34 @@
       "bytes": 10010,
       "file": "0127-fix-web-cerca-de-revision-candidatas-con-estado-conteo-de-relaciones-y-foco-HDB-326.patch",
       "sha256": "02fa3e5b184f1ba92d46cd471d587bf007bc7c80b62e4cc7d2bb22080c35319b"
+    },
+    {
+      "bytes": 34181,
+      "file": "0128-feat-web-catalogo-de-capacidades-servido-y-API-local-en-Agentes-HDB-327.patch",
+      "sha256": "d4b9f10e33fded5d7a122f1d6ed72b993edbd001b6ee4244cfe06af7404749bc"
+    },
+    {
+      "bytes": 2387,
+      "file": "0129-fix-web-ancho-del-buscador-del-catalogo-filas-moviles-y-foco-al-detalle-HDB-327.patch",
+      "sha256": "3399370c233d5130750608561243de25ad7e78b0b36e44a94ddb4bf5534a7b12"
+    },
+    {
+      "bytes": 2564,
+      "file": "0130-fix-web-perfil-en-la-fila-de-pestanas-y-buscador-a-212px-medidos-HDB-327.patch",
+      "sha256": "a864d82ba5e86568f14e21290b63619fda19b15fb5fc95bdd57701c1ce01b660"
+    },
+    {
+      "bytes": 1988,
+      "file": "0131-fix-web-catalogo-movil-sin-salto-de-alcance-y-filas-de-una-linea-HDB-327.patch",
+      "sha256": "0a1810b49ab536fc737b918f681933fce7aade339cb13e6f8218213e86514dbe"
+    },
+    {
+      "bytes": 3373,
+      "file": "0132-fix-web-trampa-de-foco-en-el-drawer-API-y-conteo-declarado-HDB-327.patch",
+      "sha256": "5c90ab0b2d2fa2f182e8da1b61ef9bdeaa36d86d68d577c90f53b2c47a23ef35"
     }
   ],
-  "patches_count": 127,
+  "patches_count": 132,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

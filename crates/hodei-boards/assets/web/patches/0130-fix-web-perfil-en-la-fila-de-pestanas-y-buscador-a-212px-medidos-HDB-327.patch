@@ -1,0 +1,70 @@
+From 4872793af6bef95fb97ae42a910b8d52c1744961 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 19:44:49 +0100
+Subject: [PATCH] fix(web): perfil en la fila de pestanas y buscador a 212px
+ medidos (HDB-327)
+
+---
+ src/web/components/StudioAgents.tsx | 20 +++++++++++---------
+ src/web/styles/studio-agents.css    | 10 ++++++++++
+ 2 files changed, 21 insertions(+), 9 deletions(-)
+
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index f189247..d4508e1 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -867,6 +867,17 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 							<CodeIcon />
+ 							API local
+ 						</button>
++						{agentsTab === "catalog" && (
++							<select
++								aria-label="Perfil"
++								data-testid="studio-agents-catalog-profile"
++								value={catalogProfile}
++								onChange={(event) => setCatalogProfile(event.target.value === "read" ? "read" : "full")}
++							>
++								<option value="full">Local completo</option>
++								<option value="read">Local · Solo lectura</option>
++							</select>
++						)}
+ 						<span className="studio-agents-muted studio-push" data-testid="studio-agents-scope">
+ 							Coordinación local · {actor}
+ 						</span>
+@@ -985,15 +996,6 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 									value={catalogSearch}
+ 									onChange={(event) => setCatalogSearch(event.target.value)}
+ 								/>
+-								<select
+-									aria-label="Perfil"
+-									data-testid="studio-agents-catalog-profile"
+-									value={catalogProfile}
+-									onChange={(event) => setCatalogProfile(event.target.value === "read" ? "read" : "full")}
+-								>
+-									<option value="full">Local completo</option>
+-									<option value="read">Local · Solo lectura</option>
+-								</select>
+ 								<select
+ 									aria-label="Interfaz"
+ 									data-testid="studio-agents-catalog-surface"
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 180ff51..779de51 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -255,3 +255,13 @@
+ 		flex: 1 1 100%;
+ 	}
+ }
++
++/* Search width measured on the locally rendered prototype
++   (#agSearch is 212px at every size) and the profile selector
++   lives in the tabs row, so the surface select keeps the
++   prototype x on desktop (HDB-327 correction). */
++.studio-agents-root .studio-agents-catalog-search {
++	flex: 0 0 212px;
++	width: 212px;
++	max-width: 100%;
++}
+-- 
+2.56.1
+

@@ -1,0 +1,903 @@
+From 8dda2769c8335532421e67615c23942be9dbccee Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 19:23:06 +0100
+Subject: [PATCH] feat(web): catalogo de capacidades servido y API local en
+ Agentes (HDB-327)
+
+---
+ src/web/components/StudioAgents.tsx | 523 ++++++++++++++++++++++++++--
+ src/web/lib/api.ts                  | 121 ++++++-
+ src/web/styles/studio-agents.css    | 107 ++++++
+ 3 files changed, 726 insertions(+), 25 deletions(-)
+
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index 3ba17b7..78dfba4 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -8,6 +8,10 @@ import {
+ import { LOCAL_ACTOR_CHANGED_EVENT, loadLocalActor } from "../lib/local-actor";
+ import { usePageOwner } from "../contexts/ProjectContext";
+ import type {
++	CapabilityDescription,
++	CapabilityDiscovery,
++	CapabilityQuery,
++	CatalogCapability,
+ 	NextSelectionView,
+ 	TaskEligibility,
+ 	TaskEvidenceReport,
+@@ -32,10 +36,19 @@ import StudioDeclaredView from "./StudioDeclaredView";
+  * into the prototype capsule shape (the full Rust capsule stays
+  * available from the task detail).
+  *
+- * The Catalogo and Consola JSON tabs belong to R9-18: they are
+- * named here so the surface is complete, and opening either one
+- * declares that pending task instead of simulating its screen.
+- * With the Studio frame off, the declared view renders unchanged.
++ * The Catalog tab (HDB-327 / R9-18) renders the catalog Rust
++ * actually serves: the declared list comes from the unfiltered
++ * `GET /api/capabilities/discover`, the available set from the
++ * same endpoint under the chosen profile (local full / local
++ * read-only) and surface, and the selected operation's contract
++ * from `GET /api/capabilities/describe`, whose available, denied
++ * and absent verdicts stay distinct with their served reason. A
++ * capability denied or absent in the chosen context is shown
++ * with its motive and alternative, never as active, and no
++ * execution is offered here (the JSON console is R9-19). The
++ * API local button opens a drawer with the real local-API
++ * endpoints and limits. With the Studio frame off, the declared
++ * view renders unchanged.
+  */
+ 
+ interface StudioAgentsProps {
+@@ -135,6 +148,22 @@ function DownloadIcon() {
+ 	);
+ }
+ 
++function ChevronRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m9 18 6-6-6-6" />
++		</svg>
++	);
++}
++
++function XIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M18 6 6 18" /><path d="m6 6 12 12" />
++		</svg>
++	);
++}
++
+ function CheckIcon() {
+ 	return (
+ 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+@@ -143,6 +172,74 @@ function CheckIcon() {
+ 	);
+ }
+ 
++const SURFACE_LABELS: Record<string, string> = {
++	cli: "CLI",
++	mcp: "MCP",
++	webmcp: "WebMCP",
++};
++
++function surfaceLabels(capability: CatalogCapability | null): string {
++	if (!capability) return "";
++	return Object.keys(capability.handles ?? {})
++		.map((key) => SURFACE_LABELS[key] ?? key)
++		.join(", ");
++}
++
++/** Honest motive and alternative for a non-available verdict
++ * (HDB-327): every clause is built from the served `status`,
++ * `reason` and capability record, never from a client guess. */
++function unavailabilityText(
++	result: { httpStatus: number; document: CapabilityDescription },
++	capability: CatalogCapability | null,
++): { title: string; motivo: string; alternativa: string } {
++	const { status, reason } = result.document;
++	const id = result.document.id;
++	if (status === "denied" && reason === "hosted-profile") {
++		return {
++			title: "No disponible en el perfil hospedado",
++			motivo: `El servidor responde denegado (hosted-profile, HTTP 403): el perfil hospedado no sirve esta superficie local y no concede permiso alguno sobre ella.`,
++			alternativa: "Usa el perfil local completo, donde la operación sí está declarada.",
++		};
++	}
++	if (status === "denied") {
++		return {
++			title: "No disponible en este perfil",
++			motivo: `El servidor responde denegado (${reason}, HTTP ${result.httpStatus}): el perfil presentado no concede el permiso que «${id}» requiere (${capability?.permission ?? "—"}).`,
++			alternativa:
++				"Cambia el perfil a «Local completo» o elige una operación de solo lectura de la misma lista.",
++		};
++	}
++	if (status === "absent" && reason === "not-on-surface") {
++		const surfaces = surfaceLabels(capability);
++		return {
++			title: "No disponible en esta superficie",
++			motivo: `El servidor responde ausente (not-on-surface, HTTP ${result.httpStatus}): «${id}» no se anuncia en la superficie seleccionada.`,
++			alternativa: surfaces
++				? `Está declarada en ${surfaces}: elige esa superficie en el filtro «Todas las interfaces».`
++				: "Elige «Todas las interfaces» para ver dónde está declarada.",
++		};
++	}
++	if (status === "absent" && reason === "unsupported-version") {
++		return {
++			title: "No disponible en esta versión",
++			motivo: `El servidor responde ausente (unsupported-version, HTTP ${result.httpStatus}): la versión pedida no es la del catálogo servido.`,
++			alternativa: "Pide la versión del catálogo que muestran los documentos de discover.",
++		};
++	}
++	if (status === "absent" && reason === "unknown-capability") {
++		return {
++			title: "Capacidad desconocida",
++			motivo: `El servidor responde ausente (unknown-capability, HTTP ${result.httpStatus}): «${id}» no existe en el catálogo declarado.`,
++			alternativa: "Revisa el identificador en la lista del catálogo servido.",
++		};
++	}
++	return {
++		title: "No disponible",
++		motivo: `El servidor responde ${status} (${reason}, HTTP ${result.httpStatus}) para «${id}» en este contexto.`,
++		alternativa: "Cambia el perfil o la superficie y vuelve a consultar su contrato.",
++	};
++}
++
+ function errorText(error: unknown): string {
+ 	return error instanceof Error ? error.message : String(error);
+ }
+@@ -235,6 +332,23 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	const [evidenceMethod, setEvidenceMethod] = useState("");
+ 	const [evidenceResult, setEvidenceResult] = useState("pass");
+ 	const [evidenceNote, setEvidenceNote] = useState("");
++	const [agentsTab, setAgentsTab] = useState<"coordination" | "catalog">("coordination");
++	const [catalogProfile, setCatalogProfile] = useState<"full" | "read">("full");
++	const [catalogSurface, setCatalogSurface] = useState("");
++	const [catalogSearch, setCatalogSearch] = useState("");
++	const [declaredDoc, setDeclaredDoc] = useState<CapabilityDiscovery | null>(null);
++	const [profileDoc, setProfileDoc] = useState<CapabilityDiscovery | null>(null);
++	const [catalogLoading, setCatalogLoading] = useState(false);
++	const [catalogError, setCatalogError] = useState("");
++	const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
++	const [descriptionResult, setDescriptionResult] = useState<{
++		httpStatus: number;
++		document: CapabilityDescription;
++	} | null>(null);
++	const [descriptionLoading, setDescriptionLoading] = useState(false);
++	const apiButtonRef = useRef<HTMLButtonElement | null>(null);
++	const apiCloseRef = useRef<HTMLButtonElement | null>(null);
++	const catalogRequestRef = useRef(0);
+ 
+ 	const activeTasks = useMemo(
+ 		() => props.tasks.filter((task) => task.source !== "archived"),
+@@ -306,6 +420,107 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 		};
+ 	}, [apiClient]);
+ 
++	// Declared catalog (HDB-327): the unfiltered local discover
++	// document. Its list is the rows; the profile context below
++	// only decides which of them are available here.
++	useEffect(() => {
++		let active = true;
++		const initialActor = loadLocalActor();
++		apiClient
++			.fetchCapabilityDiscovery(initialActor.trim() ? { actor: initialActor.trim() } : {})
++			.then((document) => {
++				if (!active) return;
++				setDeclaredDoc(document);
++				if (document) setCatalogCount(document.capabilities.length);
++			})
++			.catch((loadError) => {
++				if (active) setCatalogError(errorText(loadError));
++			});
++		return () => {
++			active = false;
++		};
++	}, [apiClient]);
++
++	const catalogQuery: CapabilityQuery = useMemo(
++		() => ({
++			...(actor.trim() ? { actor: actor.trim() } : {}),
++			...(catalogProfile === "read" ? { permission: "read" as const } : {}),
++			...(catalogSurface ? { surface: catalogSurface } : {}),
++		}),
++		[actor, catalogProfile, catalogSurface],
++	);
++
++	// Available set for the chosen profile/surface (HDB-327): the
++	// same discover endpoint under that context, so write
++	// operations under a read-only profile and operations absent
++	// from a surface come back omitted by the server itself.
++	useEffect(() => {
++		if (catalogProfile === "full" && !catalogSurface) {
++			catalogRequestRef.current += 1;
++			setProfileDoc(declaredDoc);
++			return;
++		}
++		const request = ++catalogRequestRef.current;
++		setCatalogLoading(true);
++		apiClient
++			.fetchCapabilityDiscovery(catalogQuery)
++			.then((document) => {
++				if (catalogRequestRef.current !== request) return;
++				setProfileDoc(document);
++				setCatalogError("");
++			})
++			.catch((loadError) => {
++				if (catalogRequestRef.current === request) setCatalogError(errorText(loadError));
++			})
++			.finally(() => {
++				if (catalogRequestRef.current === request) setCatalogLoading(false);
++			});
++	}, [apiClient, catalogProfile, catalogQuery, catalogSurface, declaredDoc]);
++
++	// Selected operation verdict (HDB-327): describe under the
++	// same context, so a denied or absent operation answers with
++	// its served status and reason instead of the declared row.
++	useEffect(() => {
++		if (!selectedCapabilityId) {
++			setDescriptionResult(null);
++			return;
++		}
++		let active = true;
++		setDescriptionLoading(true);
++		apiClient
++			.fetchCapabilityDescription(selectedCapabilityId, catalogQuery)
++			.then((result) => {
++				if (active) setDescriptionResult(result);
++			})
++			.catch((loadError) => {
++				if (active) {
++					setDescriptionResult(null);
++					setCatalogError(errorText(loadError));
++				}
++			})
++			.finally(() => {
++				if (active) setDescriptionLoading(false);
++			});
++		return () => {
++			active = false;
++		};
++	}, [apiClient, catalogQuery, selectedCapabilityId]);
++
++	const closeApiPanel = useCallback(() => {
++		setApiPanelOpen(false);
++		apiButtonRef.current?.focus();
++	}, []);
++
++	useEffect(() => {
++		if (!apiPanelOpen) return;
++		apiCloseRef.current?.focus();
++		const onKeyDown = (event: KeyboardEvent) => {
++			if (event.key === "Escape") closeApiPanel();
++		};
++		window.addEventListener("keydown", onKeyDown);
++		return () => window.removeEventListener("keydown", onKeyDown);
++	}, [apiPanelOpen, closeApiPanel]);
++
+ 	// Changing the shared actor empties the previous coordination
+ 	// context (selection, eligibility, evidence and notices) before
+ 	// the new actor's served selection loads (HDB-324).
+@@ -561,6 +776,40 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 
+ 	const criteriaOptions = target?.acceptanceCriteriaItems ?? [];
+ 
++	const availableIds = useMemo(
++		() => new Set((profileDoc?.capabilities ?? []).map((capability) => capability.id)),
++		[profileDoc],
++	);
++
++	const catalogRows = useMemo(() => {
++		const declared = declaredDoc?.capabilities ?? [];
++		const queryText = catalogSearch.trim().toLowerCase();
++		if (!queryText) return declared;
++		return declared.filter((capability) => {
++			const haystack = [
++				capability.id,
++				capability.title,
++				capability.description,
++				capability.permission,
++				capability.effects,
++				...Object.values(capability.handles ?? {}),
++			]
++				.join(" ")
++				.toLowerCase();
++			return haystack.includes(queryText);
++		});
++	}, [catalogSearch, declaredDoc]);
++
++	const availableMatching = catalogRows.filter((capability) => availableIds.has(capability.id)).length;
++	const unavailableMatching = catalogRows.length - availableMatching;
++	const selectedCapability =
++		declaredDoc?.capabilities.find((capability) => capability.id === selectedCapabilityId) ?? null;
++	const describedCapability = descriptionResult?.document.capability ?? selectedCapability;
++	const unavailableVerdict =
++		descriptionResult && descriptionResult.document.status !== "available"
++			? unavailabilityText(descriptionResult, describedCapability)
++			: null;
++
+ 	return (
+ 		<div className="studio-board-root studio-agents-root" data-testid="studio-agents">
+ 			<div className="studio-board-workspace studio-agents-workspace">
+@@ -572,20 +821,19 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 						<div className="studio-tabs" role="group" aria-label="Secciones de Agentes">
+ 							<button
+ 								type="button"
+-								className="studio-on"
+-								aria-pressed="true"
++								className={agentsTab === "coordination" ? "studio-on" : undefined}
++								aria-pressed={agentsTab === "coordination"}
+ 								data-testid="studio-agents-tab-coordination"
++								onClick={() => setAgentsTab("coordination")}
+ 							>
+ 								Coordinación
+ 							</button>
+ 							<button
+ 								type="button"
++								className={agentsTab === "catalog" ? "studio-on" : undefined}
++								aria-pressed={agentsTab === "catalog"}
+ 								data-testid="studio-agents-tab-catalog"
+-								onClick={() =>
+-									setNotice(
+-										`El catálogo de capacidades (${catalogCount ?? "—"} entradas servidas) se revisa con R9-18: esta pestaña queda reservada en el marco de Agentes.`,
+-									)
+-								}
++								onClick={() => setAgentsTab("catalog")}
+ 							>
+ 								Catálogo{catalogCount != null ? ` · ${catalogCount}` : ""}
+ 							</button>
+@@ -594,7 +842,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 								data-testid="studio-agents-tab-console"
+ 								onClick={() =>
+ 									setNotice(
+-										"La consola JSON de capacidades se ejecuta con R9-18: esta pestaña queda reservada en el marco de Agentes.",
++										"La consola JSON de capacidades se ejecuta con R9-19: esta pestaña queda reservada en el marco de Agentes.",
+ 									)
+ 								}
+ 							>
+@@ -602,11 +850,12 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 							</button>
+ 						</div>
+ 						<button
++							ref={apiButtonRef}
+ 							type="button"
+ 							className="studio-flat"
+ 							data-testid="studio-agents-api"
+ 							aria-expanded={apiPanelOpen}
+-							onClick={() => setApiPanelOpen((open) => !open)}
++							onClick={() => (apiPanelOpen ? closeApiPanel() : setApiPanelOpen(true))}
+ 						>
+ 							<CodeIcon />
+ 							API local
+@@ -616,16 +865,80 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 						</span>
+ 					</div>
+ 					{apiPanelOpen && (
+-						<section className="studio-box studio-agents-stack" data-testid="studio-agents-api-panel">
+-							<strong>API local servida por Rust</strong>
+-							<p className="studio-agents-muted">
+-								Perfil: {profileText || "local"} · Actor de coordinación: {actor} (la selección no concede permisos).
+-							</p>
+-							<p className="studio-agents-muted">
+-								GET /api/work/next · GET /api/tasks/{"{id}"}/eligibility · POST /api/tasks/{"{id}"}/claim ·
+-								/renew · /release · GET/POST /api/tasks/{"{id}"}/evidence · GET /api/tasks/{"{id}"}/context
+-							</p>
+-						</section>
++						<>
++							<div
++								className="studio-agents-api-backdrop"
++								data-testid="studio-agents-api-backdrop"
++								onClick={closeApiPanel}
++							/>
++							<section
++								className="studio-agents-api-drawer"
++								role="dialog"
++								aria-modal="true"
++								aria-label="API local"
++								data-testid="studio-agents-api-panel"
++							>
++								<div className="studio-agents-api-head">
++									<strong>API local</strong>
++									<button
++										ref={apiCloseRef}
++										type="button"
++										className="studio-flat"
++										data-testid="studio-agents-api-close"
++										onClick={closeApiPanel}
++									>
++										<XIcon />
++										Cerrar
++									</button>
++								</div>
++								<div className="studio-agents-api-body studio-agents-stack">
++									<p className="studio-agents-api-text">
++										API local servida por Rust. Perfil servido: {profileText || "local"} · Catálogo v
++										{profileDoc?.catalogVersion ?? declaredDoc?.catalogVersion ?? "—"} ·{" "}
++										{profileDoc?.count ?? catalogCount ?? "—"} capacidades en este contexto ·
++										Actor: {actor || "—"} (la selección solo se refleja en los documentos; no
++										concede permisos).
++									</p>
++									<p className="studio-agents-api-text">
++										Descubre el catálogo y describe una operación con su versión, campos
++										obligatorios, efecto y disponibilidad:
++									</p>
++									<pre className="studio-agents-pre">{`GET /api/capabilities/discover?permission=read&surface=cli
++GET /api/capabilities/describe?id=task.view`}</pre>
++									<p className="studio-agents-api-text">
++										La coordinación de esta página usa GET /api/work/next,
++										GET /api/tasks/{"{id}"}/eligibility y las rutas de reserva y evidencia ya
++										servidas por el mismo binario.
++									</p>
++									<strong>Límites de la API local</strong>
++									<p className="studio-agents-api-text">
++										Parámetros: permission vale read o write, surface vale cli, mcp o webmcp y
++										version es un entero; un valor inválido responde 400 sin lista (permission must
++										be read or write; surface must be cli, mcp or webmcp; version must be a
++										non-negative integer).
++									</p>
++									<p className="studio-agents-api-text">
++										Una version distinta de la del catálogo responde 200 con count 0 y
++										versionStatus unsupported: no se inventa otra versión.
++									</p>
++									<p className="studio-agents-api-text">
++										describe distingue los veredictos: 200 disponible, 403 denegado y 404 ausente,
++										siempre con status y reason en el cuerpo; sin id responde 400.
++									</p>
++									<p className="studio-agents-api-text" data-testid="studio-agents-api-profile-limit">
++										Este servidor es el perfil local: su discover responde profile local. El perfil
++										hospedado no sirve estas rutas locales; por CLI, su discover lista 0
++										capacidades y describe responde denegado (hosted-profile).
++									</p>
++									{(declaredDoc?.uncataloguedGaps?.length ?? 0) > 0 && (
++										<p className="studio-agents-api-text">
++											Fuera del catálogo declarado, con handler CLI pero sin alias:{" "}
++											{(declaredDoc?.uncataloguedGaps ?? []).map((gap) => gap.area).join(", ")}.
++										</p>
++									)}
++								</div>
++							</section>
++						</>
+ 					)}
+ 					{notice && (
+ 						<p role="status" className="studio-agents-notice" data-testid="studio-agents-notice">
+@@ -653,6 +966,168 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 							</button>
+ 						</div>
+ 					)}
++					{agentsTab === "catalog" ? (
++						<section className="studio-box studio-agents-stack" data-testid="studio-agents-catalog">
++							<div className="studio-row studio-wrap">
++								<input
++									type="search"
++									className="studio-agents-catalog-search"
++									aria-label="Buscar acción o alias"
++									data-testid="studio-agents-catalog-search"
++									placeholder="Buscar acción o alias…"
++									value={catalogSearch}
++									onChange={(event) => setCatalogSearch(event.target.value)}
++								/>
++								<select
++									aria-label="Perfil"
++									data-testid="studio-agents-catalog-profile"
++									value={catalogProfile}
++									onChange={(event) => setCatalogProfile(event.target.value === "read" ? "read" : "full")}
++								>
++									<option value="full">Local completo</option>
++									<option value="read">Local · Solo lectura</option>
++								</select>
++								<select
++									aria-label="Interfaz"
++									data-testid="studio-agents-catalog-surface"
++									value={catalogSurface}
++									onChange={(event) => setCatalogSurface(event.target.value)}
++								>
++									<option value="">Todas las interfaces</option>
++									<option value="cli">CLI</option>
++									<option value="mcp">MCP</option>
++									<option value="webmcp">WebMCP</option>
++								</select>
++								<span className="studio-agents-muted studio-push" data-testid="studio-agents-catalog-count">
++									{availableMatching} capacidades
++								</span>
++								{unavailableMatching > 0 && (
++									<span className="studio-agents-muted" data-testid="studio-agents-catalog-unavailable-count">
++										{unavailableMatching} no disponibles
++									</span>
++								)}
++							</div>
++							<div className="studio-agents-muted" data-testid="studio-agents-catalog-note">
++								Contratos v{declaredDoc?.catalogVersion ?? "—"} · Los distintivos son las superficies
++								declaradas en discover. Perfil: {profileDoc?.profile ?? "local"} · Permisos:{" "}
++								{profileDoc?.permissions?.join(" + ") ?? "—"}.
++							</div>
++							{catalogError && (
++								<div role="alert" className="studio-agents-alert" data-testid="studio-agents-catalog-error">
++									{catalogError}
++								</div>
++							)}
++							{catalogLoading && (
++								<p role="status" className="studio-agents-muted" data-testid="studio-agents-catalog-loading">
++									Cargando catálogo…
++								</p>
++							)}
++							{!declaredDoc && !catalogError && !catalogLoading && (
++								<p className="studio-agents-muted" data-testid="studio-agents-catalog-empty">
++									Sin servidor local: el catálogo no puede servirse en esta vista.
++								</p>
++							)}
++							<div className="studio-agents-catalog-list" data-testid="studio-agents-catalog-list">
++								{catalogRows.map((capability) => {
++									const available = availableIds.has(capability.id);
++									return (
++										<button
++											key={capability.id}
++											type="button"
++											className="studio-agents-catalog-row"
++											data-testid="studio-agents-catalog-row"
++											data-capability-id={capability.id}
++											aria-pressed={selectedCapabilityId === capability.id}
++											onClick={() => setSelectedCapabilityId(capability.id)}
++										>
++											<span>
++												<strong>{capability.id}</strong> · {capability.title}
++											</span>
++											<span className="studio-row studio-wrap">
++												{Object.keys(capability.handles ?? {}).map((key) => (
++													<span key={key} className="studio-pill">
++														{SURFACE_LABELS[key] ?? key}
++													</span>
++												))}
++												{!available && (
++													<span className="studio-pill studio-pill-warm">No disponible</span>
++												)}
++												<ChevronRightIcon />
++											</span>
++										</button>
++									);
++								})}
++							</div>
++							{selectedCapabilityId && (
++								<section
++									className="studio-agents-stack"
++									data-testid="studio-agents-catalog-detail"
++									aria-label={`Contrato de ${selectedCapabilityId}`}
++								>
++									<strong>Contrato real · {selectedCapabilityId}</strong>
++									{descriptionLoading && (
++										<p role="status" className="studio-agents-muted">
++											Consultando contrato…
++										</p>
++									)}
++									{unavailableVerdict && (
++										<div
++											className="studio-agents-orange"
++											role="status"
++											data-testid="studio-agents-catalog-unavailable"
++										>
++											<strong>{unavailableVerdict.title}</strong>
++											<p>{unavailableVerdict.motivo}</p>
++											<p>{unavailableVerdict.alternativa}</p>
++										</div>
++									)}
++									{describedCapability && (
++										<div className="studio-agents-stack">
++											{(
++												[
++													["Resultado", describedCapability.output],
++													["Descripción", describedCapability.description],
++													["Entradas mínimas", describedCapability.input.required.join(", ") || "—"],
++													["Campos", describedCapability.input.properties.join(", ") || "—"],
++													...((describedCapability.input.conditionalProperties?.length ?? 0) > 0
++														? [
++																[
++																	"Condicionales",
++																	`${(describedCapability.input.conditionalProperties ?? []).join(", ")}${describedCapability.input.conditionalNote ? ` — ${describedCapability.input.conditionalNote}` : ""}`,
++																] as [string, string],
++															]
++														: []),
++													["Permiso", describedCapability.permission],
++													["Efecto", describedCapability.effects],
++													["Versión", `v${describedCapability.version}`],
++													["Idempotente", describedCapability.idempotent ? "Sí" : "No"],
++													["Sin conexión", describedCapability.offline ? "Sí" : "No"],
++													["CLI", describedCapability.handles.cli ?? "—"],
++													["MCP", describedCapability.handles.mcp ?? "—"],
++													["WebMCP", describedCapability.handles.webmcp ?? "—"],
++													...((describedCapability.cliHelp?.length ?? 0) > 0
++														? [["Ayuda CLI", (describedCapability.cliHelp ?? []).join(" ")] as [string, string]]
++														: []),
++													[
++														"Disponibilidad",
++														descriptionResult
++															? `${descriptionResult.document.status} (${descriptionResult.document.reason}, HTTP ${descriptionResult.httpStatus})`
++															: "—",
++													],
++												] as Array<[string, string]>
++											).map(([label, value]) => (
++												<div className="studio-agents-diff" key={label}>
++													<span className="studio-agents-muted">{label}</span>
++													<span>{value}</span>
++												</div>
++											))}
++										</div>
++									)}
++								</section>
++							)}
++						</section>
++					) : (
++						<>
+ 					{loading && !target && (
+ 						<p role="status" className="studio-agents-muted" data-testid="studio-agents-loading">
+ 							Cargando coordinación…
+@@ -926,6 +1401,8 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 							</div>
+ 						</>
+ 					)}
++						</>
++					)}
+ 				</div>
+ 			</div>
+ 			<ConfirmDialog
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 6b0c90a..a802bdd 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -52,6 +52,72 @@ export interface MoveTasksPayload {
+ 	targetMilestone?: string | null;
+ }
+ 
++/** One capability entry of the discovery catalog (HDB-327 / R9-18):
++ * the versioned record `capabilities::capability_json` serves on
++ * `GET /api/capabilities/discover` and `.../describe`. */
++export interface CatalogCapability {
++	id: string;
++	version: number;
++	title: string;
++	description: string;
++	permission: string;
++	effects: string;
++	offline: boolean;
++	idempotent: boolean;
++	handles: Record<string, string>;
++	input: {
++		required: string[];
++		properties: string[];
++		conditionalProperties?: string[];
++		conditionalNote?: string;
++	};
++	output: string;
++	cliHelp?: string[];
++}
++
++/** Discovery document of `GET /api/capabilities/discover` (HDB-327). */
++export interface CapabilityDiscovery {
++	schemaVersion?: number;
++	kind?: string;
++	catalogVersion?: number;
++	revision?: string;
++	actor?: string | null;
++	profile?: string;
++	requestedVersion?: number;
++	versionStatus?: string;
++	permissions?: string[];
++	surface?: string | null;
++	count?: number;
++	capabilities: CatalogCapability[];
++	unavailable?: Array<{ id: string; status: string; reason: string; surface?: string | null }>;
++	uncataloguedGaps?: Array<{ area: string; cliCommand: string; reason: string }>;
++}
++
++/** Description document of `GET /api/capabilities/describe` (HDB-327):
++ * 200 available, 403 denied, 404 absent — the verdict stays in the
++ * body (`status`/`reason`) so the three answers never blur. */
++export interface CapabilityDescription {
++	schemaVersion?: number;
++	kind?: string;
++	catalogVersion?: number;
++	id: string;
++	status: string;
++	reason: string;
++	actor?: string | null;
++	profile?: string;
++	requestedVersion?: number;
++	surface?: string | null;
++	capability: CatalogCapability | null;
++}
++
++/** Query context shared by discover and describe (HDB-327). */
++export interface CapabilityQuery {
++	actor?: string;
++	permission?: "read" | "write";
++	surface?: string;
++	version?: number;
++}
++
+ /** What GET /api/capabilities declares about the binary that answers (HDB-59). */
+ export interface ServerCapabilities {
+ 	version?: string;
+@@ -1159,13 +1225,64 @@ export class ApiClient {
+ 	async fetchCatalogCount(): Promise<number | null> {
+ 		if (this.snapshot) return null;
+ 		try {
+-			const doc = await this.fetchJson<{ capabilities?: unknown[] }>(`${API_BASE}/capabilities/discover`);
+-			return Array.isArray(doc.capabilities) ? doc.capabilities.length : null;
++			const doc = await this.fetchCapabilityDiscovery();
++			return doc && Array.isArray(doc.capabilities) ? doc.capabilities.length : null;
+ 		} catch {
+ 			return null;
+ 		}
+ 	}
+ 
++	private capabilityQueryString(query: CapabilityQuery): string {
++		const params = new URLSearchParams();
++		if (query.actor?.trim()) params.set("actor", query.actor.trim());
++		if (query.permission) params.set("permission", query.permission);
++		if (query.surface) params.set("surface", query.surface);
++		if (query.version != null) params.set("version", String(query.version));
++		const text = params.toString();
++		return text ? `?${text}` : "";
++	}
++
++	/** Full discovery document for a query context (HDB-327): the
++	 * catalog the Agentes catalog tab renders, with no client-side
++	 * count or list of its own. Null in a static snapshot, where no
++	 * server can answer. */
++	async fetchCapabilityDiscovery(query: CapabilityQuery = {}): Promise<CapabilityDiscovery | null> {
++		if (this.snapshot) return null;
++		return this.fetchJson<CapabilityDiscovery>(
++			`${API_BASE}/capabilities/discover${this.capabilityQueryString(query)}`,
++		);
++	}
++
++	/** One capability verdict for a query context (HDB-327). The
++	 * denied (403) and absent (404) answers are verdicts, not
++	 * failures: they come back with their HTTP status and body so
++	 * the caller can show the served reason instead of guessing. */
++	async fetchCapabilityDescription(
++		id: string,
++		query: CapabilityQuery = {},
++	): Promise<{ httpStatus: number; document: CapabilityDescription } | null> {
++		if (this.snapshot) return null;
++		const params = new URLSearchParams(query.actor?.trim() ? { actor: query.actor.trim() } : {});
++		if (query.permission) params.set("permission", query.permission);
++		if (query.surface) params.set("surface", query.surface);
++		if (query.version != null) params.set("version", String(query.version));
++		params.set("id", id);
++		try {
++			const document = await this.fetchJson<CapabilityDescription>(
++				`${API_BASE}/capabilities/describe?${params.toString()}`,
++			);
++			return { httpStatus: 200, document };
++		} catch (error) {
++			if (error instanceof ApiError && error.status != null && error.status >= 400) {
++				const document = error.data as CapabilityDescription | undefined;
++				if (document && document.kind === "capability-description") {
++					return { httpStatus: error.status, document };
++				}
++			}
++			throw error;
++		}
++	}
++
+ 	async fetchSavedQueries(actor?: string): Promise<SavedQuery[]> {
+ 		const trimmed = actor?.trim() ?? "";
+ 		const suffix = trimmed ? `?actor=${encodeURIComponent(trimmed)}` : "";
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 576eb9a..4a58ee2 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -128,3 +128,110 @@
+ 		padding-bottom: 14px;
+ 	}
+ }
++
++/* Capability catalog (HDB-327 / R9-18): search/profile/surface
++   row, declared rows with surface pills, the selected-operation
++   contract diffs and the local-API drawer. Metrics follow the
++   prototype (.agCatalog/.agDiff/#panel in the external R9 kit);
++   every rule stays scoped under .studio-agents-root. */
++
++.studio-agents-catalog-search {
++	width: min(310px, 100%);
++	flex: 1 1 200px;
++}
++
++.studio-agents-catalog-list {
++	display: grid;
++	gap: 3px;
++	overflow: auto;
++	max-height: 60vh;
++	padding: 4px;
++}
++
++.studio-agents-root .studio-agents-catalog-row {
++	padding: 12px;
++	justify-content: space-between;
++	text-align: start;
++	border-color: transparent;
++	border-bottom-color: var(--studio-line);
++	background: none;
++	font-size: 13px;
++	flex-wrap: wrap;
++}
++
++.studio-agents-catalog-row strong {
++	font-family: ui-monospace, monospace;
++	color: var(--studio-accent);
++}
++
++.studio-agents-root .studio-agents-catalog-row[aria-pressed="true"] {
++	background: var(--studio-tint);
++}
++
++.studio-agents-diff {
++	display: grid;
++	grid-template-columns: minmax(62px, 29%) minmax(0, 1fr);
++	gap: 10px;
++	font-size: 13px;
++	align-items: start;
++}
++
++.studio-agents-orange p {
++	margin: 4px 0 0;
++}
++
++.studio-agents-api-backdrop {
++	position: fixed;
++	inset: 0;
++	background: #111b3757;
++	z-index: 90;
++}
++
++.studio-agents-api-drawer {
++	position: fixed;
++	top: 0;
++	right: 0;
++	height: 100dvh;
++	width: min(540px, 100%);
++	max-width: 100%;
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	box-shadow: -8px 0 50px #14162e22;
++	z-index: 91;
++	display: flex;
++	flex-direction: column;
++}
++
++.studio-agents-api-head {
++	position: sticky;
++	top: 0;
++	z-index: 1;
++	background: var(--studio-paper);
++	padding: 15px 20px;
++	border-bottom: 1px solid var(--studio-line);
++	display: flex;
++	align-items: center;
++	justify-content: space-between;
++	font-size: 17px;
++}
++
++.studio-agents-api-body {
++	padding: 20px;
++	overflow: auto;
++}
++
++.studio-agents-api-text {
++	margin: 0;
++	font-size: 14px;
++	line-height: 1.5;
++}
++
++@media (max-width: 760px) {
++	.studio-agents-api-head {
++		padding: 12px;
++	}
++
++	.studio-agents-api-body {
++		padding: 14px;
++	}
++}
+-- 
+2.56.1
+

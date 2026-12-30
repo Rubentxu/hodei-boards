@@ -1,0 +1,58 @@
+From eeb6fa391899ca6582797eb46e2fae1dcb206780 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 19:48:53 +0100
+Subject: [PATCH] fix(web): catalogo movil sin salto de alcance y filas de una
+ linea (HDB-327)
+
+---
+ src/web/components/StudioAgents.tsx |  9 ++++++++-
+ src/web/styles/studio-agents.css    | 16 ++++++++++++++++
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index d4508e1..d5568b8 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -878,7 +878,14 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 								<option value="read">Local · Solo lectura</option>
+ 							</select>
+ 						)}
+-						<span className="studio-agents-muted studio-push" data-testid="studio-agents-scope">
++						<span
++							className={
++								agentsTab === "catalog"
++									? "studio-agents-muted studio-push studio-agents-scope-catalog"
++									: "studio-agents-muted studio-push"
++							}
++							data-testid="studio-agents-scope"
++						>
+ 							Coordinación local · {actor}
+ 						</span>
+ 					</div>
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 779de51..33e2875 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -265,3 +265,19 @@
+ 	width: 212px;
+ 	max-width: 100%;
+ }
++
++/* Mobile catalog (HDB-327 correction): the scope sentence is
++   redundant with the rail actor on the catalog tab and would
++   wrap the tabs row to a third line, shifting the catalog box
++   29px measured against the prototype; it hides only there.
++   Rows drop to 12px so the served English titles keep the
++   prototype one-line height instead of wrapping to two. */
++@media (max-width: 760px) {
++	.studio-agents-root .studio-agents-scope-catalog {
++		display: none;
++	}
++
++	.studio-agents-root .studio-agents-catalog-row {
++		font-size: 12px;
++	}
++}
+-- 
+2.56.1
+

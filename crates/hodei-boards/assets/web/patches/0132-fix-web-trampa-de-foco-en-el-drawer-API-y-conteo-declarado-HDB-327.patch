@@ -1,0 +1,82 @@
+From 02db6ccc8d07edfd49aeff2c531c267961db05aa Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 20:20:04 +0100
+Subject: [PATCH] fix(web): trampa de foco en el drawer API y conteo declarado
+ (HDB-327)
+
+---
+ src/web/components/StudioAgents.tsx | 37 ++++++++++++++++++++++++++++-
+ 1 file changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index d5568b8..2d30c58 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -349,6 +349,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	const catalogDetailRef = useRef<HTMLElement | null>(null);
+ 	const apiButtonRef = useRef<HTMLButtonElement | null>(null);
+ 	const apiCloseRef = useRef<HTMLButtonElement | null>(null);
++	const apiPanelRef = useRef<HTMLElement | null>(null);
+ 	const catalogRequestRef = useRef(0);
+ 
+ 	const activeTasks = useMemo(
+@@ -522,7 +523,38 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 		if (!apiPanelOpen) return;
+ 		apiCloseRef.current?.focus();
+ 		const onKeyDown = (event: KeyboardEvent) => {
+-			if (event.key === "Escape") closeApiPanel();
++			if (event.key === "Escape") {
++				closeApiPanel();
++				return;
++			}
++			if (event.key !== "Tab") return;
++			// Focus trap (HDB-327 correction): the drawer is announced as
++			// aria-modal, so Tab and Shift+Tab must cycle inside it instead
++			// of escaping to the page behind the backdrop.
++			const panel = apiPanelRef.current;
++			if (!panel) return;
++			const focusable = Array.from(
++				panel.querySelectorAll<HTMLElement>(
++					'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]',
++				),
++			).filter((element) => element.tabIndex >= 0);
++			const first = focusable[0];
++			const last = focusable.at(-1);
++			if (!first || !last) {
++				event.preventDefault();
++				return;
++			}
++			const active = panel.ownerDocument.activeElement;
++			if (!panel.contains(active)) {
++				event.preventDefault();
++				(event.shiftKey ? last : first).focus();
++			} else if (event.shiftKey && active === first) {
++				event.preventDefault();
++				last.focus();
++			} else if (!event.shiftKey && active === last) {
++				event.preventDefault();
++				first.focus();
++			}
+ 		};
+ 		window.addEventListener("keydown", onKeyDown);
+ 		return () => window.removeEventListener("keydown", onKeyDown);
+@@ -840,6 +872,8 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 								className={agentsTab === "catalog" ? "studio-on" : undefined}
+ 								aria-pressed={agentsTab === "catalog"}
+ 								data-testid="studio-agents-tab-catalog"
++								aria-label={`Catálogo: ${catalogCount ?? "—"} declaradas en total, ${profileDoc?.count ?? "—"} disponibles en este perfil`}
++								title={`Catálogo: ${catalogCount ?? "—"} declaradas en total, ${profileDoc?.count ?? "—"} disponibles en este perfil`}
+ 								onClick={() => setAgentsTab("catalog")}
+ 							>
+ 								Catálogo{catalogCount != null ? ` · ${catalogCount}` : ""}
+@@ -897,6 +931,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 								onClick={closeApiPanel}
+ 							/>
+ 							<section
++								ref={apiPanelRef}
+ 								className="studio-agents-api-drawer"
+ 								role="dialog"
+ 								aria-modal="true"
+-- 
+2.56.1
+
