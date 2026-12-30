@@ -12454,7 +12454,10 @@ async fn get_decision(
                     &state, &context, &project, &decision, false,
                 ) =>
         {
-            let mut body = decision_full_json(&decision);
+            // Reads serve the fence revision (HDB-326, mirroring
+            // documents): the SHA-256 of the stored file bytes, the
+            // same digest `expectedRevision` is checked against.
+            let mut body = with_decision_revision(&store, &decision, decision_full_json(&decision));
             if let Some(map) = body.as_object_mut() {
                 if let Ok(chain) = store.supersession_chain_where(&decision, |candidate| {
                     state.hosted_can_read_decision(&context, candidate)
@@ -12491,7 +12494,7 @@ async fn get_decision(
 
 const DECISION_CREATE_FIELDS: &str = "title, status, context, decision, consequences, alternatives";
 const DECISION_UPDATE_FIELDS: &str =
-    "title, status, context, decision, consequences, alternatives, supersededBy, resolutionReason, preserveApproval";
+    "title, status, context, decision, consequences, alternatives, supersededBy, resolutionReason, preserveApproval, expectedRevision";
 
 /// Validates the decision payload keys and value types like the core does.
 fn validate_decision_payload(
@@ -12518,6 +12521,18 @@ fn validate_decision_payload(
                 return Err(error_response(
                     StatusCode::BAD_REQUEST,
                     &format!("Invalid decision field: {key}. Expected boolean."),
+                ));
+            }
+            continue;
+        }
+        if key == "expectedRevision" {
+            // Optional fence (HDB-326, mirroring documents): a string
+            // revision or null (legacy unfenced write); anything else
+            // is a client error, never silently dropped.
+            if !value.is_null() && !value.is_string() {
+                return Err(error_response(
+                    StatusCode::BAD_REQUEST,
+                    &format!("Invalid decision field: {key}. Expected text for {expected}."),
                 ));
             }
             continue;
@@ -12580,7 +12595,10 @@ async fn create_decision(State(state): State<LocalApiState>, body: Bytes) -> Res
     match store.create_decision(input) {
         Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::CREATED, decision_create_json(&decision))
+            json_response(
+                StatusCode::CREATED,
+                with_decision_revision(&store, &decision, decision_create_json(&decision)),
+            )
         }
         Err(DecisionError::Validation(message)) => {
             error_response(StatusCode::BAD_REQUEST, &message)
@@ -12616,6 +12634,7 @@ async fn put_decision(
             "supersededBy",
             "resolutionReason",
             "preserveApproval",
+            "expectedRevision",
         ],
         DECISION_UPDATE_FIELDS,
     ) {
@@ -12637,6 +12656,7 @@ async fn put_decision(
         decision: decision_text(&fields, "decision"),
         consequences: decision_text(&fields, "consequences"),
         alternatives: decision_text(&fields, "alternatives"),
+        expected_revision: decision_text(&fields, "expectedRevision"),
     };
     let project = state.project.read().expect("project lock");
     let store = DecisionStore::from_project(&project);
@@ -12663,12 +12683,28 @@ async fn put_decision(
         }
     }
     match store.update_decision(input) {
-        Ok(_) => {
+        Ok(decision) => {
             state.request_watch();
-            json_response(StatusCode::OK, json!({ "success": true }))
+            // Write responses serve the new revision (HDB-326 fence,
+            // mirroring documents) so the next fenced write can chain
+            // without a re-read; the Studio panel still re-reads and
+            // contrasts before counting success.
+            let mut body = json!({ "success": true });
+            if let (Some(revision), Value::Object(fields)) =
+                (decision_revision(&store, &decision), &mut body)
+            {
+                fields.insert("revision".to_string(), json!(revision));
+            }
+            json_response(StatusCode::OK, body)
         }
         Err(DecisionError::NotFound { .. }) => {
             error_response(StatusCode::NOT_FOUND, "Decision not found")
+        }
+        // Stale fence: the store revalidates `expectedRevision` under
+        // the record lock (after the hosted gate above, for callers
+        // with permission) and writes nothing on mismatch.
+        Err(error @ DecisionError::Conflict { .. }) => {
+            error_response(StatusCode::CONFLICT, &error.to_string())
         }
         Err(error @ (DecisionError::Ambiguous { .. } | DecisionError::Lock(_))) => {
             error_response(StatusCode::CONFLICT, &error.to_string())
@@ -14796,7 +14832,9 @@ impl CoreErrorResponse for DecisionError {
     fn http_response(&self) -> Response {
         let status = match self {
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
-            Self::Ambiguous { .. } | Self::Lock(_) => StatusCode::CONFLICT,
+            Self::Ambiguous { .. } | Self::Conflict { .. } | Self::Lock(_) => {
+                StatusCode::CONFLICT
+            }
             Self::Archived { .. }
             | Self::NotArchived { .. }
             | Self::FileExists { .. }
@@ -15265,6 +15303,34 @@ fn document_list_json(document: &Document) -> Value {
     Value::Object(map)
 }
 
+/// Revision fence of one decision (HDB-326): the SHA-256 of the
+/// stored file bytes, the same digest `expectedRevision` is checked
+/// against on update. Served on single reads and write responses so
+/// an editor can fence its save and show the version it holds; a
+/// file that cannot be read contributes no revision field.
+fn decision_revision(
+    store: &DecisionStore,
+    decision: &hodei_boards_backlog::decisions::Decision,
+) -> Option<String> {
+    std::fs::read(store.file_path(decision))
+        .ok()
+        .map(|bytes| sha256_hex(&bytes))
+}
+
+/// Inserts the served `revision` into a decision JSON object.
+fn with_decision_revision(
+    store: &DecisionStore,
+    decision: &hodei_boards_backlog::decisions::Decision,
+    mut value: Value,
+) -> Value {
+    if let (Value::Object(fields), Some(revision)) =
+        (&mut value, decision_revision(store, decision))
+    {
+        fields.insert("revision".to_string(), json!(revision));
+    }
+    value
+}
+
 /// Renders one decision list row with the field names of the oracle.
 fn decision_list_json(decision: &hodei_boards_backlog::decisions::Decision) -> Value {
     let mut map = Map::new();
@@ -15580,6 +15646,16 @@ mod tests {
             .http_response()
             .status(),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            DecisionError::Conflict {
+                id: "decision-1".to_string(),
+                expected_revision: "aaa".to_string(),
+                current_revision: "bbb".to_string(),
+            }
+            .http_response()
+            .status(),
+            StatusCode::CONFLICT
         );
     }
 

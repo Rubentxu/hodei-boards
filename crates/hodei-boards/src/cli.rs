@@ -11012,6 +11012,7 @@ fn decision_edit(args: &[String]) -> ExitCode {
         decision: decision_body,
         consequences,
         alternatives,
+        expected_revision: None,
     };
     let decision = match store.update_decision(input) {
         Ok(decision) => decision,

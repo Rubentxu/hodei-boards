@@ -305,6 +305,23 @@ impl DecisionStore {
         }
         let old_path = self.file_path(&existing);
         let original_bytes = fs::read(&old_path).map_err(|error| io_error(&old_path, error))?;
+        // Revision fence (HDB-326, mirroring documents/lifecycle): the
+        // stored bytes are re-read here, inside the record lock, and
+        // their SHA-256 is compared against the caller's expectation
+        // before anything is serialized or written. A mismatch fails
+        // closed with Conflict and writes nothing; the caller's draft
+        // stays theirs to refresh and retry. Absent expectation keeps
+        // the legacy unfenced write.
+        if let Some(expected) = input.expected_revision.as_deref() {
+            let current_revision = sha256_hex(&original_bytes);
+            if current_revision != expected {
+                return Err(DecisionError::Conflict {
+                    id: existing.id.clone(),
+                    expected_revision: expected.to_string(),
+                    current_revision,
+                });
+            }
+        }
         let original = String::from_utf8(original_bytes).map_err(|_| {
             DecisionError::Validation(format!(
                 "Cannot save {}: its file is not valid UTF-8 text.",
