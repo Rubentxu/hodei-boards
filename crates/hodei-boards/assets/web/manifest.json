@@ -4,32 +4,32 @@
     "NOTICE.md": {
       "built_bytes": 99011,
       "built_name": "NOTICE.md",
-      "built_sha256": "9310d109b8fb93f8e44465df7b3b2daf9214569fb3d09b5eddd8784ad2f9a00d",
+      "built_sha256": "d2bf029b06cc79b61e0a115fbf74799e3133ae4a86a25b172a002e0554c194ea",
       "byte_identical": true,
       "embedded_bytes": 99011,
-      "embedded_sha256": "9310d109b8fb93f8e44465df7b3b2daf9214569fb3d09b5eddd8784ad2f9a00d",
+      "embedded_sha256": "d2bf029b06cc79b61e0a115fbf74799e3133ae4a86a25b172a002e0554c194ea",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7698097,
-      "built_name": "chunk-w8zjwypv.js",
-      "built_sha256": "8307db81375f09f11d97ed6f4008c45614af4e8bdb9996cc4a982cb3da95e559",
+      "built_bytes": 7698087,
+      "built_name": "chunk-q9qqqha7.js",
+      "built_sha256": "3e23083803797c7aa8a6d0638cbc589d31a0d75f4d6b124349367eff069eb155",
       "byte_identical": true,
-      "embedded_bytes": 7698097,
-      "embedded_sha256": "8307db81375f09f11d97ed6f4008c45614af4e8bdb9996cc4a982cb3da95e559",
+      "embedded_bytes": 7698087,
+      "embedded_sha256": "3e23083803797c7aa8a6d0638cbc589d31a0d75f4d6b124349367eff069eb155",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 321842,
+      "oracle_ref_delta_bytes": 321832,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 479571,
-      "built_name": "chunk-a9cjb7pq.css",
-      "built_sha256": "1290b3da79fc0a14c9b7aee120e460bd8dae61623f5ec8d76946be3d35e17f62",
+      "built_bytes": 479569,
+      "built_name": "chunk-2bdmtaj2.css",
+      "built_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
       "byte_identical": true,
-      "embedded_bytes": 479571,
-      "embedded_sha256": "1290b3da79fc0a14c9b7aee120e460bd8dae61623f5ec8d76946be3d35e17f62",
+      "embedded_bytes": 479569,
+      "embedded_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1552,9 +1552,14 @@
       "bytes": 1345,
       "file": "0105-fix-web-icono-sparkles-de-Agentes-segun-lucide-HDB-324.patch",
       "sha256": "b333d105755ff2aad9df46763b097f11256d92aaaf460d23081f9c0430599f97"
+    },
+    {
+      "bytes": 2602,
+      "file": "0106-fix-web-movil-de-Agentes-e-indice-de-criterio-de-evidencia-HDB-324.patch",
+      "sha256": "30e55dde3cc68da2082990a67dda1268a72fdb1b9794800456e724718404a5d8"
     }
   ],
-  "patches_count": 105,
+  "patches_count": 106,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
