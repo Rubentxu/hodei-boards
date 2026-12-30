@@ -1,0 +1,53 @@
+From 4aae9f9468054a8159482eb6ac82f2acf08fa00d Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 21:12:47 +0100
+Subject: [PATCH] fix(web): alineacion micrometrica de barra y cabecera de
+ Revisiones (HDB-328)
+
+---
+ src/web/styles/studio-reviews.css | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-reviews.css b/src/web/styles/studio-reviews.css
+index 4ce2bc2..c06c850 100644
+--- a/src/web/styles/studio-reviews.css
++++ b/src/web/styles/studio-reviews.css
+@@ -21,9 +21,11 @@
+ 
+ .studio-reviews-toolbar {
+ 	align-items: center;
++	margin-top: 2px;
+ }
+ 
+ .studio-reviews-split {
++	margin-top: -6px;
+ 	display: grid;
+ 	grid-template-columns: 36% minmax(0, 1fr);
+ 	gap: 14px;
+@@ -111,7 +113,7 @@
+ 
+ .studio-reviews-detail-head {
+ 	align-items: center;
+-	font-size: 15px;
++	font-size: 14px;
+ }
+ 
+ .studio-reviews-meta {
+@@ -313,6 +315,14 @@
+ 		gap: 10px;
+ 	}
+ 
++	.studio-reviews-toolbar {
++		margin-top: 0;
++	}
++
++	.studio-reviews-split {
++		margin-top: 0;
++	}
++
+ 	.studio-reviews-toolbar .studio-push {
+ 		display: none;
+ 	}
+-- 
+2.56.1
+
