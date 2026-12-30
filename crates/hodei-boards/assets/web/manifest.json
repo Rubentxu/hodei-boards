@@ -11,14 +11,14 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7709453,
-      "built_name": "chunk-c1zf4n0w.js",
-      "built_sha256": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
+      "built_bytes": 7709620,
+      "built_name": "chunk-1jdx5b5d.js",
+      "built_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
       "byte_identical": true,
-      "embedded_bytes": 7709453,
-      "embedded_sha256": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
+      "embedded_bytes": 7709620,
+      "embedded_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 333198,
+      "oracle_ref_delta_bytes": 333365,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1592,9 +1592,14 @@
       "bytes": 666,
       "file": "0113-fix-web-color-de-barra-de-Estadisticas-segun-el-prototipo-HDB-325.patch",
       "sha256": "aa7457a134e9665c61ded0860be288affe635617c72ae9446f61f9d4f996fa55"
+    },
+    {
+      "bytes": 2636,
+      "file": "0114-fix-web-latentes-de-Estadisticas-total-desconocido-y-chip-servido-HDB-325.patch",
+      "sha256": "9029395d42d6434b2929912f31500e8fc9b5dc08346b5a38c2ac47cc16817819"
     }
   ],
-  "patches_count": 113,
+  "patches_count": 114,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
