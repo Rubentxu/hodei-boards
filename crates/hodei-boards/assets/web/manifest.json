@@ -4,21 +4,21 @@
     "NOTICE.md": {
       "built_bytes": 99011,
       "built_name": "NOTICE.md",
-      "built_sha256": "d2bf029b06cc79b61e0a115fbf74799e3133ae4a86a25b172a002e0554c194ea",
+      "built_sha256": "e3341de3113d950f6406f175149faa4ead900809663678169d5bfe0a87cb70d7",
       "byte_identical": true,
       "embedded_bytes": 99011,
-      "embedded_sha256": "d2bf029b06cc79b61e0a115fbf74799e3133ae4a86a25b172a002e0554c194ea",
+      "embedded_sha256": "e3341de3113d950f6406f175149faa4ead900809663678169d5bfe0a87cb70d7",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7698087,
-      "built_name": "chunk-q9qqqha7.js",
-      "built_sha256": "3e23083803797c7aa8a6d0638cbc589d31a0d75f4d6b124349367eff069eb155",
+      "built_bytes": 7698207,
+      "built_name": "chunk-05wgfn16.js",
+      "built_sha256": "134009b35498b550d0708ba9abc240346b2df3f67894814c9891820801625bd8",
       "byte_identical": true,
-      "embedded_bytes": 7698087,
-      "embedded_sha256": "3e23083803797c7aa8a6d0638cbc589d31a0d75f4d6b124349367eff069eb155",
+      "embedded_bytes": 7698207,
+      "embedded_sha256": "134009b35498b550d0708ba9abc240346b2df3f67894814c9891820801625bd8",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 321832,
+      "oracle_ref_delta_bytes": 321952,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1557,9 +1557,14 @@
       "bytes": 2602,
       "file": "0106-fix-web-movil-de-Agentes-e-indice-de-criterio-de-evidencia-HDB-324.patch",
       "sha256": "30e55dde3cc68da2082990a67dda1268a72fdb1b9794800456e724718404a5d8"
+    },
+    {
+      "bytes": 1896,
+      "file": "0107-fix-web-sparkles-del-kit-y-estado-aceptada-de-evidencia-HDB-324.patch",
+      "sha256": "8ce73b8b30a98d412aeb2759818aa608fcd842f7812c149c114641632cf388f5"
     }
   ],
-  "patches_count": 106,
+  "patches_count": 107,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
