@@ -163,13 +163,13 @@ def flat_points(state: str, landmarks: dict[str, Any], width: int, height: int) 
     }
 
 
-def _one(source: dict[str, Any], key: str) -> list[Any]:
+def _one(source: dict[str, Any], key: str) -> list[tuple[str, Any]]:
 	rect = source.get(key)
-	return [rect] if rect else []
+	return [(key, rect)] if rect else []
 
 
-def _slice_groups(state: str, proto: dict[str, Any], cand: dict[str, Any]) -> list[tuple[str, list[Any], list[Any]]]:
-    """Ordered (name, prototype rects, candidate rects) slice groups."""
+def _slice_groups(state: str, proto: dict[str, Any], cand: dict[str, Any]) -> list[tuple[str, list[tuple[str, Any]], list[tuple[str, Any]]]]:
+    """Ordered (name, keyed prototype rects, keyed candidate rects) groups."""
     if state == "detalle":
         groups = [
             ("titulo", _one(proto, "drawer_title"), _one(cand, "drawer_title")),
@@ -177,7 +177,7 @@ def _slice_groups(state: str, proto: dict[str, Any], cand: dict[str, Any]) -> li
             ("meta", _one(proto, "meta_pill"), _one(cand, "meta_pill")),
             ("pestanas", _one(proto, "tabs_row"), _one(cand, "tabs_row")),
         ]
-        return [(name, [r for r in rects if r], [r for r in cand_rects if r]) for name, rects, cand_rects in groups]
+        return groups
     groups = [
         ("titulo", _one(proto, "title"), _one(cand, "title")),
         ("pestanas", _one(proto, "tabs_row"), _one(cand, "tabs_row")),
@@ -197,7 +197,7 @@ def _slice_groups(state: str, proto: dict[str, Any], cand: dict[str, Any]) -> li
             _one(cand, "apply_btn") + _one(cand, "withdraw_btn"),
         ),
     ]
-    return [(name, [r for r in rects if r], [r for r in cand_rects if r]) for name, rects, cand_rects in groups]
+    return groups
 
 
 def element_slice_counts(diff: Any, box: tuple[int, int, int, int], state: str,
@@ -211,6 +211,15 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int], state: str,
 	prototype rect by construction (the prototype has no profile
 	selector); its candidate rect is recorded and its pixels stay in
 	the remainder, declared as such.
+
+	Raw counts (HDB-328 corrector, F1) are published alongside the
+	masked ones: `pixels_over_raw` per group (union of its rects) and
+	per rect counts diff pixels inside the prototype rects alone,
+	WITHOUT the claimed mask. Outer-card groups contain inner groups,
+	so the masked first-claim order can report 0 for an inner group
+	whose pixels were already claimed by its outer card; the raw
+	counts expose them. Raw groups overlap and must not be summed
+	against the region total.
 	"""
 	import numpy as np
 
@@ -218,22 +227,32 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int], state: str,
 	claimed = np.zeros(diff.shape, dtype=bool)
 	out: dict[str, Any] = {}
 	total = 0
-	for name, proto_rects, cand_rects in _slice_groups(state, proto, cand):
+	for name, proto_keyed, cand_keyed in _slice_groups(state, proto, cand):
+		cand_rects = [rect for _key, rect in cand_keyed]
 		mask = np.zeros(diff.shape, dtype=bool)
 		entries = []
-		for rect in proto_rects:
+		for key, rect in proto_keyed:
 			pixel_box = _pixel_box(rect, box)
 			if pixel_box is None:
-				entries.append({"prototype_rect": rect, "pixel_box": None, "pixels_over": 0})
+				entries.append({"key": key, "prototype_rect": rect, "pixel_box": None,
+				                "pixels_over": 0, "pixels_over_raw": 0})
 				continue
 			cx0, cy0 = pixel_box[0] - rx0, pixel_box[1] - ry0
 			cx1, cy1 = pixel_box[2] - rx0, pixel_box[3] - ry0
 			mask[cy0:cy1, cx0:cx1] = True
-			entries.append({"prototype_rect": rect, "pixel_box": pixel_box})
+			entries.append({"key": key, "prototype_rect": rect, "pixel_box": pixel_box})
 		fresh = mask & ~claimed
 		count = int((diff & fresh).sum())
+		raw_count = int((diff & mask).sum())
 		for entry in entries:
 			entry["pixels_over"] = count if len(entries) == 1 else None
+			pixel_box = entry["pixel_box"]
+			if pixel_box is None:
+				entry["pixels_over_raw"] = 0
+			else:
+				cx0, cy0 = pixel_box[0] - rx0, pixel_box[1] - ry0
+				cx1, cy1 = pixel_box[2] - rx0, pixel_box[3] - ry0
+				entry["pixels_over_raw"] = int(diff[cy0:cy1, cx0:cx1].sum())
 		if len(entries) > 1:
 			group_claimed = claimed.copy()
 			for entry in entries:
@@ -249,17 +268,52 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int], state: str,
 				group_claimed |= sub
 		claimed |= mask
 		total += count
-		out[name] = {"rects": entries, "candidate_rects": cand_rects, "pixels_over": count}
+		out[name] = {"rects": entries, "candidate_rects": cand_rects,
+		             "pixels_over": count, "pixels_over_raw": raw_count}
 	region_total = int(diff.sum())
+	drawer_split = None
+	if state == "detalle":
+		drawer = proto.get("drawer_box") or cand.get("drawer_box")
+		frontier_x = int(round(float(drawer["x"]))) if drawer else rx0
+		tabs = proto.get("tabs_row") or cand.get("tabs_row")
+		split_y = (int(round(float(tabs["y"]) + float(tabs["h"])))
+		           if tabs else ry0)
+		fx = max(0, min(diff.shape[1], frontier_x - rx0))
+		fy = max(0, min(diff.shape[0], split_y - ry0))
+		fondo = int(diff[:, :fx].sum())
+		interior = int(diff[:, fx:].sum())
+		below = int(diff[fy:, fx:].sum())
+		drawer_split = {
+			"frontier_x": frontier_x,
+			"split_y": split_y,
+			"fondo_pixels_over": fondo,
+			"interior_pixels_over": interior,
+			"interior_above_split_y_pixels_over": interior - below,
+			"interior_below_split_y_pixels_over": below,
+			"sum_pixels_over": fondo + interior,
+			"method": (
+				"region diff partitioned at the prototype drawer_box x frontier "
+				"(fondo atenuado left of the drawer vs interior de ficha) and, "
+				"inside the drawer, at the tabs_row bottom y; the parts sum to "
+				"the region total (HDB-328 corrector, F2)"),
+		}
 	return {
 		"method": (
 			"pixels with max RGB diff > threshold inside rounded prototype DOM "
 			"rects clipped to the delivered region, attributed in slice-group "
-			"order with a claimed mask"),
+			"order with a claimed mask; pixels_over_raw counts the same rects "
+			"without the claimed mask (overlapping groups, not summable)"),
 		"groups": out,
 		"sum_pixels_over": total,
 		"region_pixels_over": region_total,
 		"remainder_pixels_over": region_total - total,
+		"drawer_split": drawer_split,
+		"raw_note": (
+			"pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: "
+			"las tarjetas exteriores contienen a los grupos interiores, asi que "
+			"los crudos se solapan y no suman contra el total de la region; "
+			"exponen lo que el orden con mascara enmascara (fila_propuesta y "
+			"acciones dentro de tarjeta_detalle)."),
 		"remainder_note": (
 			"El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos "
 			"en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el "
@@ -1101,6 +1155,69 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
     results["sin_recibo_sin_exito"] = {"result": "PASS" if all(checks6.values()) and len(checks6) == 4 else "FAIL",
                                        "checks": checks6, "evidence": evidence6}
 
+    # --- J6b: forged confirmation with valid receipt FORMAT (HDB-328 corrector F6) ---
+    # The apply response carries a syntactically valid receipt
+    # (confirmed + rcpt- + hex64 resulting revision) but no such
+    # receipt is persisted server-side: the UI must corroborate
+    # against the persisted receipt from the review reread, discard
+    # the claimed success and show the persisted state or an error.
+    evidence6b: dict[str, Any] = {}
+    checks6b: dict[str, bool] = {}
+    try:
+        preview107 = _cli_preview328(binary, hod_dir, "Ada", "HOD-107", {"title": "Aplicación falsificada con formato"})
+        token107 = preview107["token"]
+        file107 = _task_file(hod_dir, "HOD-107")
+        sha107_before = _file_sha(file107)
+        title107_before = cli_title("HOD-107")
+        forged_receipt_id = "rcpt-" + "b" * 64
+        set_actor("Ilargia")
+        open_reviews(token107)
+        select_proposal("HOD-107")
+
+        def _forged_format(route: Any) -> None:
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({
+                    "capability": "hodei-boards/change-proposal@1",
+                    "receipt": {
+                        "batchId": "batch-forged-format",
+                        "items": [{
+                            "operationId": "op-forged-format",
+                            "taskId": "HOD-107",
+                            "state": "confirmed",
+                            "expectedRevision": "0" * 64,
+                            "resultingRevision": "a" * 64,
+                            "receiptId": forged_receipt_id,
+                        }],
+                    },
+                    "conflicts": [],
+                }),
+            )
+
+        page.route("**/api/tasks/changes/apply", _forged_format)
+        try:
+            page.locator('[data-testid="studio-reviews-apply"]').click(timeout=10000)
+            page.wait_for_selector('[data-testid="studio-reviews-confirm-apply"]', timeout=10000)
+            page.locator('[data-testid="studio-reviews-confirm-apply"]').click(timeout=10000)
+            page.wait_for_selector('[data-testid="studio-reviews-notice"]', timeout=10000)
+            page.wait_for_timeout(700)
+        finally:
+            page.unroute("**/api/tasks/changes/apply", _forged_format)
+        notice_text6b = page.locator('[data-testid="studio-reviews-notice"]').inner_text()
+        detail_text6b = page.locator('[data-testid="studio-reviews-detail"]').inner_text()
+        evidence6b["notice"] = notice_text6b[:300]
+        evidence6b["forged_receipt_id"] = forged_receipt_id
+        checks6b["no_receipt_panel"] = page.locator('[data-testid="studio-reviews-receipt"]').count() == 0
+        checks6b["corroboration_error_shown"] = "no se corroboró contra el recibo persistido" in notice_text6b
+        checks6b["no_success_text"] = "Propuesta aplicada · recibo" not in notice_text6b
+        checks6b["claimed_receipt_not_shown"] = forged_receipt_id not in detail_text6b and forged_receipt_id not in notice_text6b
+        checks6b["task_untouched"] = _file_sha(file107) == sha107_before and cli_title("HOD-107") == title107_before
+    except Exception as exc:  # noqa: BLE001
+        evidence6b["error"] = f"{type(exc).__name__}: {exc}"
+    results["recibo_falsificado_con_formato"] = {"result": "PASS" if all(checks6b.values()) and len(checks6b) == 5 else "FAIL",
+                                                 "checks": checks6b, "evidence": evidence6b}
+
     # --- J7: new proposal from the bandeja panel --------------------------------
     evidence7: dict[str, Any] = {}
     checks7: dict[str, bool] = {}
@@ -1194,15 +1311,114 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
     return {"checks": checks, "evidence": evidence}
 
 
-EXCEPTIONS: list[str] = [
-    "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-20 (review y detalle en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido entra en el recorte y su residuo vive en el resto medido (448 px en review movil, 148 px escritorio). Bordes en tolerancia en los seis casos (max 2,0 px escritorio / 4,42 px movil, tolerancia 4/6) y planos a 0 (detalle_paper y proposed_tint exactos en los seis casos; el suelo del rasterizador del kit sin candidato es 0,0-0,074 %, asi que el exceso numerico restante no es suelo de rasterizacion). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto es FAIL por el exceso de pixeles descrito abajo, descompuesto por elemento.",
-    "Revisiones, dato servido frente a texto de demostracion (excepcion acotada, coste medido en element_slices): en escritorio el exceso se concentra en tarjeta_detalle (11249 px a 1440, 11082 px a 1280) y tarjeta_lista (5387 / 4970 px) en la corrida archivada (los hashes de revision servidos varian entre corridas y mueven estos conteos en decenas de px), con titulo, pestanas, nueva_propuesta, cabecera_detalle, fila_propuesta y acciones a 0 tras la alineacion medida y resto 148 px. La fila Base/Actual pinta el titulo real de la semilla («Validar el destino de cada propuesta») frente al texto de demostracion del prototipo («Comparar cambios antes de confirmar»); la meta pinta abreviaturas SHA-256 reales («Base r… · Actual r…» con 7 hex del hash del fichero, reclamadas dentro de tarjeta_detalle por el orden de grupos) frente al contador «r1» del prototipo, y la tarjeta lista la clave real HOD-101 frente a HOD-104 de la demostracion conservando el mismo titulo propuesto. Rust conserva la autoridad: no se inventa un contador de revisiones que el almacen no tiene. Residuo de presentacion dentro de esas tarjetas: desplazamiento de glifos de 1-3 px con bordes en tolerancia (la fila propuesta, con el mismo texto en ambos lados, mide 0 px atribuidos tras la tarjeta).",
-    "Revisiones movil (390x844): el mismo dato servido cuesta tarjeta_detalle 10693 px y tarjeta_lista 6615 px; pestanas (897 px) y nueva_propuesta (987 px) conservan un desplazamiento de glifos movil de 2-3 px (bordes en tolerancia, maximo 4,42 px frente a 6 permitidos; textos identicos en ambos lados). Acotar el movil a la misma alineacion de escritorio exigiria romper el ritmo vertical movil medido del marco (HDB-310); se declara el residuo en lugar de perseguir el cero a costa del marco compartido.",
-    "Detalle (ficha), fondo tras el drawer: titulo, proponer y pestanas miden 0 px en los tres tamanos y meta 63 px (el conteo de revision servido difiere del «Revision 1» de demostracion). El exceso vive en el resto (34437 px a 1440, 12538 px a 1280, 3747 px a 390): el tablero atenuado detras de la ficha, con datos de semilla frente a datos de demostracion (superficie R9-01, no entregada aqui). La superficie entregada por R9-20 en esta fila es la ficha con su boton Proponer cambio, y esa parte mide 0-63 px.",
-    "Transferencia de revision por el servidor (mecanica, no superficie): en el perfil local, «Aplicar propuesta» o «Retirar» sobre una propuesta ajena primero toma la propuesta en revision (POST take-review): el servidor la re-liga al actor revisor con token nuevo y retira el token anterior. El token nunca cambia de dueno por la seleccion de actor en la UI; la aplica el contrato (huella recomputada contra el binding registrado, tenant y ambito siempre iguales, cerca de revision y reserva vigentes en la aplicacion). En el perfil hospedado el binding verificado sigue siendo intransferible (HDB-34): la revision cruzada por navegador es del perfil local de laboratorio.",
-    "Retirada y reemplazo (HDB-328): retirar conserva el documento de propuesta con su registro de retirada (legible en Historial, nunca aplicable); rehacer una propuesta en conflicto la marca reemplazada por el token nuevo. Son estados derivados en vivo del almacen existente, sin tienda paralela.",
-]
+def _fmt_num(value: Any) -> str:
+    number = float(value)
+    return str(int(number)) if number == int(number) else f"{number:g}"
 
+
+def _fmt_es(value: float) -> str:
+    text = f"{float(value):g}".replace(".", ",")
+    return text if "," in text else text + ",0"
+
+
+def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str, Any],
+                     same_rasterizer: dict[str, Any] | None = None) -> list[str]:
+    """Bounded exceptions computed FROM the run1 cases (HDB-328 corrector, F3).
+
+    Every count cited here is read out of the run1 element slices of
+    this same receipt (masked attribution, raw unmasked counts and
+    the detalle drawer split); no figure is hard-coded in the
+    runner, so the exceptions, the run1 slices and the archived
+    captures cannot drift apart. No exception converts a numeric
+    FAIL into a PASS.
+    """
+    def case(state: str, width: int) -> dict[str, Any]:
+        for entry in run1_cases:
+            if entry.get("state") == state and entry.get("width") == width:
+                return entry
+        raise KeyError(f"missing run1 case {state}-{width}")
+
+    def masked(state: str, width: int, group: str) -> int:
+        return int(case(state, width)["element_slices"]["groups"][group]["pixels_over"])
+
+    def raw(state: str, width: int, group: str) -> int:
+        return int(case(state, width)["element_slices"]["groups"][group]["pixels_over_raw"])
+
+    def raw_rect(state: str, width: int, group: str, key: str) -> int:
+        for entry in case(state, width)["element_slices"]["groups"][group]["rects"]:
+            if entry.get("key") == key:
+                return int(entry["pixels_over_raw"])
+        return 0
+
+    def remainder(state: str, width: int) -> int:
+        return int(case(state, width)["element_slices"]["remainder_pixels_over"])
+
+    def drawer(state: str, width: int) -> dict[str, Any]:
+        return case(state, width)["element_slices"]["drawer_split"]
+
+    def signed_dx(state: str, width: int, key: str) -> str:
+        proto = (proto_landmarks.get(f"{state}-{width}") or {}).get(key)
+        cand = (case(state, width).get("candidate_landmarks") or {}).get(key)
+        if not proto or not cand:
+            return "?"
+        return _fmt_num(round(float(cand["x"]) - float(proto["x"]), 2))
+
+    floor_values = [float(v["pct_over_threshold"]) for v in (same_rasterizer or {}).values()
+                    if v.get("pct_over_threshold") is not None]
+    floor_text = (f"{_fmt_es(min(floor_values))}-{_fmt_es(max(floor_values))} %"
+                  if floor_values else "0,0-0,074 %")
+    edge_desktop = max(float(case("review", w)["edge_max_delta"]) for w in (1440, 1280))
+    edge_mobile = float(case("review", 390)["edge_max_delta"])
+    flat_max = max(float(c["flat_max_delta"]) for c in run1_cases)
+
+    d1440, d1280, d390 = drawer("detalle", 1440), drawer("detalle", 1280), drawer("detalle", 390)
+
+    return [
+        (
+            "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-20 (review y detalle en Visual.csv y Recorridos.csv). "
+            "El rail (R9-02) queda fuera; el topbar compartido entra en el recorte y su residuo vive en el resto medido "
+            f"({remainder('review', 390)} px en review movil, {remainder('review', 1440)} px escritorio). "
+            f"Bordes en tolerancia en los seis casos (max {_fmt_es(edge_desktop)} px escritorio / {_fmt_es(edge_mobile)} px movil, tolerancia 4/6) y planos a {_fmt_num(flat_max)} "
+            f"(detalle_paper y proposed_tint exactos en los seis casos; el suelo del rasterizador del kit sin candidato es {floor_text}, asi que el exceso numerico restante no es suelo de rasterizacion). "
+            "Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto es FAIL por el exceso de pixeles descrito abajo, descompuesto por elemento."
+        ),
+        (
+            "Revisiones, dato servido frente a texto de demostracion y residuo de presentacion propio (excepcion acotada, costes medidos en element_slices de la corrida run1 de este recibo): "
+            f"en escritorio el exceso CON MASCARA (atribucion por orden de grupos, que cuadra contra la region) se concentra en tarjeta_detalle ({masked('review', 1440, 'tarjeta_detalle')} px a 1440, {masked('review', 1280, 'tarjeta_detalle')} px a 1280) y tarjeta_lista ({masked('review', 1440, 'tarjeta_lista')} / {masked('review', 1280, 'tarjeta_lista')} px), "
+            "con titulo, pestanas, nueva_propuesta, cabecera_detalle, fila_propuesta y acciones a 0 CON MASCARA. "
+            "Ese cero es un artefacto del orden de grupos: la tarjeta_detalle exterior se atribuye primero y enmascara su interior. "
+            f"Los conteos EN CRUDO (sin mascara, dentro de los rects del prototipo; los grupos se solapan y no suman contra la region) de run1 son: fila_propuesta {raw('review', 1440, 'fila_propuesta')} px a 1440 ({raw('review', 1280, 'fila_propuesta')} a 1280), acciones {raw('review', 1440, 'acciones')} px a 1440 ({raw_rect('review', 1440, 'acciones', 'apply_btn')} aplicar + {raw_rect('review', 1440, 'acciones', 'withdraw_btn')} retirar) y cabecera_detalle {raw('review', 1440, 'cabecera_detalle')} px, todo contenido en los {masked('review', 1440, 'tarjeta_detalle')} px con mascara de tarjeta_detalle. "
+            "El texto de la fila propuesta y de las acciones es identico en ambos lados: ese crudo es residuo de presentacion propio y se reconoce como tal, no como dato servido: la columna de valores de la comparativa se desplaza ~95 px frente al prototipo (visible en la captura archivada: el valor arranca ~95 px antes tras la etiqueta) y la fila propuesta y ambas acciones se miden en dx="
+            f"{signed_dx('review', 1440, 'apply_btn')} px (candidato menos prototipo, landmarks DOM de run1). "
+            "El resto del exceso de tarjeta_detalle es dato servido: la fila Base/Actual pinta el titulo real de la semilla («Validar el destino de cada propuesta») frente al texto de demostracion del prototipo («Comparar cambios antes de confirmar»); la meta pinta abreviaturas SHA-256 reales («Base r… · Actual r…» con 7 hex del hash del fichero, reclamadas dentro de tarjeta_detalle por el orden de grupos) frente al contador «r1» del prototipo, y la tarjeta lista la clave real HOD-101 frente a HOD-104 de la demostracion conservando el mismo titulo propuesto. "
+            "Rust conserva la autoridad: no se inventa un contador de revisiones que el almacen no tiene. "
+            "Publicar los crudos no maquilla la suma: el total de pixeles y el FAIL numerico no cambian."
+        ),
+        (
+            "Revisiones movil (390x844): el mismo dato servido cuesta tarjeta_detalle "
+            f"{masked('review', 390, 'tarjeta_detalle')} px y tarjeta_lista {masked('review', 390, 'tarjeta_lista')} px con mascara; en crudo (sin mascara) fila_propuesta {raw('review', 390, 'fila_propuesta')} px y acciones {raw('review', 390, 'acciones')} px, dentro de tarjeta_detalle. "
+            f"pestanas ({masked('review', 390, 'pestanas')} px) y nueva_propuesta ({masked('review', 390, 'nueva_propuesta')} px) conservan un desplazamiento de glifos movil de 2-3 px (bordes en tolerancia, maximo {_fmt_es(edge_mobile)} px frente a 6 permitidos; textos identicos en ambos lados). "
+            "Acotar el movil a la misma alineacion de escritorio exigiria romper el ritmo vertical movil medido del marco (HDB-310); se declara el residuo en lugar de perseguir el cero a costa del marco compartido."
+        ),
+        (
+            "Detalle (ficha): titulo, proponer y pestanas miden 0 px con mascara en los tres tamanos y meta "
+            f"{masked('detalle', 1440, 'meta')} px (el conteo de revision servido difiere del «Revision 1» de demostracion). "
+            f"El resto con mascara ({remainder('detalle', 1440)} px a 1440, {remainder('detalle', 1280)} px a 1280, {remainder('detalle', 390)} px a 390) se re-descompone por la frontera del drawer (drawer_split de run1; el total de cada region se reparte entre fondo e interior): "
+            f"a 1440 (frontera x={d1440['frontier_x']}), fondo atenuado tras la ficha {d1440['fondo_pixels_over']} px frente a interior de ficha {d1440['interior_pixels_over']} px (de ellos {d1440['interior_below_split_y_pixels_over']} px bajo y={d1440['split_y']}: estado servido, fecha y banda de dependencia ausente, datos de la ficha R9-07 de la semilla frente a la demostracion; y {d1440['interior_above_split_y_pixels_over']} px sobre esa linea); "
+            f"a 1280 (frontera x={d1280['frontier_x']}), fondo {d1280['fondo_pixels_over']} px frente a interior de ficha {d1280['interior_pixels_over']} px ({d1280['interior_below_split_y_pixels_over']} px bajo y={d1280['split_y']}); "
+            f"a 390 el drawer ocupa el ancho completo (fondo {d390['fondo_pixels_over']} px, interior {d390['interior_pixels_over']} px). "
+            "La mayoria del resto NO es el tablero atenuado detras de la ficha (superficie R9-01, no entregada aqui) sino el interior de la propia ficha fuera de los cuatro rects medidos: la superficie entregada por R9-20 en esta fila es la ficha con su boton Proponer cambio. El FAIL numerico se mantiene sin convertir ningun caso en PASS."
+        ),
+        (
+            "Transferencia de revision por el servidor (mecanica, no superficie): en el perfil local, «Aplicar propuesta» o «Retirar» sobre una propuesta ajena primero toma la propuesta en revision (POST take-review): el servidor la re-liga al actor revisor con token nuevo conservando al proponente original en la preview guardada (previousProposerActor, previousToken y replacedAtUnix en el sidecar .proposals/; la lista, la revision y la aplicacion posteriores nombran al proponente original y al tomador, titular del binding) y retira el token anterior. "
+            "El guardado de la preview re-ligada y el borrado del token anterior no son atomicos: un corte entre ambas escrituras deja ambos tokens resolviendo hasta reconciliar el sidecar. "
+            "El token nunca cambia de dueno por la seleccion de actor en la UI; la aplica el contrato (huella recomputada contra el binding registrado, tenant y ambito siempre iguales, cerca de revision y reserva vigentes en la aplicacion). "
+            "En el perfil hospedado el binding verificado sigue siendo intransferible (HDB-34, sin cambio): la revision cruzada por navegador es del perfil local de laboratorio."
+        ),
+        (
+            "Retirada y reemplazo (HDB-328): retirar conserva el documento de propuesta con su registro de retirada (legible en Historial, nunca aplicable); rehacer una propuesta en conflicto la marca reemplazada por el token nuevo. Son estados derivados en vivo del almacen existente, sin tienda paralela."
+        ),
+    ]
 NOT_RUN = [
     {
         "item": "Lector de pantalla real",
@@ -1231,8 +1447,8 @@ NOT_RUN = [
 ]
 
 RISKS = [
-    "Los actores del perfil local son autodeclarados (la seleccion del rail persiste la clave hodei-local-actor): la toma en revision es cooperativa y quien posea el token vigente puede tomarla; el token anterior deja de resolver. Es la misma frontera que ya tenia la aplicacion local por token (HDB-34); en el perfil hospedado el binding verificado sigue siendo intransferible.",
-    "La lista de la bandeja expone los tokens vigentes a cualquier actor del ambito local (los necesita para abrir la revision): quien liste puede leer la comparativa; aplicar o retirar exige la toma en revision registrada y la cerca de revision y reserva en el momento de aplicar.",
+    "Los actores del perfil local son autodeclarados (la seleccion del rail persiste la clave hodei-local-actor): la toma en revision es cooperativa y quien posea el token vigente puede tomarla; el token anterior deja de resolver y la preview re-ligada conserva al proponente original (previousProposerActor) junto al tomador (binding); el guardado de la preview re-ligada y el borrado del token anterior no son atomicos, y un corte entre ambas escrituras deja ambos tokens resolviendo hasta reconciliar el sidecar. Es la misma frontera que ya tenia la aplicacion local por token (HDB-34); en el perfil hospedado el binding verificado sigue siendo intransferible.",
+    "La lista de la bandeja expone los tokens vigentes a cualquier actor del ambito local (los necesita para abrir la revision): quien liste puede leer la comparativa; aplicar o retirar exige la toma en revision re-ligada conservando al proponente original y la cerca de revision y reserva en el momento de aplicar.",
     "Rehacer desde la bandeja con valores editados crea la propuesta nueva y retira la anterior en dos operaciones (sin transaccion): si la retirada fallara tras crear la nueva, ambas convivirian en Pendientes y la anterior seguiria aplicable por su dueno; el aviso de la UI y el historial lo hacen visible, no silencioso.",
     "La bandeja muestra la primera tarea de propuestas de lote como cabecera (la evidencia ejercita propuestas de una tarea, como la ficha y el prototipo); un lote de varias tareas se lista con la primera y su detalle compara la primera.",
 ]
@@ -1243,7 +1459,15 @@ def default_binary() -> Path | None:
 
 
 def _repo_status_excluding_evidence() -> str:
-	raw = git_text(["status", "--porcelain"])
+	# Porcelain XY codes carry a meaningful leading space; reading
+	# the raw lines (not git_text's stripped stdout) keeps the
+	# before/after comparison identical whether or not evidence
+	# lines precede the first surviving line (HDB-328 corrector).
+	proc = subprocess.run(
+		["git", "-C", str(REPO_ROOT), "status", "--porcelain"],
+		stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
+	)
+	raw = proc.stdout if proc.returncode == 0 else ""
 	lines = [line for line in raw.splitlines() if "compat/evidence/hdb-328" not in line]
 	return "\n".join(lines)
 
@@ -1269,14 +1493,14 @@ def full_run(args: argparse.Namespace) -> int:
     work_root = Path(args.workdir) if args.workdir else Path(tempfile.mkdtemp(prefix="hdb328-"))
     receipt: dict[str, Any] = {
         "tarea": "HDB-328",
-        "alcance": "R9-20 revisiones: bandeja Studio de propuestas de cambio sobre el contrato existente /api/tasks/changes (lista con estados derivados en vivo, comparativa base/actual/propuesta por campo, aplicar o retirar por un actor revisor distinto del proponente con toma en revision registrada en el servidor, recibo vinculado con retorno a la ficha) y boton Proponer cambio de la ficha conectado a la previsualizacion real; sin tienda paralela",
+        "alcance": "R9-20 revisiones: bandeja Studio de propuestas de cambio sobre el contrato existente /api/tasks/changes (lista con estados derivados en vivo, comparativa base/actual/propuesta por campo, aplicar o retirar por un actor revisor distinto del proponente con toma en revision re-ligada en el servidor conservando al proponente original (previousProposerActor en el sidecar), recibo vinculado corroborado contra el persistido con retorno a la ficha) y boton Proponer cambio de la ficha conectado a la previsualizacion real; sin tienda paralela",
         "metodo": {
             "regions": "review/detalle crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
             "bands": "review: cabecera/lista_y_detalle/resto; detalle: cabecera/ficha, cut at DOM landmarks measured on the locally rendered prototype",
             "pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
             "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is REVIEW_EDGE_KEYS / DETALLE_EDGE_KEYS only",
             "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-            "journeys": "real mouse travel in Playwright over the workspace lab copy: propose from the HOD-102 sheet as Ada (task file untouched by the submit, CLI task change view contrast), review the field comparison as Ilargia and apply (direct apply with the proposer's token rejected 403 PREVIEW_TOKEN_NOT_TRANSFERABLE, server-side take-review, linked receipt required before any success text, CLI task view and file hash equal the resulting revision, receipt persists after reload in Historial, Abrir tarea reopens the sheet showing the applied title), retry the same apply (same receipt identity, file unchanged), withdraw HOD-103 as the reviewing actor (CLI and file intact, withdrawn proposal stays legible and refuses application), stale HOD-104 (concurrent CLI edit, bandeja conflict with candidate visible, server receipt rejected TASK_CHANGED with the candidate preserved and visible after reopening, current text is the concurrent edit), forged apply response without receipt evidence (no receipt panel, no success text, task untouched), new proposal from the bandeja panel; the tree diff proves only the applied and concurrent task files and proposal sidecars changed",
+            "journeys": "real mouse travel in Playwright over the workspace lab copy: propose from the HOD-102 sheet as Ada (task file untouched by the submit, CLI task change view contrast), review the field comparison as Ilargia and apply (direct apply with the proposer's token rejected 403 PREVIEW_TOKEN_NOT_TRANSFERABLE, take-review re-binding server-side while preserving the original proposer in the stored preview, linked receipt corroborated against the persisted review receipt before any success text, CLI task view and file hash equal the resulting revision, receipt persists after reload in Historial, Abrir tarea reopens the sheet showing the applied title), retry the same apply (same receipt identity, file unchanged), withdraw HOD-103 as the reviewing actor (CLI and file intact, withdrawn proposal stays legible and refuses application), stale HOD-104 (concurrent CLI edit, bandeja conflict with candidate visible, server receipt rejected TASK_CHANGED with the candidate preserved and visible after reopening, current text is the concurrent edit), forged apply response without receipt evidence (no receipt panel, no success text, task untouched), forged apply response with a syntactically valid receipt format but no persisted receipt (no success, no receipt panel, claimed receipt id never shown, task untouched), new proposal from the bandeja panel; the tree diff proves only the applied and concurrent task files and proposal sidecars changed",
         },
     }
     user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")
@@ -1463,7 +1687,8 @@ def full_run(args: argparse.Namespace) -> int:
         neg_checks = (negatives_api or {}).get("checks") or {}
         if not neg_checks or not all(neg_checks.values()):
             integrity_failures.append(f"api negatives checks failed: {neg_checks}")
-        receipt["exceptions"] = EXCEPTIONS
+        receipt["exceptions"] = build_exceptions(run1_cases, proto["landmarks"],
+                                                  proto.get("same_rasterizer"))
         receipt["not_run"] = NOT_RUN
         receipt["risks"] = RISKS
         product_pass = bool(
@@ -1589,8 +1814,22 @@ def self_test() -> int:
 			slices = ok_sliced.get("element_slices") or {}
 			groups = slices.get("groups") or {}
 			expect("element-slices-title", groups.get("titulo", {}).get("pixels_over") == 800, str(groups.get("titulo", {}).get("pixels_over")))
+			expect("element-slices-title-raw", groups.get("titulo", {}).get("pixels_over_raw") == 800, str(groups.get("titulo", {}).get("pixels_over_raw")))
 			expect("element-slices-reconcile", slices.get("sum_pixels_over") == 800 and slices.get("remainder_pixels_over") == 0,
 			       f"sum={slices.get('sum_pixels_over')} rem={slices.get('remainder_pixels_over')}")
+			# Drawer split (F2): the fondo/interior partition sums to the region total.
+			detalle_land = {
+				"drawer_title": {"x": 210, "y": 5, "w": 40, "h": 10},
+				"drawer_box": {"x": 200, "y": 0, "w": 200, "h": 20},
+				"proposal_btn": {"x": 300, "y": 5, "w": 60, "h": 10},
+				"meta_pill": {"x": 210, "y": 5, "w": 40, "h": 10},
+				"tabs_row": {"x": 210, "y": 20, "w": 180, "h": 20},
+			}
+			ok_detalle = region_compare328(ref_p, sliced_p, (0, 0, 400, 200), "detalle", None, detalle_land, detalle_land)
+			split = (ok_detalle.get("element_slices") or {}).get("drawer_split") or {}
+			expect("drawer-split-reconciles",
+			       split.get("sum_pixels_over") == ok_detalle.get("pixels_over") and split.get("frontier_x") == 200 and split.get("split_y") == 40,
+			       str(split))
 	except ImportError as exc:
 		print(f"HDB328-SELFTEST region-comparator: BLOCKED {exc}")
 		failures.append("region-comparator-blocked")
