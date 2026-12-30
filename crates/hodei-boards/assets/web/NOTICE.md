@@ -839,7 +839,7 @@ El JS crece 2 274 bytes sobre la serie de HDB-316 (7 585 468 frente a
 
 ## Flujo de dependencias y Relaciones entre proyectos (HDB-318 / R9-09)
 
-Los parches `0056` a `0064` entregan la vista Flujo (ruta de
+Los parches `0056` a `0065` entregan la vista Flujo (ruta de
 dependencias con nodos, conectores y estado de espera) y completan
 la pestaña Relaciones de la ficha como editor de vínculos: tarea
 principal mostrada, subtareas, «Depende de · todos los proyectos»,
@@ -858,19 +858,25 @@ igual que en HDB-317). Nuevos `data-testid`: `studio-layout-flow`,
 `studio-flow-link-check-*`, `studio-flow-link-save`,
 `studio-flow-link-error`, `studio-flow-agent`, `studio-task-parent`,
 `studio-relation-dep-*`, `studio-relation-doc-*` y
-`studio-task-references`.
+`studio-task-references`. El parche `0065` (corrección tras la
+revisión independiente) restaura la sangría del UA del prototipo en
+la leyenda de los fieldsets de Relaciones (`padding-inline: 2px`,
+que el preflight del bundle ponía a 0, y su interlineado heredado
+1.48 en vez de 19 px) y alinea las métricas de los titulares de
+Flujo con el `h3` del prototipo (16 px, interlineado 1.48 heredado,
+en vez de 1.17em/24 px).
 
-Con la serie `0001..0064`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0065`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
 | `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 600 524 | `79ca3f88275c96c960454125187ca57da8b8be13e5a5ea4f5e6af25ddfd9c832` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 460 507 | `d8096485fcd71544c62b6e62984b46e027b904444058409ac05c6d418a5e034f` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 460 536 | `4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 15 056 bytes y el CSS 3 528 sobre la serie de HDB-317
-por los parches `0056` a `0064`.
+El JS crece 15 056 bytes y el CSS 3 557 sobre la serie de HDB-317
+por los parches `0056` a `0065`.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

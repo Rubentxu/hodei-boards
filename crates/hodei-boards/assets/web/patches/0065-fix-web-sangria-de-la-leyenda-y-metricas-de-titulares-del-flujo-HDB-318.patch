@@ -1,0 +1,53 @@
+From f6b73d50055c42d54a908f527d7d4f137ff13c69 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 07:44:27 +0100
+Subject: [PATCH] fix(web): sangria de la leyenda y metricas de titulares del
+ flujo (HDB-318)
+
+---
+ src/web/styles/studio-flow.css | 8 ++++----
+ src/web/styles/studio-task.css | 2 +-
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/styles/studio-flow.css b/src/web/styles/studio-flow.css
+index c498c17..ae6a50e 100644
+--- a/src/web/styles/studio-flow.css
++++ b/src/web/styles/studio-flow.css
+@@ -35,17 +35,17 @@
+ .studio-board-root .studio-flow-box h3 {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
+-	font-size: 1.17em;
++	font-size: 16px;
+ 	font-weight: 700;
+-	line-height: 24px;
++	line-height: 1.48;
+ }
+ 
+ .studio-board-root .studio-flow-section-title {
+ 	margin: 0;
+ 	letter-spacing: -0.025em;
+-	font-size: 1.17em;
++	font-size: 16px;
+ 	font-weight: 700;
+-	line-height: 24px;
++	line-height: 1.48;
+ }
+ 
+ .studio-board-root .studio-flow-muted {
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index ed4864c..d353911 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -316,7 +316,7 @@
+ .studio-task-pick legend {
+ 	font-weight: 600;
+ 	font-size: 13px;
+-	line-height: 19px;
++	padding-inline: 2px;
+ }
+ 
+ .studio-task-pick label {
+-- 
+2.56.1
+

@@ -15,12 +15,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 460507,
-      "built_name": "chunk-stqk93fs.css",
-      "built_sha256": "d8096485fcd71544c62b6e62984b46e027b904444058409ac05c6d418a5e034f",
+      "built_bytes": 460536,
+      "built_name": "chunk-b86eg53k.css",
+      "built_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
       "byte_identical": true,
-      "embedded_bytes": 460507,
-      "embedded_sha256": "d8096485fcd71544c62b6e62984b46e027b904444058409ac05c6d418a5e034f",
+      "embedded_bytes": 460536,
+      "embedded_sha256": "4b8cc3e06d548a60f0fdafb3a1abb53822a1486bf04af609fc5987773dd8b5d5",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1338,9 +1338,14 @@
       "bytes": 1778,
       "file": "0064-fix-web-titulares-del-flujo-en-negrita-y-etiquetas-sin-espacio-inicial-HDB-318.patch",
       "sha256": "68442f08603d72811f8add37cb19fb34ee1767f6208d5ed2b9e959ccb2f2ae18"
+    },
+    {
+      "bytes": 1354,
+      "file": "0065-fix-web-sangria-de-la-leyenda-y-metricas-de-titulares-del-flujo-HDB-318.patch",
+      "sha256": "e1e77c2f1682a5e0c051d220cf7977500cd93d80605544ac24f54bbacadfb19c"
     }
   ],
-  "patches_count": 64,
+  "patches_count": 65,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
