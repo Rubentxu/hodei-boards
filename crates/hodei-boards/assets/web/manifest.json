@@ -2,14 +2,14 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7638676,
-      "built_name": "chunk-8f0558kc.js",
-      "built_sha256": "ccea33e511c98c761422e3db5182d9b9400b3abf3bc1687666096aa39ae57ded",
+      "built_bytes": 7638904,
+      "built_name": "chunk-kqnm8hk4.js",
+      "built_sha256": "95fd386847aed66b4eba50d999bcf73cdbabbc3830c6fa7408d04411fc9cfdbe",
       "byte_identical": true,
-      "embedded_bytes": 7638676,
-      "embedded_sha256": "ccea33e511c98c761422e3db5182d9b9400b3abf3bc1687666096aa39ae57ded",
+      "embedded_bytes": 7638904,
+      "embedded_sha256": "95fd386847aed66b4eba50d999bcf73cdbabbc3830c6fa7408d04411fc9cfdbe",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 262421,
+      "oracle_ref_delta_bytes": 262649,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1408,9 +1408,14 @@
       "bytes": 688,
       "file": "0078-fix-web-espaciado-del-titulo-de-referencias-HDB-321.patch",
       "sha256": "ea98e2d2b378f72a7c23b1f5617d7272e23800dcfc75eb8eaad4b76b53571b75"
+    },
+    {
+      "bytes": 3562,
+      "file": "0079-fix-web-href-de-tarea-en-referencias-de-la-biblioteca-HDB-321.patch",
+      "sha256": "923d31b76d01b69847d26ca801c052fb3abfad041f7c8e8f3af8921d932847cf"
     }
   ],
-  "patches_count": 78,
+  "patches_count": 79,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
