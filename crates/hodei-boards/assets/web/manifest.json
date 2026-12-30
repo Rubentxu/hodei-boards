@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 481589,
-      "built_name": "chunk-tyr6z3yq.css",
-      "built_sha256": "a63ff7d4e1415823183233ab86a1e706cedb531deae00cd3894c0d0631103833",
+      "built_bytes": 481577,
+      "built_name": "chunk-6hefs0zg.css",
+      "built_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "byte_identical": true,
-      "embedded_bytes": 481589,
-      "embedded_sha256": "a63ff7d4e1415823183233ab86a1e706cedb531deae00cd3894c0d0631103833",
+      "embedded_bytes": 481577,
+      "embedded_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1587,9 +1587,14 @@
       "bytes": 1083,
       "file": "0112-fix-web-rejilla-a-una-columna-y-tamanos-moviles-en-Estadisticas-HDB-325.patch",
       "sha256": "4a1f7b3fdb287d3c296df5fe08ae0cfb9b937dbbb49111d11610e9336cb0df71"
+    },
+    {
+      "bytes": 666,
+      "file": "0113-fix-web-color-de-barra-de-Estadisticas-segun-el-prototipo-HDB-325.patch",
+      "sha256": "aa7457a134e9665c61ded0860be288affe635617c72ae9446f61f9d4f996fa55"
     }
   ],
-  "patches_count": 112,
+  "patches_count": 113,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1,0 +1,26 @@
+From 296e0be80afba4c9e680dbee522f91959d887c34 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 16:55:33 +0100
+Subject: [PATCH] fix(web): color de barra de Estadisticas segun el prototipo
+ (HDB-325)
+
+---
+ src/web/styles/studio-stats.css | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-stats.css b/src/web/styles/studio-stats.css
+index 3e2bbe3f..d5bbed04 100644
+--- a/src/web/styles/studio-stats.css
++++ b/src/web/styles/studio-stats.css
+@@ -95,7 +95,7 @@
+ 
+ .studio-stats-track > div {
+ 	height: 100%;
+-	background: var(--studio-green);
++	background: #20ac8c;
+ 	border-radius: 10px;
+ }
+ 
+-- 
+2.56.1
+
