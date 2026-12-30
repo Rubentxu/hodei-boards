@@ -716,6 +716,39 @@ pasa a ser el `rows-3` del prototipo y el rojo de «Restablecer
 preferencias» se declara con especificidad sobre la regla base de
 botones para aplicar también en tema claro.
 
+## Candado de reserva en la tarjeta Studio (HDB-336 / R9-04)
+
+El parche `0048` cablea el claim de tarea en la tarjeta compartida
+de HDB-311 (tablero y lista, misma tarjeta `TaskCard` en variante
+Studio): pinta el glifo `lock-keyhole` de Lucide del prototipo
+(`<circle cx="12" cy="16" r="1" />`, rect y arco del mismo trazado)
+en la fila de metadatos `.studio-board-tend`, tras el icono de
+documentación y antes del responsable, solo cuando la lista trae
+una reserva vigente (`claimState` `held-by-you` o `held-by-other`
+con generación; libre, expirada, liberada, en cuarentena o
+desconocida no pintan candado). El glifo es un `svg` desnudo con el
+tamaño compartido de 17 px de la fila, así que no cambia la altura
+de la tarjeta; su nombre accesible declara titular y generación
+cuando la lista los trae. El tipo `Task` declara los cuatro campos
+aditivos del payload (`claimState`, `claimHolderSubject`,
+`claimGeneration`, `leaseExpiresAtUnix`, con `null` declarado sin
+reserva) que el servidor Rust ya exponía por tarea vía
+`GET /api/tasks/{id}/eligibility`. Sin la navegación Studio, la
+tarjeta clásica queda intacta y sin paquetes nuevos (137 paquetes,
+igual que en HDB-315).
+
+Con la serie `0001..0048`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 565 117 | `6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 454 641 | `616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 638 bytes sobre la serie de HDB-315 (7 565 117 frente a
+7 564 479) por el parche `0048`; el CSS no cambia.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

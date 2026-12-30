@@ -2,14 +2,14 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7564479,
-      "built_name": "chunk-pq4cc5wv.js",
-      "built_sha256": "bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d",
+      "built_bytes": 7565117,
+      "built_name": "chunk-c50rbgys.js",
+      "built_sha256": "6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441",
       "byte_identical": true,
-      "embedded_bytes": 7564479,
-      "embedded_sha256": "bb608f95f468591d5cdf9fce921c9a6c0a17dc153e0b2df1c37d3ae4f551bb0d",
+      "embedded_bytes": 7565117,
+      "embedded_sha256": "6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 188224,
+      "oracle_ref_delta_bytes": 188862,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1253,9 +1253,14 @@
       "bytes": 2764,
       "file": "0047-fix-web-parrafo-de-copia-a-dos-lineas-a-1280-etiquetas-e-icono-HDB-315.patch",
       "sha256": "c4aaa637b5785715424ffd8d9f0c841a7809c7bfe1f1d88fa905b6b7792ef5a3"
+    },
+    {
+      "bytes": 3625,
+      "file": "0048-feat-web-candado-de-reserva-en-la-tarjeta-Studio-HDB-336.patch",
+      "sha256": "fff4ba04bd0c43e6de6e6606dbe8336be12c17e3a18587e7e01d2ff6cd085182"
     }
   ],
-  "patches_count": 47,
+  "patches_count": 48,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
