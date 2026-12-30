@@ -1,0 +1,19 @@
+binary_copied=/tmp/muse-hdb338-oljHld/bin/hodei-boards from=/var/mnt/DiscoChino2-fast/cargo-targets/x86_64-unknown-linux-gnu/release/hodei-boards
+server_pid=1022399 address=http://127.0.0.1:45955
+server_ready=True
+sha_before_multiline=654d82b30e6fdb1418be3f37f4c42ade0b5d824218bfabf78788d91664f00806
+multiline_put_status=400
+multiline_put_body={"error":"Acceptance criteria must be a single line. Add separate criteria for separate items."}
+sha_after_multiline=654d82b30e6fdb1418be3f37f4c42ade0b5d824218bfabf78788d91664f00806
+sha_unchanged_after_400=True
+normal_put_status=200
+normal_put_body_excerpt={"revision":"f0f7b18d8dbd2fc2511a9f3efdfaf1d15ad8b219ac6f5649722be5848a15ea67","id":"TASK-1","title":"Original","status":"To Do","assignee":[],"createdDate":"2026-01-01T00:00:00Z","updatedDate":"2026-12-30T04:42:53Z","labels":[],"dependencies":[],"references":[],"documentation":[],"modifiedFiles":[],"rawContent":"## Description\n\nBody.\n\n## Acceptance Criteria\n<!-- AC:BEGIN -->\n- [ ] #1 first\n<!-- AC:END -->\n\n## Definition of Done\n<!-- DOD:BEGIN -->\n- [ ] #1 tests\n<!-- DOD:END -->","acceptanceCriteriaItems":[{"checked":false,"text":"first","index":1}],"definitionOfDoneItems":[{"check
+sha_after_normal=f0f7b18d8dbd2fc2511a9f3efdfaf1d15ad8b219ac6f5649722be5848a15ea67
+sha_changed_after_200=True
+cli_view_exit=0
+cli_definition_of_done_texts=['tests', 'new dod item']
+raw_contains_line_one=False
+raw_contains_line_two=False
+raw_contains_new_dod=True
+HDB338_PUT_CHECK=PASS
+server_stopped_pid=1022399 returncode=0

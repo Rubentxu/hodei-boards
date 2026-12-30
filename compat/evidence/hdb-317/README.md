@@ -8,7 +8,8 @@ sin discrepancias, dos corridas idénticas, recorridos ejecutados y
 negativos detectados). La única fuente de píxeles sobre el umbral es la
 píldora de revisión (huella real del fichero frente al «Revisión 1» del
 prototipo), ya declarada en HDB-314: 1 457 px en cada tamaño, resto 0
-salvo 2 px de ruido en un caso. La descomposición por elemento
+salvo 2 px de ruido en dos casos (1440 archivos, 1280 notas) y 0 en
+390. La descomposición por elemento
 (`element_slices` en el recibo) reconcilia exacta: suma de grupos +
 resto = total de la región, con resto 0 en los tres casos.
 
@@ -24,8 +25,14 @@ Sin duplicar el motor: la hoja reutiliza el estado, el guardado con
 `expectedRevision` (409 `TASK_CHANGED`), el borrador por Escape, el
 descarte con confirmación y los diálogos de HDB-314; Rust conserva la
 autoridad de datos, revisión y validaciones (una fila DoD con salto de
-línea la rechaza el servidor con «must be a single line», como los
-criterios). La presentación clásica queda intacta sin la preferencia
+línea la rechaza el servidor con «must be a single line» tanto en
+creación como en edición, como los criterios; la edición solo hacía
+trim y escribía la línea huérfana antes de la corrección HDB-338 sobre
+`normalize_checklist_text` en `mutate.rs`; evidencia del PUT antes/
+después —multilínea 400 con sha256 inalterado `654d82b3…`, normal 200
+con relectura CLI sin huérfana— en `hdb338-put-verification.txt`, y
+focal de edición en `hdb338-dod-multiline-focal.txt`). La presentación
+clásica queda intacta sin la preferencia
 Studio (recorrido `fallback_clasico`). Manifiesto: 55 parches,
 `all_match: true`; procedencia y huellas en
 `crates/hodei-boards/assets/web/NOTICE.md` («Pestaña Ejecución de la
@@ -139,6 +146,11 @@ detectados (`--self-test` PASS); aislamiento (backlog del usuario y
    (autoridad Rust) frente a «Por hacer»/… del prototipo en la tarjeta
    bajo el fondo; sin coste dentro de la región (0 px fuera de `meta`).
 5. **Lector de pantalla real: NOT_RUN** (sin SR en el entorno).
+6. **Alcance no reejercitado de HDB-314**: 317 no reejercita el
+   guardado completo desde Detalle, la creación de subtarea en
+   Relaciones ni el clic en «Proponer cambio» (R9-20) de HDB-314; se
+   heredan con el código intacto salvo sincronización de
+   `modifiedFiles`.
 
 ## Riesgos
 
