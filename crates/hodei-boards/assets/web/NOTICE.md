@@ -1400,7 +1400,8 @@ re-liga a ese actor con un token nuevo en el perfil local),
 aplicándola o retirándola bajo la cerca de revisión y la reserva
 vigentes; un conflicto conserva el candidato y ningún éxito se
 anuncia sin el recibo real del servidor. Con la serie de HDB-328
-el conteo de parches pasa a 133.
+el conteo de parches pasa a 133, corregido a 134 por
+el ajuste de retícula medido en la evidencia.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

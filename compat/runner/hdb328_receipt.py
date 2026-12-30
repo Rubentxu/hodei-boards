@@ -361,7 +361,7 @@ PROTO_REVIEW_LANDMARKS_JS = r"""
   const proposedDiff = Array.from(main.querySelectorAll('.agDiff')).find(e => (e.textContent || '').trim().startsWith('Propuesta')) || null;
   const meta = detail ? Array.from(detail.querySelectorAll('span')).find(e => (e.textContent || '').includes('Base r')) : null;
   return {
-    title: rect(main.querySelector('h1')),
+    title: rect(document.querySelector('#workspace h1') || main.querySelector('h1')),
     tabs_row: rect(main.querySelector('.agPane .tabs')),
     new_btn: rect(byText(main, 'Nueva propuesta')),
     list_card: rect(list),
@@ -455,7 +455,7 @@ def _proto_open_review(page: Any) -> None:
 
 
 def _proto_open_detalle(page: Any) -> None:
-    page.locator(".taskcard", has_text="Validar el destino").first.click(timeout=10000)
+    page.locator(".taskcard .tasktitle", has_text="Validar el destino").first.click(timeout=10000)
     page.locator("button", has_text="Proponer cambio").first.wait_for(timeout=10000)
     page.wait_for_timeout(800)
 
@@ -790,6 +790,12 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
     page.on("pageerror", lambda exc: page_errors.append(str(exc)[:300]))
 
     def set_actor(actor_name: str) -> None:
+        # localStorage belongs to an origin: land on the server
+        # first so the selection survives the next navigation
+        # (on about:blank the write would be discarded).
+        if not page.url.startswith(server.address):
+            page.goto(server.address + "/projects/hod/review")
+            page.wait_for_selector('[data-testid="studio-reviews"]', timeout=30000)
         page.evaluate(
             "(name) => { try { localStorage.setItem('hodei-local-actor', name); } catch (e) {} }",
             actor_name,
@@ -858,6 +864,10 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         checks1["task_title_unchanged"] = cli_title("HOD-102") == task102["title"]
     except Exception as exc:  # noqa: BLE001
         evidence1["error"] = f"{type(exc).__name__}: {exc}"
+        try:
+            evidence1["page_excerpt"] = page.locator("body").inner_text(timeout=3000)[:600]
+        except Exception:
+            pass
     results["ficha_proponer"] = {"result": "PASS" if all(checks1.values()) and len(checks1) >= 4 else "FAIL",
                                  "checks": checks1, "evidence": evidence1}
     token102 = evidence1.get("token", "")
@@ -991,7 +1001,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         token104 = preview104["token"]
         code_edit, out_edit = _run_cli(
             binary, hod_dir,
-            ["task", "edit", "HOD-104", "--title", "Edición concurrente vigente", "--json"],
+            ["task", "edit", "HOD-104", "-t", "Edición concurrente vigente", "--json"],
         )
         evidence5["concurrent_edit_rc"] = code_edit
         checks5["concurrent_edit_ok"] = code_edit == 0
