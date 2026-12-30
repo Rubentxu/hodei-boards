@@ -17,12 +17,12 @@ guía viven en [`deploy/promotion/`](../../deploy/promotion/README.md).
 ## Comando reproducible (sin secretos)
 
 ```sh
-python3 deploy/promotion/test_check_promotion.py   # 68 casos offline
+python3 deploy/promotion/test_check_promotion.py   # 79 casos offline
 python3 compat/evidence/hdb-337/run_hardening_exercise.py
 ```
 
 El runner exige `MemAvailable >= 20 GiB` antes de crear el clúster
-(en esta pasada: 57 452 864 kB) y **no compila Rust**: reutiliza la
+(en esta pasada: 61 193 076 kB) y **no compila Rust**: reutiliza la
 imagen local `localhost/hodei-boards:hdb36-full-21373a90e747`
 (binario de una revisión anterior, declarado en el recibo en
 `image.sourceImage`) porque otro worker estaba compilando en la
@@ -53,7 +53,7 @@ runner).
 | Artefacto | Valor |
 | --- | --- |
 | Imagen de app (`registry:5000/hodei-boards/image`, fuente `localhost/hodei-boards:hdb36-full-21373a90e747`) | `sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f` |
-| Chart OCI `hodei-boards` versión `0.2.0-rc.1` | `sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337` (push y cabecera del registro coinciden) |
+| Chart OCI `hodei-boards` versión `0.2.0-rc.1` | `sha256:e4d28a09a617cc806e5e8c49378835a37e16d32be710edf7fcb98df17b0a2bff` (push y cabecera del registro coinciden) |
 | Imagen de sonda (`python:3.12-slim` reutilizada) | `sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23` (digest del tag en el registro del laboratorio, derivado por cabecera) |
 
 ## Secuencia ejercitada
@@ -93,7 +93,15 @@ runner).
 El PASS por nombre de DaemonSet/CNI se eliminó del gate
 (`cni-name-alone-never-passes-enforcement` offline; en vivo el
 positivo sin evidencia deja `networkpolicy-enforcement-not-evidenced`
-en `NOT_RUN`).
+en `NOT_RUN`). Tras el dictamen goldfish, la evidencia exige
+**esquema ligado completo** (namespace = el del gate, contexto,
+target IP/pod, puerto, source fuera del selector, intentos,
+timeout por intento y timestamps): un `{"result": "denied"}`
+pelado deniega como malformada, y un resultado `allowed` es FAIL
+en cualquier modo. El runner genera ese documento desde la sonda
+ejecutada (ver `enforcementProbe.evidence` en el recibo); sigue
+siendo una **atestación del operador** no verificable
+criptográficamente por el gate (límite declarado).
 
 La sonda crea un pod **objetivo** con las etiquetas de la app
 (seleccionado por la NetworkPolicy `deny-all` del chart) escuchando
@@ -118,10 +126,15 @@ sí. Si la sonda hubiese sido permitida, el gate habría quedado en
   recién creado trae bindings privilegiados propios
   (`cluster-admin` → Group `system:masters`,
   `kubeadm:cluster-admins`, `system:kube-controller-manager` → su
-  User, …). El gate excluye solo esos **nombres exactos** en
-  bindings **vivos** del snapshot (`PLATFORM_BOOTSTRAP_BINDINGS`);
-  un binding de grupo/usuario con cualquier otro nombre sigue
-  denegando (negativo 4). Ver huecos declarados en la guía.
+  User, …). Tras el dictamen goldfish (el nombre solo era un
+  bypass: tres sondas con nombres de plataforma obtenían PROMOTE),
+  el gate solo exime **tuplas exactas** — `ClusterRoleBinding` +
+  nombre + `roleRef` + subjects completos sin extras — en bindings
+  vivos. Las tres sondas bypass ahora deniegan en offline
+  (`bootstrap-name-extra-subject-denies`,
+  `bootstrap-name-rolebinding-denies`,
+  `bootstrap-name-wrong-roleuser-denies`) y la tupla legítima
+  sigue exenta. Ver huecos declarados en la guía.
 - **Digest multi-arch**: ver «Comando reproducible» (cabecera del
   tag publicado, nunca `RepoDigests[0]`).
 - **Red del registry**: el registro debe unirse a la red que el
