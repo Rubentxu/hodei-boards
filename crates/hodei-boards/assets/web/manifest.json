@@ -11,25 +11,25 @@
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7698332,
-      "built_name": "chunk-b3gap5hb.js",
-      "built_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
+      "built_bytes": 7709620,
+      "built_name": "chunk-1jdx5b5d.js",
+      "built_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
       "byte_identical": true,
-      "embedded_bytes": 7698332,
-      "embedded_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
+      "embedded_bytes": 7709620,
+      "embedded_sha256": "61cbffd68784df4a5436fc603311be7f49e37773246e510289fab0998b5da16d",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 322077,
+      "oracle_ref_delta_bytes": 333365,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 479569,
-      "built_name": "chunk-2bdmtaj2.css",
-      "built_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
+      "built_bytes": 481577,
+      "built_name": "chunk-6hefs0zg.css",
+      "built_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "byte_identical": true,
-      "embedded_bytes": 479569,
-      "embedded_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
+      "embedded_bytes": 481577,
+      "embedded_sha256": "be52d4178864ea7da8fe258d2a1fcabba82108b3e07e1e26980d7f2a47df5767",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1567,9 +1567,39 @@
       "bytes": 3076,
       "file": "0108-fix-web-impedimentos-bloqueantes-y-cierre-del-panel-al-cambiar-de-actor-HDB-324.patch",
       "sha256": "f472348e1ffe440d146b9948c1d64b1f7d93c5ab7335781f70aa1182a69bda43"
+    },
+    {
+      "bytes": 27875,
+      "file": "0109-feat-web-pagina-Estadisticas-Studio-navegable-a-la-coleccion-explicada-HDB-325.patch",
+      "sha256": "bf47e9fa35c5728e50d75a87f51743e819319147c3b4f404b9dff32aadd1ccea"
+    },
+    {
+      "bytes": 1189,
+      "file": "0110-fix-web-rejilla-en-tarjetas-y-filas-de-Estadisticas-HDB-325.patch",
+      "sha256": "3994420c9b50b2b8523db0a0e65e051f00ae3ef31b18b7b9caaba332a382147a"
+    },
+    {
+      "bytes": 1280,
+      "file": "0111-fix-web-estira-tarjetas-y-barras-de-Estadisticas-HDB-325.patch",
+      "sha256": "bdb44b35b8298492c0917f7b3efd86ace5510c739e515f1c529d4679355bb5dc"
+    },
+    {
+      "bytes": 1083,
+      "file": "0112-fix-web-rejilla-a-una-columna-y-tamanos-moviles-en-Estadisticas-HDB-325.patch",
+      "sha256": "4a1f7b3fdb287d3c296df5fe08ae0cfb9b937dbbb49111d11610e9336cb0df71"
+    },
+    {
+      "bytes": 666,
+      "file": "0113-fix-web-color-de-barra-de-Estadisticas-segun-el-prototipo-HDB-325.patch",
+      "sha256": "aa7457a134e9665c61ded0860be288affe635617c72ae9446f61f9d4f996fa55"
+    },
+    {
+      "bytes": 2636,
+      "file": "0114-fix-web-latentes-de-Estadisticas-total-desconocido-y-chip-servido-HDB-325.patch",
+      "sha256": "9029395d42d6434b2929912f31500e8fc9b5dc08346b5a38c2ac47cc16817819"
     }
   ],
-  "patches_count": 108,
+  "patches_count": 114,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

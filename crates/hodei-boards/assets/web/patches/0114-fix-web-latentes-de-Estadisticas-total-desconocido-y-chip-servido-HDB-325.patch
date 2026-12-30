@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:30:00 +0100
+Subject: [PATCH] fix(web): latentes de Estadisticas (total desconocido,
+ share no finito, apertura visible, chip servido) (HDB-325)
+
+---
+ src/web/components/StudioStatistics.tsx | 18 ++++++++++++++-----
+ 1 file changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/StudioStatistics.tsx b/src/web/components/StudioStatistics.tsx
+index e29d43b..6ba1ce4 100644
+--- a/src/web/components/StudioStatistics.tsx
++++ b/src/web/components/StudioStatistics.tsx
+@@ -98,15 +98,18 @@ function errorText(error: unknown): string {
+ }
+ 
+ function ProgressTrack({ bucket, total }: { bucket: StatisticsBucketView; total: number | null }) {
+-	const share = Number.isFinite(bucket.sharePercent) ? bucket.sharePercent : 0;
++	const finiteShare = Number.isFinite(bucket.sharePercent);
++	const share = finiteShare ? bucket.sharePercent : null;
++	const totalText = total === null ? "total desconocido" : String(total);
++	const shareText = finiteShare ? "" : " (porcentaje desconocido)";
+ 	return (
+ 		<div
+ 			className="studio-stats-track"
+ 			role="img"
+-			aria-label={`${bucket.label}: ${bucket.count} de ${total ?? 0}`}
++			aria-label={`${bucket.label}: ${bucket.count} de ${totalText}${shareText}`}
+ 			data-testid="studio-stats-track"
+ 		>
+-			<div style={{ width: `${share}%` }} />
++			{share !== null && <div style={{ width: `${share}%` }} />}
+ 		</div>
+ 	);
+ }
+@@ -225,11 +228,16 @@ function StudioStatisticsFrame(props: StudioStatisticsProps) {
+ 	const openTaskById = useCallback(
+ 		(taskId: string) => {
+ 			const task = taskById(taskId);
+-			if (task) onOpenTask(task);
++			if (task) {
++				onOpenTask(task);
++			} else {
++				setError(`No se encontró la tarea ${taskId} en la lista actual de la página.`);
++			}
+ 		},
+ 		[onOpenTask, taskById],
+ 	);
+ 
++	const servedActor = collection?.principal ?? summary?.principal ?? actor;
+ 	const total = summary?.total ?? null;
+ 	const coverageUnknown = summary != null && (summary.total === null || summary.coverageStatus === "unknown");
+ 	const partialCoverage = summary != null && summary.partial;
+@@ -265,7 +273,7 @@ function StudioStatisticsFrame(props: StudioStatisticsProps) {
+ 										Proyecto: {projectName}
+ 									</span>
+ 									<span className="studio-pill" data-testid="studio-stats-chip-actor">
+-										Actor: {actor}
++										Actor: {servedActor}
+ 									</span>
+ 									<span className="studio-pill studio-pill-warm" data-testid="studio-stats-chip-origin">
+ 										{collection?.origin ?? "Colección"}
+
+-- 
+2.56.1

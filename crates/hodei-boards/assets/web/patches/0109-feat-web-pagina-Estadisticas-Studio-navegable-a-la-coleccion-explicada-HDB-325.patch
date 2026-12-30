@@ -1,0 +1,809 @@
+From 3d9c2d7b5ccef75e952229162880a637e48f5354 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 16:32:52 +0100
+Subject: [PATCH] feat(web): pagina Estadisticas Studio navegable a la
+ coleccion explicada (HDB-325)
+
+---
+ src/web/App.tsx                         |   3 +-
+ src/web/components/StudioStatistics.tsx | 470 ++++++++++++++++++++++++
+ src/web/lib/api.ts                      | 116 ++++++
+ src/web/styles/source.css               |   1 +
+ src/web/styles/studio-stats.css         | 141 +++++++
+ 5 files changed, 730 insertions(+), 1 deletion(-)
+ create mode 100644 src/web/components/StudioStatistics.tsx
+ create mode 100644 src/web/styles/studio-stats.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 85e185d2..f8f3f72a 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -5,6 +5,7 @@ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
++import StudioStatistics from './components/StudioStatistics';
+ import DecisionDetail from './components/DecisionDetail';
+ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+@@ -753,7 +754,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       <Route path="board/*" element={invalidTaskLink} />
+       <Route path="tasks" element={tasksPage('list')} />
+       <Route path="tasks/*" element={invalidTaskLink} />
+-      <Route path="statistics" element={<Statistics statuses={statuses} priorities={config?.priorities} isLoading={isLoading} dateFormat={config?.dateFormat} />} />
++      <Route path="statistics" element={<StudioStatistics tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} isLoading={isLoading} dateFormat={config?.dateFormat} onOpenTask={handleOpenTask} />} />
+     </>
+   );
+ 
+diff --git a/src/web/components/StudioStatistics.tsx b/src/web/components/StudioStatistics.tsx
+new file mode 100644
+index 00000000..e29d43bc
+--- /dev/null
++++ b/src/web/components/StudioStatistics.tsx
+@@ -0,0 +1,470 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import type { Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	readStudioNavigationEnabled,
++	STUDIO_NAVIGATION_CHANGED_EVENT,
++} from "../lib/studio-navigation";
++import { LOCAL_ACTOR_CHANGED_EVENT, loadLocalActor } from "../lib/local-actor";
++import { usePageOwner } from "../contexts/ProjectContext";
++import type {
++	StatisticsBucketView,
++	StatisticsCollectionView,
++	StatisticsSummaryView,
++} from "../lib/api";
++import Statistics from "./Statistics";
++
++/**
++ * Studio statistics page (HDB-325 / R9-24): the mirror of the
++ * prototype's statistics view over the Rust statistics contract.
++ * Totals, per-status / per-priority / per-assignee bars and the
++ * attention list arrive computed by `GET /api/work/statistics`
++ * (the browser never aggregates); every indicator opens the
++ * explained collection served by
++ * `GET /api/work/statistics/collection`, where each concrete task
++ * carries the served reason for belonging to the number. Going
++ * back keeps the scope (project and actor) and the origin filters
++ * of the collection header on screen. Unknown coverage is
++ * declared incomplete and never drawn as zero; an empty corpus
++ * serves zero shares from Rust, so no bar divides by zero here.
++ * With the Studio frame off, the classic Statistics page renders
++ * unchanged.
++ */
++
++interface StudioStatisticsProps {
++	tasks: Task[];
++	statuses?: string[];
++	priorities?: string[];
++	isLoading?: boolean;
++	dateFormat?: string;
++	onOpenTask: (task: Task) => void;
++}
++
++type StatisticsOrigin =
++	| { kind: "status"; value: string }
++	| { kind: "assignee"; value: string }
++	| { kind: "priority"; value: string }
++	| { kind: "attention"; value: string }
++	| { kind: "task"; value: string };
++
++function Link2Icon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M9 17H7A5 5 0 0 1 7 7h2" />
++			<path d="M15 7h2a5 5 0 1 1 0 10h-2" />
++			<path d="M8 12h8" />
++		</svg>
++	);
++}
++
++function ArrowRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="m12 5 7 7-7 7" />
++		</svg>
++	);
++}
++
++function ArrowLeftIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M19 12H5" />
++			<path d="m12 19-7-7 7-7" />
++		</svg>
++	);
++}
++
++function SquareCheckIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="18" height="18" x="3" y="3" rx="2" />
++			<path d="m9 12 2 2 4-4" />
++		</svg>
++	);
++}
++
++function LinkIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
++			<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
++		</svg>
++	);
++}
++
++function errorText(error: unknown): string {
++	return error instanceof Error ? error.message : String(error);
++}
++
++function ProgressTrack({ bucket, total }: { bucket: StatisticsBucketView; total: number | null }) {
++	const share = Number.isFinite(bucket.sharePercent) ? bucket.sharePercent : 0;
++	return (
++		<div
++			className="studio-stats-track"
++			role="img"
++			aria-label={`${bucket.label}: ${bucket.count} de ${total ?? 0}`}
++			data-testid="studio-stats-track"
++		>
++			<div style={{ width: `${share}%` }} />
++		</div>
++	);
++}
++
++export default function StudioStatistics(props: StudioStatisticsProps) {
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++
++	useEffect(() => {
++		const update = (event: Event) =>
++			setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
++
++	if (!studioFrame) {
++		return (
++			<Statistics
++				statuses={props.statuses ?? []}
++				priorities={props.priorities}
++				isLoading={props.isLoading}
++				dateFormat={props.dateFormat}
++			/>
++		);
++	}
++	return <StudioStatisticsFrame {...props} />;
++}
++
++function StudioStatisticsFrame(props: StudioStatisticsProps) {
++	const { apiClient } = useBrowserAccess();
++	const pageOwner = usePageOwner();
++	const projectName =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : "Proyecto activo";
++	const { onOpenTask } = props;
++	const requestRef = useRef(0);
++
++	const [actor, setActor] = useState(() => loadLocalActor());
++	const [summary, setSummary] = useState<StatisticsSummaryView | null>(null);
++	const [origin, setOrigin] = useState<StatisticsOrigin | null>(null);
++	const [collection, setCollection] = useState<StatisticsCollectionView | null>(null);
++	const [loading, setLoading] = useState(true);
++	const [collectionLoading, setCollectionLoading] = useState(false);
++	const [error, setError] = useState("");
++
++	const loadSummary = useCallback(
++		async (forActor: string) => {
++			const request = ++requestRef.current;
++			setLoading(true);
++			try {
++				const data = await apiClient.fetchWorkStatistics(forActor);
++				if (requestRef.current !== request) return;
++				setSummary(data);
++				setError("");
++			} catch (cause) {
++				if (requestRef.current !== request) return;
++				setError(errorText(cause));
++			} finally {
++				if (requestRef.current === request) setLoading(false);
++			}
++		},
++		[apiClient],
++	);
++
++	useEffect(() => {
++		void loadSummary(actor);
++	}, [actor, loadSummary]);
++
++	useEffect(() => {
++		const update = (event: Event) => {
++			const detail = (event as CustomEvent<string>).detail;
++			const next = typeof detail === "string" && detail.trim() ? detail : loadLocalActor();
++			setOrigin(null);
++			setCollection(null);
++			setActor(next);
++		};
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, update);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, update);
++	}, []);
++
++	const openOrigin = useCallback(
++		async (next: StatisticsOrigin) => {
++			const request = ++requestRef.current;
++			setOrigin(next);
++			setCollection(null);
++			setCollectionLoading(true);
++			setError("");
++			try {
++				const data = await apiClient.fetchWorkStatisticsCollection(actor, next);
++				if (requestRef.current !== request) return;
++				setCollection(data);
++			} catch (cause) {
++				if (requestRef.current !== request) return;
++				setError(errorText(cause));
++			} finally {
++				if (requestRef.current === request) setCollectionLoading(false);
++			}
++		},
++		[actor, apiClient],
++	);
++
++	const closeOrigin = useCallback(() => {
++		// Returning keeps the summary, the actor and the project
++		// scope exactly as they were; reopening the same indicator
++		// re-serves the same origin collection.
++		requestRef.current += 1;
++		setOrigin(null);
++		setCollection(null);
++		setCollectionLoading(false);
++		setError("");
++	}, []);
++
++	const taskById = useCallback(
++		(taskId: string) => props.tasks.find((task) => task.id === taskId),
++		[props.tasks],
++	);
++
++	const openTaskById = useCallback(
++		(taskId: string) => {
++			const task = taskById(taskId);
++			if (task) onOpenTask(task);
++		},
++		[onOpenTask, taskById],
++	);
++
++	const total = summary?.total ?? null;
++	const coverageUnknown = summary != null && (summary.total === null || summary.coverageStatus === "unknown");
++	const partialCoverage = summary != null && summary.partial;
++
++	return (
++		<div className="studio-board-root studio-stats-root" data-testid="studio-statistics">
++			<div className="studio-board-workspace studio-stats-workspace">
++				<div className="studio-stats-stack">
++					<div className="studio-row studio-wrap studio-stats-title-row" data-testid="studio-stats-title-row">
++						<h1 data-testid="studio-stats-title">Estadísticas</h1>
++					</div>
++					{error && (
++						<div role="alert" className="studio-stats-alert" data-testid="studio-stats-error">
++							<span>{error}</span>{" "}
++							<button type="button" data-testid="studio-stats-error-retry" onClick={() => void loadSummary(actor)}>
++								Reintentar
++							</button>
++						</div>
++					)}
++					{origin ? (
++						<section className="studio-stats-stack" data-testid="studio-stats-collection" aria-label="Colección explicada">
++							<div className="studio-row studio-wrap">
++								<button
++									type="button"
++									data-testid="studio-stats-back"
++									onClick={closeOrigin}
++								>
++									<ArrowLeftIcon />
++									Volver
++								</button>
++								<span className="studio-stats-chips studio-push" data-testid="studio-stats-origin-chips">
++									<span className="studio-pill" data-testid="studio-stats-chip-project">
++										Proyecto: {projectName}
++									</span>
++									<span className="studio-pill" data-testid="studio-stats-chip-actor">
++										Actor: {actor}
++									</span>
++									<span className="studio-pill studio-pill-warm" data-testid="studio-stats-chip-origin">
++										{collection?.origin ?? "Colección"}
++									</span>
++									<span className="studio-badge" data-testid="studio-stats-chip-total">
++										{collection?.total == null
++											? "Total no disponible"
++											: `${collection.total} tareas`}
++									</span>
++								</span>
++							</div>
++							{collectionLoading && (
++								<p role="status" className="studio-stats-muted" data-testid="studio-stats-collection-loading">
++									Cargando colección…
++								</p>
++							)}
++							{collection && collection.total === null && (
++								<div className="studio-box studio-stats-stack" role="alert" data-testid="studio-stats-collection-unknown">
++									<strong>Cobertura incompleta</strong>
++									<span className="studio-stats-muted">
++										La cobertura de esta colección es desconocida: ningún total se afirma ni se cuenta como cero.
++									</span>
++								</div>
++							)}
++							{collection && collection.partial && collection.total !== null && (
++								<p role="status" className="studio-stats-alert" data-testid="studio-stats-collection-partial">
++									Cobertura parcial: la colección puede no cubrir todo el corpus autorizado.
++								</p>
++							)}
++							{collection && collection.total === 0 && (
++								<div className="studio-box" data-testid="studio-stats-collection-empty">
++									Sin tareas en esta colección.
++								</div>
++							)}
++							{collection?.items.map((item) => (
++								<div className="studio-box studio-row studio-wrap" key={item.taskId} data-testid="studio-stats-collection-item" data-task={item.taskId}>
++									<button
++										type="button"
++										className="studio-flat studio-stats-item-task"
++										data-testid="studio-stats-collection-open"
++										onClick={() => openTaskById(item.taskId)}
++									>
++										<SquareCheckIcon />
++										<strong>
++											{item.taskId} · {item.title}
++										</strong>
++									</button>
++									<span className="studio-pill studio-pill-warm studio-push" data-testid="studio-stats-collection-reason">
++										{item.reason}
++									</span>
++								</div>
++							))}
++						</section>
++					) : (
++						<>
++							{loading && !summary && (
++								<p role="status" className="studio-stats-muted" data-testid="studio-stats-loading">
++									Cargando estadísticas…
++								</p>
++							)}
++							{summary && coverageUnknown && (
++								<div className="studio-stats-alert" role="alert" data-testid="studio-stats-coverage">
++									<strong>Cobertura incompleta:</strong> el resumen no afirma ningún total; lo desconocido no cuenta como cero.
++								</div>
++							)}
++							{summary && !coverageUnknown && partialCoverage && (
++								<p role="status" className="studio-stats-alert" data-testid="studio-stats-coverage">
++									Cobertura parcial: puede faltar parte del corpus autorizado.
++								</p>
++							)}
++							{summary && !coverageUnknown && (
++								<>
++									<div className="studio-stats-tri" data-testid="studio-stats-statuses">
++										{summary.statuses.map((bucket) => (
++											<button
++												key={bucket.key}
++												type="button"
++												className="studio-box studio-stats-stack studio-stats-card"
++												data-testid="studio-stats-status-card"
++												data-status={bucket.key}
++												aria-label={`Ver la colección de ${bucket.label}: ${bucket.count} tareas`}
++												onClick={() => void openOrigin({ kind: "status", value: bucket.key })}
++											>
++												<span data-testid="studio-stats-status-label">{bucket.label}</span>
++												<span className="studio-stats-count" data-testid="studio-stats-status-count">
++													{bucket.count}
++												</span>
++												<ProgressTrack bucket={bucket} total={total} />
++											</button>
++										))}
++									</div>
++									<div className="studio-stats-cols">
++										<section className="studio-box studio-stats-stack" data-testid="studio-stats-assignees" aria-label="Responsable">
++											<h2>Responsable</h2>
++											{summary.assignees.length === 0 && (
++												<p className="studio-stats-muted" data-testid="studio-stats-assignees-empty">
++													Sin tareas
++												</p>
++											)}
++											{summary.assignees.map((bucket) => (
++												<div key={bucket.key} className="studio-stats-stack studio-stats-bucket">
++													<button
++														type="button"
++														className="studio-flat studio-row studio-stats-bucket-row"
++														data-testid="studio-stats-assignee-row"
++														data-assignee={bucket.key}
++														aria-label={`Ver la colección de ${bucket.label}: ${bucket.count} tareas`}
++														onClick={() => void openOrigin({ kind: "assignee", value: bucket.key })}
++													>
++														<span>{bucket.label}</span>
++														<b className="studio-push">{bucket.count}</b>
++													</button>
++													<ProgressTrack bucket={bucket} total={total} />
++												</div>
++											))}
++										</section>
++										<section className="studio-box studio-stats-stack" data-testid="studio-stats-priorities" aria-label="Prioridad">
++											<h2>Prioridad</h2>
++											{summary.priorities.map((bucket) => (
++												<div key={bucket.key} className="studio-stats-stack studio-stats-bucket">
++													<button
++														type="button"
++														className="studio-flat studio-row studio-stats-bucket-row"
++														data-testid="studio-stats-priority-row"
++														data-priority={bucket.key}
++														aria-label={`Ver la colección de ${bucket.label}: ${bucket.count} tareas`}
++														onClick={() => void openOrigin({ kind: "priority", value: bucket.key })}
++													>
++														<span>{bucket.label}</span>
++														<b className="studio-push">{bucket.count}</b>
++													</button>
++													<ProgressTrack bucket={bucket} total={total} />
++												</div>
++											))}
++										</section>
++									</div>
++									<h2 data-testid="studio-stats-attention-title">Trabajo que requiere atención</h2>
++									<div className="studio-stats-stack" data-testid="studio-stats-attention">
++										{summary.attention.length === 0 && (
++											<div className="studio-box studio-stats-muted" data-testid="studio-stats-attention-empty">
++												Sin trabajo que requiera atención.
++											</div>
++										)}
++										{summary.attention.map((entry) => (
++											<div
++												className="studio-box studio-row studio-wrap"
++												key={entry.taskId}
++												data-testid="studio-stats-attention-row"
++												data-task={entry.taskId}
++											>
++												{entry.blockers.map((blocker) => (
++													<span className="studio-row" key={blocker}>
++														<button
++															type="button"
++															data-testid="studio-stats-blocker-chip"
++															data-blocker={blocker}
++															aria-label={`Ver los bloqueos de ${entry.taskId}`}
++															onClick={() => void openOrigin({ kind: "task", value: entry.taskId })}
++														>
++															<Link2Icon />
++															{blocker}
++														</button>
++														<span aria-hidden="true">
++															<ArrowRightIcon />
++														</span>
++													</span>
++												))}
++												<button
++													type="button"
++													className="studio-flat studio-stats-attention-task"
++													data-testid="studio-stats-attention-task"
++													data-task={entry.taskId}
++													onClick={() => openTaskById(entry.taskId)}
++												>
++													<SquareCheckIcon />
++													{entry.taskId} · {entry.title}
++												</button>
++												<span className="studio-pill studio-pill-warm studio-push" data-testid="studio-stats-attention-reason">
++													{entry.reasons[0] ?? ""}
++												</span>
++												<button
++													type="button"
++													data-testid="studio-stats-attention-link"
++													data-task={entry.taskId}
++													aria-label={`Abrir ${entry.taskId} para revisar sus dependencias`}
++													onClick={() => openTaskById(entry.taskId)}
++												>
++													<LinkIcon />
++													Vincular
++												</button>
++											</div>
++										))}
++									</div>
++								</>
++							)}
++						</>
++					)}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index b37e3ba2..6b0c90a9 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -126,6 +126,72 @@ export interface NextSelectionView {
+ 	explanations?: Array<Record<string, unknown>>;
+ }
+ 
++/** One statistics breakdown row as Rust serves it (HDB-325):
++ * count and share already computed; the share is 0 on an empty
++ * corpus, never NaN. */
++export interface StatisticsBucketView {
++	key: string;
++	label: string;
++	count: number;
++	sharePercent: number;
++}
++
++/** One task requiring attention as Rust serves it (HDB-325). */
++export interface StatisticsAttentionView {
++	taskId: string;
++	title: string;
++	status: string;
++	blockers: string[];
++	reasons: string[];
++}
++
++/** Statistics summary of `GET /api/work/statistics` (HDB-325):
++ * totals and bars computed in Rust over the authorized corpus.
++ * `total` is null exactly when coverage is unknown. */
++export interface StatisticsSummaryView {
++	schemaVersion: number;
++	scope: WorkScopeView;
++	principal: string;
++	coverageStatus: string;
++	partial: boolean;
++	total: number | null;
++	statuses: StatisticsBucketView[];
++	priorities: StatisticsBucketView[];
++	assignees: StatisticsBucketView[];
++	attention: StatisticsAttentionView[];
++}
++
++/** One explained-collection item of
++ * `GET /api/work/statistics/collection` (HDB-325). */
++export interface StatisticsCollectionItemView {
++	taskId: string;
++	title: string;
++	status: string;
++	priority?: string | null;
++	assignees: string[];
++	reason: string;
++}
++
++/** Explained collection behind one indicator (HDB-325). */
++export interface StatisticsCollectionView {
++	schemaVersion: number;
++	scope: WorkScopeView;
++	principal: string;
++	coverageStatus: string;
++	partial: boolean;
++	origin: string;
++	total: number | null;
++	items: StatisticsCollectionItemView[];
++}
++
++/** Origin filter selecting an explained collection (HDB-325). */
++export type StatisticsOriginInput =
++	| { kind: "status"; value: string }
++	| { kind: "assignee"; value: string }
++	| { kind: "priority"; value: string }
++	| { kind: "attention"; value: string }
++	| { kind: "task"; value: string };
++
+ /** One stored evidence record as the report serializes it (HDB-61). */
+ export interface EvidenceRecordView {
+ 	id: string;
+@@ -1037,6 +1103,56 @@ export class ApiClient {
+ 		return this.fetchJson<NextSelectionView>(`${API_BASE}/work/next?actor=${encodeURIComponent(actor.trim())}`);
+ 	}
+ 
++	/** Statistics summary served by Rust (HDB-325): totals, bars
++	 * and attention are computed over the authorized corpus; the
++	 * browser only draws them. In a static snapshot no aggregate
++	 * is served, so coverage answers unknown instead of zeros. */
++	async fetchWorkStatistics(actor: string): Promise<StatisticsSummaryView> {
++		if (this.snapshot) {
++			return {
++				schemaVersion: 1,
++				scope: {} as WorkScopeView,
++				principal: actor.trim(),
++				coverageStatus: "unknown",
++				partial: true,
++				total: null,
++				statuses: [],
++				priorities: [],
++				assignees: [],
++				attention: [],
++			};
++		}
++		return this.fetchJson<StatisticsSummaryView>(`${API_BASE}/work/statistics?actor=${encodeURIComponent(actor.trim())}`);
++	}
++
++	/** Explained collection behind one indicator, served by Rust
++	 * (HDB-325): the concrete tasks composing the number with the
++	 * reason each belongs, over the same authorized corpus. */
++	async fetchWorkStatisticsCollection(
++		actor: string,
++		origin: StatisticsOriginInput,
++	): Promise<StatisticsCollectionView> {
++		if (this.snapshot) {
++			return {
++				schemaVersion: 1,
++				scope: {} as WorkScopeView,
++				principal: actor.trim(),
++				coverageStatus: "unknown",
++				partial: true,
++				origin: "Colección",
++				total: null,
++				items: [],
++			};
++		}
++		const params = new URLSearchParams({ actor: actor.trim() });
++		if (origin.kind === "attention") {
++			params.set("attention", "true");
++		} else {
++			params.set(origin.kind, origin.value);
++		}
++		return this.fetchJson<StatisticsCollectionView>(`${API_BASE}/work/statistics/collection?${params.toString()}`);
++	}
++
+ 	/** Number of capabilities the served catalog currently lists
+ 	 * (HDB-324): the Agentes tab label reads the real count from
+ 	 * `GET /api/capabilities/discover` instead of a frozen number. */
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 8821985a..dcd0198c 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -111,6 +111,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-docs.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
++@import "./studio-stats.css";
+ @import "./studio-settings.css";
+ @import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+diff --git a/src/web/styles/studio-stats.css b/src/web/styles/studio-stats.css
+new file mode 100644
+index 00000000..50e9de0b
+--- /dev/null
++++ b/src/web/styles/studio-stats.css
+@@ -0,0 +1,141 @@
++/* Statistics (HDB-325 / R9-24): status triptych, assignee and
++   priority breakdown boxes, the attention flow and the explained
++   collection, over the shared studio-board base (boxes, pills,
++   rows). Metrics, colors and type follow the Studio prototype
++   (.tri/.cols/.box/.track in the external R9 kit); the embedded
++   Inter face is reused, never redeclared. The classic Statistics
++   page is untouched: every rule is scoped under .studio-stats-root,
++   which StudioStatistics only renders with Studio navigation
++   enabled. */
++
++.studio-stats-workspace {
++	padding-bottom: 23px;
++}
++
++.studio-stats-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-stats-title-row {
++	/* 8px here + the 12px stack gap = the prototype's 21px between
++	   the h1 and the first card row (measured on the locally
++	   rendered kit reference). */
++	margin-bottom: 8px;
++}
++
++.studio-stats-root h2 {
++	margin: 0;
++	letter-spacing: -0.025em;
++	font-size: 19px;
++	font-weight: 700;
++}
++
++.studio-stats-muted {
++	color: var(--studio-muted);
++	margin: 0;
++}
++
++.studio-stats-alert {
++	border: 1px solid #e8c9a8;
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 9px 12px;
++	font-size: 13px;
++	font-weight: 550;
++	margin: 0;
++}
++
++.studio-stats-tri {
++	display: grid;
++	grid-template-columns: repeat(3, minmax(0, 1fr));
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-stats-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++	align-items: start;
++}
++
++.studio-stats-card {
++	text-align: left;
++	font: inherit;
++	font-size: 14px;
++	color: var(--studio-ink);
++	cursor: pointer;
++}
++
++.studio-stats-count {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.025em;
++	line-height: 1.2;
++}
++
++.studio-stats-track {
++	height: 6px;
++	background: var(--studio-line);
++	border-radius: 10px;
++	overflow: hidden;
++}
++
++.studio-stats-track > div {
++	height: 100%;
++	background: var(--studio-green);
++	border-radius: 10px;
++}
++
++.studio-stats-bucket-row {
++	border: 0;
++	background: none;
++	padding: 0;
++	width: 100%;
++	font-size: 14px;
++	font-weight: 400;
++	text-align: left;
++}
++
++.studio-stats-bucket-row:hover {
++	background: none;
++	color: inherit;
++}
++
++.studio-stats-chips {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-stats-item-task,
++.studio-stats-attention-task {
++	border: 0;
++	background: none;
++	padding: 8px 11px;
++	font-weight: 550;
++}
++
++.studio-stats-item-task:hover,
++.studio-stats-attention-task:hover {
++	background: var(--studio-tint);
++}
++
++@media (max-width: 760px) {
++	.studio-stats-tri,
++	.studio-stats-cols {
++		grid-template-columns: 1fr;
++	}
++
++	.studio-stats-title-row {
++		margin-bottom: 0;
++	}
++
++	.studio-stats-workspace {
++		padding-bottom: 14px;
++	}
++}
+-- 
+2.56.1
+
