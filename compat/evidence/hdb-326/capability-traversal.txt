@@ -196,9 +196,9 @@ warning: variable does not need to be mutable
       |             help: remove this `mut`
 
 warning: variable does not need to be mutable
-     --> crates/hodei-boards/src/cli.rs:11529:13
+     --> crates/hodei-boards/src/cli.rs:11530:13
       |
-11529 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
+11530 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
       |             ----^^^^
       |             |
       |             help: remove this `mut`
@@ -308,11 +308,11 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.06s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.63s
      Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb326/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 1 test
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.98s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.87s
 

@@ -196,9 +196,9 @@ warning: variable does not need to be mutable
       |             help: remove this `mut`
 
 warning: variable does not need to be mutable
-     --> crates/hodei-boards/src/cli.rs:11529:13
+     --> crates/hodei-boards/src/cli.rs:11530:13
       |
-11529 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
+11530 |         let mut take = |cursor: &mut usize| -> Result<String, ExitCode> {
       |             ----^^^^
       |             |
       |             help: remove this `mut`
@@ -308,7 +308,7 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 38.95s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.99s
      Running tests/hosted_isolation.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb326/debug/deps/hosted_isolation-4aa176e4ac9f9776)
 
 running 1 test
