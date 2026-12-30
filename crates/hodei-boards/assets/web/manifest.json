@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7548837,
-      "built_name": "chunk-h0sn22rm.js",
-      "built_sha256": "3d45aaba99fe6b8466fc321b321c7674e2d5c67cc01eb15614f48715ad6d403e",
+      "built_bytes": 7550270,
+      "built_name": "chunk-tgc6dr0h.js",
+      "built_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
       "byte_identical": true,
-      "embedded_bytes": 7548837,
-      "embedded_sha256": "3d45aaba99fe6b8466fc321b321c7674e2d5c67cc01eb15614f48715ad6d403e",
+      "embedded_bytes": 7550270,
+      "embedded_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 172582,
+      "oracle_ref_delta_bytes": 174015,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 451910,
-      "built_name": "chunk-eembccf8.css",
-      "built_sha256": "fa03f885c5cad1d109670559921f6a1845fa5e601cfd699992132fa23749d636",
+      "built_bytes": 451954,
+      "built_name": "chunk-1be4wh0z.css",
+      "built_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
       "byte_identical": true,
-      "embedded_bytes": 451910,
-      "embedded_sha256": "fa03f885c5cad1d109670559921f6a1845fa5e601cfd699992132fa23749d636",
+      "embedded_bytes": 451954,
+      "embedded_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1240,9 +1240,9 @@
       "sha256": "6bb4ed33e059d1af3cec67c8fd2c315502238a769a3f116ef4a531dbdd6e87e4"
     },
     {
-      "bytes": 36648,
+      "bytes": 38707,
       "file": "0045-feat-web-cartera-studio-tablero-conjunto-y-alta-HDB-313.patch",
-      "sha256": "b45aa399afb1f566f9cdecc0ed34f51ec0907d880a57d69f1e79d167cc1245c0"
+      "sha256": "2dd6b4dcc8b9b845e77bb683f9da771864e3deeb331be341422930214460b0a4"
     }
   ],
   "patches_count": 45,

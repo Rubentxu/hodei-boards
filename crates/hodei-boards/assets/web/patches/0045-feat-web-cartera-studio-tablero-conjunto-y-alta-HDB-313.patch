@@ -1,23 +1,23 @@
-From 14c9a9524cd03449d3f648005b9328a97fee13ea Mon Sep 17 00:00:00 2001
+From a88fbaa2ccb8798a0fa3031aa6f5162e993c79bc Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
 Date: Wed, 30 Dec 2026 02:40:35 +0100
 Subject: [PATCH] feat(web): cartera studio y tablero conjunto (HDB-313)
 
 ---
- src/web/components/StudioPortfolio.tsx | 880 +++++++++++++++++++++++++
+ src/web/components/StudioPortfolio.tsx | 951 +++++++++++++++++++++++++
  src/web/components/WorkspacePage.tsx   |  22 +-
  src/web/styles/source.css              |   1 +
- src/web/styles/studio-portfolio.css    | 130 ++++
- 4 files changed, 1031 insertions(+), 2 deletions(-)
+ src/web/styles/studio-portfolio.css    | 135 ++++
+ 4 files changed, 1107 insertions(+), 2 deletions(-)
  create mode 100644 src/web/components/StudioPortfolio.tsx
  create mode 100644 src/web/styles/studio-portfolio.css
 
 diff --git a/src/web/components/StudioPortfolio.tsx b/src/web/components/StudioPortfolio.tsx
 new file mode 100644
-index 00000000..9f1c867e
+index 00000000..73ee9954
 --- /dev/null
 +++ b/src/web/components/StudioPortfolio.tsx
-@@ -0,0 +1,880 @@
+@@ -0,0 +1,951 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import type { Task } from "../../types";
 +import { ApiClient } from "../lib/api";
@@ -25,7 +25,6 @@ index 00000000..9f1c867e
 +import type { WorkspaceProjectView } from "../lib/workspace-overview";
 +import { sortTasks } from "../../utils/task-sorting";
 +import Modal from "./Modal";
-+import { TaskPrefix } from "./ProjectMark";
 +import TaskLink from "./TaskLink";
 +import { StudioIcons } from "./StudioIcons";
 +
@@ -135,6 +134,51 @@ index 00000000..9f1c867e
 +	<Icon>
 +		<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
 +		<path d="M7 11V7a5 5 0 0 1 10 0v4" />
++	</Icon>
++);
++
++const ForkIcon = () => (
++	<Icon>
++		<circle cx="12" cy="18" r="3" />
++		<circle cx="6" cy="6" r="3" />
++		<circle cx="18" cy="6" r="3" />
++		<path d="M18 9v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9" />
++		<path d="M12 12v3" />
++	</Icon>
++);
++
++const LayersIcon = () => (
++	<Icon>
++		<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
++		<path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
++		<path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
++	</Icon>
++);
++
++const SlidersIcon = () => (
++	<Icon>
++		<line x1="4" x2="4" y1="21" y2="14" />
++		<line x1="4" x2="4" y1="10" y2="3" />
++		<line x1="12" x2="12" y1="21" y2="12" />
++		<line x1="12" x2="12" y1="8" y2="3" />
++		<line x1="20" x2="20" y1="21" y2="16" />
++		<line x1="20" x2="20" y1="12" y2="3" />
++		<line x1="2" x2="6" y1="14" y2="14" />
++		<line x1="10" x2="14" y1="8" y2="8" />
++		<line x1="18" x2="22" y1="16" y2="16" />
++	</Icon>
++);
++
++const BookmarkIcon = () => (
++	<Icon>
++		<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
++	</Icon>
++);
++
++const SquareCheckIcon = () => (
++	<Icon>
++		<rect width="18" height="18" x="3" y="3" rx="2" />
++		<path d="m9 12 2 2 4-4" />
 +	</Icon>
 +);
 +
@@ -323,6 +367,7 @@ index 00000000..9f1c867e
 +				<label className="studio-organize-field">
 +					Definición de terminado · una condición por línea
 +					<textarea
++						className="studio-add-dod"
 +						data-testid="studio-add-project-dod"
 +						aria-label="Definición de terminado · una condición por línea"
 +						value={dod}
@@ -330,7 +375,7 @@ index 00000000..9f1c867e
 +					/>
 +				</label>
 +				<p className="studio-organize-note">
-+					Se aplicará a las tareas nuevas. La ruta debe ser un proyecto Backlog dentro de la raíz autorizada del workspace; equipo, iteración y definición viajan en el alta pero el servidor solo registra la raíz, el nombre y el prefijo.
++					Se aplicará a las tareas nuevas. El servidor solo registra la raíz, el nombre y el prefijo.
 +				</p>
 +				{error && (
 +					<p className="studio-organize-status" role="alert" data-testid="studio-add-project-error">
@@ -469,11 +514,32 @@ index 00000000..9f1c867e
 +
 +	const soloTarget = servedPortfolio[0];
 +
++	const tasksById = useMemo(() => {
++		const map = new Map<string, MultiTask>();
++		for (const group of multiTasks) {
++			for (const task of group.tasks) map.set(task.id, task);
++		}
++		return map;
++	}, [multiTasks]);
++
 +	const renderMultiCard = (projectId: string, task: MultiTask) => {
 +		const key = `${projectId}/${task.id}`;
 +		const priority = task.priority
 +			? task.priority.charAt(0).toUpperCase() + task.priority.slice(1).toLowerCase()
 +			: "";
++		const terminalStatus = workflow.length > 0 ? workflow[workflow.length - 1] : null;
++		const unresolvedDep = (task.dependencies ?? []).find((depId) => {
++			const dep = tasksById.get(depId);
++			return dep === undefined || (terminalStatus !== null && dep.status !== terminalStatus);
++		});
++		const openQuestion = (task.questions ?? []).some((question) => !question.answer);
++		const reasonPill = unresolvedDep
++			? `Espera a ${unresolvedDep}`
++			: openQuestion
++				? "Falta respuesta"
++				: task.isBlocked
++					? "Bloqueada"
++					: null;
 +		const criteria = task.acceptanceCriteriaItems ?? [];
 +		const checks = criteria.filter((item) => item.checked).length;
 +		const assignee = task.assignee.join(", ");
@@ -518,7 +584,7 @@ index 00000000..9f1c867e
 +					>
 +						{task.labels[0] ?? priority}
 +					</span>
-+					{task.isBlocked && <span className="studio-pill studio-pill-warm">Bloqueada</span>}
++					{reasonPill && <span className="studio-pill studio-pill-warm">{reasonPill}</span>}
 +				</div>
 +				<div className="studio-board-tend">
 +					<ListChecksIcon />
@@ -600,7 +666,7 @@ index 00000000..9f1c867e
 +										aria-label={project.name}
 +									>
 +										<div className="studio-row">
-+											<TaskPrefix prefix={project.prefix} />
++											<span className="studio-pill">{project.prefix}</span>
 +											<b>{project.name}</b>
 +										</div>
 +										<small>
@@ -783,6 +849,7 @@ index 00000000..9f1c867e
 +								title="El flujo conjunto no tiene motor en el servidor local todavía"
 +								data-testid="studio-multi-tab-flow"
 +							>
++								<ForkIcon />
 +								Flujo
 +							</button>
 +						</div>
@@ -794,6 +861,7 @@ index 00000000..9f1c867e
 +								data-testid="studio-multi-only"
 +								onClick={() => setOnlyProject(onlyProject ? null : soloTarget.id)}
 +							>
++								<LayersIcon />
 +								Solo {soloTarget.prefix}
 +							</button>
 +						)}
@@ -810,11 +878,13 @@ index 00000000..9f1c867e
 +						<div className="studio-row studio-push">
 +							{soloTarget && (
 +								<a className="studio-linkbtn" href={boardHref(soloTarget.id)} data-testid="studio-multi-filters">
++									<SlidersIcon />
 +									Filtros
 +								</a>
 +							)}
 +							{soloTarget && (
 +								<a className="studio-linkbtn" href={boardHref(soloTarget.id)} data-testid="studio-multi-views">
++									<BookmarkIcon />
 +									Vistas
 +								</a>
 +							)}
@@ -842,6 +912,7 @@ index 00000000..9f1c867e
 +								setSelected(new Set(visibleMulti.map((row) => `${row.projectId}/${row.task.id}`)))
 +							}
 +						>
++							<SquareCheckIcon />
 +							Seleccionar visibles
 +						</button>
 +					</div>
@@ -963,10 +1034,10 @@ index 356fa992..1a627529 100644
  
 diff --git a/src/web/styles/studio-portfolio.css b/src/web/styles/studio-portfolio.css
 new file mode 100644
-index 00000000..863bc5f1
+index 00000000..1b2e88b7
 --- /dev/null
 +++ b/src/web/styles/studio-portfolio.css
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,135 @@
 +/* Studio portfolio (HDB-313 / R9-06): project cards, the joint
 +   multi-project board extras and the add-project drawer helpers.
 +   Base metrics, pills, boxes and task cards come from
@@ -984,7 +1055,7 @@ index 00000000..863bc5f1
 +.studio-portfolio-tri {
 +	display: grid;
 +	grid-template-columns: repeat(3, minmax(0, 1fr));
-+	gap: 12px;
++	gap: 18px;
 +	align-content: start;
 +}
 +
@@ -1064,6 +1135,11 @@ index 00000000..863bc5f1
 +	background: #5646d7;
 +	color: #ffffff;
 +	border-color: transparent;
++}
++
++.studio-add-dod {
++	height: 90px;
++	resize: vertical;
 +}
 +
 +.studio-portfolio-newwrap {

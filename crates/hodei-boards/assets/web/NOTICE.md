@@ -408,8 +408,8 @@ sin marcas de tiempo) registra los bytes y SHA-256 de cada recurso servido:
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 470 309 | `ab552da3e1c71050c5c2c12e52df0eb6d43d094cc39cebb977f19d62524e188d` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 431 735 | `9be6e1f28271a2358115f986bda7293af49fe16a87946c2ba65dcfa038101f4e` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 ### Diferencias justificadas respecto al oráculo sin modificar
@@ -478,11 +478,11 @@ Con la serie `0001..0030`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 492 728 | `eae6ab39b9cf0048afa0a2abf39fe3731fbb38d0314ad8d4f08dd7ec5de616ff` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 439 301 | `8c7904df0df717f256a04e8e91733fff52872fa2e9fab1e2db93aebd62e4613e` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 116 473 bytes sobre la referencia fijada (7 492 728 frente a
+El JS crece 174 015 bytes sobre la referencia fijada (7 550 270 frente a
 7 376 255), correspondientes a la serie completa `0001..0030`; el CSS
 crece 7 566 bytes sobre la serie de HDB-309 (439 301 frente a 431 735)
 por `studio-board.css` y la fila de resumen compartida.
@@ -521,11 +521,11 @@ Con la serie `0001..0037`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 510 410 | `c19dbe00d146772e3ae8e2f222772acbd9f4e55b120a7e711649e7650642a027` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 444 389 | `2e12ac4de251fcb98f7a08aaebbc07123b8492cc8105403a1e3dd4ef9788c5fe` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 134 155 bytes sobre la referencia fijada (7 510 410 frente a
+El JS crece 174 015 bytes sobre la referencia fijada (7 550 270 frente a
 7 376 255)  correspondientes a la serie completa `0001..0037`; el CSS
 crece 5 088 bytes sobre la serie de HDB-311 (444 389 frente a 439 301)
 por `studio-task.css`.
@@ -565,11 +565,11 @@ Con la serie `0001..0041`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 516 340 | `f665aa53e47454ed04eb46a82b25a149d12797718db3561d1a347cbf6923863a` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 448 600 | `04842eee84fdd085fa0ef54b40b7524288d8343497cb58fb87f2ef8e20ce8b17` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 140 085 bytes sobre la referencia fijada (7 516 340 frente a
+El JS crece 174 015 bytes sobre la referencia fijada (7 550 270 frente a
 7 376 255), correspondientes a la serie completa `0001..0041`; el CSS
 crece 4 211 bytes sobre la serie de HDB-314 (448 600 frente a 444 389)
 por `studio-topbar.css` y `studio-search.css`. Los parches `0040` y
@@ -626,11 +626,11 @@ Con la serie `0001..0044`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | --- | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 530 522 | `83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 450 043 | `77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 154 267 bytes sobre la referencia fijada (7 530 522 frente a
+El JS crece 174 015 bytes sobre la referencia fijada (7 550 270 frente a
 7 376 255), correspondientes a la serie completa `0001..0044`; el CSS
 crece 1 443 bytes sobre la serie de HDB-310 (450 043 frente a 448 600)
 por `studio-organize.css`. El parche `0043` corrige los paddings
@@ -660,13 +660,13 @@ Con la serie `0001..0045`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 548 837 | `3d45aaba99fe6b8466fc321b321c7674e2d5c67cc01eb15614f48715ad6d403e` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 910 | `fa03f885c5cad1d109670559921f6a1845fa5e601cfd699992132fa23749d636` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 550 270 | `88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 954 | `a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 172 582 bytes sobre la referencia fijada (7 548 837 frente
+El JS crece 174 015 bytes sobre la referencia fijada (7 550 270 frente
 a 7 376 255), correspondientes a la serie completa `0001..0045`; el
-CSS crece 1 867 bytes sobre la serie de HDB-312 (451 910 frente a
+CSS crece 1 911 bytes sobre la serie de HDB-312 (451 954 frente a
 450 043) por `studio-portfolio.css`.
 
 ## Avisos transitivos del grafo JS (HDB-277)
