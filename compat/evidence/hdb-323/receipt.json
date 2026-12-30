@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "8ac95a400e3a62fdc975c924f73ccf924ba213fdfee3a9c68a0fde285ab0ae84",
-    "size_bytes": 37421656,
-    "version_line": "hodei-boards 0.1.0 (revision 80bcd9661b1f-dirty, profile release)",
+    "sha256": "6c603c2133db5e62f056b7f28ca6d9bb0465d4c02153bf461af4b75cee990d4a",
+    "size_bytes": 37422040,
+    "version_line": "hodei-boards 0.1.0 (revision 1e0a3ab6babb, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "54e98e559cc37f563aafece7e862fcf13063c14aecb11fcd0265b6b9f8dc869b",
-      "chunk-sv6qq5ky.js": "073a9e9363e417900e72ee1f8e7e5acdd98f9c865b6f9c97b5564c809d3923ad",
+      "NOTICE.md": "763f286ef10cad3d6dfcc45d20bc900410f3f85b426d299e05e59006927dcd9a",
+      "chunk-sv6qq5ky.js": "4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa",
       "chunk-t03whq8k.css": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "c0b004d57fc8687ff9a47199757db3f9045111ce1bd982cbaf7e49bd78e694ee",
+      "manifest.json": "ba438d69be4d43609bdcb359971c96244b0ba3fc5c4d5bd988b3fd6342563af1",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -786,7 +786,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/plan-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/plan-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/plan-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.355,
         "pixels_over": 3858,
@@ -1563,7 +1563,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/asignar-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/asignar-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/asignar-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.472,
         "pixels_over": 2294,
@@ -2233,7 +2233,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/plan-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/plan-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/plan-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.499,
         "pixels_over": 3761,
@@ -2986,7 +2986,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/asignar-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/asignar-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/asignar-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.59,
         "pixels_over": 2294,
@@ -3656,7 +3656,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/plan-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/plan-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/plan-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.637,
         "pixels_over": 2097,
@@ -4406,7 +4406,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/asignar-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run1/asignar-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run1/asignar-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.697,
         "pixels_over": 2294,
@@ -5078,7 +5078,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/plan-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/plan-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/plan-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.355,
         "pixels_over": 3858,
@@ -5855,7 +5855,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/asignar-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/asignar-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/asignar-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.472,
         "pixels_over": 2294,
@@ -6525,7 +6525,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/plan-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/plan-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/plan-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.499,
         "pixels_over": 3761,
@@ -7278,7 +7278,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/asignar-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/asignar-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/asignar-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.59,
         "pixels_over": 2294,
@@ -7948,7 +7948,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/plan-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/plan-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/plan-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.637,
         "pixels_over": 2097,
@@ -8698,7 +8698,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/asignar-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb323-iaosln_e/runs/run2/asignar-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb323-i69sthmf/runs/run2/asignar-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.697,
         "pixels_over": 2294,
@@ -12246,7 +12246,7 @@
       "result": "PASS",
       "detail": {
         "conflict_visible": true,
-        "conflict_text": "Aviso: HOD-106 cambió desde la previsualización y no se aplicaron. Revisa los cambios y vuelve a previsualizar antes de confirmar.",
+        "conflict_text": "Aviso: 1 tarea en conflicto no se aplicó — HOD-106 cambió desde la previsualización. Ninguna otra tarea del lote se aplicó. Revisa los cambios y vuelve a previsualizar antes de confirmar.",
         "false_success_notice_visible": false,
         "apply_entry_hod106": {
           "taskId": "HOD-106",
@@ -12255,9 +12255,10 @@
           "fromMilestone": "m-0",
           "toMilestone": "m-0",
           "milestonePreserved": true,
-          "currentRevision": "673fbf18318d15a75b58b507dfa7a0de8deb21ed0bb70d21f234bf98962c38bc",
-          "reason": "TASK_CHANGED: expected revision d894db81d1d724ee939ae080d7471761ac261ab566e0f857e478a31c2dac52cf does not match current revision 673fbf18318d15a75b58b507dfa7a0de8deb21ed0bb70d21f234bf98962c38bc; left unchanged"
+          "currentRevision": "578dc9c567bee77eda0c63f470df2a3cbcc8fd42396e4b7c4e395f17b7915ced",
+          "reason": "TASK_CHANGED: expected revision c581d83928ab737f8769b443419566564bb656a49ad7a7e0e9e04c91ddb6ca54 does not match current revision 578dc9c567bee77eda0c63f470df2a3cbcc8fd42396e4b7c4e395f17b7915ced; left unchanged"
         },
+        "apply_applied_count": 0,
         "backlog_iteration_hod106": null,
         "api_title_hod106": "Reintentar solo los elementos pendientes (edicion concurrente)",
         "changed_keys": [
@@ -12320,7 +12321,7 @@
     "_team_plan_responses": {
       "preview": [
         {
-          "url": "http://127.0.0.1:48885/projects/hod/api/work/team-plan/preview",
+          "url": "http://127.0.0.1:40775/projects/hod/api/work/team-plan/preview",
           "status": 200,
           "json": {
             "schemaVersion": 1,
@@ -12342,7 +12343,7 @@
                 "fromMilestone": "m-0",
                 "toMilestone": "m-0",
                 "milestonePreserved": true,
-                "currentRevision": "d894db81d1d724ee939ae080d7471761ac261ab566e0f857e478a31c2dac52cf"
+                "currentRevision": "c581d83928ab737f8769b443419566564bb656a49ad7a7e0e9e04c91ddb6ca54"
               }
             ]
           }
@@ -12350,7 +12351,7 @@
       ],
       "apply": [
         {
-          "url": "http://127.0.0.1:48885/projects/hod/api/work/team-plan/apply",
+          "url": "http://127.0.0.1:40775/projects/hod/api/work/team-plan/apply",
           "status": 200,
           "json": {
             "schemaVersion": 1,
@@ -12372,8 +12373,8 @@
                 "fromMilestone": "m-0",
                 "toMilestone": "m-0",
                 "milestonePreserved": true,
-                "currentRevision": "673fbf18318d15a75b58b507dfa7a0de8deb21ed0bb70d21f234bf98962c38bc",
-                "reason": "TASK_CHANGED: expected revision d894db81d1d724ee939ae080d7471761ac261ab566e0f857e478a31c2dac52cf does not match current revision 673fbf18318d15a75b58b507dfa7a0de8deb21ed0bb70d21f234bf98962c38bc; left unchanged"
+                "currentRevision": "578dc9c567bee77eda0c63f470df2a3cbcc8fd42396e4b7c4e395f17b7915ced",
+                "reason": "TASK_CHANGED: expected revision c581d83928ab737f8769b443419566564bb656a49ad7a7e0e9e04c91ddb6ca54 does not match current revision 578dc9c567bee77eda0c63f470df2a3cbcc8fd42396e4b7c4e395f17b7915ced; left unchanged"
               }
             ]
           }
@@ -12398,7 +12399,7 @@
         "assignee": [
           "Ilargia"
         ],
-        "revision": "d2911dc3602838119c6495449723af10b7c6f6a03851895f9dd475adfca19268"
+        "revision": "ae3e35dfa8d298e3de9fd4c8629f159bda098808c6393cefd831acbf95979fb4"
       },
       {
         "id": "HOD-102",
@@ -12408,7 +12409,7 @@
         "assignee": [
           "Ane"
         ],
-        "revision": "c0bd6323471b7b58584e35721acc72f8f850fbe61d2f1afb5ebfee23292fb3a9"
+        "revision": "6ff5b7dc94b4cfc933302334d2118abd3a317d1ded32055b98cdd2a3012acca8"
       },
       {
         "id": "HOD-103",
@@ -12418,7 +12419,7 @@
         "assignee": [
           "Mikel"
         ],
-        "revision": "aeb2e89ed184bfa64d7449224751fce38c84828212e93a923895f55d5d0efde3"
+        "revision": "6b1f2ca06212b1da193f9344d06cfa6accb60149c42dbb2e0435fc97cdeee211"
       },
       {
         "id": "HOD-104",
@@ -12428,7 +12429,7 @@
         "assignee": [
           "Ada"
         ],
-        "revision": "a51555fa1cef69a0722383ff653971d96c4827fe11b314d8875cf08d30f84b92"
+        "revision": "495a69f23751a770af7e36613f05dbbde97e5d9e42567e4e0bc04cd2b4ff9a98"
       },
       {
         "id": "HOD-104.1",
@@ -12438,7 +12439,7 @@
         "assignee": [
           "Unai"
         ],
-        "revision": "1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e"
+        "revision": "efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b"
       },
       {
         "id": "HOD-105",
@@ -12448,7 +12449,7 @@
         "assignee": [
           "Ilargia"
         ],
-        "revision": "d50dd7bf7489c22d4b6272adcbeb256152dae87e8f8c877fbfa1624ffb915cbe"
+        "revision": "b8215a29fe36bf9fed1d79ba4d722f6fd919ea4ffb361ed533def035fe0c98d8"
       },
       {
         "id": "HOD-106",
@@ -12458,7 +12459,7 @@
         "assignee": [
           "Ane"
         ],
-        "revision": "d894db81d1d724ee939ae080d7471761ac261ab566e0f857e478a31c2dac52cf"
+        "revision": "c581d83928ab737f8769b443419566564bb656a49ad7a7e0e9e04c91ddb6ca54"
       },
       {
         "id": "HOD-107",
@@ -12468,7 +12469,7 @@
         "assignee": [
           "Mikel"
         ],
-        "revision": "bb7422245a11a9b356050f74a222faebf74dd10a1a2d4aa1a878204f2fbfb2e8"
+        "revision": "9c60a20c5e2ce7506d1702a9e1c1b49b1ab9d60298b84ecb95722ecc6a59f772"
       },
       {
         "id": "HOD-108",
@@ -12478,7 +12479,7 @@
         "assignee": [
           "Ilargia"
         ],
-        "revision": "f99e05d2e0bc4dba25a6bcc439fbbb182fe2ae2b82ab7d162066f2987fe972f5"
+        "revision": "065b8a330daeccc58bd2c5756ef52b5884ba89d8bc4d6f92ed564db1e6570afa"
       },
       {
         "id": "HOD-109",
@@ -12488,7 +12489,7 @@
         "assignee": [
           "Ane"
         ],
-        "revision": "710bac4936d4e940cd7496979043526c2107b2799f31476da493349789408c05"
+        "revision": "c77fce4f2de07805acc949fe0f4c23a197a9706e33552656f66cd9f41f7abf5b"
       }
     ],
     "backlog_groups": [
@@ -12559,7 +12560,7 @@
   "negatives_api": {
     "preview_keep": {
       "http_status": 200,
-      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":true,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"apply\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e\",\"parentTaskId\":\"HOD-104\"}]}",
+      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":true,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"apply\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b\",\"parentTaskId\":\"HOD-104\"}]}",
       "json": {
         "schemaVersion": 1,
         "scope": {
@@ -12580,7 +12581,7 @@
             "fromMilestone": "m-0",
             "toMilestone": "m-0",
             "milestonePreserved": true,
-            "currentRevision": "1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e",
+            "currentRevision": "efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b",
             "parentTaskId": "HOD-104"
           }
         ]
@@ -12588,7 +12589,7 @@
     },
     "preview_clear": {
       "http_status": 200,
-      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"clear\"},\"previewOnly\":true,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"apply\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"milestonePreserved\":false,\"currentRevision\":\"1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e\",\"parentTaskId\":\"HOD-104\"}]}",
+      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"clear\"},\"previewOnly\":true,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"apply\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"milestonePreserved\":false,\"currentRevision\":\"efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b\",\"parentTaskId\":\"HOD-104\"}]}",
       "json": {
         "schemaVersion": 1,
         "scope": {
@@ -12608,7 +12609,7 @@
             "toIteration": "Ciclo 99",
             "fromMilestone": "m-0",
             "milestonePreserved": false,
-            "currentRevision": "1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e",
+            "currentRevision": "efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b",
             "parentTaskId": "HOD-104"
           }
         ]
@@ -12616,7 +12617,7 @@
     },
     "apply_stale": {
       "http_status": 200,
-      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":false,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"conflict\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e\",\"parentTaskId\":\"HOD-104\",\"reason\":\"TASK_CHANGED: expected revision 0000000000000000000000000000000000000000000000000000000000000000 does not match current revision 1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e; left unchanged\"}]}",
+      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":false,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"conflict\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b\",\"parentTaskId\":\"HOD-104\",\"reason\":\"TASK_CHANGED: expected revision 0000000000000000000000000000000000000000000000000000000000000000 does not match current revision efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b; left unchanged\"}]}",
       "json": {
         "schemaVersion": 1,
         "scope": {
@@ -12637,16 +12638,16 @@
             "fromMilestone": "m-0",
             "toMilestone": "m-0",
             "milestonePreserved": true,
-            "currentRevision": "1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e",
+            "currentRevision": "efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b",
             "parentTaskId": "HOD-104",
-            "reason": "TASK_CHANGED: expected revision 0000000000000000000000000000000000000000000000000000000000000000 does not match current revision 1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e; left unchanged"
+            "reason": "TASK_CHANGED: expected revision 0000000000000000000000000000000000000000000000000000000000000000 does not match current revision efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b; left unchanged"
           }
         ]
       }
     },
     "apply_fresh": {
       "http_status": 200,
-      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":false,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"applied\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e\",\"parentTaskId\":\"HOD-104\"}]}",
+      "body": "{\"schemaVersion\":1,\"scope\":{\"account\":\"local\",\"projectId\":\"Hodei-Boards\",\"sourceId\":\"Hodei-Boards\"},\"targetIteration\":\"Ciclo 99\",\"milestoneChange\":{\"mode\":\"keep\"},\"previewOnly\":false,\"entries\":[{\"taskId\":\"HOD-104.1\",\"action\":\"applied\",\"toIteration\":\"Ciclo 99\",\"fromMilestone\":\"m-0\",\"toMilestone\":\"m-0\",\"milestonePreserved\":true,\"currentRevision\":\"efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b\",\"parentTaskId\":\"HOD-104\"}]}",
       "json": {
         "schemaVersion": 1,
         "scope": {
@@ -12667,7 +12668,7 @@
             "fromMilestone": "m-0",
             "toMilestone": "m-0",
             "milestonePreserved": true,
-            "currentRevision": "1af8b19db55e08137e841986fa382139d5874246d45032c58e3202aec72eba1e",
+            "currentRevision": "efe760c87b2d9fe17e10b735ca99af04142274a223d1dc8952773a83d3f3e22b",
             "parentTaskId": "HOD-104"
           }
         ]
@@ -12736,15 +12737,17 @@
     }
   },
   "exceptions": [
-    "Regiones entregadas = la pagina Planificacion (plan) y el panel Planificar un lote (asignar) de R9-15. El rail queda fuera (R9-02) y la cabecera transversal compartida se mide como resto de los slices.",
+    "Regiones entregadas = la pagina Planificacion (plan) y el panel Planificar un lote (asignar) de R9-15. El rail queda fuera (R9-02) y la cabecera transversal compartida queda como resto no atribuido por el slicer (148 px en los tres casos plan, 0 en asignar), declarado como inferencia causal (franja de la cabecera compartida/topbar sobre el titulo y huecos entre rects, fuera de los rects de slice), no como medicion.",
     "Cabecera de iteracion y equipo (dato, no presentacion): el prototipo pinta campos de proyecto (Ciclo 12 / Plataforma) sin contrapartida en el modelo Rust, donde iteracion y equipo son etiquetas por tarea del bloque hodei.planning. El candidato deriva el valor dominante entre las tareas (en la semilla prístina, sin extensión de planificación, «Sin iteración · Sin equipo»). El ancho de la linea es por tanto un dato: por eso head_line queda fuera de PLAN_EDGE_KEYS y su coste vive en el slice linea_cabecera y en la banda cabecera.",
     "Selector de hito del panel asignar (semántica del motor): el prototipo asigna siempre (Sin hito limpia la referencia). El contrato Rust separa conservar/limpiar/asignar y AC3 exige que omitir conserve: el candidato ofrece «Conservar hito actual» como opción por defecto junto a los hitos y «Sin hito». La diferencia de texto vive en el slice hito_select.",
     "Campo Equipo (AC1) en el paso de previsualización: el prototipo no tiene selector de equipo y su confirmación no reparte por equipos; el motor sí admite team y AC1 exige la distribución por equipo antes de confirmar. El formulario asignar conserva la estructura del prototipo y el equipo se elige en la previsualización («Actualizar equipo» reejecuta la previsión del motor y refresca el reparto), así que ningún borde del formulario se desplaza por este campo. El diálogo de previsualización no forma parte de los casos visuales de R9-15.",
     "Suelo del rasterizador del kit en plan/asignar medido en visual.same_rasterizer_kit_vs_local (PNG del kit contra el prototipo renderizado localmente en el mismo Chromium, misma mascara de region): 0 píxeles sobre el umbral en los seis casos. No hay suelo atribuible al kit en R9-15; todo exceso del candidato es presentación o dato y queda en sus slices.",
-    "Residuo de antialiasing en texto (plan y asignar, medido por slices): los glifos se rasterizan con cobertura distinta a la del kit en posiciones fraccionarias. Cualquier exceso sobre el 1 % queda descompuesto por elemento (element_slices, con resto reconciliado) sin controles ausentes ni recortados (inventarios en el recibo).",
+    "Residuo de antialiasing en texto (plan y asignar, medido por slices): los glifos se rasterizan con cobertura distinta a la del kit en posiciones fraccionarias. Cualquier exceso sobre el 1 % queda descompuesto por elemento (element_slices, con resto reconciliado) sin controles interactivos ausentes entre los medidos (inventarios control_inventory del recibo: en asignar, check_2-check_10 constan como no medidos por limitacion de los landmarks del candidato, que solo mide check_1/check_last, y no como ausencias interactivas; en plan a 1280 y 390 las cajas box1/box2 bajo el pliegue constan fuera de la region capturada en candidate_rects_outside_region, no como controles recortados).",
     "Archivar hito (contrato Rust frente a prototipo): archive_milestone no toca las tareas («without touching tasks»); el prototipo pone milestone=0 y su confirmación promete «sin hito». El candidato confirma con el texto honesto del contrato (la referencia se conserva y el hito vuelve a mostrar las tareas si se restaura) y las agrupa en Sin hito vía los buckets canónicos con los archivados. El diálogo no forma parte de los casos visuales de R9-15.",
     "Asignar un hito escribe su id en la tarea (no su título): la agrupación canónica compartida con la pagina clásica resuelve id y título, y renombrar un hito con actualización de tareas reescribe las referencias. Verificado por API en los recorridos.",
-    "Id de la última tarea (dato de la semilla): el prototipo la numera HOD-116; la semilla Rust la crea como subtarea de HOD-104 y el alta le asigna el id con punto HOD-104.1 (la misma numeración que ya miden HDB-311/322). La fila ocupa su sitio por ordinal y la diferencia de rótulo vive en el slice tarea_9."
+    "Id de la última tarea (dato de la semilla): el prototipo la numera HOD-116; la semilla Rust la crea como subtarea de HOD-104 y el alta le asigna el id con punto HOD-104.1 (la misma numeración que ya miden HDB-311/322). La fila ocupa su sitio por ordinal y la diferencia de rótulo vive en el slice tarea_9.",
+    "Residuo de iconos en plan (medido por slices y recomputado por la revision independiente): el icono de estado difiere en la geometria de guiones de su circulo discontinuo y cuesta 98-118 px por fila (98 px medidos en la fila tarea_1); los iconos editar/archivar suman 62 px (51 y 11 en sus slices) y la punta de la barra de progreso mide 22 px en 1440/1280 y 10 px en 390 (slice progreso). No se fuerza ningun cambio visual por este residuo; queda contenido en los slices y bajo el umbral del 1 %.",
+    "Aviso de conflicto del panel (fuera de los casos visuales de R9-15; el prototipo no trae alerta de aplicado en conflicto, el texto es de la casa): desde el parche 0099 distingue las tareas en conflicto no aplicadas del resto del lote si aplicado, con el conteo de aplicadas calculado del informe de apply; si ninguna tarea entro, el aviso lo dice tambien (ninguna otra tarea del lote se aplico) en vez de prometer el resto. Tension declarada: el texto corto «no se aplicaron» a secas mentia cuando el resto del lote si entraba; la redaccion precisa manda sobre la brevedad."
   ],
   "not_run": [
     "lector de pantalla real (sin SR en el entorno; evidencia de foco, teclado y ARIA en los recorridos)",
@@ -12768,8 +12771,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb323_receipt.py\n?? crates/hodei-boards/assets/web/patches/0093-feat-web-pagina-Planificacion-Studio-con-previsualizacion-por-equipo-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0094-fix-web-metricas-finas-de-Planificacion-y-equipo-en-la-previsualizacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0095-fix-web-peso-de-la-clave-y-casillas-en-flujo-en-Planificacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0096-fix-web-margenes-nativos-de-las-casillas-de-asignacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0097-fix-web-espacio-entre-casilla-y-texto-en-asignacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0098-fix-web-orden-ordinal-en-las-casillas-de-asignacion-HDB-323.patch",
-      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb323_receipt.py\n?? crates/hodei-boards/assets/web/patches/0093-feat-web-pagina-Planificacion-Studio-con-previsualizacion-por-equipo-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0094-fix-web-metricas-finas-de-Planificacion-y-equipo-en-la-previsualizacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0095-fix-web-peso-de-la-clave-y-casillas-en-flujo-en-Planificacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0096-fix-web-margenes-nativos-de-las-casillas-de-asignacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0097-fix-web-espacio-entre-casilla-y-texto-en-asignacion-HDB-323.patch\n?? crates/hodei-boards/assets/web/patches/0098-fix-web-orden-ordinal-en-las-casillas-de-asignacion-HDB-323.patch",
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
       "ok": true
     }
   },
@@ -12777,5 +12780,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "7c51a350d4b01f1d98febcd43a5add985ac918db9cd3d5b887c4a205e4aaf7df"
+  "receipt_sha256": "ac258804d062fab12f3a1ac8b670f8e8be6f346bb1abd90e8dd1556c6ecb59ad"
 }
