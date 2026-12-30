@@ -1441,6 +1441,21 @@ caja— y bajo «Registro de entregas» solo cuando hay
 solicitudes, para no desplazar la caja vacía medida en la
 evidencia R9-22).
 
+Las páginas Borradores y Archivo Studio (HDB-330, R9-16; parche
+`0148`) sirven el ciclo de vida multirregistro ya entregado
+(HDB-239) sin contrato nuevo: el listado de borradores lee
+`/api/drafts`, editar abre la ficha en modo borrador (HDB-314,
+HDB-322) y desde ella se promueve la tarea, mientras que degradar
+a borrador sigue en la misma ficha; el archivo lista por tipo
+(tareas, documentos, decisiones e hitos) con su acción visible de
+restauración, y la limpieza de tareas terminadas solo archiva tras
+la confirmación explícita de la vista previa (cancelar no archiva
+nada). Una restauración rechazada (p. ej. por colisión de destino)
+muestra el mensaje del servidor con salida por la propia página y
+no restaura en otro lugar. Con la navegación clásica se conservan
+las páginas clásicas de borradores y papelera. Con la serie de
+HDB-330 el conteo de parches pasa a 148.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

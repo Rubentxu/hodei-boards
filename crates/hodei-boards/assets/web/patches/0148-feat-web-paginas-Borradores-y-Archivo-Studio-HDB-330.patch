@@ -1,0 +1,663 @@
+From 728173db84e35b979205708892f401614cde9030 Mon Sep 17 00:00:00 2001
+From: HDB-330 <hdb330@local>
+Date: Wed, 30 Dec 2026 23:42:24 +0100
+Subject: [PATCH] feat(web): paginas Borradores y Archivo Studio con promocion
+ desde la ficha (HDB-330)
+
+---
+ src/web/App.tsx                      |   6 +-
+ src/web/components/StudioArchive.tsx | 283 +++++++++++++++++++++++++++
+ src/web/components/StudioDrafts.tsx  | 108 ++++++++++
+ src/web/components/TaskDetails.tsx   |  20 +-
+ src/web/styles/source.css            |   2 +
+ src/web/styles/studio-archive.css    | 105 ++++++++++
+ src/web/styles/studio-drafts.css     |  45 +++++
+ 7 files changed, 565 insertions(+), 4 deletions(-)
+ create mode 100644 src/web/components/StudioArchive.tsx
+ create mode 100644 src/web/components/StudioDrafts.tsx
+ create mode 100644 src/web/styles/studio-archive.css
+ create mode 100644 src/web/styles/studio-drafts.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 490cacc..8aee7ce 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -6,6 +6,8 @@ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioDecisions from './components/StudioDecisions';
+ import StudioReviews from './components/StudioReviews';
+ import StudioExecutions from './components/StudioExecutions';
++import StudioDrafts from './components/StudioDrafts';
++import StudioArchive from './components/StudioArchive';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+ import StudioStatistics from './components/StudioStatistics';
+@@ -874,8 +876,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             {taskRoutes}
+             {canWrite && (
+               <>
+-                <Route path="drafts" element={<DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
+-                <Route path="archived" element={<ArchivedPage onRefreshData={refreshData} />} />
++                <Route path="drafts" element={studioNavigation ? <StudioDrafts onNewDraft={handleNewDraft} onOpenTask={handleOpenTask} /> : <DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
++                <Route path="archived" element={studioNavigation ? <StudioArchive onRefreshData={refreshData} /> : <ArchivedPage onRefreshData={refreshData} />} />
+                 <Route path="my-work" element={studioNavigation ? tasksPage('board', true) : <MyWorkPage />} />
+               </>
+             )}
+diff --git a/src/web/components/StudioArchive.tsx b/src/web/components/StudioArchive.tsx
+new file mode 100644
+index 0000000..04c8748
+--- /dev/null
++++ b/src/web/components/StudioArchive.tsx
+@@ -0,0 +1,283 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import type { Decision, Document, Milestone, Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++
++/**
++ * Studio archive page (HDB-330 / R9-16): archived tasks, documents,
++ * decisions and milestones of the project (`/api/tasks/archived`,
++ * `/api/docs/archived`, `/api/decisions/archived`,
++ * `/api/milestones/archived` — HDB-239's lifecycle surface), each
++ * row with a visible Restaurar action back to its folder, plus the
++ * completed-task cleanup (`/api/tasks/cleanup*`): the button only
++ * previews; archiving runs solely after the explicit confirmation,
++ * and cancelling the confirmation archives nothing. A refused
++ * restore (for example an ID collision at the destination) is
++ * shown with its server message and a dismiss action: nothing is
++ * restored anywhere else. No parallel store and no new contract.
++ */
++
++function ArchiveIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="20" height="5" x="2" y="3" rx="1" />
++			<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
++			<path d="M10 12h4" />
++		</svg>
++	);
++}
++
++function ArchiveRestoreIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 13v8" />
++			<path d="M20 8v11a2 2 0 0 1-2 2h-2" />
++			<path d="M4 8v11a2 2 0 0 0 2 2h2" />
++			<path d="m9 16 3-3 3 3" />
++			<rect x="2" y="3" width="20" height="5" rx="1" />
++		</svg>
++	);
++}
++
++type ArchiveKind = "task" | "document" | "decision" | "milestone";
++
++interface CleanupPreviewTask {
++	id: string;
++	title: string;
++}
++
++const KIND_NOUNS: Record<ArchiveKind, string> = {
++	task: "tarea",
++	document: "documento",
++	decision: "decisión",
++	milestone: "hito",
++};
++
++interface StudioArchiveProps {
++	onRefreshData: () => Promise<void>;
++}
++
++export default function StudioArchive({ onRefreshData }: StudioArchiveProps) {
++	const { apiClient } = useBrowserAccess();
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [docs, setDocs] = useState<Document[]>([]);
++	const [decisions, setDecisions] = useState<Decision[]>([]);
++	const [milestones, setMilestones] = useState<Milestone[]>([]);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState<string | null>(null);
++	const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
++	const [busyKey, setBusyKey] = useState<string | null>(null);
++	const [cleanupPreview, setCleanupPreview] = useState<CleanupPreviewTask[] | null>(null);
++	const [cleanupBusy, setCleanupBusy] = useState(false);
++	const cleanupBusyRef = useRef(false);
++
++	const load = useCallback(async () => {
++		try {
++			const [nextTasks, nextDocs, nextDecisions, nextMilestones] = await Promise.all([
++				apiClient.fetchArchivedTasks(),
++				apiClient.fetchArchivedDocs(),
++				apiClient.fetchArchivedDecisions(),
++				apiClient.fetchArchivedMilestones(),
++			]);
++			setTasks(nextTasks);
++			setDocs(nextDocs);
++			setDecisions(nextDecisions);
++			setMilestones(nextMilestones);
++			setLoadError(null);
++		} catch (error) {
++			setLoadError(error instanceof Error && error.message ? error.message : String(error));
++		} finally {
++			setLoading(false);
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void load();
++	}, [load]);
++
++	const changed = useCallback(async () => {
++		window.dispatchEvent(new Event("archived-updated"));
++		await load();
++		await onRefreshData();
++	}, [load, onRefreshData]);
++
++	const restore = async (kind: ArchiveKind, id: string, title: string) => {
++		const key = `${kind}:${id}`;
++		if (busyKey) return;
++		setBusyKey(key);
++		setNotice(null);
++		try {
++			if (kind === "task") await apiClient.restoreTask(id);
++			else if (kind === "document") await apiClient.restoreDoc(id);
++			else if (kind === "decision") await apiClient.restoreDecision(id);
++			else await apiClient.restoreMilestone(id);
++			await changed();
++			setNotice({ kind: "success", text: `Registro restaurado: ${title}` });
++		} catch (error) {
++			// The refusal is the answer: the record stays archived, the
++			// server message is shown as-is, and the dismiss button is
++			// the way out. Nothing is restored to another place.
++			setNotice({
++				kind: "error",
++				text: error instanceof Error && error.message
++					? error.message
++					: `No se pudo restaurar el ${KIND_NOUNS[kind]} ${id}.`,
++			});
++		} finally {
++			setBusyKey(null);
++		}
++	};
++
++	const openCleanupPreview = async () => {
++		if (cleanupBusyRef.current) return;
++		setNotice(null);
++		setCleanupBusy(true);
++		cleanupBusyRef.current = true;
++		try {
++			const preview = await apiClient.getCleanupPreview(0);
++			if (!preview.tasks.length) {
++				setCleanupPreview(null);
++				setNotice({ kind: "success", text: "Sin tareas terminadas independientes" });
++				return;
++			}
++			setCleanupPreview(preview.tasks);
++		} catch (error) {
++			setNotice({
++				kind: "error",
++				text: error instanceof Error && error.message ? error.message : "Failed to load cleanup preview",
++			});
++		} finally {
++			setCleanupBusy(false);
++			cleanupBusyRef.current = false;
++		}
++	};
++
++	const cancelCleanup = () => {
++		// Cancelling archives nothing: the preview is dropped and no
++		// execute request is sent.
++		setCleanupPreview(null);
++	};
++
++	const confirmCleanup = async () => {
++		if (!cleanupPreview?.length || cleanupBusyRef.current) return;
++		setNotice(null);
++		setCleanupBusy(true);
++		cleanupBusyRef.current = true;
++		try {
++			const result = await apiClient.executeCleanup(cleanupPreview.map((task) => task.id));
++			setCleanupPreview(null);
++			await changed();
++			setNotice({
++				kind: result.success && !result.failedTasks?.length ? "success" : "error",
++				text: result.message || "Limpieza completada",
++			});
++		} catch (error) {
++			setNotice({
++				kind: "error",
++				text: error instanceof Error && error.message ? error.message : "Failed to execute cleanup",
++			});
++		} finally {
++			setCleanupBusy(false);
++			cleanupBusyRef.current = false;
++		}
++	};
++
++	const row = (kind: ArchiveKind, id: string, badge: string, title: string) => (
++		<div className="studio-box studio-archive-item" data-testid="studio-archive-item" data-kind={kind} key={`${kind}:${id}`}>
++			<div className="studio-row studio-wrap studio-archive-row">
++				<span className="studio-badge" data-testid="studio-archive-badge">{badge}</span>
++				<span className="studio-archive-title">{title}</span>
++				<span className="studio-push" />
++				<button
++					type="button"
++					data-testid="studio-archive-restore"
++					data-kind={kind}
++					aria-label={`Restaurar ${KIND_NOUNS[kind]} ${title}`}
++					disabled={busyKey !== null}
++					onClick={() => void restore(kind, id, title)}
++				>
++					<ArchiveRestoreIcon />
++					Restaurar
++				</button>
++			</div>
++		</div>
++	);
++
++	const total = tasks.length + docs.length + decisions.length + milestones.length;
++
++	return (
++		<div className="studio-board-root studio-archive-root" data-testid="studio-archive">
++			<div className="studio-board-workspace studio-archive-workspace">
++				<div className="studio-archive-head">
++					<h1 className="studio-archive-title" data-testid="studio-archive-title">Archivo</h1>
++				</div>
++				<div className="studio-archive-stack">
++					<button
++						type="button"
++						className="studio-archive-cleanup"
++						data-testid="studio-archive-cleanup"
++						disabled={cleanupBusy}
++						onClick={() => void openCleanupPreview()}
++					>
++						<ArchiveIcon />
++						Limpiar tareas terminadas
++					</button>
++					{cleanupPreview && (
++						<section className="studio-box studio-archive-cleanup-panel" data-testid="studio-archive-cleanup-panel" aria-label="Confirmar limpieza">
++							<h2 className="studio-archive-cleanup-title">Archivar tareas terminadas</h2>
++							<div className="studio-archive-cleanup-list">
++								{cleanupPreview.map((task) => (
++									<p key={task.id}>{task.id} · {task.title}</p>
++								))}
++							</div>
++							<div className="studio-row studio-wrap studio-archive-cleanup-actions">
++								<button type="button" data-testid="studio-archive-cleanup-cancel" disabled={cleanupBusy} onClick={cancelCleanup}>
++									Cancelar
++								</button>
++								<span className="studio-push" />
++								<button
++									type="button"
++									className="studio-main"
++									data-testid="studio-archive-cleanup-confirm"
++									disabled={cleanupBusy}
++									onClick={() => void confirmCleanup()}
++								>
++									Archivar tareas terminadas
++								</button>
++							</div>
++						</section>
++					)}
++					{notice && (
++						<div
++							role={notice.kind === "error" ? "alert" : "status"}
++							data-testid="studio-archive-notice"
++							className={notice.kind === "success" ? "studio-archive-notice-ok" : "studio-archive-notice-error"}
++						>
++							<span>{notice.text}</span>
++							{notice.kind === "error" && (
++								<button type="button" data-testid="studio-archive-notice-close" onClick={() => setNotice(null)}>
++									Cerrar
++								</button>
++							)}
++						</div>
++					)}
++					{loading && <p className="studio-archive-muted" role="status">Cargando archivo…</p>}
++					{loadError && (
++						<div className="studio-archive-error" role="alert" data-testid="studio-archive-load-error">
++							<span>{loadError}</span>
++							<button type="button" onClick={() => void load()}>Reintentar</button>
++						</div>
++					)}
++					{!loading && total === 0 && (
++						<div className="studio-box studio-archive-empty" data-testid="studio-archive-empty">
++							El archivo está vacío.
++						</div>
++					)}
++					{tasks.map((task) => row("task", task.id, task.id, task.title))}
++					{docs.map((document) => row("document", document.id, document.id || "Documento", document.title))}
++					{decisions.map((decision) => row("decision", decision.id, decision.id, decision.title))}
++					{milestones.map((milestone) => row("milestone", milestone.id, "Hito", milestone.title))}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/components/StudioDrafts.tsx b/src/web/components/StudioDrafts.tsx
+new file mode 100644
+index 0000000..4315a42
+--- /dev/null
++++ b/src/web/components/StudioDrafts.tsx
+@@ -0,0 +1,108 @@
++import { useCallback, useEffect, useState } from "react";
++import type { Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++
++/**
++ * Studio drafts page (HDB-330 / R9-16): the project's drafts over
++ * the existing local draft list (`/api/drafts`, restored by
++ * HDB-239's lifecycle), in the prototype's stack of boxes. Editing
++ * a draft opens the task sheet in draft mode (HDB-314/HDB-322),
++ * where it can be saved as a draft or promoted to a task; the
++ * new-draft button opens the same sheet in create mode. No
++ * parallel store: the page only reads the served list and reloads
++ * it on every `drafts-updated` event, like the classic list.
++ */
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function ArrowRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="m12 5 7 7-7 7" />
++		</svg>
++	);
++}
++
++interface StudioDraftsProps {
++	onNewDraft: () => void;
++	onOpenTask: (task: Pick<Task, "id" | "title">) => void;
++}
++
++export default function StudioDrafts({ onNewDraft, onOpenTask }: StudioDraftsProps) {
++	const { apiClient } = useBrowserAccess();
++	const [drafts, setDrafts] = useState<Task[] | null>(null);
++	const [loadError, setLoadError] = useState<string | null>(null);
++
++	const loadDrafts = useCallback(async () => {
++		try {
++			const result = await apiClient.fetchDrafts();
++			setDrafts(result);
++			setLoadError(null);
++		} catch (error) {
++			setLoadError(error instanceof Error && error.message ? error.message : "Failed to load drafts");
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void loadDrafts();
++		const reload = () => void loadDrafts();
++		window.addEventListener("drafts-updated", reload);
++		return () => window.removeEventListener("drafts-updated", reload);
++	}, [loadDrafts]);
++
++	return (
++		<div className="studio-board-root studio-drafts-root" data-testid="studio-drafts">
++			<div className="studio-board-workspace studio-drafts-workspace">
++				<div className="studio-row studio-drafts-head">
++					<h1 className="studio-drafts-title" data-testid="studio-drafts-title">Borradores</h1>
++					<span className="studio-push" />
++					<button type="button" className="studio-main" data-testid="studio-drafts-new" onClick={onNewDraft}>
++						<PlusIcon />
++						Nuevo borrador
++					</button>
++				</div>
++				<div className="studio-drafts-stack">
++					{drafts === null && !loadError && (
++						<p className="studio-drafts-muted" role="status">Cargando borradores…</p>
++					)}
++					{loadError && (
++						<div className="studio-drafts-error" role="alert" data-testid="studio-drafts-load-error">
++							<span>{loadError}</span>
++							<button type="button" onClick={() => void loadDrafts()}>Reintentar</button>
++						</div>
++					)}
++					{drafts !== null && drafts.length === 0 && (
++						<div className="studio-box studio-drafts-empty" data-testid="studio-drafts-empty">
++							No hay elementos pendientes
++						</div>
++					)}
++					{drafts?.map((draft) => (
++						<div className="studio-box studio-drafts-item" data-testid="studio-drafts-item" key={draft.id}>
++							<div className="studio-row studio-wrap studio-drafts-row">
++								<span className="studio-drafts-text" data-testid="studio-drafts-text">{draft.id} · {draft.title}</span>
++								<span className="studio-push" />
++								<button
++									type="button"
++									data-testid="studio-drafts-edit"
++									aria-label={`Editar borrador ${draft.id}: ${draft.title}`}
++									onClick={() => onOpenTask(draft)}
++								>
++									<ArrowRightIcon />
++									Editar borrador
++								</button>
++							</div>
++						</div>
++					))}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 09478b2..1502a05 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -2015,6 +2015,22 @@ export default function TaskDetails({
+ 		}
+ 	};
+ 
++  // Promoting an open draft from its sheet (HDB-330): the served
++  // promote only runs from here in Studio navigation, and the
++  // sheet closes only after the promotion and the refresh land.
++  const handlePromoteDraft = async () => {
++    if (!task || !isOpenDraft || isReadOnly || demoting) return;
++    setError(null);
++    try {
++      await apiClient.promoteDraft(task.id);
++      window.dispatchEvent(new window.Event("drafts-updated"));
++      if (onSaved) await onSaved();
++      onClose();
++    } catch (err) {
++      setError(err instanceof Error ? err.message : String(err));
++    }
++  };
++
+   const handleArchive = () => {
+     if (isReadOnly || demoting || !task || !onArchive) return;
+     setArchiveConfirmOpen(true);
+@@ -2837,8 +2853,8 @@ export default function TaskDetails({
+           onDiscard={handleStudioDiscard}
+           onArchive={!isCreateMode && onArchive && !isReadOnly ? handleArchive : null}
+           archiveLabel={task?.source === "archived" ? "Restaurar" : "Archivar"}
+-          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : !isOpenDraft && !isReadOnly ? handleDemote : null}
+-          draftLabel="Pasar a borrador"
++          onDraftToggle={isCreateMode ? () => void handleStudioSave("Draft") : !isOpenDraft && !isReadOnly ? handleDemote : isOpenDraft && !isReadOnly ? () => void handlePromoteDraft() : null}
++          draftLabel={isOpenDraft && !isCreateMode ? "Promover a tarea" : "Pasar a borrador"}
+           onSave={() => void handleStudioSave()}
+           saveLabel={isCreateMode ? (isDraftMode ? "Guardar borrador" : "Crear tarea") : "Guardar cambios"}
+           saveDisabled={saving || saveBlocked}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 78966ce..25e72e7 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -112,6 +112,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-adr.css";
+ @import "./studio-reviews.css";
+ @import "./studio-executions.css";
++@import "./studio-drafts.css";
++@import "./studio-archive.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-archive.css b/src/web/styles/studio-archive.css
+new file mode 100644
+index 0000000..723da91
+--- /dev/null
++++ b/src/web/styles/studio-archive.css
+@@ -0,0 +1,105 @@
++/* Studio archive page (HDB-330 / R9-16): full-width cleanup
++   button, the confirmation panel that lists exactly what the
++   preview showed, and the prototype stack of archived rows by
++   kind with their Restaurar actions. Base metrics, boxes, badges
++   and buttons come from studio-board.css under
++   .studio-board-root. */
++
++.studio-archive-head {
++	margin-bottom: 20px;
++}
++
++.studio-archive-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-archive-cleanup {
++	width: 100%;
++}
++
++.studio-archive-cleanup-panel {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-archive-cleanup-title {
++	font-size: 17px;
++	font-weight: 700;
++	line-height: 1.45;
++	color: var(--studio-ink);
++}
++
++.studio-archive-cleanup-list {
++	display: grid;
++	gap: 4px;
++	font-size: 14px;
++	line-height: 1.45;
++}
++
++.studio-archive-cleanup-actions {
++	align-items: center;
++}
++
++.studio-archive-row {
++	align-items: center;
++}
++
++.studio-archive-empty {
++	padding: var(--studio-gap);
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-archive-muted {
++	font-size: 13px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-archive-notice-ok {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-green);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-paper);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-archive-notice-error {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-peach);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-archive-notice-error span {
++	flex: 1 1 auto;
++	min-width: 0;
++}
++
++.studio-archive-error {
++	display: grid;
++	gap: 8px;
++	justify-items: start;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++}
+diff --git a/src/web/styles/studio-drafts.css b/src/web/styles/studio-drafts.css
+new file mode 100644
+index 0000000..0e51a4a
+--- /dev/null
++++ b/src/web/styles/studio-drafts.css
+@@ -0,0 +1,45 @@
++/* Studio drafts page (HDB-330 / R9-16): title row with the new
++   draft action and the prototype stack of draft boxes. Base
++   metrics, boxes and buttons come from studio-board.css under
++   .studio-board-root; this file only carries the page rhythm. */
++
++.studio-drafts-head {
++	margin-bottom: 20px;
++}
++
++.studio-drafts-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-drafts-row {
++	align-items: center;
++	font-size: 14px;
++}
++
++.studio-drafts-text {
++	overflow-wrap: anywhere;
++}
++
++.studio-drafts-empty {
++	padding: var(--studio-gap);
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-drafts-muted {
++	font-size: 13px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-drafts-error {
++	display: grid;
++	gap: 8px;
++	justify-items: start;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++}
+-- 
+2.56.1
+
