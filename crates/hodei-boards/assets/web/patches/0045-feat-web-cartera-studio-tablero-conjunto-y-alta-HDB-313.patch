@@ -1,23 +1,23 @@
-From 87df6989c020622ab6458632bab5aa6da4d4fae6 Mon Sep 17 00:00:00 2001
+From 14c9a9524cd03449d3f648005b9328a97fee13ea Mon Sep 17 00:00:00 2001
 From: Hodei <hodei@local>
 Date: Wed, 30 Dec 2026 02:40:35 +0100
 Subject: [PATCH] feat(web): cartera studio y tablero conjunto (HDB-313)
 
 ---
- src/web/components/StudioPortfolio.tsx | 873 +++++++++++++++++++++++++
+ src/web/components/StudioPortfolio.tsx | 880 +++++++++++++++++++++++++
  src/web/components/WorkspacePage.tsx   |  22 +-
  src/web/styles/source.css              |   1 +
  src/web/styles/studio-portfolio.css    | 130 ++++
- 4 files changed, 1024 insertions(+), 2 deletions(-)
+ 4 files changed, 1031 insertions(+), 2 deletions(-)
  create mode 100644 src/web/components/StudioPortfolio.tsx
  create mode 100644 src/web/styles/studio-portfolio.css
 
 diff --git a/src/web/components/StudioPortfolio.tsx b/src/web/components/StudioPortfolio.tsx
 new file mode 100644
-index 00000000..c1c6ab16
+index 00000000..9f1c867e
 --- /dev/null
 +++ b/src/web/components/StudioPortfolio.tsx
-@@ -0,0 +1,873 @@
+@@ -0,0 +1,880 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import type { Task } from "../../types";
 +import { ApiClient } from "../lib/api";
@@ -341,7 +341,7 @@ index 00000000..c1c6ab16
 +					type="button"
 +					className="studio-main"
 +					data-testid="studio-add-project-save"
-+					disabled={saving || path.trim().length === 0}
++					disabled={saving}
 +					onClick={() => void save()}
 +				>
 +					<CheckIcon />
@@ -471,6 +471,9 @@ index 00000000..c1c6ab16
 +
 +	const renderMultiCard = (projectId: string, task: MultiTask) => {
 +		const key = `${projectId}/${task.id}`;
++		const priority = task.priority
++			? task.priority.charAt(0).toUpperCase() + task.priority.slice(1).toLowerCase()
++			: "";
 +		const criteria = task.acceptanceCriteriaItems ?? [];
 +		const checks = criteria.filter((item) => item.checked).length;
 +		const assignee = task.assignee.join(", ");
@@ -492,7 +495,7 @@ index 00000000..c1c6ab16
 +						onChange={() => toggleSelected(key)}
 +					/>
 +					<small data-testid="studio-multi-task-key">{task.id}</small>
-+					<small className="studio-push">{task.priority ?? ""}</small>
++					<small className="studio-push">{priority}</small>
 +				</div>
 +				<TaskLink
 +					task={task}
@@ -506,14 +509,14 @@ index 00000000..c1c6ab16
 +					<span
 +						className="studio-pill"
 +						style={
-+							task.priority === "Alta"
++							priority === "Alta"
 +								? { background: "var(--studio-peach)", color: "var(--studio-warn)" }
-+								: task.priority === "Baja"
++								: priority === "Baja"
 +									? { background: "#d8f3e8", color: "#10634b" }
 +									: undefined
 +						}
 +					>
-+						{task.labels[0] ?? task.priority ?? ""}
++						{task.labels[0] ?? priority}
 +					</span>
 +					{task.isBlocked && <span className="studio-pill studio-pill-warm">Bloqueada</span>}
 +				</div>
@@ -671,10 +674,14 @@ index 00000000..c1c6ab16
 +											<button
 +												type="button"
 +												className="studio-flat"
-+												disabled
-+												title="La entrega entre Git y Boards no tiene operación en el servidor local todavía"
-+												aria-label={`Entrega no disponible todavía para ${project.name}`}
++												title="Ver el estado de entrega de este proyecto"
++												aria-label={`Ver estado de entrega de ${project.name}`}
 +												data-testid="studio-portfolio-delivery"
++												onClick={() =>
++													setNotice(
++														`Entrega · ${project.name}: Git ${project.branch ? "Integrado" : "Sin rama"} · Boards ${project.total - project.done > 0 ? "Pendiente" : "Confirmado"}. El servidor local no publica ni sincroniza: no hay operación de entrega que confirmar.`,
++													)
++												}
 +											>
 +												<RefreshIcon />
 +												Entrega

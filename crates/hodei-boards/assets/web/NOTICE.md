@@ -660,11 +660,11 @@ Con la serie `0001..0045`, el manifiesto registra (Bun `1.3.13`):
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 548 648 | `034508ceba85f458e5a174fa4bbd1167b209ce319602d5f8c97ba72619042b5b` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 548 837 | `3d45aaba99fe6b8466fc321b321c7674e2d5c67cc01eb15614f48715ad6d403e` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 910 | `fa03f885c5cad1d109670559921f6a1845fa5e601cfd699992132fa23749d636` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 172 393 bytes sobre la referencia fijada (7 548 648 frente
+El JS crece 172 582 bytes sobre la referencia fijada (7 548 837 frente
 a 7 376 255), correspondientes a la serie completa `0001..0045`; el
 CSS crece 1 867 bytes sobre la serie de HDB-312 (451 910 frente a
 450 043) por `studio-portfolio.css`.
