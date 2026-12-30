@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 11:21:52 +0100
+Subject: [PATCH] fix(web): href de tarea en referencias de la biblioteca sin
+ prefijo duplicado (HDB-321)
+
+---
+ src/web/components/StudioLibrary.tsx | 54 +++++++++++++++++++++++-----------
+ 1 file changed, 45 insertions(+), 9 deletions(-)
+
+diff --git a/src/web/components/StudioLibrary.tsx b/src/web/components/StudioLibrary.tsx
+index 33e18eb..a6e65bb 100644
+--- a/src/web/components/StudioLibrary.tsx
++++ b/src/web/components/StudioLibrary.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+-import { useLocation, useSearchParams } from "react-router-dom";
++import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+ import type { Task } from "../../types";
+ import { getDocumentSubPathFromRelativePath } from "../../utils/document-path";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+@@ -14,9 +14,9 @@ import {
+ 	type LibraryDocumentView,
+ 	type LibraryProjectData,
+ } from "../lib/workspace";
++import { taskLinkTarget } from "../lib/task-links";
+ import { createRecordUrlPath } from "../utils/urlHelpers";
+ import Modal from "./Modal";
+-import TaskLink from "./TaskLink";
+ 
+ /**
+  * Cross-project library (HDB-321 / R9-12): every project's
+@@ -387,6 +387,49 @@ interface RefRow {
+ 	attachments: LibraryAttachmentView[];
+ }
+ 
++/**
++ * Reference task link (HDB-321 correction): a plain anchor whose
++ * href is the single-prefix board address from taskLinkTarget.
++ * TaskLink routed the href through useHref, which prepends the
++ * per-project router basename to the already prefixed address
++ * (/projects/hod/projects/hod/board/...). A plain click still
++ * navigates to target.to with its state, so the panel opens
++ * exactly as before; modified clicks fall through to the href.
++ */
++function LibraryRefTaskLink({ project, task }: { project: LibraryProjectData; task: Task }) {
++	const location = useLocation();
++	const navigate = useNavigate();
++	const target = taskLinkTarget(
++		task,
++		location,
++		project.id === "single" ? undefined : project.id,
++	);
++	return (
++		<a
++			href={target.href}
++			className="studio-library-hit"
++			data-testid="studio-library-ref-task"
++			onClick={(event) => {
++				if (
++					event.defaultPrevented
++					|| event.button !== 0
++					|| event.metaKey
++					|| event.ctrlKey
++					|| event.shiftKey
++					|| event.altKey
++				) {
++					return;
++				}
++				event.preventDefault();
++				navigate(target.to, { state: target.state, replace: target.replace });
++			}}
++		>
++			<PaperclipIcon />
++			<span>{`${task.id} · ${task.title}`}</span>
++		</a>
++	);
++}
++
+ export default function StudioLibrary() {
+ 	const location = useLocation();
+ 	const [searchParams, setSearchParams] = useSearchParams();
+@@ -612,15 +655,7 @@ export default function StudioLibrary() {
+ 								data-task-id={task.id}
+ 								data-project-id={project.id}
+ 							>
+-								<TaskLink
+-									task={{ id: task.id, title: task.title }}
+-									overviewProject={project.id === "single" ? undefined : project.id}
+-									className="studio-library-hit"
+-									data-testid="studio-library-ref-task"
+-								>
+-									<PaperclipIcon />
+-									<span>{`${task.id} · ${task.title}`}</span>
+-								</TaskLink>
++								<LibraryRefTaskLink project={project} task={task} />
+ 								{attachments.map((attachment) => (
+ 									<div key={attachment.name}>
+ 										{attachment.allowed && attachment.openUrl ? (

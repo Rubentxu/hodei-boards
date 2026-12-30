@@ -1,0 +1,165 @@
+From b57dceb3e550ad7ca554ecaa45608878490bb3c3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 10:45:29 +0100
+Subject: [PATCH] fix(web): alinear biblioteca R9-12 con el prototipo y enlaces
+ completos (HDB-321)
+
+---
+ src/web/components/StudioLibrary.tsx | 21 ++++++++++----------
+ src/web/styles/studio-library.css    | 29 +++++++++++++++++++++++-----
+ 2 files changed, 35 insertions(+), 15 deletions(-)
+
+diff --git a/src/web/components/StudioLibrary.tsx b/src/web/components/StudioLibrary.tsx
+index 839f0c7..9a8037d 100644
+--- a/src/web/components/StudioLibrary.tsx
++++ b/src/web/components/StudioLibrary.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+-import { Link, useLocation, useSearchParams } from "react-router-dom";
++import { useLocation, useSearchParams } from "react-router-dom";
+ import type { Task } from "../../types";
+ import { getDocumentSubPathFromRelativePath } from "../../utils/document-path";
+ import { useBrowserAccess } from "../contexts/BrowserAccessContext";
+@@ -469,7 +469,7 @@ export default function StudioLibrary() {
+ 							className="studio-library-search studio-push"
+ 							data-testid="studio-library-search"
+ 							aria-label="Buscar en la biblioteca"
+-							placeholder="Buscar por título…"
++							title="Buscar en la biblioteca"
+ 							value={searchParams.get("q") ?? ""}
+ 							onChange={(event) => {
+ 								const next = new URLSearchParams(searchParams);
+@@ -481,6 +481,7 @@ export default function StudioLibrary() {
+ 						{canWrite && (
+ 							<button
+ 								type="button"
++								className="studio-library-importbtn"
+ 								data-testid="studio-library-import-open"
+ 								onClick={() => setImportOpen(true)}
+ 							>
+@@ -529,7 +530,7 @@ export default function StudioLibrary() {
+ 										<>
+ 											<div className="studio-row" data-section="docs">
+ 												<strong>Documentos</strong>
+-												<Link
++												<a
+ 													className="studio-library-flatlink studio-push"
+ 													to={`${base}/documentation/new`}
+ 													data-testid="studio-library-doc-new"
+@@ -537,12 +538,12 @@ export default function StudioLibrary() {
+ 												>
+ 													<PlusIcon />
+ 													Nuevo
+-												</Link>
++												</a>
+ 											</div>
+ 											{docs.length > 0 ? (
+ 												docs.map((doc) => (
+ 													<div key={`${doc.id ?? doc.path ?? doc.title}`}>
+-														<Link
++														<a
+ 															className="studio-library-hit"
+ 															to={docHref(project, doc)}
+ 															data-testid="studio-library-doc"
+@@ -551,7 +552,7 @@ export default function StudioLibrary() {
+ 														>
+ 															<BookOpenIcon />
+ 															<span>{doc.title}</span>
+-														</Link>
++														</a>
+ 														<small>
+ 															{docFolder(doc)} · {linkedTaskCount(project, doc.id, doc.path)} tareas
+ 														</small>
+@@ -562,7 +563,7 @@ export default function StudioLibrary() {
+ 											)}
+ 											<div className="studio-row" data-section="decisions">
+ 												<strong>Decisiones</strong>
+-												<Link
++												<a
+ 													className="studio-library-flatlink studio-push"
+ 													to={`${base}/decisions/new`}
+ 													data-testid="studio-library-decision-new"
+@@ -570,12 +571,12 @@ export default function StudioLibrary() {
+ 												>
+ 													<PlusIcon />
+ 													Nuevo
+-												</Link>
++												</a>
+ 											</div>
+ 											{decisions.length > 0 ? (
+ 												decisions.map((decision) => (
+ 													<div key={decision.id}>
+-														<Link
++														<a
+ 															className="studio-library-hit"
+ 															to={decisionHref(project, decision)}
+ 															data-testid="studio-library-decision"
+@@ -584,7 +585,7 @@ export default function StudioLibrary() {
+ 														>
+ 															<ScaleIcon />
+ 															<span>{decision.title}</span>
+-														</Link>
++														</a>
+ 														<small>
+ 															{decisionStatus(decision)} · {linkedTaskCount(project, decision.id)} tareas
+ 														</small>
+diff --git a/src/web/styles/studio-library.css b/src/web/styles/studio-library.css
+index dcacaba..682943b 100644
+--- a/src/web/styles/studio-library.css
++++ b/src/web/styles/studio-library.css
+@@ -18,12 +18,9 @@
+ 	align-content: start;
+ }
+ 
+-.studio-library-countrow {
+-	font-weight: 650;
+-}
+-
+ .studio-library-search {
+ 	width: min(310px, 100%);
++	line-height: 1.45;
+ }
+ 
+ .studio-library-root textarea {
+@@ -112,10 +109,18 @@
+ 	gap: 5px;
+ 	font-weight: 550;
+ 	font-size: 13px;
++	color: var(--studio-ink);
++}
++
++.studio-library-field select,
++.studio-library-field input[type="file"] {
++	font-weight: 400;
++	color: var(--studio-ink);
+ }
+ 
+ .studio-library-note {
+-	margin: 0;
++	margin: 6px 0 12px;
++	color: var(--studio-ink);
+ }
+ 
+ .studio-library-notice {
+@@ -173,4 +178,18 @@
+ 	.studio-library-tri {
+ 		grid-template-columns: 1fr;
+ 	}
++
++	.studio-library-countrow {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr) auto;
++	}
++
++	.studio-library-countrow > span {
++		grid-column: 1 / -1;
++	}
++
++	.studio-library-countrow .studio-library-search {
++		width: auto;
++		min-width: 0;
++	}
+ }
+-- 
+2.56.1
+

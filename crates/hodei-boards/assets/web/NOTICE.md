@@ -994,6 +994,83 @@ Con la serie `0001..0074`, el manifiesto registra (Bun `1.3.13`):
 El JS crece 17 803 bytes y el CSS 154 sobre la serie de HDB-319
 por los parches `0072` a `0074`.
 
+## Biblioteca transversal e importación Markdown Studio (HDB-321 / R9-12)
+
+Los parches `0075` a `0079` entregan la página Biblioteca Studio
+(ruta `library` bajo el marco, que sustituye a la vista declarada
+R9-12: `declaredTask` pasa a `null` en `studio-frame.ts`), que lee
+todos los proyectos del workspace a través de los contratos Rust
+existentes de metadatos —`GET /api/work/library` (documentos,
+decisiones y referencias/adjuntos de las tareas) y
+`GET /api/tasks?crossBranch=true` por proyecto—, agrupa por
+tarjeta de proyecto y tipo (Documentos y Decisiones, con el alta
+«Nuevo» enlazada al editor real del proyecto propietario), busca
+por título y carpeta/estado en la URL (`?q=`, para volver sin
+perder el contexto) y enlaza cada registro a su página real en el
+proyecto dueño; la sección «Archivos y referencias de las tareas»
+abre la tarea propietaria y ofrece los adjuntos en custodia por
+sus rutas confinadas existentes. La importación Markdown escribe
+a través del contrato nuevo y mínimo
+`POST /api/work/library/import` (mismo almacén y serialización de
+documentos, sin almacén paralelo): valida antes de escribir
+(título, contenido no vacío de hasta 256 KiB y tipo del
+vocabulario de documentos) y, ante un título gestionado repetido,
+exige un destino explícito —crear (`destination=create`) o
+reemplazar el existente (`destination=replace` con `replaceId`,
+con la revisión del fichero como cerca del reemplazo)—; sin
+destino responde 409 con la identidad del documento existente y
+no escribe nada. La vista previa del diálogo es el contenido
+exacto que se envía; cancelar tras la vista previa y cualquier
+rechazo (extensión, tamaño o UTF-8 en el cliente; 400/409 del
+contrato) dejan el árbol intacto, como prueba el arnés
+`compat/runner/hdb321_receipt.py`. El parche `0076` alinea la
+página con el prototipo (peso real del resumen, interlineado del
+buscador, color y márgenes del panel, tamaño móvil) y el `0077`
+pasa los enlaces a anclas completas (el router anidado duplicaba
+el prefijo del proyecto) y fija la rejilla móvil del resumen; el
+`0079` pasa el enlace de tarea de «Archivos y referencias» a un
+ancla plana con el `href` de un solo prefijo que calcula
+`taskLinkTarget`, porque `TaskLink` lo enrutaba por `useHref` y el
+basename por proyecto lo duplicaba (`/projects/hod/projects/hod/
+board/…`) aunque el clic abriera el panel correcto.
+Excepciones declaradas de la superficie: el campo de búsqueda no
+existe en la página del prototipo (lo exige el AC1; comparte fila
+con el resumen y el botón Importar sin alterar la altura de la
+fila) y la línea meta omite el segmento «· rN» del prototipo
+porque el contrato Rust no almacena un contador de revisiones
+(el coste queda en los slices de la evidencia). Sin paquetes
+nuevos. Nuevos `data-testid`: `studio-library`,
+`studio-library-summary`, `studio-library-search`,
+`studio-library-import-open`, `studio-library-cards`,
+`studio-library-card`, `studio-library-doc-new`,
+`studio-library-decision-new`, `studio-library-doc`,
+`studio-library-decision`, `studio-library-refs-title`,
+`studio-library-refbox`, `studio-library-ref-task`,
+`studio-library-attachment`, `studio-library-ref-code`,
+`studio-library-import-dialog`, `studio-library-import-project`,
+`studio-library-import-file`, `studio-library-import-title`,
+`studio-library-import-preview`, `studio-library-import-duplicate`,
+`studio-library-import-destination-create`,
+`studio-library-import-destination-replace`,
+`studio-library-import-cancel`, `studio-library-import-confirm`,
+`studio-library-import-error`,
+`studio-library-import-server-error`, `studio-library-imported`,
+`studio-library-error` y `studio-library-retry`.
+
+Con la serie `0001..0079`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 638 904 | `95fd386847aed66b4eba50d999bcf73cdbabbc3830c6fa7408d04411fc9cfdbe` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 464 497 | `fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 14 696 bytes y el CSS 2 958 sobre la serie de HDB-320
+por los parches `0075` a `0079` (el `0078` fija el espaciado de
+letra del título de referencias en el valor medido del prototipo,
+-0,475 px, y el `0079` corrige el `href` de la tarea de referencias).
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

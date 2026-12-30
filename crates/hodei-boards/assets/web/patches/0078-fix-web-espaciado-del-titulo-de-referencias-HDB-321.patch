@@ -1,0 +1,26 @@
+From eac8ab09eb510c61f269a5b1b020ee3060df803e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 11:03:29 +0100
+Subject: [PATCH] fix(web): espaciado de letra del titulo de referencias de la
+ biblioteca (HDB-321)
+
+---
+ src/web/styles/studio-library.css | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-library.css b/src/web/styles/studio-library.css
+index 4aa311f..5021d08 100644
+--- a/src/web/styles/studio-library.css
++++ b/src/web/styles/studio-library.css
+@@ -96,7 +96,7 @@
+ 	margin: 0;
+ 	font-size: 19px;
+ 	font-weight: 700;
+-	letter-spacing: -0.4px;
++	letter-spacing: -0.475px;
+ }
+ 
+ .studio-library-code {
+-- 
+2.56.1
+

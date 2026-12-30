@@ -1,0 +1,1188 @@
+From 518869ef87de878e5b4dc0ddcd6043c9817ee435 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 10:27:25 +0100
+Subject: [PATCH] feat(web): biblioteca Studio con busqueda, enlaces e
+ importacion (HDB-321)
+
+---
+ src/web/App.tsx                           |   3 +-
+ src/web/components/StudioDeclaredView.tsx |   2 +-
+ src/web/components/StudioLibrary.tsx      | 659 ++++++++++++++++++++++
+ src/web/lib/studio-frame.ts               |   2 +-
+ src/web/lib/workspace.ts                  | 253 +++++++++
+ src/web/styles/source.css                 |   1 +
+ src/web/styles/studio-library.css         | 176 ++++++
+ 7 files changed, 1093 insertions(+), 3 deletions(-)
+ create mode 100644 src/web/components/StudioLibrary.tsx
+ create mode 100644 src/web/styles/studio-library.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index b1aead8..c16b10c 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -11,6 +11,7 @@ import DraftsList from './components/DraftsList';
+ import ArchivedPage from './components/ArchivedPage';
+ import MyWorkPage from './components/MyWorkPage';
+ import StudioDeclaredView from './components/StudioDeclaredView';
++import StudioLibrary from './components/StudioLibrary';
+ import Settings from './components/Settings';
+ import StudioSync from './components/StudioSync';
+ import Statistics from './components/Statistics';
+@@ -876,7 +877,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             <Route path="settings" element={<Settings />} />
+             {/* Studio frame declared destinations (HDB-309): real routes that name
+                 the later R9 task owning each screen instead of simulating it. */}
+-            <Route path="library" element={<StudioDeclaredView viewKey="library" title="Biblioteca" taskRef="R9-12" />} />
++            <Route path="library" element={<StudioLibrary />} />
+             <Route path="agents" element={<StudioDeclaredView viewKey="agents" title="Agentes" taskRef="R9-18" />} />
+             <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
+             <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
+diff --git a/src/web/components/StudioDeclaredView.tsx b/src/web/components/StudioDeclaredView.tsx
+index edba4ab..77239da 100644
+--- a/src/web/components/StudioDeclaredView.tsx
++++ b/src/web/components/StudioDeclaredView.tsx
+@@ -12,7 +12,7 @@ export default function StudioDeclaredView({
+ 	title,
+ 	taskRef,
+ }: {
+-	viewKey: Exclude<StudioDestinationKey, 'portfolio' | 'mine' | 'board' | 'plan' | 'feedback' | 'drafts' | 'docs' | 'adr' | 'stats' | 'archive' | 'settings'>;
++	viewKey: Exclude<StudioDestinationKey, 'portfolio' | 'library' | 'mine' | 'board' | 'plan' | 'feedback' | 'drafts' | 'docs' | 'adr' | 'stats' | 'archive' | 'settings'>;
+ 	title: string;
+ 	taskRef: string;
+ }) {
+diff --git a/src/web/components/StudioLibrary.tsx b/src/web/components/StudioLibrary.tsx
+new file mode 100644
+index 0000000..839f0c7
+--- /dev/null
++++ b/src/web/components/StudioLibrary.tsx
+@@ -0,0 +1,659 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { Link, useLocation, useSearchParams } from "react-router-dom";
++import type { Task } from "../../types";
++import { getDocumentSubPathFromRelativePath } from "../../utils/document-path";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	fetchLibraryProjects,
++	importLibraryDocument,
++	LibraryImportError,
++	projectIdFromPath,
++	projectPageBase,
++	type LibraryAttachmentView,
++	type LibraryDecisionView,
++	type LibraryDocumentView,
++	type LibraryProjectData,
++} from "../lib/workspace";
++import { createRecordUrlPath } from "../utils/urlHelpers";
++import Modal from "./Modal";
++import TaskLink from "./TaskLink";
++
++/**
++ * Cross-project library (HDB-321 / R9-12): every project's
++ * documents and decisions grouped by project card and record type,
++ * with a title search over the whole corpus, links to each
++ * record's real page in its owning project, the tasks' files and
++ * references, and a Markdown import with preview. The page only
++ * reads the metadata library reports and writes through the
++ * library import contract of the destination project (which
++ * validates before writing); no parallel store lives here.
++ */
++
++function BookOpenIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 5v16" />
++			<path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
++		</svg>
++	);
++}
++
++function ScaleIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 3v18" />
++			<path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
++			<path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
++			<path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
++			<path d="M7 21h10" />
++		</svg>
++	);
++}
++
++function PaperclipIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
++		</svg>
++	);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function UploadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 3v12" />
++			<path d="m17 8-5-5-5 5" />
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++		</svg>
++	);
++}
++
++const TYPE_LABELS_ES: Record<string, string> = {
++	guide: "Guías",
++	readme: "Readme",
++	specification: "Especificaciones",
++	other: "Otros",
++};
++
++function docFolder(doc: LibraryDocumentView): string {
++	const subPath = getDocumentSubPathFromRelativePath(doc.path);
++	if (subPath) return subPath;
++	return TYPE_LABELS_ES[doc.type ?? ""] ?? doc.type ?? "Otros";
++}
++
++const DECISION_STATUS_ES: Record<string, string> = {
++	accepted: "Aceptada",
++	proposed: "Propuesta",
++	rejected: "Rechazada",
++	superseded: "Sustituida",
++};
++
++function decisionStatus(decision: LibraryDecisionView): string {
++	return DECISION_STATUS_ES[decision.status ?? ""] ?? decision.status ?? "Propuesta";
++}
++
++function linkedTaskCount(project: LibraryProjectData, recordId: string | undefined, recordPath?: string): number {
++	return project.tasks.filter((task) =>
++		(task.documentation ?? []).some(
++			(entry) => entry === recordId || (recordPath !== undefined && entry === recordPath),
++		),
++	).length;
++}
++
++function projectBase(project: LibraryProjectData): string {
++	return project.id === "single" ? "" : projectPageBase(project.id);
++}
++
++function docHref(project: LibraryProjectData, doc: LibraryDocumentView): string {
++	const base = projectBase(project);
++	if (doc.kind === "file" && doc.path) {
++		return `${base}/documentation/file?${new URLSearchParams({ path: doc.path })}`;
++	}
++	return `${base}${createRecordUrlPath("/documentation", { id: doc.id ?? "", title: doc.title })}`;
++}
++
++function decisionHref(project: LibraryProjectData, decision: LibraryDecisionView): string {
++	return `${projectBase(project)}${createRecordUrlPath("/decisions", { id: decision.id, title: decision.title })}`;
++}
++
++function matchesQuery(text: string, query: string): boolean {
++	return !query || text.toLowerCase().includes(query);
++}
++
++const IMPORT_MAX_BYTES = 262_144;
++const IMPORT_EXTENSIONS = [".md", ".txt", ".markdown"];
++
++interface ImportDialogProps {
++	open: boolean;
++	projects: LibraryProjectData[];
++	defaultProjectId: string | undefined;
++	onClose: () => void;
++	onImported: (notice: string) => void;
++	onRefresh: () => void;
++}
++
++function ImportDialog({ open, projects, defaultProjectId, onClose, onImported, onRefresh }: ImportDialogProps) {
++	const [destId, setDestId] = useState<string>("");
++	const [picked, setPicked] = useState<{ name: string; text: string } | null>(null);
++	const [fileError, setFileError] = useState<string | null>(null);
++	const [title, setTitle] = useState("");
++	const [choice, setChoice] = useState<"create" | "replace" | null>(null);
++	const [busy, setBusy] = useState(false);
++	const [serverError, setServerError] = useState<string | null>(null);
++	const fileInputRef = useRef<HTMLInputElement | null>(null);
++
++	useEffect(() => {
++		if (!open) return;
++		const fallback = projects.find((project) => project.id === defaultProjectId) ?? projects[0];
++		setDestId(fallback?.id ?? "");
++		setPicked(null);
++		setFileError(null);
++		setTitle("");
++		setChoice(null);
++		setBusy(false);
++		setServerError(null);
++		if (fileInputRef.current) fileInputRef.current.value = "";
++	}, [open, defaultProjectId, projects]);
++
++	const destProject = useMemo(
++		() => projects.find((project) => project.id === destId) ?? projects[0],
++		[projects, destId],
++	);
++
++	const duplicate = useMemo(() => {
++		const wanted = title.trim().toLowerCase();
++		if (!wanted || !destProject) return undefined;
++		return destProject.documents.find(
++			(doc) =>
++				doc.kind !== "file" &&
++				doc.title.trim().toLowerCase() === wanted,
++		);
++	}, [destProject, title]);
++
++	const onFileChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
++		const file = event.target.files?.[0];
++		setFileError(null);
++		setServerError(null);
++		if (!file) return;
++		const dot = file.name.lastIndexOf(".");
++		const ext = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
++		if (!IMPORT_EXTENSIONS.includes(ext)) {
++			setFileError("El archivo debe ser Markdown o texto (.md, .txt, .markdown).");
++			event.target.value = "";
++			return;
++		}
++		if (file.size > IMPORT_MAX_BYTES) {
++			setFileError("El archivo supera el límite de 256 KiB.");
++			event.target.value = "";
++			return;
++		}
++		if (file.size === 0) {
++			setFileError("El archivo está vacío.");
++			event.target.value = "";
++			return;
++		}
++		let text: string;
++		try {
++			text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
++		} catch {
++			setFileError("El archivo no contiene texto UTF-8 válido.");
++			event.target.value = "";
++			return;
++		}
++		setPicked({ name: file.name, text });
++		setTitle(file.name.replace(/\.[^.]+$/, ""));
++		setChoice(null);
++	}, []);
++
++	const submit = useCallback(async () => {
++		if (!picked || !destProject || busy) return;
++		if (duplicate && !choice) return;
++		if (!title.trim()) return;
++		setBusy(true);
++		setServerError(null);
++		try {
++			const result = await importLibraryDocument(projectBase(destProject), {
++				title: title.trim(),
++				content: picked.text,
++				...(duplicate && choice
++					? {
++							destination: choice,
++							replaceId: choice === "replace" ? duplicate.id : undefined,
++						}
++					: {}),
++			});
++			onImported(
++				`Documento importado: ${result.title} (${result.id}) en ${destProject.name}.`,
++			);
++			onClose();
++		} catch (error) {
++			setServerError(error instanceof Error ? error.message : String(error));
++			if (error instanceof LibraryImportError && error.status === 409) {
++				onRefresh();
++			}
++		} finally {
++			setBusy(false);
++		}
++	}, [picked, destProject, busy, duplicate, choice, title, onImported, onClose, onRefresh]);
++
++	return (
++		<Modal
++			isOpen={open}
++			onClose={onClose}
++			title="Importar documento"
++			placement="side"
++			testId="studio-library-import-dialog"
++			closeLabel="Cerrar"
++			overlayClassName="studio-search-overlay"
++			dialogClassName="studio-search-panel"
++			maxWidthClass="max-w-full"
++		>
++			<div className="studio-library-stack">
++				<label className="studio-library-field">
++					Proyecto
++					<select
++						data-testid="studio-library-import-project"
++						aria-label="Proyecto"
++						value={destProject?.id ?? ""}
++						disabled={picked !== null}
++						onChange={(event) => {
++							setDestId(event.target.value);
++							setChoice(null);
++						}}
++					>
++						{projects.map((project) => (
++							<option key={project.id} value={project.id}>
++								{project.name}
++								{project.prefix ? ` · ${project.prefix}` : ""}
++							</option>
++						))}
++					</select>
++				</label>
++				{picked === null ? (
++					<>
++						<p className="studio-library-note">
++							Elige un archivo Markdown o de texto de hasta 256 KiB. Podrás revisar el
++							contenido antes de guardar.
++						</p>
++						<input
++							ref={fileInputRef}
++							type="file"
++							accept=".md,.txt,.markdown"
++							data-testid="studio-library-import-file"
++							aria-label="Archivo Markdown"
++							onChange={(event) => void onFileChange(event)}
++						/>
++					</>
++				) : (
++					<>
++						<label className="studio-library-field">
++							Título
++							<input
++								type="text"
++								data-testid="studio-library-import-title"
++								aria-label="Título"
++								value={title}
++								onChange={(event) => {
++									setTitle(event.target.value);
++									setChoice(null);
++								}}
++							/>
++						</label>
++						<label className="studio-library-field">
++							Contenido
++							<textarea
++								rows={12}
++								readOnly
++								data-testid="studio-library-import-preview"
++								aria-label="Contenido"
++								value={picked.text}
++							/>
++						</label>
++						{duplicate && (
++							<div className="studio-library-warn" role="alert" data-testid="studio-library-import-duplicate">
++								<p className="studio-library-note">
++									Ya existe un documento con este título en {destProject?.name} (
++									{duplicate.id}). Elige el destino para continuar:
++								</p>
++								<label className="studio-library-radio">
++									<input
++										type="radio"
++										name="studio-library-import-destination"
++										data-testid="studio-library-import-destination-create"
++										checked={choice === "create"}
++										onChange={() => setChoice("create")}
++									/>
++									<span>Crear un documento nuevo</span>
++								</label>
++								<label className="studio-library-radio">
++									<input
++										type="radio"
++										name="studio-library-import-destination"
++										data-testid="studio-library-import-destination-replace"
++										checked={choice === "replace"}
++										onChange={() => setChoice("replace")}
++									/>
++									<span>Reemplazar el existente «{duplicate.title}»</span>
++								</label>
++							</div>
++						)}
++						<div className="studio-library-rowbtns">
++							<button
++								type="button"
++								data-testid="studio-library-import-cancel"
++								onClick={onClose}
++							>
++								Cancelar
++							</button>
++							<button
++								type="button"
++								className="studio-main"
++								data-testid="studio-library-import-confirm"
++								disabled={busy || !title.trim() || Boolean(duplicate && !choice)}
++								onClick={() => void submit()}
++							>
++								{busy ? "Importando…" : "Importar documento"}
++							</button>
++						</div>
++					</>
++				)}
++				{fileError && (
++					<p className="studio-library-alert" role="alert" data-testid="studio-library-import-error">
++						{fileError}
++					</p>
++				)}
++				{serverError && (
++					<p className="studio-library-alert" role="alert" data-testid="studio-library-import-server-error">
++						{serverError}
++					</p>
++				)}
++			</div>
++		</Modal>
++	);
++}
++
++interface RefRow {
++	project: LibraryProjectData;
++	task: Task;
++	attachments: LibraryAttachmentView[];
++}
++
++export default function StudioLibrary() {
++	const location = useLocation();
++	const [searchParams, setSearchParams] = useSearchParams();
++	const { canWrite } = useBrowserAccess();
++	const query = (searchParams.get("q") ?? "").trim().toLowerCase();
++	const ownProjectId = projectIdFromPath(location.pathname);
++	const [projects, setProjects] = useState<LibraryProjectData[] | null>(null);
++	const [loadError, setLoadError] = useState<string | null>(null);
++	const [notice, setNotice] = useState<string | null>(null);
++	const [importOpen, setImportOpen] = useState(false);
++
++	const refresh = useCallback(async () => {
++		try {
++			setProjects(await fetchLibraryProjects(ownProjectId));
++			setLoadError(null);
++		} catch (error) {
++			setLoadError(error instanceof Error ? error.message : String(error));
++		}
++	}, [ownProjectId]);
++
++	useEffect(() => {
++		void refresh();
++	}, [refresh]);
++
++	const totalRecords = useMemo(
++		() =>
++			(projects ?? []).reduce(
++				(sum, project) => sum + project.documents.length + project.decisions.length,
++				0,
++			),
++		[projects],
++	);
++
++	const refRows = useMemo<RefRow[]>(() => {
++		if (!projects) return [];
++		const rows: RefRow[] = [];
++		for (const project of projects) {
++			const byTask = new Map(project.taskReferences.map((entry) => [entry.taskId, entry]));
++			for (const task of project.tasks) {
++				const attachments = byTask.get(task.id)?.attachments ?? [];
++				if ((task.references?.length ?? 0) > 0 || (task.modifiedFiles?.length ?? 0) > 0 || attachments.length > 0) {
++					rows.push({ project, task, attachments });
++				}
++			}
++		}
++		return rows;
++	}, [projects]);
++
++	const onImported = useCallback(
++		(text: string) => {
++			setNotice(text);
++			void refresh();
++		},
++		[refresh],
++	);
++
++	return (
++		<div className="studio-board-root studio-library-root" data-testid="studio-library">
++			<ImportDialog
++				open={importOpen}
++				projects={projects ?? []}
++				defaultProjectId={ownProjectId}
++				onClose={() => setImportOpen(false)}
++				onImported={onImported}
++				onRefresh={() => void refresh()}
++			/>
++			<div className="studio-board-workspace">
++				<div className="studio-row studio-board-header-row">
++					<h1>Biblioteca</h1>
++				</div>
++				<div className="studio-library-stack">
++					<div className="studio-row studio-wrap studio-library-countrow">
++						<span data-testid="studio-library-summary">
++							{projects
++								? `${totalRecords} registros activos en ${projects.length} proyectos`
++								: "Cargando biblioteca…"}
++						</span>
++						<input
++							type="search"
++							className="studio-library-search studio-push"
++							data-testid="studio-library-search"
++							aria-label="Buscar en la biblioteca"
++							placeholder="Buscar por título…"
++							value={searchParams.get("q") ?? ""}
++							onChange={(event) => {
++								const next = new URLSearchParams(searchParams);
++								if (event.target.value) next.set("q", event.target.value);
++								else next.delete("q");
++								setSearchParams(next, { replace: true });
++							}}
++						/>
++						{canWrite && (
++							<button
++								type="button"
++								data-testid="studio-library-import-open"
++								onClick={() => setImportOpen(true)}
++							>
++								<UploadIcon />
++								Importar Markdown
++							</button>
++						)}
++					</div>
++					{notice && (
++						<p className="studio-library-notice" role="status" data-testid="studio-library-imported">
++							{notice}
++						</p>
++					)}
++					{loadError && (
++						<p className="studio-library-alert" role="alert" data-testid="studio-library-error">
++							No se pudo leer la biblioteca: {loadError}{" "}
++							<button type="button" className="studio-library-flatlink" data-testid="studio-library-retry" onClick={() => void refresh()}>
++								Reintentar
++							</button>
++						</p>
++					)}
++					<div className="studio-library-tri" data-testid="studio-library-cards">
++						{(projects ?? []).map((project) => {
++							const docs = project.documents.filter((doc) =>
++								matchesQuery(`${doc.title} ${docFolder(doc)}`, query),
++							);
++							const decisions = project.decisions.filter((decision) =>
++								matchesQuery(`${decision.title} ${decisionStatus(decision)}`, query),
++							);
++							const base = projectBase(project);
++							return (
++								<article
++									key={project.id}
++									className="studio-box studio-library-stack"
++									data-testid="studio-library-card"
++									data-project-id={project.id}
++									aria-label={project.name}
++								>
++									<div className="studio-row">
++										<span className="studio-pill">{project.prefix}</span>
++										<b>{project.name}</b>
++									</div>
++									{project.error ? (
++										<small role="alert">{project.error}</small>
++									) : (
++										<>
++											<div className="studio-row" data-section="docs">
++												<strong>Documentos</strong>
++												<Link
++													className="studio-library-flatlink studio-push"
++													to={`${base}/documentation/new`}
++													data-testid="studio-library-doc-new"
++													data-project-id={project.id}
++												>
++													<PlusIcon />
++													Nuevo
++												</Link>
++											</div>
++											{docs.length > 0 ? (
++												docs.map((doc) => (
++													<div key={`${doc.id ?? doc.path ?? doc.title}`}>
++														<Link
++															className="studio-library-hit"
++															to={docHref(project, doc)}
++															data-testid="studio-library-doc"
++															data-record-id={doc.id ?? ""}
++															data-project-id={project.id}
++														>
++															<BookOpenIcon />
++															<span>{doc.title}</span>
++														</Link>
++														<small>
++															{docFolder(doc)} · {linkedTaskCount(project, doc.id, doc.path)} tareas
++														</small>
++													</div>
++												))
++											) : (
++												<small>Sin registros</small>
++											)}
++											<div className="studio-row" data-section="decisions">
++												<strong>Decisiones</strong>
++												<Link
++													className="studio-library-flatlink studio-push"
++													to={`${base}/decisions/new`}
++													data-testid="studio-library-decision-new"
++													data-project-id={project.id}
++												>
++													<PlusIcon />
++													Nuevo
++												</Link>
++											</div>
++											{decisions.length > 0 ? (
++												decisions.map((decision) => (
++													<div key={decision.id}>
++														<Link
++															className="studio-library-hit"
++															to={decisionHref(project, decision)}
++															data-testid="studio-library-decision"
++															data-record-id={decision.id}
++															data-project-id={project.id}
++														>
++															<ScaleIcon />
++															<span>{decision.title}</span>
++														</Link>
++														<small>
++															{decisionStatus(decision)} · {linkedTaskCount(project, decision.id)} tareas
++														</small>
++													</div>
++												))
++											) : (
++												<small>Sin registros</small>
++											)}
++										</>
++									)}
++								</article>
++							);
++						})}
++					</div>
++					<h2 className="studio-library-section" data-testid="studio-library-refs-title">
++						Archivos y referencias de las tareas
++					</h2>
++					{refRows.length > 0 ? (
++						refRows.map(({ project, task, attachments }) => (
++							<div
++								key={`${project.id}:${task.id}`}
++								className="studio-box studio-library-stack"
++								data-testid="studio-library-refbox"
++								data-task-id={task.id}
++								data-project-id={project.id}
++							>
++								<TaskLink
++									task={{ id: task.id, title: task.title }}
++									overviewProject={project.id === "single" ? undefined : project.id}
++									className="studio-library-hit"
++									data-testid="studio-library-ref-task"
++								>
++									<PaperclipIcon />
++									<span>{`${task.id} · ${task.title}`}</span>
++								</TaskLink>
++								{attachments.map((attachment) => (
++									<div key={attachment.name}>
++										{attachment.allowed && attachment.openUrl ? (
++											<a
++												href={`${projectBase(project)}${attachment.openUrl}`}
++												download={attachment.name}
++												data-testid="studio-library-attachment"
++												data-attachment-name={attachment.name}
++											>
++												{attachment.name}
++											</a>
++										) : (
++											<small>{attachment.name}</small>
++										)}
++									</div>
++								))}
++								{[...(task.references ?? []), ...(task.modifiedFiles ?? [])].map((ref, index) => (
++									<code
++										key={`${ref}-${index}`}
++										className="studio-library-code"
++										data-testid="studio-library-ref-code"
++									>
++										{ref}
++									</code>
++								))}
++							</div>
++						))
++					) : (
++						<div className="studio-box">
++							<small>Sin referencias en las tareas.</small>
++						</div>
++					)}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index 076ab7e..bdd2fd0 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -37,7 +37,7 @@ export interface StudioDestination {
+ 
+ export const STUDIO_TOP_DESTINATIONS: StudioDestination[] = [
+ 	{ key: 'portfolio', label: 'Cartera', projectPath: null, declaredTask: null },
+-	{ key: 'library', label: 'Biblioteca', projectPath: null, declaredTask: 'R9-12' },
++	{ key: 'library', label: 'Biblioteca', projectPath: null, declaredTask: null },
+ 	{ key: 'mine', label: 'Mi trabajo', projectPath: '/my-work', declaredTask: null },
+ ];
+ 
+diff --git a/src/web/lib/workspace.ts b/src/web/lib/workspace.ts
+index 52e321a..da8b644 100644
+--- a/src/web/lib/workspace.ts
++++ b/src/web/lib/workspace.ts
+@@ -126,3 +126,256 @@ export async function updateTaskDependenciesInProject(
+ 		throw new Error(message);
+ 	}
+ }
++
++/** One document row of a project's library report (HDB-321 / R9-12). */
++export interface LibraryDocumentView {
++	kind?: string;
++	id?: string;
++	name?: string;
++	title: string;
++	type?: string;
++	path?: string;
++	createdDate?: string;
++	updatedDate?: string;
++	lastModified?: string;
++	tags?: string[];
++}
++
++/** One decision row of a project's library report (HDB-321 / R9-12). */
++export interface LibraryDecisionView {
++	id: string;
++	title: string;
++	status?: string;
++	date?: string;
++	updatedDate?: string;
++}
++
++/** Classified reference metadata of one task (HDB-257 shape). */
++export interface LibraryReferenceView {
++	value: string;
++	kind: string;
++	allowed: boolean;
++	rejectedReason?: string;
++	exists?: boolean;
++	sizeBytes?: number;
++	openUrl?: string;
++}
++
++/** Custody attachment metadata of one task (HDB-257 shape). */
++export interface LibraryAttachmentView {
++	name: string;
++	kind: string;
++	allowed: boolean;
++	rejectedReason?: string;
++	sizeBytes?: number;
++	openUrl?: string;
++}
++
++/** The task references block of a project's library report. */
++export interface LibraryTaskReferences {
++	taskId: string;
++	title: string;
++	references: LibraryReferenceView[];
++	attachments: LibraryAttachmentView[];
++}
++
++/** Everything the library page draws for one project (HDB-321). */
++export interface LibraryProjectData {
++	id: string;
++	name: string;
++	prefix: string;
++	error?: string;
++	documents: LibraryDocumentView[];
++	decisions: LibraryDecisionView[];
++	taskReferences: LibraryTaskReferences[];
++	tasks: Task[];
++}
++
++async function fetchJson(url: string): Promise<unknown> {
++	const response = await fetch(url, { headers: { Accept: "application/json" } });
++	if (!response.ok) throw new Error(`Unable to load ${url} (${response.status}).`);
++	return response.json();
++}
++
++function asArray<T>(value: unknown): T[] {
++	return Array.isArray(value) ? (value as T[]) : [];
++}
++
++async function fetchOneLibraryProject(
++	id: string,
++	name: string,
++	prefix: string,
++	base: string,
++): Promise<LibraryProjectData> {
++	const [library, tasks] = await Promise.all([
++		fetchJson(`${base}/api/work/library`),
++		fetchJson(`${base}/api/tasks?crossBranch=true`),
++	]);
++	const report = (library ?? {}) as {
++		documents?: LibraryDocumentView[];
++		decisions?: LibraryDecisionView[];
++		taskReferences?: LibraryTaskReferences[];
++	};
++	const taskList = Array.isArray(tasks)
++		? (tasks as Task[])
++		: asArray<Task>((tasks as { tasks?: unknown })?.tasks);
++	return {
++		id,
++		name,
++		prefix,
++		documents: asArray<LibraryDocumentView>(report.documents),
++		decisions: asArray<LibraryDecisionView>(report.decisions),
++		taskReferences: asArray<LibraryTaskReferences>(report.taskReferences),
++		tasks: taskList,
++	};
++}
++
++/**
++ * The library corpus of every project (HDB-321 / R9-12): in
++ * workspace mode each served project's own metadata-only library
++ * report plus its tasks (for document task counts and modified
++ * files), in manifest order; a project that cannot be read keeps
++ * its card with the real error instead of invented records. In
++ * single-project mode the corpus is the served project alone.
++ */
++export async function fetchLibraryProjects(
++	ownProjectId: string | undefined,
++): Promise<LibraryProjectData[]> {
++	let workspace: BrowserWorkspace | undefined;
++	try {
++		workspace = await fetchBrowserWorkspace();
++	} catch {
++		workspace = undefined;
++	}
++	if (workspace?.mode === "workspace") {
++		const corpus: LibraryProjectData[] = [];
++		for (const project of workspace.projects) {
++			const listed = project as WorkspaceProject & { taskPrefix?: string };
++			const name = projectDisplayName(project);
++			const prefix = listed.taskPrefix ?? "";
++			if (project.error) {
++				corpus.push({
++					id: project.id,
++					name,
++					prefix,
++					error: project.error,
++					documents: [],
++					decisions: [],
++					taskReferences: [],
++					tasks: [],
++				});
++				continue;
++			}
++			try {
++				corpus.push(
++					await fetchOneLibraryProject(project.id, name, prefix, projectPageBase(project.id)),
++				);
++			} catch (error) {
++				corpus.push({
++					id: project.id,
++					name,
++					prefix,
++					error: error instanceof Error ? error.message : String(error),
++					documents: [],
++					decisions: [],
++					taskReferences: [],
++					tasks: [],
++				});
++			}
++		}
++		return corpus;
++	}
++	const base = ownProjectId ? projectPageBase(ownProjectId) : "";
++	let name = ownProjectId ?? "Proyecto actual";
++	let prefix = "";
++	try {
++		const config = (await fetchJson(`${base}/api/config`)) as { projectName?: string };
++		if (config.projectName) name = config.projectName;
++	} catch {
++		// The library report below still loads; the card keeps the fallback name.
++	}
++	const single = await fetchOneLibraryProject(ownProjectId ?? "single", name, prefix, base);
++	if (!single.prefix) {
++		const firstId = single.tasks[0]?.id ?? "";
++		const dash = firstId.indexOf("-");
++		if (dash > 0) single.prefix = firstId.slice(0, dash);
++	}
++	return [single];
++}
++
++/** A refused library import, carrying the server's real message. */
++export class LibraryImportError extends Error {
++	readonly status: number;
++	readonly existingId?: string;
++	readonly existingTitle?: string;
++	readonly existingPath?: string;
++
++	constructor(
++		message: string,
++		status: number,
++		existing?: { id?: string; title?: string; path?: string },
++	) {
++		super(message);
++		this.status = status;
++		this.existingId = existing?.id;
++		this.existingTitle = existing?.title;
++		this.existingPath = existing?.path;
++	}
++}
++
++export interface LibraryImportInput {
++	title: string;
++	content: string;
++	destination?: "create" | "replace";
++	replaceId?: string;
++}
++
++export interface LibraryImportResult {
++	id: string;
++	title: string;
++	path?: string;
++	destination: "create" | "replace";
++}
++
++/**
++ * Imports one Markdown body into a project through its library
++ * import contract (HDB-321), which validates before writing and
++ * answers a repeated title with 409 until the caller chooses an
++ * explicit destination. The server's error message is thrown
++ * verbatim so the dialog shows the real refusal.
++ */
++export async function importLibraryDocument(
++	base: string,
++	input: LibraryImportInput,
++): Promise<LibraryImportResult> {
++	const response = await fetch(`${base}/api/work/library/import`, {
++		method: "POST",
++		headers: { "Content-Type": "application/json" },
++		body: JSON.stringify(input),
++	});
++	const data: unknown = await response.json().catch(() => null);
++	if (!response.ok) {
++		const record = (data ?? {}) as {
++			error?: unknown;
++			existingId?: unknown;
++			existingTitle?: unknown;
++			existingPath?: unknown;
++		};
++		const message =
++			typeof record.error === "string" && record.error
++				? record.error
++				: `Unable to import the document (${response.status}).`;
++		throw new LibraryImportError(message, response.status, {
++			id: typeof record.existingId === "string" ? record.existingId : undefined,
++			title: typeof record.existingTitle === "string" ? record.existingTitle : undefined,
++			path: typeof record.existingPath === "string" ? record.existingPath : undefined,
++		});
++	}
++	const record = (data ?? {}) as { id?: unknown; title?: unknown; path?: unknown; destination?: unknown };
++	return {
++		id: typeof record.id === "string" ? record.id : "",
++		title: typeof record.title === "string" ? record.title : input.title,
++		path: typeof record.path === "string" ? record.path : undefined,
++		destination: record.destination === "replace" ? "replace" : "create",
++	};
++}
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 029def0..35fd8c4 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -107,6 +107,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-search.css";
+ @import "./studio-organize.css";
+ @import "./studio-portfolio.css";
++@import "./studio-library.css";
+ @import "./studio-settings.css";
+ @import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+diff --git a/src/web/styles/studio-library.css b/src/web/styles/studio-library.css
+new file mode 100644
+index 0000000..dcacaba
+--- /dev/null
++++ b/src/web/styles/studio-library.css
+@@ -0,0 +1,176 @@
++/* Studio library (HDB-321 / R9-12): the cross-project card grid
++   (prototype `.tri` of `.box.stack` cards), the count/search/import
++   row, the record hit links, the task references block and the
++   import dialog fields. Base metrics, pills, boxes and buttons come
++   from studio-board.css under .studio-board-root; the dialog chrome
++   reuses the side panel of studio-search.css. */
++
++.studio-library-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-library-tri {
++	display: grid;
++	grid-template-columns: repeat(3, minmax(0, 1fr));
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-library-countrow {
++	font-weight: 650;
++}
++
++.studio-library-search {
++	width: min(310px, 100%);
++}
++
++.studio-library-root textarea {
++	font: inherit;
++	font-size: 13px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	color: inherit;
++	background: var(--studio-paper);
++	padding: 8px 11px;
++	max-width: 100%;
++	width: 100%;
++}
++
++.studio-board-root a.studio-library-hit {
++	display: flex;
++	align-items: center;
++	justify-content: flex-start;
++	gap: 8px;
++	width: 100%;
++	text-align: left;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	text-decoration: none;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	color: inherit;
++	background: var(--studio-paper);
++	padding: 12px;
++	max-width: 100%;
++	cursor: pointer;
++}
++
++.studio-board-root a.studio-library-hit:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	border-color: transparent;
++}
++
++.studio-board-root a.studio-library-flatlink,
++.studio-library-root button.studio-library-flatlink {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	font: inherit;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	text-decoration: none;
++	white-space: nowrap;
++	border: 1px solid transparent;
++	border-radius: 8px;
++	color: inherit;
++	background: none;
++	padding: 8px 11px;
++	max-width: 100%;
++	cursor: pointer;
++}
++
++.studio-board-root a.studio-library-flatlink:hover,
++.studio-library-root button.studio-library-flatlink:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	border-color: transparent;
++}
++
++.studio-library-section {
++	margin: 0;
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.4px;
++}
++
++.studio-library-code {
++	display: block;
++	font: 12px/1.6 monospace;
++	white-space: pre-wrap;
++	overflow-wrap: anywhere;
++}
++
++.studio-library-field {
++	display: flex;
++	flex-direction: column;
++	gap: 5px;
++	font-weight: 550;
++	font-size: 13px;
++}
++
++.studio-library-note {
++	margin: 0;
++}
++
++.studio-library-notice {
++	margin: 0;
++	font-size: 13px;
++	color: var(--studio-green);
++}
++
++.studio-library-alert {
++	margin: 0;
++	font-size: 13px;
++	color: var(--studio-warn);
++}
++
++.studio-library-warn {
++	display: grid;
++	gap: 8px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 10px 12px;
++	font-size: 13px;
++}
++
++.studio-library-radio {
++	display: flex;
++	align-items: flex-start;
++	gap: 8px;
++	font-size: 13px;
++	line-height: 1.45;
++}
++
++.studio-library-radio input {
++	accent-color: var(--studio-accent);
++	width: 15px;
++	height: 15px;
++	margin: 2px 0 0;
++	flex-shrink: 0;
++}
++
++.studio-library-rowbtns {
++	display: flex;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++@media (max-width: 1190px) {
++	.studio-library-tri {
++		gap: 10px;
++	}
++}
++
++@media (max-width: 760px) {
++	.studio-library-tri {
++		grid-template-columns: 1fr;
++	}
++}
+-- 
+2.56.1
+

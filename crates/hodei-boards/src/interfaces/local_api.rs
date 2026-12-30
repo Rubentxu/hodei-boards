@@ -2065,6 +2065,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
         .route("/api/work/library", get(get_work_library))
+        .route(
+            "/api/work/library/import",
+            post(post_work_library_import),
+        )
         .route("/api/sync/lanes", get(get_sync_lanes))
         .route(
             "/api/sync/worktree/start",
@@ -7240,6 +7244,226 @@ async fn get_work_library(
             "taskReferences": task_references,
         }),
     )
+}
+
+/// Maximum byte length of one imported Markdown body (HDB-321): the
+/// 256 KiB ceiling the Studio library import announces.
+const LIBRARY_IMPORT_MAX_CONTENT_BYTES: usize = 262_144;
+
+/// Imports one Markdown document through the document store
+/// (HDB-321 / R9-12): the write half of the cross-project library,
+/// over the same store and serialization as document creation, with
+/// no parallel store or format of its own.
+///
+/// Every rule is checked before the store writes anything, so a
+/// refusal — empty or oversize body, invalid type, or a repeated
+/// managed title without an explicit destination — leaves the
+/// project tree untouched. A repeated title (trimmed,
+/// case-insensitive) requires `destination`: `"create"` for a new
+/// document, or `"replace"` with `replaceId` naming the existing
+/// document, whose current file revision fences the update inside
+/// the store. Success answers like document creation, plus the
+/// destination taken. In the gated profile a duplicate the
+/// principal may not write answers the uniform 404 before any
+/// 409 identity is revealed (HDB-321).
+async fn post_work_library_import(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return error_response(StatusCode::BAD_REQUEST, "Invalid request payload"),
+    };
+    let title = match payload.get("title").and_then(Value::as_str) {
+        Some(value) => value.to_string(),
+        None => match payload.get("filename").and_then(Value::as_str) {
+            Some(filename) => filename
+                .trim_end_matches(".md")
+                .trim_end_matches(".MD")
+                .to_string(),
+            None => String::new(),
+        },
+    };
+    if title.trim().is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, "Document title is required");
+    }
+    let content = match payload.get("content") {
+        None | Some(Value::Null) => {
+            return error_response(StatusCode::BAD_REQUEST, "Document content is required")
+        }
+        Some(Value::String(value)) => value.clone(),
+        Some(_) => {
+            return error_response(StatusCode::BAD_REQUEST, "Document content must be a string.")
+        }
+    };
+    if content.len() > LIBRARY_IMPORT_MAX_CONTENT_BYTES {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Document content exceeds the 256 KiB import limit.",
+        );
+    }
+    if content.trim().is_empty() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Document content cannot be empty.",
+        );
+    }
+    let doc_type = match parse_document_type_field(payload.get("type")) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let destination = match payload.get("destination") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if value == "create" || value == "replace" => {
+            Some(value.clone())
+        }
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Import destination must be \"create\" or \"replace\".",
+            )
+        }
+    };
+    let replace_id = match payload.get("replaceId") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Import replaceId must be a string.",
+            )
+        }
+    };
+    if destination.as_deref() == Some("replace") && replace_id.is_none() {
+        return error_response(
+            StatusCode::BAD_REQUEST,
+            "Replacing a document requires replaceId.",
+        );
+    }
+    let project = state.project.read().expect("project lock").clone();
+    let store = DocumentStore::from_project(&project);
+    if !state.hosted_docs_dir_confined(&project, &store) {
+        state.hosted_audit(&context, "library.import", "traversal_denied");
+        return error_response(StatusCode::FORBIDDEN, "Document storage is unavailable");
+    }
+    let documents = match store.list_documents() {
+        Ok(documents) => documents,
+        Err(error) => return error.http_response(),
+    };
+    let wanted = title.trim().to_lowercase();
+    let duplicate = documents.iter().find(|document| {
+        document.kind == DocumentKind::Managed
+            && document.title.trim().to_lowercase() == wanted
+    });
+    let duplicate_conflict = |message: &str, existing: &Document| {
+        json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": message,
+                "existingId": existing.id,
+                "existingTitle": existing.title,
+                "existingPath": existing.path,
+            }),
+        )
+    };
+    // The duplicate identity is only revealed to a principal the
+    // gated profile lets write that record (HDB-321 correction):
+    // without the per-record write gate the answer is the same
+    // uniform 404 as `put_document`, never a 409 oracle of
+    // existence or title. Locally the gate is always open, so the
+    // local contract below is unchanged.
+    let duplicate_write_allowed = |existing: &Document| {
+        !state.hosted_is_gated()
+            || (state.hosted_can_write_document(&context, existing)
+                && hosted_canonical_document_allows(&state, &context, &project, existing, true))
+    };
+    if destination.as_deref() == Some("replace") {
+        let Some(existing) = duplicate else {
+            // Gated replace of a missing title answers the same
+            // uniform 404 as a withheld one, so the status alone
+            // cannot oracle existence either.
+            if state.hosted_is_gated() {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
+            return error_response(
+                StatusCode::CONFLICT,
+                "There is no existing document with this title to replace; nothing was imported.",
+            );
+        };
+        if !duplicate_write_allowed(existing) {
+            return error_response(StatusCode::NOT_FOUND, "Document not found");
+        }
+        if replace_id.as_deref() != Some(existing.id.as_str()) {
+            return duplicate_conflict(
+                "replaceId does not match the existing document with this title; nothing was imported.",
+                existing,
+            );
+        }
+        let expected_revision = std::fs::read(store.file_path(existing))
+            .ok()
+            .map(|bytes| sha256_hex(&bytes));
+        let input = DocumentUpdateInput {
+            id: existing.id.clone(),
+            selector_kind: Some(
+                hodei_boards_backlog::documents::DocumentSelectorKind::Managed,
+            ),
+            title: None,
+            content: Some(content),
+            doc_type,
+            path: None,
+            tags: None,
+            expected_revision,
+        };
+        return match store.update_document(input) {
+            Ok(document) => {
+                state.request_watch();
+                let mut response = Map::new();
+                response.insert("success".to_string(), json!(true));
+                response.insert("destination".to_string(), json!("replace"));
+                if let Value::Object(fields) = managed_document_json(&document) {
+                    for (key, value) in fields {
+                        response.insert(key, value);
+                    }
+                }
+                json_response(StatusCode::OK, Value::Object(response))
+            }
+            Err(error) => error.http_response(),
+        };
+    }
+    if let Some(existing) = duplicate {
+        if destination.is_none() {
+            if !duplicate_write_allowed(existing) {
+                return error_response(StatusCode::NOT_FOUND, "Document not found");
+            }
+            return duplicate_conflict(
+                "A document with this title already exists in this project. Choose an explicit destination to import.",
+                existing,
+            );
+        }
+    }
+    let input = DocumentCreateInput {
+        title,
+        content: Some(content),
+        doc_type,
+        path: None,
+        tags: None,
+    };
+    match store.create_document(input) {
+        Ok(document) => {
+            state.request_watch();
+            let mut response = Map::new();
+            response.insert("success".to_string(), json!(true));
+            response.insert("destination".to_string(), json!("create"));
+            if let Value::Object(fields) = managed_document_json(&document) {
+                for (key, value) in fields {
+                    response.insert(key, value);
+                }
+            }
+            json_response(StatusCode::CREATED, Value::Object(response))
+        }
+        Err(error) => error.http_response(),
+    }
 }
 
 /// Metadata-only references and custody attachments for one task (HDB-257 / S25).
