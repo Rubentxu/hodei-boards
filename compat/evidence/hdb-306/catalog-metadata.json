@@ -1,0 +1,69 @@
+{
+  "artifacts": {
+    "appImage": {
+      "manifest_digest": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "repository": "hodei-boards/image"
+    },
+    "chart": {
+      "manifest_digest": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "repository": "charts/hodei-boards",
+      "version": "0.2.0-rc.1"
+    },
+    "chartTarball": {
+      "file": "charts/hodei-boards-0.2.0-rc.1.tgz",
+      "sha256": "f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+      "size_bytes": 10184
+    },
+    "cli": {
+      "file": "cli/hodei-boards-0.1.0-50a0acb1b410-linux-x86_64.tar.gz",
+      "sha256": "9aed506183128b4bcfbc2cf2e1e8ed6ade4708a3b79c180fc0eac1fe40534ce3",
+      "size_bytes": 17351106
+    },
+    "maintenanceImage": {
+      "manifest_digest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+      "repository": "hodei-boards/maintenance"
+    },
+    "sbom": {
+      "file": "sbom.spdx.json",
+      "sha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238"
+    },
+    "sdk": {
+      "file": "sdk/hodei-boards-sdk-0.1.0.tgz",
+      "sha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+      "size_bytes": 43276
+    }
+  },
+  "catalogListings": {
+    "artifactHub": "NOT_REGISTERED (HDB-306 decision; metadata ready, registration NOT_RUN)",
+    "mcpRegistry": "NOT_REGISTERED (HDB-306 decision; remote announcement also requires namespace control, registration NOT_RUN)"
+  },
+  "product": "hodei-boards",
+  "profiles": [
+    {
+      "id": "local",
+      "installer": "packaging/install.sh",
+      "networkRequirement": "none"
+    },
+    {
+      "id": "private",
+      "installer": "deploy/helm/hodei-boards",
+      "networkRequirement": "cluster-internal"
+    },
+    {
+      "id": "team",
+      "installer": "deploy/helm/hodei-boards",
+      "networkRequirement": "public-tls"
+    }
+  ],
+  "schema": "hodei-boards-catalog/1",
+  "support": {
+    "certifiedTeamProfile": "HDB-305 (KUBE-29): servicio de equipo certificado en evidencia compat/evidence/hdb-305 (no viaja en el kit; el digesto de esta version es el de artifacts abajo)",
+    "document": "texts/deploy/disconnected-kit/README.md",
+    "scope": "politica N-1 en texts/docs/politica-n-1.md; doctor con redaccion de secretos (HDB-302) en el CLI del kit; guias en texts/"
+  },
+  "version": {
+    "app": "0.1.0",
+    "chart": "0.2.0-rc.1",
+    "sourceSha": "50a0acb1b410ba303303b7a8780ca6c5a86664b2"
+  }
+}

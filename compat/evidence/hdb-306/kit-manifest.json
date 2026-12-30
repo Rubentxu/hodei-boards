@@ -1,0 +1,474 @@
+{
+  "created_at": "2026-12-30T00:52:07Z",
+  "files": [
+    {
+      "path": "build-receipt.json",
+      "sha256": "b4e033f8841459ed845ac9c42b96477c4fb85126e303c0cad41d1fde50288473",
+      "size_bytes": 808
+    },
+    {
+      "path": "build_kit.py",
+      "sha256": "296db9ef6e2c06b7777006a142206351e39b770c10f319f1b423f44654d90910",
+      "size_bytes": 25805
+    },
+    {
+      "path": "catalog-metadata.json",
+      "sha256": "997fd866d7dc2c7d758cd3ade77085b78ebc8da65173888ffa48f318964d8b79",
+      "size_bytes": 2513
+    },
+    {
+      "path": "charts/hodei-boards-0.2.0-rc.1.tgz",
+      "sha256": "f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+      "size_bytes": 10184
+    },
+    {
+      "path": "cli/hodei-boards-0.1.0-50a0acb1b410-linux-x86_64.tar.gz",
+      "sha256": "9aed506183128b4bcfbc2cf2e1e8ed6ade4708a3b79c180fc0eac1fe40534ce3",
+      "size_bytes": 17351106
+    },
+    {
+      "path": "deploy/helm/hodei-boards/Chart.yaml",
+      "sha256": "be08df58aa0763e807d9e6de191def1a2b386b738f8f9407b2ad72c38a92229e",
+      "size_bytes": 876
+    },
+    {
+      "path": "deploy/install-manifest.json",
+      "sha256": "6a3c52a4d69fb6d792b7e08a199be0f05d11f49d64662d9f56abfb076e523e38",
+      "size_bytes": 5646
+    },
+    {
+      "path": "descriptors/app-manifest.json",
+      "sha256": "0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "size_bytes": 1776
+    },
+    {
+      "path": "descriptors/chart-manifest.json",
+      "sha256": "7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "size_bytes": 866
+    },
+    {
+      "path": "descriptors/maintenance-manifest.json",
+      "sha256": "65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+      "size_bytes": 1514
+    },
+    {
+      "path": "oci-layout/blobs/sha256/008e83decbfeed101bdbf88da1513743e4fc9b4e4ef0cc7205fa3bd9fb34f6b3",
+      "sha256": "008e83decbfeed101bdbf88da1513743e4fc9b4e4ef0cc7205fa3bd9fb34f6b3",
+      "size_bytes": 5561
+    },
+    {
+      "path": "oci-layout/blobs/sha256/013884f99375ea3c84ba70f6fc17c33fe657f4e5c3a5c1ceebf8b068c5c121c2",
+      "sha256": "013884f99375ea3c84ba70f6fc17c33fe657f4e5c3a5c1ceebf8b068c5c121c2",
+      "size_bytes": 12545014
+    },
+    {
+      "path": "oci-layout/blobs/sha256/0819c113605051bc69b1c2e9d36e9f6ee5e20cc5cde18a6b330abc9bc572e7e1",
+      "sha256": "0819c113605051bc69b1c2e9d36e9f6ee5e20cc5cde18a6b330abc9bc572e7e1",
+      "size_bytes": 904
+    },
+    {
+      "path": "oci-layout/blobs/sha256/0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "sha256": "0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+      "size_bytes": 1776
+    },
+    {
+      "path": "oci-layout/blobs/sha256/470de025efab9e181cf1f3ae0df774d27d9a180a010506943bd494fdcecfd81d",
+      "sha256": "470de025efab9e181cf1f3ae0df774d27d9a180a010506943bd494fdcecfd81d",
+      "size_bytes": 5457618
+    },
+    {
+      "path": "oci-layout/blobs/sha256/5ec1a4fa28a8a539195ceae5733e40ed6625ce98ef6f41ba68f500c19ee8802d",
+      "sha256": "5ec1a4fa28a8a539195ceae5733e40ed6625ce98ef6f41ba68f500c19ee8802d",
+      "size_bytes": 31970197
+    },
+    {
+      "path": "oci-layout/blobs/sha256/65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+      "sha256": "65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+      "size_bytes": 1514
+    },
+    {
+      "path": "oci-layout/blobs/sha256/6fd2aaa77306a02f10957413d47dd70853690bd67f8e2922465706771e1f411c",
+      "sha256": "6fd2aaa77306a02f10957413d47dd70853690bd67f8e2922465706771e1f411c",
+      "size_bytes": 15183295
+    },
+    {
+      "path": "oci-layout/blobs/sha256/723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9",
+      "sha256": "723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9",
+      "size_bytes": 5664
+    },
+    {
+      "path": "oci-layout/blobs/sha256/7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "sha256": "7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+      "size_bytes": 866
+    },
+    {
+      "path": "oci-layout/blobs/sha256/8283f4f9d26fcc1887d13f6c1292ddaaa02d9bea5bf63fc2ca5774ecf6fd080f",
+      "sha256": "8283f4f9d26fcc1887d13f6c1292ddaaa02d9bea5bf63fc2ca5774ecf6fd080f",
+      "size_bytes": 15184406
+    },
+    {
+      "path": "oci-layout/blobs/sha256/990e5db4920638b44a7ebc715f4e908a6411728cd07d754798d2d675a58204b5",
+      "sha256": "990e5db4920638b44a7ebc715f4e908a6411728cd07d754798d2d675a58204b5",
+      "size_bytes": 434
+    },
+    {
+      "path": "oci-layout/blobs/sha256/9babb70deb84871924e683de14bf6ac9785def6883c8850542d6e51c938e0361",
+      "sha256": "9babb70deb84871924e683de14bf6ac9785def6883c8850542d6e51c938e0361",
+      "size_bytes": 2234
+    },
+    {
+      "path": "oci-layout/blobs/sha256/b1b6bfb4a64904d9955b6572a4022abe229ca3933cf3e1e529382e2b9176c481",
+      "sha256": "b1b6bfb4a64904d9955b6572a4022abe229ca3933cf3e1e529382e2b9176c481",
+      "size_bytes": 1285392
+    },
+    {
+      "path": "oci-layout/blobs/sha256/b43455f61ad68fc7e8fc13bdc032d29da5e2e2850938281e7c0b70d8b9c43330",
+      "sha256": "b43455f61ad68fc7e8fc13bdc032d29da5e2e2850938281e7c0b70d8b9c43330",
+      "size_bytes": 264
+    },
+    {
+      "path": "oci-layout/blobs/sha256/b83fe4b9e2290441663a08c2fd0058e42315a3b2fb2132110f0601877160b5d1",
+      "sha256": "b83fe4b9e2290441663a08c2fd0058e42315a3b2fb2132110f0601877160b5d1",
+      "size_bytes": 31858227
+    },
+    {
+      "path": "oci-layout/blobs/sha256/bcbb51155cbabf4d8dad46be1551b986f490be907b02d1c6a58763bacb45a4e6",
+      "sha256": "bcbb51155cbabf4d8dad46be1551b986f490be907b02d1c6a58763bacb45a4e6",
+      "size_bytes": 18132
+    },
+    {
+      "path": "oci-layout/blobs/sha256/d3c73465753004a17154bfe8d7c70286f42c4f20485f38e90dd9eba3bf4a60c0",
+      "sha256": "d3c73465753004a17154bfe8d7c70286f42c4f20485f38e90dd9eba3bf4a60c0",
+      "size_bytes": 1150
+    },
+    {
+      "path": "oci-layout/blobs/sha256/f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+      "sha256": "f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+      "size_bytes": 10184
+    },
+    {
+      "path": "oci-layout/index.json",
+      "sha256": "85acadf28da3c1988cc0e3915ec6e5f08c9ef1692071c57e992d20c1e425e187",
+      "size_bytes": 771
+    },
+    {
+      "path": "oci-layout/oci-layout",
+      "sha256": "18f0797eab35a4597c1e9624aa4f15fd91f6254e5538c1e0d193b2a95dd4acc6",
+      "size_bytes": 30
+    },
+    {
+      "path": "provenance/appDescriptor.json",
+      "sha256": "9237cd86cc9169d56eb0ccbe656e1d1194f0e05f6227424f13ef00f009f091af",
+      "size_bytes": 6804
+    },
+    {
+      "path": "provenance/appDescriptor.json.artifact.bundle.json",
+      "sha256": "729fdaf83508d9ee94123fc179aa74190839a78415bcf5abed51e099ca57105e",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/appDescriptor.json.bundle.json",
+      "sha256": "43cc0ca2c5c8559231eb82a84a856f0f5d5d0cda0ce44d58211033eba42b1713",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/chartDescriptor.json",
+      "sha256": "9fd813ff95f36d6343d8ade407966628199381ae7aae0cd65cbf47ddd7ee13f5",
+      "size_bytes": 6805
+    },
+    {
+      "path": "provenance/chartDescriptor.json.artifact.bundle.json",
+      "sha256": "0fa64774f2004d156cb4ff70392c3ca555965b7e6e4b8b953af4129f364bb054",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/chartDescriptor.json.bundle.json",
+      "sha256": "46635710357c981575e85c62a37ede54d7a82d2a04fd430f4e299364a3d6612d",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/chartTarball.json",
+      "sha256": "de6cfa52b8242d7febf39e0a09b914966c851830080ac1670750161010196bd9",
+      "size_bytes": 6802
+    },
+    {
+      "path": "provenance/chartTarball.json.artifact.bundle.json",
+      "sha256": "0ae32a500548a18ce023acbb9e1975014625f09bebbd3db19b69047e88231eb0",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/chartTarball.json.bundle.json",
+      "sha256": "a8eb753e521f68f5408ac7c0879eb380223029f44ac46cc142ecbabe7929270c",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/cli.json",
+      "sha256": "001aead21703cea3e31794cf702cbe8724ff266fba7079892bb493c9b7a30d1a",
+      "size_bytes": 6845
+    },
+    {
+      "path": "provenance/cli.json.artifact.bundle.json",
+      "sha256": "b53ccc63cc0d096551bf1d3bc06cbf8efbd6e13f0350e52e520b71c071ee5441",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/cli.json.bundle.json",
+      "sha256": "909266c3edb8e21327683d483de894ba8761282bf471d31f5d8d2f8f7a28d6cc",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/maintenanceDescriptor.json",
+      "sha256": "52d329481a4b866a5bf63528c0e662c6291c47deb9e80a149b13d8f6130f3934",
+      "size_bytes": 6812
+    },
+    {
+      "path": "provenance/maintenanceDescriptor.json.artifact.bundle.json",
+      "sha256": "e644bb6ffc72824c9568f1249d38a3e67d8ee396065ca479cfaadf2726c78cf2",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/maintenanceDescriptor.json.bundle.json",
+      "sha256": "0b5e8bb095f7c7bdb541e0a2a27a5719d042019137bc2f76ed9df461ad9fac8e",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/sdk.json",
+      "sha256": "6ad982cdda3282271ecb5ce9396a1ea2e60670944e28347848de4c0f09b8cac8",
+      "size_bytes": 6805
+    },
+    {
+      "path": "provenance/sdk.json.artifact.bundle.json",
+      "sha256": "35ef6125f85a776773ee8a5ebae38092b8b0e5d5e3d2f3063c94fb667a3ec19a",
+      "size_bytes": 383
+    },
+    {
+      "path": "provenance/sdk.json.bundle.json",
+      "sha256": "4e335d043391af01ee291bd25b2f3e7491d74c8f847cb1a324ae904638e65c86",
+      "size_bytes": 383
+    },
+    {
+      "path": "sbom/appDescriptor.json",
+      "sha256": "ec54f59dea612ee1a9fc4a5681de51cc19121c45d2d8d6b6d04c26a686a2b71f",
+      "size_bytes": 169032
+    },
+    {
+      "path": "sbom/chartDescriptor.json",
+      "sha256": "39bb0ad796b23e1fd1682f5cb5f45b1e066b62b7bff5645836a109318b357b9c",
+      "size_bytes": 169034
+    },
+    {
+      "path": "sbom/chartTarball.json",
+      "sha256": "9b198f62852a696d31d63eafcbe011e38e165ab59505c40708b5cf77b8f2173e",
+      "size_bytes": 169042
+    },
+    {
+      "path": "sbom/cli.json",
+      "sha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238",
+      "size_bytes": 169066
+    },
+    {
+      "path": "sbom/maintenanceDescriptor.json",
+      "sha256": "2924003cac2a9a63a3458cac439d045744011130c2530ace17876564493d60f4",
+      "size_bytes": 169040
+    },
+    {
+      "path": "sbom/sdk.json",
+      "sha256": "dc133de2485ca1cb50e46d7ceffc695baeb25467004ffc09a995c91aa2158ea0",
+      "size_bytes": 169041
+    },
+    {
+      "path": "sbom.spdx.json",
+      "sha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238",
+      "size_bytes": 169066
+    },
+    {
+      "path": "sdk/hodei-boards-sdk-0.1.0.tgz",
+      "sha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+      "size_bytes": 43276
+    },
+    {
+      "path": "texts/LICENSE",
+      "sha256": "d385def9f12f8cfdea076f918698dbd0c42a872879ca64d0b08c2987036c9aa6",
+      "size_bytes": 1065
+    },
+    {
+      "path": "texts/README.md",
+      "sha256": "72cabfcda170bd47e2308fa9072a303a71a5444267df91a0cc58f292e3e3ef2c",
+      "size_bytes": 112014
+    },
+    {
+      "path": "texts/deploy/backup-job/README.md",
+      "sha256": "e9666b956774aca1c6c09aba8376a01e74de4b99d83001317bc2a53aa0180f5c",
+      "size_bytes": 5693
+    },
+    {
+      "path": "texts/deploy/disconnected-kit/README.md",
+      "sha256": "4ff640b9bb3db46df56ac4c796c910242df4032312810cc0fa73376d953758a0",
+      "size_bytes": 8840
+    },
+    {
+      "path": "texts/deploy/install-manifest.md",
+      "sha256": "0c64c9c88c6f9f7a644174e32ad7abda0d952e971d908f9e35e1744ff2abd33d",
+      "size_bytes": 10054
+    },
+    {
+      "path": "texts/deploy/oci/OS-LICENSES.md",
+      "sha256": "5af31260936e7e53aa6af6c5d2a22b3caf8bb7df5ff74bed21cbb8e195d13a6d",
+      "size_bytes": 3380
+    },
+    {
+      "path": "texts/deploy/oci/README.md",
+      "sha256": "cd9dddc136c90b8fb013a770fb139ca2e0923240e75eb8baa60cac36f8bb5f04",
+      "size_bytes": 23508
+    },
+    {
+      "path": "texts/deploy/promotion/README.md",
+      "sha256": "0455bc0f2e08e824189fb2811cfdf0f2a0c93c09b165bd56513c7070a1c59ff8",
+      "size_bytes": 27679
+    },
+    {
+      "path": "texts/docs/ejemplo-cinco-minutos.md",
+      "sha256": "88beb19d524133d5bc84772380ab4fe539b182f4d711cf46b4b0ff67a93301a5",
+      "size_bytes": 6140
+    },
+    {
+      "path": "texts/docs/perfiles.md",
+      "sha256": "2c40c0064eb9ad5dce6f2a9f41196690372b7fb47ceae02b4f32ba5fcb46d36b",
+      "size_bytes": 11166
+    },
+    {
+      "path": "texts/docs/politica-n-1.md",
+      "sha256": "b2dd044af28d2dc65dcb1eb447c1b87ddef9ac2abbf3d00ad628f8188e023784",
+      "size_bytes": 6148
+    },
+    {
+      "path": "texts/packaging/README.md",
+      "sha256": "da2d786affc2e5391e198ee84a4dc15b67fb70799941f98d1f0ab185fd2449f3",
+      "size_bytes": 9184
+    },
+    {
+      "path": "trust-root.json",
+      "sha256": "d3fddfe70b8e2f1137161f4197a8b120fa63b9489638e40d79936e473a0422c6",
+      "size_bytes": 413
+    },
+    {
+      "path": "trust-root.pub",
+      "sha256": "ac7855cf8f71b9ee572f757f8e25cddbc7a43f664f91c0d55df4bc0203471c8d",
+      "size_bytes": 178
+    },
+    {
+      "path": "verify_kit.py",
+      "sha256": "b9300769bac65730dbf5e66a32f749750564f49d735622147d274a8b559328d6",
+      "size_bytes": 19498
+    }
+  ],
+  "pieces": {
+    "chartVersion": "0.2.0-rc.1",
+    "oci": {
+      "app": {
+        "layout_tag": "app-0aaf47df79a7",
+        "manifest_digest": "sha256:0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "repository": "hodei-boards/image"
+      },
+      "chart": {
+        "layout_tag": "chart-7ae9fee147db",
+        "manifest_digest": "sha256:7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "repository": "charts/hodei-boards"
+      },
+      "maintenance": {
+        "layout_tag": "maintenance-65372a275caf",
+        "manifest_digest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+        "repository": "hodei-boards/maintenance"
+      }
+    },
+    "signed": {
+      "appDescriptor": {
+        "file": "descriptors/app-manifest.json",
+        "kind": "oci-image-descriptor",
+        "provenance": "provenance/appDescriptor.json",
+        "sbom_file": "sbom/appDescriptor.json",
+        "sbom_sha256": "ec54f59dea612ee1a9fc4a5681de51cc19121c45d2d8d6b6d04c26a686a2b71f",
+        "sha256": "0aaf47df79a7b88691358b70ff9a7ce258815252137a72c23e6a7f7099040de4",
+        "size_bytes": 1776
+      },
+      "chartDescriptor": {
+        "file": "descriptors/chart-manifest.json",
+        "kind": "oci-image-descriptor",
+        "provenance": "provenance/chartDescriptor.json",
+        "sbom_file": "sbom/chartDescriptor.json",
+        "sbom_sha256": "39bb0ad796b23e1fd1682f5cb5f45b1e066b62b7bff5645836a109318b357b9c",
+        "sha256": "7ae9fee147dbb7b6796bf050f0c8794563ee58fa5bb688ef57a0dfd2b93de699",
+        "size_bytes": 866
+      },
+      "chartTarball": {
+        "file": "charts/hodei-boards-0.2.0-rc.1.tgz",
+        "kind": "generic",
+        "provenance": "provenance/chartTarball.json",
+        "sbom_file": "sbom/chartTarball.json",
+        "sbom_sha256": "9b198f62852a696d31d63eafcbe011e38e165ab59505c40708b5cf77b8f2173e",
+        "sha256": "f7c97c50220e5719cabb102ba37377be11ee6cda4856a60a14bab325a4fa5293",
+        "size_bytes": 10184
+      },
+      "cli": {
+        "file": "cli/hodei-boards-0.1.0-50a0acb1b410-linux-x86_64.tar.gz",
+        "kind": "release-package-tarball",
+        "provenance": "provenance/cli.json",
+        "sbom_file": "sbom/cli.json",
+        "sbom_sha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238",
+        "sha256": "9aed506183128b4bcfbc2cf2e1e8ed6ade4708a3b79c180fc0eac1fe40534ce3",
+        "size_bytes": 17351106
+      },
+      "maintenanceDescriptor": {
+        "file": "descriptors/maintenance-manifest.json",
+        "kind": "oci-image-descriptor",
+        "provenance": "provenance/maintenanceDescriptor.json",
+        "sbom_file": "sbom/maintenanceDescriptor.json",
+        "sbom_sha256": "2924003cac2a9a63a3458cac439d045744011130c2530ace17876564493d60f4",
+        "sha256": "65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+        "size_bytes": 1514
+      },
+      "sdk": {
+        "file": "sdk/hodei-boards-sdk-0.1.0.tgz",
+        "kind": "npm-tarball",
+        "provenance": "provenance/sdk.json",
+        "sbom_file": "sbom/sdk.json",
+        "sbom_sha256": "dc133de2485ca1cb50e46d7ceffc695baeb25467004ffc09a995c91aa2158ea0",
+        "sha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+        "size_bytes": 43276
+      }
+    },
+    "texts": {
+      "count": 12,
+      "files": [
+        "texts/LICENSE",
+        "texts/README.md",
+        "texts/deploy/oci/README.md",
+        "texts/deploy/oci/OS-LICENSES.md",
+        "texts/deploy/promotion/README.md",
+        "texts/deploy/disconnected-kit/README.md",
+        "texts/deploy/install-manifest.md",
+        "texts/deploy/backup-job/README.md",
+        "texts/docs/perfiles.md",
+        "texts/docs/politica-n-1.md",
+        "texts/docs/ejemplo-cinco-minutos.md",
+        "texts/packaging/README.md"
+      ]
+    }
+  },
+  "product": "hodei-boards",
+  "sbom": {
+    "file": "sbom.spdx.json",
+    "sha256": "dd8356d52e8f70d3e824ab2fbbd1b109d5ed98349a0e39e166dbbb33e9bbc238",
+    "tool": "scripts/sign_artifacts.py (HDB-291 lane: cargo metadata SBOM; syft absent on the evidence host)"
+  },
+  "schema": "hodei-boards-disconnected-kit/1",
+  "source_sha": "50a0acb1b410ba303303b7a8780ca6c5a86664b2",
+  "task": "HDB-306",
+  "trustRoot": {
+    "basis": "ephemeral exercise cosign key pair generated by build_kit.py; private key destroyed after signing this kit; production trust root (KMS/keyless OIDC or operator key) NOT_RUN (HDB-306)",
+    "ephemeralKeyDestroyed": true,
+    "issuer": "hodei-boards disconnected kit signer (HDB-306)",
+    "public_key_sha256": "ac7855cf8f71b9ee572f757f8e25cddbc7a43f664f91c0d55df4bc0203471c8d"
+  },
+  "version": "0.1.0"
+}
