@@ -944,10 +944,13 @@ existentes, actividad cronológica y recuperación del archivo ausente
 del servidor—. Todo reutiliza los contratos Rust de evidencia ya
 existentes (`GET`/`POST /api/tasks/{id}/evidence`,
 `POST /api/tasks/{id}/evidence/accept` y la exportación portable,
-para la que HDB-320 añade la lectura simétrica
-`GET /api/tasks/{id}/evidence/export` sobre el mismo
-`task_evidence::export` que escribe la CLI, con el mismo
-confinamiento que la lectura); no se crea un segundo sistema de
+para la que HDB-320 añade
+`GET /api/tasks/{id}/evidence/export`: misma carga visible y mismo
+confinamiento hosted que la lectura (`claim_route_load`,
+`hosted_dir_confined`/`file_confined_to_root`, auditoría y 404
+uniforme); la rama hosted construye el documento con `store.load`
++ `build_export`, lo mismo que `task_evidence::export` de la CLI);
+no se crea un segundo sistema de
 evidencias. La lectura de la pestaña exige frescura
 (`requireFreshness=true`): una aceptación de una revisión anterior
 de la tarea se presenta como obsoleta y no cuenta como aceptada.
@@ -975,9 +978,9 @@ readiness. Sin paquetes nuevos. Nuevos `data-testid`:
 `studio-expediente-add`, `studio-expediente-ref-*`,
 `studio-expediente-ref-open-*`, `studio-expediente-att-*`,
 `studio-expediente-att-open-*` y `studio-expediente-activity-*`.
-La vista clásica conserva su sección Coordination intacta; en modo
-creación la pestaña muestra la guarda «Guarda la tarea para generar
-su expediente.».
+Los parches `0072`–`0074` no eliminan ninguna línea de
+Coordination en el diff; en modo creación la pestaña muestra la
+guarda «Guarda la tarea para generar su expediente.».
 
 Con la serie `0001..0074`, el manifiesto registra (Bun `1.3.13`):
 

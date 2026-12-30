@@ -5,7 +5,7 @@ Veredictos separados, como en HDB-314/317/318/319:
 | Veredicto | Valor | Qué exige |
 | --- | --- | --- |
 | Integridad del arnés | **PASS** | 138/138 referencias verificadas por SHA-256 contra `Visual.csv` (0 alteradas, 0 ausentes); semilla CLI sin discrepancias en ambas corridas (16 tareas); determinismo run1/run2 en los 3 casos (Δpct ≤ 0,017 en todos); recorridos y negativos de API ejecutados sin errores de página; aislamiento (memoria de la persona intacta, `git status` fuera de evidencia sin cambios, workdir temporal retirado). |
-| Producto (numérico R9-11) | **PASS** | Las 3 regiones entregadas dentro de tolerancia en dos corridas: bordes ≤ 4 px CSS (≤ 6 en móvil; máximo medido 0,0 sobre los rects de `edge_deltas`), colores planos ±5 RGB (máximo medido 0) y ≤ 1 % de píxeles con diferencia máxima RGB > 32 (máximo medido 0,773 %). |
+| Producto (numérico R9-11) | **PASS** | Las 3 regiones entregadas dentro de tolerancia en dos corridas: bordes ≤ 4 px CSS (≤ 6 en móvil; máximo medido 0,0 sobre los rects de `edge_deltas`), colores planos ±5 RGB (máximo medido 0) y ≤ 1 % de píxeles con diferencia máxima RGB > 32 (máximo medido 0,756 %). |
 
 El `receipt.json` (con su `receipt_sha256` recomputable) lleva además
 los landmarks del prototipo renderizado localmente, el manifiesto de
@@ -24,11 +24,14 @@ exportación de evidencia es de HDB-320 (abajo, «Superficie»).
 
 | Estado | Tamaño | % >32 | Píxeles | Región (px) | Bordes máx | Planos máx |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| expediente | 1440×900 | 0,289 % | 2 548 | 882 000 | 0,0 px | 0 |
-| expediente | 1280×720 | 0,361 % | 2 548 | 705 600 | 0,0 px | 0 |
-| expediente | 390×844 | 0,773 % | 2 546 | 329 160 | 0,0 px | 0 |
+| expediente | 1440×900 | 0,282 % | 2 491 | 882 000 | 0,0 px | 0 |
+| expediente | 1280×720 | 0,353 % | 2 491 | 705 600 | 0,0 px | 0 |
+| expediente | 390×844 | 0,756 % | 2 489 | 329 160 | 0,0 px | 0 |
 
-La columna «Bordes máx» cubre solo los rects presentes en
+Las cifras de la tabla son las de run2, la corrida persistida en las
+PNG de este directorio y en el recibo commiteado (run1: 0,289 %,
+0,361 % y 0,773 %; Δpct ≤ 0,017 en los 3 casos). La columna «Bordes
+máx» cubre solo los rects presentes en
 `edge_deltas` (`EXPEDIENTE_EDGE_KEYS`): los rects `meta_pill` y
 `version` no forman parte de ese conjunto, así que el 0,0 no afirma
 nada sobre la píldora de revisión del candidato ni sobre el ancho de
@@ -48,14 +51,16 @@ viewport capturado.
 
 Cada píxel sobre el umbral se atribuye al primer rect del prototipo
 que lo contiene, en orden de grupos; grupos + resto reconcilian
-exacto con el total de la región en los 3 casos (resto medido = 370
-px en los tres tamaños, no atribuido a ningún rect del prototipo:
-franjas entre rects, como el ensanchamiento de la píldora y de la
-fila de versión más allá de sus rects). Lo medido, idéntico en
-run1 y run2 salvo el slice `version` (89/60 px en la corrida
-anterior por la huella de la semilla):
+exacto con el total de la región en los 3 casos (resto medido = 336
+px en los tres tamaños en run2, no atribuido a ningún rect del
+prototipo: franjas entre rects, como el ensanchamiento de la píldora
+y de la fila de versión más allá de sus rects). Lo medido en run2
+(la corrida persistida) es lo siguiente; en run1 los slices fueron
+`meta` 1 432, `version` 89 y resto 370 px (totales 2 548/2 548/2 546
+px), así que la deriva run1→run2 es `meta` −14, `version` −9 y
+resto −34 px, con Δpct ≤ 0,017 en los 3 casos:
 
-- `meta` 1 432 px en los tres tamaños: la píldora «Revisión
+- `meta` 1 418 px en los tres tamaños: la píldora «Revisión
   <sha256[:8]>» frente al «Revisión 1» del prototipo, con la franja
   de ensanchamiento y el texto «Esc conserva…» desplazado dentro de
   la fila `meta` (misma causa raíz heredada que en HDB-314/317/319;
@@ -64,7 +69,7 @@ anterior por la huella de la semilla):
   impedimento, reserva y gestión; la única línea de texto restante
   es «Pendiente · Ilargia» frente a «Por hacer · Ilargia»
   (vocabulario de estado del producto; excepción 3).
-- `version` 89 px: los glifos de «Versión guardada · r1» frente a la
+- `version` 80 px: los glifos de «Versión guardada · r1» frente a la
   huella real dentro del rect del prototipo (misma excepción 2).
 - `gestionar` 68 px constantes: el render del icono sparkles dentro
   del botón ya coincidente a 0,0 px de borde.
@@ -92,7 +97,7 @@ completo de cada uno va en `journeys` del recibo.
 | `vincular_aceptar_exportar` | PASS | Adjunto en custodia creado en la copia (`prueba-expediente.txt`) → Expediente muestra «Evidencias · 0» y el slot reservado ya no existe → Gestionar → el selector de archivo ofrece solo el adjunto autorizado → criterio 1 + método + nota + archivo → aviso con el id `ev-ca291854…`; CLI: soporte `available`, `taskRevision` = revisión vigente (`5eddea80…`), productora Ilargia, artefacto = el localizador en custodia; el fichero de tarea no cambia de SHA y el diff del árbol es solo el adjunto de preparación → Aceptar criterio 1 → id `ev-5b5d5c26…`; CLI: aceptación con la misma revisión y aceptante Ilargia; la fila de evidencia lee «Aceptada» → Exportar JSON descarga `HOD-101-expediente.json` y sus `records` son idénticos a los del `task evidence export` de la CLI (2 registros). |
 | `negativo_revision_obsoleta` | PASS | Tras aceptar, la CLI edita la descripción (la revisión avanza `5eddea80…` → `59672d36…` → `71bc4e58…`): la fila pasa a «Revisar vigencia», la línea de aceptación dice «Revisión anterior: no cuenta como aceptada» y el botón de aceptar reaparece. Además, un soporte realmente ejecutado por CLI (`--run true`) deriva `verified` en fresco y `stale-revision` tras el segundo avance, medido por CLI con `--require-freshness` (id `ev-a416e9eb…`). |
 | `negativo_archivo_ausente` | PASS | Soporte sobre el criterio 2 con artefacto en custodia → CLI `available` → el fichero se borra de la copia → al reabrir, la hoja muestra «Archivo no encontrado: backlog/attachments/HOD-101/prueba-ausente.txt» con «Volver a comprobar» y sin ninguna ruta absoluta del servidor ni del directorio temporal en el texto de la hoja (asertado); CLI: `not-available` → se restaura el fichero y «Volver a comprobar» lo devuelve a `available` sin reescribir nada. |
-| `fallback_clasico` | PASS | Sin preferencia Studio no aparece ni la raíz Studio ni la hoja. |
+| `fallback_clasico` | PASS | Sin preferencia Studio no aparece ni la raíz Studio ni la hoja (solo ausencia de Studio; sin aserción positiva de Coordination, véase «Superficie»). |
 
 ### Negativos directos de API (tras los recorridos)
 
@@ -130,8 +135,11 @@ impedimento «Espera a ND-101».
   gestión de evidencia por criterio, aceptación, archivos y
   referencias, actividad y descarga), con carga diferida al abrir la
   pestaña y la misma fila de pestañas y guardado que HDB-314/317/319.
-  La vista clásica conserva su sección Coordination intacta y en
-  modo creación la pestaña muestra su guarda sin tarea.
+  Los parches `0072`–`0074` no eliminan ninguna línea de
+  Coordination en el diff (sin aserción de render positivo en la
+  vista clásica: `fallback_clasico` solo prueba la ausencia de
+  Studio) y en modo creación la pestaña muestra su guarda sin
+  tarea.
 - Cliente: lectura de evidencia con frescura exigida, aceptación,
   referencias/adjuntos clasificados, plano observado del dossier
   (reserva y ejecuciones) y descarga de la exportación en
@@ -141,12 +149,18 @@ impedimento «Espera a ND-101».
   `capability_traversal` aserta el conteo y los SHA, y su salida está
   persistida en `capability-traversal.txt`).
 - Servidor: `GET /api/tasks/{id}/evidence/export` en
-  `crates/hodei-boards/src/interfaces/local_api.rs`, lectura
-  simétrica de la exportación portable sobre el contrato compartido
-  `task_evidence::export` (CLI) con la misma visibilidad y el mismo
-  confinamiento de lectura que `GET .../evidence`; en el perfil
-  hosted construye el documento desde los registros ya confinados.
-  Sin cambios en el núcleo de evidencia ni en CLI/MCP.
+  `crates/hodei-boards/src/interfaces/local_api.rs`. Equivalencia
+  funcional verificada con `GET .../evidence`: misma carga visible
+  (`claim_route_load`; en perfil hosted, `hosted_visible_tasks` y
+  404 uniforme «Task {id} not found»), mismo confinamiento hosted
+  (`hosted_dir_confined` sobre `.evidence` y
+  `file_confined_to_root` sobre el fichero de registro, con
+  auditoría `task.evidence.export`/`traversal_denied` y 404
+  uniforme «Task not found»). La rama hosted construye el
+  documento con `store.load` + `build_export`, lo mismo que
+  `task_evidence::export` (CLI); la rama local llama directamente
+  a `task_evidence::export`. Sin cambios en el núcleo de evidencia
+  ni en CLI/MCP.
 
 ## Excepciones propuestas (revisión independiente)
 
@@ -160,8 +174,9 @@ impedimento «Espera a ND-101».
 2. **Huella de revisión frente a contador.** El producto no almacena
    un contador de revisiones: la píldora `meta` y la fila «Versión
    guardada» muestran la huella real del fichero (`sha256[:8]`)
-   frente al «Revisión 1»/«r1» del prototipo. Coste medido:
-   `meta` 1 432 px y `version` 89 px por tamaño; los rects
+   frente al «Revisión 1»/«r1» del prototipo. Coste medido en
+   run2 (la persistida): `meta` 1 418 px y `version` 80 px por
+   tamaño; los rects
    `meta_pill` y `version` no forman parte de `edge_deltas`.
 3. **Vocabulario de estado y completado de semilla.** La semilla usa
    «Pendiente» frente al «Por hacer» del prototipo (slice `caja`,
