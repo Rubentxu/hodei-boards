@@ -7,7 +7,7 @@ Extends the R9-07 harness (``hdb314_receipt.py``), which extends R9-04
 builder and isolation discipline, plus the delivered topbar/panel
 region comparison (scope breadcrumb, search button, history, theme and
 settings; Ctrl+K side panel with grouped suggestions), the homonym
-search journey with CLI/MCP readback, the late-response and
+search journey with CLI readback (MCP asserted only for the ND homonym title), the late-response and
 undo/redo negatives, and theme/settings/suggestion travel.
 
 Exit-code contract (no false successes), mirroring HDB-314:
@@ -650,7 +650,7 @@ def _option_count(page: Any, href_fragment: str) -> int:
 
 def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path,
                  nd_project_dir: Path, homonyms: dict[str, Any]) -> dict[str, Any]:
-	"""Real AC1/AC2/AC3 journeys with CLI and MCP readback.
+	"""Real AC1/AC2/AC3 journeys with CLI readback; MCP asserted only where recorded.
 
 	``project_dir``/``nd_project_dir`` are the run1 HOD/ND seed copies
 	(the homonymous pair was created there by CLI before the journeys).
@@ -745,6 +745,9 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 		page.wait_for_timeout(600)
 		url_after_escape = page.url
 		active_after = _active_identity(page)
+		# The sheet opened by cross-project navigation has no usable opener, so closing it must
+		# return focus to the page's <main> (patch 0040), never strand it on <body>.
+		assert active_after.get("tag") == "MAIN", f"focus after sheet Escape is not on main: {active_after}"
 		cli_hod = cli_task_view(binary, project_dir, hod_id)
 		cli_nd = cli_task_view(binary, nd_project_dir, nd_id)
 		assert cli_hod.get("title") == HOMONYM_TITLE and cli_nd.get("title") == HOMONYM_TITLE
@@ -848,6 +851,9 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 		}
 		assert detail["undo_disabled"] and detail["redo_disabled"], detail
 		assert "sin revisión" in (detail["undo_title"] or ""), detail
+		# The reason must travel in the accessible name, not only in the title (patch 0041).
+		assert "sin revisión" in (detail["undo_aria"] or ""), detail
+		assert "sin revisión" in (detail["redo_aria"] or ""), detail
 		page.evaluate("""() => {
 		  for (const id of ['studio-history-undo', 'studio-history-redo']) {
 		    document.querySelector(`[data-testid="${id}"]`)?.dispatchEvent(new MouseEvent('click', {bubbles: true}));
@@ -993,15 +999,17 @@ def default_binary() -> Path | None:
 
 def _repo_status_excluding_evidence() -> str:
 	raw = git_text(["status", "--porcelain"])
-	lines = [line for line in raw.splitlines() if "compat/evidence/hdb-310" not in line]
+	# Per-line strip: the first porcelain line loses its leading XY space to
+	# git_text's trimming on some runs, which once produced a false breach.
+	lines = [line.strip() for line in raw.splitlines() if "compat/evidence/hdb-310" not in line]
 	return "\n".join(lines)
 
 
 EXCEPTIONS = [
 	"Region entregada: «board» es la banda de la cabecera y «buscar» es el panel lateral. La superficie del tablero bajo el panel (R9-04), el rail (R9-02) y la hoja de ficha (R9-07) no se comparan; en «buscar» la cabecera atenuada bajo el fondo se compara como estado «board».",
 	"Pildora de ambito: el prototipo muestra «Demo local» (su almacen en el navegador); el candidato sirve datos locales reales desde Rust y la pildora dice «Modo local». No hay equivalencia honesta de la etiqueta demo; su coste mide el slice miga.",
-	"Deshacer/rehacer deshabilitados: Rust no ofrece una pila global de deshacer (solo revisiones por tarea con expectedRevision y compensaciones por cambio propuesto), asi que la cabecera no tiene una revision valida global que deshacer ni efecto que confirmar. Los botones estan presentes con su nombre accesible y nunca simulan el efecto; el recorrido lo prueba tras escrituras reales (homonimas creadas por CLI).",
-	"En «buscar» con texto, las sugerencias de destino son enlaces del panel fuera del listbox de resultados (el listbox conserva las opciones reales con flechas); el estado vacio, que es el de las referencias Visual.csv, muestra las 17 secciones del prototipo en su orden como hits.",
+	"Deshacer/rehacer deshabilitados: Rust no ofrece una pila global de deshacer (solo revisiones por tarea con expectedRevision y compensaciones por cambio propuesto), asi que la cabecera no tiene una revision valida global que deshacer ni efecto que confirmar. Los botones estan presentes, con el motivo en su nombre accesible y el title, y nunca simulan el efecto; el recorrido lo prueba tras escrituras reales (homonimas creadas por CLI). La aceptacion de esta excepcion AC3 la registra el supervisor en el backlog al cerrar, no se da por AC3 funcional.",
+	"En «buscar» con texto, las sugerencias de destino son enlaces del panel fuera del listbox de resultados (el listbox conserva las opciones reales con flechas); el estado vacio, que es el de las referencias Visual.csv, muestra las 18 secciones del prototipo en su orden como hits.",
 	"Tema duplicado en el marco: el toggle compacto de la fila de marca del rail (HDB-309) y el de la cabecera comparten el mismo ThemeContext; ambos reflejan y cambian el mismo tema.",
 	"Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos).",
 ]
@@ -1035,7 +1043,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
 			"flats": f"median RGB patches within +/-{FLAT_TOLERANCE} per channel at landmark-derived points",
-			"journeys": "real mouse/keyboard travel in Playwright against the Rust-served binary; homonym pair created by CLI; every readback by CLI (task view --json) and MCP (task_view over stdio); late ND search response delayed 1.5s by route interception",
+			"journeys": "real mouse/keyboard travel in Playwright against the Rust-served binary; homonym pair created by CLI; writes re-read by CLI (task view --json); MCP (task_view over stdio) asserted only to contain the ND homonym title; late ND search response delayed 1.5s by route interception",
 		},
 	}
 	user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")

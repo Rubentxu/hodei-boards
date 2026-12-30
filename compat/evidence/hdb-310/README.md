@@ -11,23 +11,26 @@ en el recibo (`element_slices`, resto 0 en los seis casos).
 `SHA256SUMS`, semilla/CLI sin discrepancias, dos corridas idénticas,
 ocho recorridos ejecutados y negativos detectados).
 
-## Qué se entrega (parches `0038` y `0039` sobre `src/web`)
+## Qué se entrega (parches `0038`–`0041` sobre `src/web`)
 
 | Parche | Cambio |
 | --- | --- |
 | `0038` | `StudioTopBar.tsx` + `studio-topbar.css`: cabecera transversal del marco Studio (píldora «Modo local», miga de ámbito —proyecto o «Todos los proyectos»—, botón «Buscar · Ctrl K», separador, deshacer/rehacer deshabilitados sin revisión global, tema con la luna Lucide del prototipo y ajustes), cableada en `BrowserFrame` (en móvil lleva el botón «Menú» y sustituye a la cabecera externa), hoja de ficha a todo viewport en Studio (`TaskPageLayer`), miga de propietario oculta en Studio (`PageHeader`) y paddings del tablero a 23/14 px (`studio-board.css`) |
 | `0039` | Panel lateral de búsqueda: colocación `side`, etiqueta de cierre y clases de overlay/caja en `Modal`; rama Studio en `SearchDialog` (mismo motor: debounce, cancelación de respuestas tardías y agrupación por proyecto/tipo; sin la respuesta anterior mientras la nueva busca; sugerencias de destinos en el orden de secciones del prototipo); evento de apertura y lista de secciones en `SideNavigation`; `studio-search.css` |
+| `0040` | Corrección goldfish: al cerrar la hoja sin opener usable (apertura por enlace profundo o resultado de otro proyecto, donde el opener registrado es `body`) el foco vuelve al `main` de la página en vez de perderse en `body` (`TaskPageLayer`) |
+| `0041` | Corrección goldfish: el motivo «sin revisión global disponible» entra en el nombre accesible de deshacer/rehacer, no solo en el `title` (`StudioTopBar`) |
 
 Sin duplicar el motor: la búsqueda, sus grupos, el listbox con flechas
 y los enlaces profundos a cada registro son los clásicos; Rust conserva
 la autoridad de datos y permisos. La presentación clásica (sin
 preferencia Studio) queda intacta: sin cabecera y con el diálogo
-centrado. No se añaden paquetes al grafo JS. Manifiesto: 39 parches,
+centrado. No se añaden paquetes al grafo JS. Manifiesto: 41 parches,
 `all_match: true`; procedencia y huellas en
 `crates/hodei-boards/assets/web/NOTICE.md` («Cabecera y búsqueda Studio
 (HDB-310 / R9-03)»); el conteo de
-`crates/hodei-boards/tests/capability_traversal.rs` se actualiza a 39
-(s24 verde en la corrida focal: 9/9).
+`crates/hodei-boards/tests/capability_traversal.rs` se actualiza a 41
+(s24 verde en la corrida focal persistida en
+`capability-traversal.txt` de esta evidencia: 9/9).
 
 ## Método y regiones entregadas
 
@@ -36,8 +39,9 @@ semilla R9 reconstruida por CLI en un directorio temporal, servidor del
 binario candidato en modo workspace (3 proyectos, HOD primero),
 capturas Playwright/Chromium a 1440×900, 1280×720 y 390×844 con reloj
 fijo `2026-12-29T12:00:00Z` y locale `en-US`, y recorridos reales con
-relectura CLI (`task view --json`) y MCP (`task_view` por stdio) tras
-cada escritura.
+relectura por CLI (`task view --json`) tras las escrituras; MCP
+(`task_view` por stdio) solo aserta que el texto de la homónima ND
+contiene el título (no hay relectura MCP universal).
 
 - «board»: la banda de la cabecera cortada del rect del prototipo
   medido localmente (escritorio `x=[234,W)`, `y=[0,60)`; móvil
@@ -87,14 +91,14 @@ los 23 restantes quedan bajo el *fold* del panel en ambos lados y no
 entran en la captura; el inventario los registra como `hits` ausente
 en el conteo DOM, sin controles interactivos afectados.
 
-## Recorridos (reales, con relectura CLI y MCP)
+## Recorridos (reales, con relectura CLI; MCP solo en la homónima ND)
 
 | Recorrido | Resultado | Evidencia medida |
 | --- | --- | --- |
-| Dos homónimas, elegir por proyecto y volver con Escape | PASS | Par creado por CLI (HOD-116 y ND-103, mismo título); Ctrl+K enfoca el campo; el panel agrupa «Hodei Boards Tasks» y «NextDraw Tasks» con cada homónima y su enlace real; al elegir la ND la URL pasa a `/projects/nd/board/ND-103/tarea-homonima-r9-03`, la hoja muestra el título y Escape vuelve a `/projects/nd/board`; CLI y MCP releen ambos títulos |
+| Dos homónimas, elegir por proyecto y volver con Escape | PASS | Par creado por CLI (HOD-116 y ND-103, mismo título); Ctrl+K enfoca el campo; el panel agrupa «Hodei Boards Tasks» y «NextDraw Tasks» con cada homónima y su enlace real; al elegir la ND la URL pasa a `/projects/nd/board/ND-103/tarea-homonima-r9-03`, la hoja muestra el título y Escape vuelve a `/projects/nd/board` y el foco al `main` (parche `0040`, asertado); la CLI relee ambos títulos y MCP solo aserta que `task_view` ND contiene el título |
 | Escape desde el panel devuelve el foco | PASS | Abrir con el botón de la cabecera enfoca el campo; Escape cierra, la URL no cambia y el foco vuelve a `studio-search-open`; el panel vacío ofrece las 18 secciones del prototipo en orden |
 | Respuesta tardía de otro proyecto (negativo) | PASS | Con las respuestas de ND retrasadas 1,5 s por interceptación real de ruta: la primera respuesta llega a los 1,73 s con la fila ND; al reescribir, las filas ND desaparecen mientras busca («Buscando…», 0 opciones ND) y la respuesta vacía tardía no las restaura; la búsqueda final por «expediente» solo muestra el grupo HOD esperado |
-| Deshacer/rehacer solo con revisión válida | PASS | Ambos botones deshabilitados con su nombre accesible («sin revisión global disponible») incluso tras escrituras reales; clics sintéticos no cambian nada: HOD-101 conserva su título por CLI antes/después |
+| Deshacer/rehacer deshabilitados sin revisión global (excepción AC3, ver abajo) | PASS (detección) | Ambos botones deshabilitados con el motivo también en su nombre accesible («sin revisión global disponible», parche `0041`) incluso tras escrituras reales; clics sintéticos no cambian nada: HOD-101 conserva su título por CLI antes/después. No se da por AC3 funcional: la aceptación de la excepción la registra el supervisor en el backlog al cerrar |
 | Tema desde la cabecera | PASS | El conmutador alterna la clase `dark` del documento y vuelve al estado inicial |
 | Ajustes desde la cabecera | PASS | El engranaje abre `/projects/nd/settings` («Settings») y el rail devuelve al tablero |
 | Sugerencia de destino real | PASS | La sugerencia «Biblioteca» abre su vista declarada (`/projects/nd/library`, nombra R9-12) y cierra el panel |
@@ -131,10 +135,11 @@ evidencia temporal) PASS.
    global de deshacer (solo revisiones por tarea con
    `expectedRevision` y compensaciones por cambio propuesto), así que
    no hay revisión válida global que deshacer ni efecto que confirmar.
-   Los botones están presentes con su nombre accesible y nunca
-   simulan el efecto. Mapeo a AC5: son controles presentes pero
-   inertes por ausencia de la operación en la autoridad Rust; la
-   revisión independiente debe aceptar o rechazar esta acotación.
+   Los botones están presentes con el motivo en su nombre accesible
+   y nunca simulan el efecto. Mapeo a AC5: son controles presentes
+   pero inertes por ausencia de la operación en la autoridad Rust; la
+   aceptación de esta excepción AC3 la registra el supervisor en el
+   backlog al cerrar, no se da por AC3 funcional en esta evidencia.
    Su coste medido es el slice historial (30 px de glifos al 42 %).
 4. **Sugerencias con texto**: en «buscar» con texto no vacío, las
    sugerencias de destino son enlaces del panel fuera del listbox de

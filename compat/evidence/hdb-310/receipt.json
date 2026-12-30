@@ -7,7 +7,7 @@
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-    "journeys": "real mouse/keyboard travel in Playwright against the Rust-served binary; homonym pair created by CLI; every readback by CLI (task view --json) and MCP (task_view over stdio); late ND search response delayed 1.5s by route interception"
+    "journeys": "real mouse/keyboard travel in Playwright against the Rust-served binary; homonym pair created by CLI; writes re-read by CLI (task view --json); MCP (task_view over stdio) asserted only to contain the ND homonym title; late ND search response delayed 1.5s by route interception"
   },
   "kit": {
     "unique_references": 138,
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "bcfd47b068ccea12c2c1a3ab61bf49755b6c6e53647aa9196bbfb60c0f626aa3",
-    "size_bytes": 37363544,
-    "version_line": "hodei-boards 0.1.0 (revision 17ff28e6ac08-dirty, profile release)",
+    "sha256": "7e3a5dfadae0cee3ebfae0986e7ee7c7839e6d51aabd3c919822688e9d350488",
+    "size_bytes": 37355736,
+    "version_line": "hodei-boards 0.1.0 (revision e53cfd884878-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "e5e1dbecd880d6780e743b8ce57c260d74b296e5ee0e13c66862f62d26e9d1e2",
-      "chunk-sv6qq5ky.js": "81084812126c66ea60db79c5c157c863fbd7f407e80e9f57285d41a9e11fc575",
+      "NOTICE.md": "3fea7df4ee87c3315edd3e3097d127a14c784fd710758c091722f2ab7f8472f3",
+      "chunk-sv6qq5ky.js": "f665aa53e47454ed04eb46a82b25a149d12797718db3561d1a347cbf6923863a",
       "chunk-t03whq8k.css": "04842eee84fdd085fa0ef54b40b7524288d8343497cb58fb87f2ef8e20ce8b17",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "82ed02820fb8054f138f6760225aacea5991e281cbee57c8ce81f422bdaad0bb",
+      "manifest.json": "88199c2a5119eb3dea2344d6fa0fc5f9ab50b0254404b096fcde9af7054cea9f",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -1411,7 +1411,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/board-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/board-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/board-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.205,
         "pixels_over": 148,
@@ -1856,7 +1856,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/buscar-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/buscar-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/buscar-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.0,
         "pixels_over": 1,
@@ -3156,7 +3156,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/board-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/board-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/board-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.236,
         "pixels_over": 148,
@@ -3601,7 +3601,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/buscar-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/buscar-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/buscar-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.0,
         "pixels_over": 1,
@@ -4881,7 +4881,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/board-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/board-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/board-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.383,
         "pixels_over": 148,
@@ -5308,7 +5308,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/buscar-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run1/buscar-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run1/buscar-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.01,
         "pixels_over": 34,
@@ -6600,7 +6600,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/board-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/board-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/board-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.205,
         "pixels_over": 148,
@@ -7045,7 +7045,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/buscar-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/buscar-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/buscar-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.0,
         "pixels_over": 1,
@@ -8345,7 +8345,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/board-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/board-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/board-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.236,
         "pixels_over": 148,
@@ -8790,7 +8790,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/buscar-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/buscar-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/buscar-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.0,
         "pixels_over": 1,
@@ -10070,7 +10070,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/board-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/board-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/board-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.383,
         "pixels_over": 148,
@@ -10497,7 +10497,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/buscar-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/runs/run2/buscar-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/runs/run2/buscar-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.01,
         "pixels_over": 34,
@@ -14641,14 +14641,14 @@
           "/projects/nd/board/ND-103/tarea-homonima-r9-03",
           "ND-103Tarea homonima R9-03"
         ],
-        "url_opened": "http://127.0.0.1:44431/projects/nd/board/ND-103/tarea-homonima-r9-03",
+        "url_opened": "http://127.0.0.1:51581/projects/nd/board/ND-103/tarea-homonima-r9-03",
         "sheet_title": "Tarea homonima R9-03",
-        "url_after_escape": "http://127.0.0.1:44431/projects/nd/board",
+        "url_after_escape": "http://127.0.0.1:51581/projects/nd/board",
         "active_after_escape": {
-          "tag": "BODY",
+          "tag": "MAIN",
           "testid": null,
-          "className": "",
-          "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli"
+          "className": "relative flex min-h-0 min-w-0 flex-1 flex-col focus-ring",
+          "text": "NextDraw3 tareasNueva tareaTableroListaFlujoMultiproyectoListas para empezarFilt"
         },
         "cli_titles": [
           "Tarea homonima R9-03",
@@ -14692,7 +14692,7 @@
           "className": "studio-topbar-search",
           "text": "Buscar · Ctrl K"
         },
-        "url": "http://127.0.0.1:44431/projects/nd/board"
+        "url": "http://127.0.0.1:51581/projects/nd/board"
       }
     },
     "respuesta_tardia_no_sustituye": {
@@ -14735,8 +14735,8 @@
         "redo_disabled": true,
         "undo_title": "Deshacer: sin revisión global disponible",
         "redo_title": "Rehacer: sin revisión global disponible",
-        "undo_aria": "Deshacer",
-        "redo_aria": "Rehacer",
+        "undo_aria": "Deshacer (sin revisión global disponible)",
+        "redo_aria": "Rehacer (sin revisión global disponible)",
         "hod101_title_before": "Validar el destino de cada propuesta",
         "hod101_title_after": "Validar el destino de cada propuesta"
       }
@@ -14752,15 +14752,15 @@
     "ajustes_desde_cabecera": {
       "result": "PASS",
       "detail": {
-        "url_settings": "http://127.0.0.1:44431/projects/nd/settings",
+        "url_settings": "http://127.0.0.1:51581/projects/nd/settings",
         "settings_heading": "Settings",
-        "url_back": "http://127.0.0.1:44431/projects/nd/board"
+        "url_back": "http://127.0.0.1:51581/projects/nd/board"
       }
     },
     "sugerencia_biblioteca_declared": {
       "result": "PASS",
       "detail": {
-        "url_library": "http://127.0.0.1:44431/projects/nd/library",
+        "url_library": "http://127.0.0.1:51581/projects/nd/library",
         "declared_r9_12_visible": true
       }
     },
@@ -14778,13 +14778,13 @@
   "homonyms": {
     "HOD": {
       "cli_exit": 0,
-      "cli_output": "Created task HOD-116\nFile: /tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/run1-seed/project-hod/backlog/tasks/hod-116 - Tarea-homonima-R9-03.md",
+      "cli_output": "Created task HOD-116\nFile: /tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/run1-seed/project-hod/backlog/tasks/hod-116 - Tarea-homonima-R9-03.md",
       "task_id": "HOD-116",
       "cli_title": "Tarea homonima R9-03"
     },
     "ND": {
       "cli_exit": 0,
-      "cli_output": "Created task ND-103\nFile: /tmp/muse-811dc235fc1b/hdb310-3d1ao0yp/run1-seed/project-nd/backlog/tasks/nd-103 - Tarea-homonima-R9-03.md",
+      "cli_output": "Created task ND-103\nFile: /tmp/muse-811dc235fc1b/hdb310-hkdhxbgu/run1-seed/project-nd/backlog/tasks/nd-103 - Tarea-homonima-R9-03.md",
       "task_id": "ND-103",
       "cli_title": "Tarea homonima R9-03"
     }
@@ -14825,8 +14825,8 @@
   "exceptions": [
     "Region entregada: «board» es la banda de la cabecera y «buscar» es el panel lateral. La superficie del tablero bajo el panel (R9-04), el rail (R9-02) y la hoja de ficha (R9-07) no se comparan; en «buscar» la cabecera atenuada bajo el fondo se compara como estado «board».",
     "Pildora de ambito: el prototipo muestra «Demo local» (su almacen en el navegador); el candidato sirve datos locales reales desde Rust y la pildora dice «Modo local». No hay equivalencia honesta de la etiqueta demo; su coste mide el slice miga.",
-    "Deshacer/rehacer deshabilitados: Rust no ofrece una pila global de deshacer (solo revisiones por tarea con expectedRevision y compensaciones por cambio propuesto), asi que la cabecera no tiene una revision valida global que deshacer ni efecto que confirmar. Los botones estan presentes con su nombre accesible y nunca simulan el efecto; el recorrido lo prueba tras escrituras reales (homonimas creadas por CLI).",
-    "En «buscar» con texto, las sugerencias de destino son enlaces del panel fuera del listbox de resultados (el listbox conserva las opciones reales con flechas); el estado vacio, que es el de las referencias Visual.csv, muestra las 17 secciones del prototipo en su orden como hits.",
+    "Deshacer/rehacer deshabilitados: Rust no ofrece una pila global de deshacer (solo revisiones por tarea con expectedRevision y compensaciones por cambio propuesto), asi que la cabecera no tiene una revision valida global que deshacer ni efecto que confirmar. Los botones estan presentes, con el motivo en su nombre accesible y el title, y nunca simulan el efecto; el recorrido lo prueba tras escrituras reales (homonimas creadas por CLI). La aceptacion de esta excepcion AC3 la registra el supervisor en el backlog al cerrar, no se da por AC3 funcional.",
+    "En «buscar» con texto, las sugerencias de destino son enlaces del panel fuera del listbox de resultados (el listbox conserva las opciones reales con flechas); el estado vacio, que es el de las referencias Visual.csv, muestra las 18 secciones del prototipo en su orden como hits.",
     "Tema duplicado en el marco: el toggle compacto de la fila de marca del rail (HDB-309) y el de la cabecera comparten el mismo ThemeContext; ambos reflejan y cambian el mismo tema.",
     "Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos)."
   ],
@@ -14847,8 +14847,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb310_receipt.py\n?? crates/hodei-boards/assets/web/patches/0038-feat-web-cabecera-studio-con-miga-buscar-historial-tema-y-ajustes-HDB-310.patch\n?? crates/hodei-boards/assets/web/patches/0039-feat-web-panel-lateral-de-busqueda-studio-con-sugerencias-HDB-310.patch",
-      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb310_receipt.py\n?? crates/hodei-boards/assets/web/patches/0038-feat-web-cabecera-studio-con-miga-buscar-historial-tema-y-ajustes-HDB-310.patch\n?? crates/hodei-boards/assets/web/patches/0039-feat-web-panel-lateral-de-busqueda-studio-con-sugerencias-HDB-310.patch",
+      "repo_status_before_excluding_evidence": "M compat/runner/hdb310_receipt.py",
+      "repo_status_after_excluding_evidence": "M compat/runner/hdb310_receipt.py",
       "ok": true
     }
   },
@@ -14856,5 +14856,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "a9ffd8c804c1cfc88c75833bae50c83bb5607566886380d671866c38887c3336"
+  "receipt_sha256": "59ae5d9b00fd94e419c79782e2b4b51f4b7966673bde23fea61de15a2eb25483"
 }
