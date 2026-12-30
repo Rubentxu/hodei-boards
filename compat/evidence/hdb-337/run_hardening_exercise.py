@@ -578,6 +578,16 @@ spec:
         result = "allowed" if "ALLOWED" in logs else (
             "denied" if "DENIED after retries" in logs
             else "inconclusive")
+        if result == "inconclusive":
+            pod_status = self.kubectl(
+                "-n", NS, "get", "pod", "hdb337-probe", "hdb337-target",
+                "-o", "wide", timeout=60, record=False)
+            desc = self.kubectl("-n", NS, "describe", "pod",
+                                "hdb337-probe", timeout=60, record=False)
+            logs += (f" [diag pods rc={pod_status.returncode} "
+                     f"{tail(pod_status.stdout, 250)}] "
+                     f"[describe rc={desc.returncode} "
+                     f"{tail(desc.stdout + desc.stderr, 600)}]")
         self.probe = {"result": result, "targetPodIP": target_ip,
                       "logsTail": tail(logs, 400)}
         self.record("networkpolicy_traffic_probe", "AC4",
