@@ -1,0 +1,1204 @@
+From a3718abd4309be952631a68517183441d8daee20 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 15:00:00 +0100
+Subject: [PATCH 1/2] feat(web): pagina Agentes Studio con coordinacion real
+ (HDB-324)
+
+---
+ src/web/App.tsx                     |   3 +-
+ src/web/components/StudioAgents.tsx | 924 ++++++++++++++++++++++++++++
+ src/web/lib/api.ts                  |  56 +-
+ src/web/styles/source.css           |   1 +
+ src/web/styles/studio-agents.css    | 125 ++++
+ 5 files changed, 1104 insertions(+), 5 deletions(-)
+ create mode 100644 src/web/components/StudioAgents.tsx
+ create mode 100644 src/web/styles/studio-agents.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 735c16f9..4d51e560 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -4,6 +4,7 @@ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioPlanning from './components/StudioPlanning';
++import StudioAgents from './components/StudioAgents';
+ import DecisionDetail from './components/DecisionDetail';
+ import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+@@ -878,7 +879,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             {/* Studio frame declared destinations (HDB-309): real routes that name
+                 the later R9 task owning each screen instead of simulating it. */}
+             <Route path="library" element={<StudioLibrary />} />
+-            <Route path="agents" element={<StudioDeclaredView viewKey="agents" title="Agentes" taskRef="R9-18" />} />
++            <Route path="agents" element={<StudioAgents tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} docs={docs} onOpenTask={handleOpenTask} onRefreshData={refreshData} />} />
+             <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
+             <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
+             <Route path="review" element={<StudioDeclaredView viewKey="review" title="Revisiones" taskRef="R9-20" />} />
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+new file mode 100644
+index 00000000..453717b9
+--- /dev/null
++++ b/src/web/components/StudioAgents.tsx
+@@ -0,0 +1,924 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import type { Document, Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	readStudioNavigationEnabled,
++	STUDIO_NAVIGATION_CHANGED_EVENT,
++} from "../lib/studio-navigation";
++import { LOCAL_ACTOR_CHANGED_EVENT, loadLocalActor } from "../lib/local-actor";
++import { usePageOwner } from "../contexts/ProjectContext";
++import type {
++	NextSelectionView,
++	TaskEligibility,
++	TaskEvidenceReport,
++} from "../lib/api";
++import ConfirmDialog from "./ConfirmDialog";
++import StudioDeclaredView from "./StudioDeclaredView";
++
++/**
++ * Agents coordination panel (HDB-324 / R9-17): the mirror of the
++ * prototype's agent page over the real Rust contracts. The hero
++ * candidate is the shared next-work preview served by
++ * `GET /api/work/next` (`preview_next` in Rust, never a client
++ * ranking); the chosen task's motive, reservation holder, state
++ * and lease expiry come from `GET /api/tasks/{id}/eligibility`;
++ * claim/renew/release go to the same endpoints the task detail
++ * coordination section already uses, with the shared local actor
++ * as coordination context only — selecting an actor grants no
++ * permission, and every write still passes the real gates. The
++ * evidence box reads `GET /api/tasks/{id}/evidence` and adds
++ * declared support without changing the task status; the context
++ * box projects the served task, eligibility and evidence data
++ * into the prototype capsule shape (the full Rust capsule stays
++ * available from the task detail).
++ *
++ * The Catalogo and Consola JSON tabs belong to R9-18: they are
++ * named here so the surface is complete, and opening either one
++ * declares that pending task instead of simulating its screen.
++ * With the Studio frame off, the declared view renders unchanged.
++ */
++
++interface StudioAgentsProps {
++	tasks: Task[];
++	statuses?: string[];
++	priorities?: string[];
++	docs?: Document[];
++	onOpenTask: (task: Task) => void;
++	onRefreshData?: () => Promise<void>;
++}
++
++const LEASE_SECONDS = 1800;
++
++function SparklesIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M11.5 3.5 13 8l4.5 1.5L13 11l-1.5 4.5L10 11 5.5 9.5 10 8z" />
++			<path d="M18.5 14.5 19.3 17l2.5.8-2.5.8-.8 2.5-.8-2.5-2.5-.8 2.5-.8z" />
++		</svg>
++	);
++}
++
++function ArrowRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
++		</svg>
++	);
++}
++
++function CodeIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m8 8-5 4 5 4" /><path d="m16 8 5 4-5 4" />
++		</svg>
++	);
++}
++
++function LockIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="18" height="11" x="3" y="11" rx="2" />
++			<path d="M7 11V7a5 5 0 0 1 10 0v4" />
++		</svg>
++	);
++}
++
++function UnlockIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<rect width="18" height="11" x="3" y="11" rx="2" />
++			<path d="M7 11V7a5 5 0 0 1 9.9-1" />
++		</svg>
++	);
++}
++
++function TimerResetIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M10 2h4" /><path d="M12 8v4l2.5 2.5" />
++			<path d="M4.9 4.9A10 10 0 1 1 4 10" /><path d="M4 4v5h5" />
++		</svg>
++	);
++}
++
++function PenIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
++		</svg>
++	);
++}
++
++function PullRequestIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" />
++			<circle cx="18" cy="8" r="2.5" />
++			<path d="M6 8.5v7" /><path d="M18 10.5c0 5-6 3.5-9 5" />
++		</svg>
++	);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" /><path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M12 3v12" /><path d="m7 11 5 5 5-5" /><path d="M4 21h16" />
++		</svg>
++	);
++}
++
++function CheckIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m4 12.5 5 5L20 6.5" />
++		</svg>
++	);
++}
++
++function errorText(error: unknown): string {
++	return error instanceof Error ? error.message : String(error);
++}
++
++function formatLeaseDate(unixSeconds: number): string {
++	return new Date(unixSeconds * 1000).toLocaleString("es-ES");
++}
++
++function remainingText(unixSeconds: number): string {
++	const seconds = unixSeconds - Math.floor(Date.now() / 1000);
++	if (seconds <= 0) return "caducada";
++	if (seconds < 90) return `quedan ${seconds} s`;
++	const minutes = Math.round(seconds / 60);
++	if (minutes < 90) return `quedan ${minutes} min`;
++	const hours = Math.round(minutes / 60);
++	return hours < 36 ? `quedan ${hours} h` : `quedan ${Math.round(hours / 24)} días`;
++}
++
++interface EvidenceRow {
++	key: string;
++	groupIndex: number;
++	state: string;
++	text: string;
++	accepted: boolean;
++	stale: boolean;
++}
++
++function flattenEvidence(report: TaskEvidenceReport | null): EvidenceRow[] {
++	if (!report) return [];
++	const rows: EvidenceRow[] = [];
++	const groups = [...(report.criteria ?? []), ...(report.historical ?? [])];
++	groups.forEach((group, groupIndex) => {
++		for (const support of group.supports ?? []) {
++			const derived = support.derivedState ?? "";
++			const accepted = Boolean(support.record.acceptor?.subject) || group.acceptances?.length !== 0;
++			rows.push({
++				key: support.record.id,
++				groupIndex,
++				state: derived,
++				text: [support.record.criterionText || group.criterionText, support.record.note]
++					.filter(Boolean)
++					.join(" · "),
++				accepted: Boolean(accepted),
++				stale: /stale|outdated|superseded/i.test(derived),
++			});
++		}
++	});
++	return rows;
++}
++
++export default function StudioAgents(props: StudioAgentsProps) {
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++
++	useEffect(() => {
++		const update = (event: Event) =>
++			setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
++
++	if (!studioFrame) {
++		return <StudioDeclaredView viewKey="agents" title="Agentes" taskRef="R9-18" />;
++	}
++	return <StudioAgentsFrame {...props} />;
++}
++
++function StudioAgentsFrame(props: StudioAgentsProps) {
++	const { apiClient } = useBrowserAccess();
++	const pageOwner = usePageOwner();
++	const projectName =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : "Proyecto activo";
++	const { onOpenTask, onRefreshData } = props;
++	const requestRef = useRef(0);
++
++	const [actor, setActor] = useState(() => loadLocalActor());
++	const [selectedId, setSelectedId] = useState<string | null>(null);
++	const [nextSelection, setNextSelection] = useState<NextSelectionView | null>(null);
++	const [eligibility, setEligibility] = useState<TaskEligibility | null>(null);
++	const [evidenceReport, setEvidenceReport] = useState<TaskEvidenceReport | null>(null);
++	const [catalogCount, setCatalogCount] = useState<number | null>(null);
++	const [profileText, setProfileText] = useState("");
++	const [loading, setLoading] = useState(true);
++	const [busy, setBusy] = useState<string | null>(null);
++	const [error, setError] = useState("");
++	const [notice, setNotice] = useState("");
++	const [apiPanelOpen, setApiPanelOpen] = useState(false);
++	const [releaseOpen, setReleaseOpen] = useState(false);
++	const [evidenceFormOpen, setEvidenceFormOpen] = useState(false);
++	const [evidenceCriterion, setEvidenceCriterion] = useState(0);
++	const [evidenceMethod, setEvidenceMethod] = useState("");
++	const [evidenceResult, setEvidenceResult] = useState("pass");
++	const [evidenceNote, setEvidenceNote] = useState("");
++
++	const activeTasks = useMemo(
++		() => props.tasks.filter((task) => task.source !== "archived"),
++		[props.tasks],
++	);
++
++	// At most one in-flight load per actor/task pair: a slower older
++	// response must never repaint over a newer actor's context.
++	const loadAll = useCallback(
++		async (forActor: string, forTaskId: string | null, keepSelection: boolean) => {
++			const request = ++requestRef.current;
++			setLoading(true);
++			try {
++				const selection = await apiClient.fetchWorkNext(forActor);
++				if (requestRef.current !== request) return null;
++				setNextSelection(selection);
++				const wanted =
++					forTaskId ??
++					(keepSelection ? selectedId : null) ??
++					selection.selected?.taskId ??
++					null;
++				if (!wanted) {
++					setEligibility(null);
++					setEvidenceReport(null);
++					return selection;
++				}
++				const [nextEligibility, nextEvidence] = await Promise.all([
++					apiClient.fetchTaskEligibility(wanted, forActor),
++					apiClient.fetchTaskEvidence(wanted),
++				]);
++				if (requestRef.current !== request) return null;
++				setEligibility(nextEligibility);
++				setEvidenceReport(nextEvidence);
++				setSelectedId(wanted);
++				return selection;
++			} catch (loadError) {
++				if (requestRef.current === request) setError(errorText(loadError));
++				return null;
++			} finally {
++				if (requestRef.current === request) setLoading(false);
++			}
++		},
++		[apiClient, selectedId],
++	);
++
++	const loadAllRef = useRef(loadAll);
++	useEffect(() => {
++		loadAllRef.current = loadAll;
++	}, [loadAll]);
++
++	useEffect(() => {
++		void loadAllRef.current(loadLocalActor(), null, false);
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, []);
++
++	useEffect(() => {
++		let active = true;
++		apiClient.fetchCatalogCount().then((count) => {
++			if (active) setCatalogCount(count);
++		});
++		apiClient
++			.fetchCapabilities()
++			.then((capabilities) => {
++				if (active) setProfileText(capabilities.servingProfile ?? "");
++			})
++			.catch(() => {});
++		return () => {
++			active = false;
++		};
++	}, [apiClient]);
++
++	// Changing the shared actor empties the previous coordination
++	// context (selection, eligibility, evidence and notices) before
++	// the new actor's served selection loads (HDB-324).
++	useEffect(() => {
++		const onActorChanged = () => {
++			const nextActor = loadLocalActor();
++			requestRef.current += 1;
++			setActor(nextActor);
++			setSelectedId(null);
++			setEligibility(null);
++			setEvidenceReport(null);
++			setNextSelection(null);
++			setError("");
++			setNotice("");
++			setEvidenceFormOpen(false);
++			setApiPanelOpen(false);
++			setReleaseOpen(false);
++			void loadAllRef.current(nextActor, null, false);
++		};
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++	}, []);
++
++	const target = useMemo(
++		() => activeTasks.find((task) => task.id === selectedId) ?? null,
++		[activeTasks, selectedId],
++	);
++
++	const selectorTasks = useMemo(() => {
++		const rankedIds = (nextSelection?.rankedEligible ?? []).map((candidate) => candidate.taskId);
++		const priorityOrder = props.priorities ?? [];
++		const rankOf = (task: Task) => {
++			const wanted = (task.priority ?? "").trim().toLowerCase();
++			const index = priorityOrder.findIndex((entry) => entry.trim().toLowerCase() === wanted);
++			return index === -1 ? priorityOrder.length : index;
++		};
++		const rest = activeTasks
++			.filter((task) => !rankedIds.includes(task.id))
++			.sort((left, right) => rankOf(left) - rankOf(right) || (left.ordinal ?? 0) - (right.ordinal ?? 0) || left.id.localeCompare(right.id));
++		const byId = new Map(activeTasks.map((task) => [task.id, task]));
++		return [...rankedIds.flatMap((id) => (byId.get(id) ? [byId.get(id) as Task] : [])), ...rest];
++	}, [activeTasks, nextSelection, props.priorities]);
++
++	const evidenceRows = useMemo(() => flattenEvidence(evidenceReport), [evidenceReport]);
++
++	const reloadEvidence = useCallback(async () => {
++		if (!target) return;
++		setEvidenceReport(await apiClient.fetchTaskEvidence(target.id));
++	}, [apiClient, target]);
++
++	const selectTask = useCallback(
++		(taskId: string) => {
++			setSelectedId(taskId);
++			setEligibility(null);
++			setEvidenceReport(null);
++			setError("");
++			setNotice("");
++			setEvidenceFormOpen(false);
++			void loadAll(actor, taskId, true);
++		},
++		[actor, loadAll],
++	);
++
++	const runClaimAction = useCallback(
++		async (kind: "claim" | "renew" | "release") => {
++			if (!target) return;
++			const generation = eligibility?.claimGeneration ?? null;
++			setBusy(kind);
++			setError("");
++			setNotice("");
++			try {
++				let message = "";
++				if (kind === "claim") {
++					const record = await apiClient.claimTask(target.id, actor.trim(), LEASE_SECONDS);
++					message = `Reserva de ${target.id} creada para ${actor.trim()} (generación ${record.generation}, hasta ${formatLeaseDate(record.leaseExpiresAtUnix)}).`;
++				} else if (kind === "renew") {
++					if (generation == null) throw new Error("La reserva vigente no declara generación.");
++					const record = await apiClient.renewTask(target.id, actor.trim(), generation, LEASE_SECONDS);
++					message = `Reserva de ${target.id} renovada para ${actor.trim()} (generación ${record.generation}, hasta ${formatLeaseDate(record.leaseExpiresAtUnix)}).`;
++				} else {
++					if (generation == null) throw new Error("La reserva vigente no declara generación.");
++					await apiClient.releaseTask(target.id, actor.trim(), generation);
++					message = `Reserva de ${target.id} liberada: la tarea vuelve a estar disponible.`;
++				}
++				setReleaseOpen(false);
++				await loadAll(actor, target.id, true);
++				await onRefreshData?.();
++				setNotice(message);
++			} catch (actionError) {
++				setError(errorText(actionError));
++			} finally {
++				setBusy(null);
++			}
++		},
++		[actor, apiClient, eligibility, loadAll, onRefreshData, target],
++	);
++
++	const handleAddEvidence = useCallback(async () => {
++		if (!target) return;
++		setBusy("evidence");
++		setError("");
++		setNotice("");
++		try {
++			await apiClient.addTaskEvidence(target.id, {
++				criterionIndex: evidenceCriterion,
++				producer: actor.trim(),
++				method: evidenceMethod.trim(),
++				knowledgeClass: "declared",
++				result: evidenceResult,
++				note: evidenceNote.trim() || undefined,
++			});
++			setEvidenceMethod("");
++			setEvidenceNote("");
++			setEvidenceFormOpen(false);
++			await reloadEvidence();
++			setNotice("Evidencia registrada: no cambia el estado de la tarea.");
++		} catch (addError) {
++			setError(errorText(addError));
++		} finally {
++			setBusy(null);
++		}
++	}, [actor, apiClient, evidenceCriterion, evidenceMethod, evidenceNote, evidenceResult, reloadEvidence, target]);
++
++	const handleAcceptEvidence = useCallback(
++		async (row: EvidenceRow) => {
++			if (!target || !evidenceReport) return;
++			const groups = [...(evidenceReport.criteria ?? []), ...(evidenceReport.historical ?? [])];
++			const group = groups[row.groupIndex];
++			if (!group) return;
++			setBusy("accept");
++			setError("");
++			try {
++				await apiClient.acceptTaskEvidence(target.id, {
++					criterionIndex: group.currentIndex ?? row.groupIndex,
++					criterionHash: group.criterionHash,
++					acceptBy: actor.trim(),
++					method: "Aceptación desde Agentes",
++					supports: (group.supports ?? []).map((support) => support.record.id),
++					expectedTaskRevision: evidenceReport.taskRevision,
++				});
++				await reloadEvidence();
++				setNotice("Criterio aceptado con la evidencia registrada.");
++			} catch (acceptError) {
++				setError(errorText(acceptError));
++			} finally {
++				setBusy(null);
++			}
++		},
++		[actor, apiClient, evidenceReport, reloadEvidence, target],
++	);
++
++	const handleDownloadContext = useCallback(async () => {
++		if (!target) return;
++		setBusy("context");
++		setError("");
++		try {
++			const capsule = await apiClient.fetchTaskContext(target.id);
++			const blob = new Blob([JSON.stringify(capsule, null, 2) + "\n"], { type: "application/json" });
++			const url = URL.createObjectURL(blob);
++			const link = document.createElement("a");
++			link.href = url;
++			link.download = `${target.id}.json`;
++			link.click();
++			URL.revokeObjectURL(url);
++		} catch (downloadError) {
++			setError(errorText(downloadError));
++		} finally {
++			setBusy(null);
++		}
++	}, [apiClient, target]);
++
++	const claimState = eligibility?.claimState ?? null;
++	const heldByYou = claimState === "held-by-you";
++	const heldByOther = claimState === "held-by-other";
++	const leaseUnix = eligibility?.leaseExpiresAtUnix ?? null;
++	const holder = eligibility?.claimHolderSubject ?? null;
++
++	const reservationText = (() => {
++		if (!eligibility) return "Reserva · …";
++		if (claimState === "free" || claimState === "released" || (!holder && leaseUnix == null)) {
++			return "Reserva · Libre";
++		}
++		if (claimState === "expired" && leaseUnix != null) {
++			return `Reserva · ${holder ?? "—"} · caducada ${formatLeaseDate(leaseUnix)}`;
++		}
++		if (leaseUnix != null && (heldByYou || heldByOther)) {
++			return `Reserva · ${holder ?? "—"} · hasta ${formatLeaseDate(leaseUnix)} (${remainingText(leaseUnix)})`;
++		}
++		return `Reserva · ${holder ?? "—"} · ${claimState ?? "desconocida"}`;
++	})();
++
++	const reasons = eligibility?.reasons ?? [];
++	const canReserve =
++		Boolean(eligibility) && !heldByYou && !heldByOther && reasons.length === 0 && Boolean(actor.trim());
++
++	// Prototype-shaped capsule projection built only from served
++	// fields (task, eligibility, evidence); the JSON download
++	// serves the full Rust capsule from the context endpoint.
++	const capsuleProjection = useMemo(() => {
++		if (!target) return null;
++		const docTitles = new Map((props.docs ?? []).map((doc) => [doc.id, doc.title]));
++		const reserva =
++			holder && leaseUnix != null && claimState !== "free" && claimState !== "released"
++				? { actor: holder, until: leaseUnix * 1000, generation: eligibility?.claimGeneration ?? null }
++				: null;
++		return {
++			...(target.ordinal != null ? { id: target.ordinal } : {}),
++			ref: target.id,
++			prioridad: target.priority ?? null,
++			impedimentos: reasons,
++			criterio: "Disponibilidad, prioridad y número. Selección servida por Rust.",
++			proyecto: projectName,
++			...(target.revision ? { revision: target.revision } : {}),
++			titulo: target.title,
++			estado: target.status,
++			descripcion: target.description ?? "",
++			criterios: (target.acceptanceCriteriaItems ?? []).map((criterion) => ({
++				text: criterion.text,
++				done: criterion.checked,
++			})),
++			dependencias: target.dependencies ?? [],
++			documentos: (target.documentation ?? []).map((docId) => docTitles.get(docId) ?? docId),
++			plan: target.implementationPlan ?? "",
++			reserva,
++			evidencias: evidenceRows.map((row) => ({
++				text: row.text,
++				estado: row.stale ? "Revisar vigencia" : row.accepted ? "Aceptada" : "Pendiente",
++			})),
++		};
++	}, [claimState, eligibility, evidenceRows, holder, leaseUnix, projectName, props.docs, reasons, target]);
++
++	const criteriaOptions = target?.acceptanceCriteriaItems ?? [];
++
++	return (
++		<div className="studio-board-root studio-agents-root" data-testid="studio-agents">
++			<div className="studio-board-workspace studio-agents-workspace">
++				<div className="studio-agents-stack">
++					<div className="studio-row studio-wrap studio-agents-title-row">
++						<h1>Agentes</h1>
++					</div>
++					<div className="studio-row studio-wrap">
++						<div className="studio-tabs" role="group" aria-label="Secciones de Agentes">
++							<button
++								type="button"
++								className="studio-on"
++								aria-pressed="true"
++								data-testid="studio-agents-tab-coordination"
++							>
++								Coordinación
++							</button>
++							<button
++								type="button"
++								data-testid="studio-agents-tab-catalog"
++								onClick={() =>
++									setNotice(
++										`El catálogo de capacidades (${catalogCount ?? "—"} entradas servidas) se revisa con R9-18: esta pestaña queda reservada en el marco de Agentes.`,
++									)
++								}
++							>
++								Catálogo{catalogCount != null ? ` · ${catalogCount}` : ""}
++							</button>
++							<button
++								type="button"
++								data-testid="studio-agents-tab-console"
++								onClick={() =>
++									setNotice(
++										"La consola JSON de capacidades se ejecuta con R9-18: esta pestaña queda reservada en el marco de Agentes.",
++									)
++								}
++							>
++								Consola JSON
++							</button>
++						</div>
++						<button
++							type="button"
++							className="studio-flat"
++							data-testid="studio-agents-api"
++							aria-expanded={apiPanelOpen}
++							onClick={() => setApiPanelOpen((open) => !open)}
++						>
++							<CodeIcon />
++							API local
++						</button>
++						<span className="studio-agents-muted studio-push" data-testid="studio-agents-scope">
++							Coordinación local · {actor}
++						</span>
++					</div>
++					{apiPanelOpen && (
++						<section className="studio-box studio-agents-stack" data-testid="studio-agents-api-panel">
++							<strong>API local servida por Rust</strong>
++							<p className="studio-agents-muted">
++								Perfil: {profileText || "local"} · Actor de coordinación: {actor} (la selección no concede permisos).
++							</p>
++							<p className="studio-agents-muted">
++								GET /api/work/next · GET /api/tasks/{"{id}"}/eligibility · POST /api/tasks/{"{id}"}/claim ·
++								/renew · /release · GET/POST /api/tasks/{"{id}"}/evidence · GET /api/tasks/{"{id}"}/context
++							</p>
++						</section>
++					)}
++					{notice && (
++						<p role="status" className="studio-agents-notice" data-testid="studio-agents-notice">
++							{notice}{" "}
++							<button type="button" className="studio-flat" data-testid="studio-agents-notice-dismiss" onClick={() => setNotice("")}>
++								Cerrar
++							</button>
++						</p>
++					)}
++					{error && (
++						<div role="alert" className="studio-agents-alert" data-testid="studio-agents-error">
++							<span>{error}</span>{" "}
++							<button
++								type="button"
++								data-testid="studio-agents-error-retry"
++								onClick={() => {
++									setError("");
++									void loadAll(actor, selectedId, true);
++								}}
++							>
++								Reintentar
++							</button>{" "}
++							<button type="button" data-testid="studio-agents-error-dismiss" onClick={() => setError("")}>
++								Descartar
++							</button>
++						</div>
++					)}
++					{loading && !target && (
++						<p role="status" className="studio-agents-muted" data-testid="studio-agents-loading">
++							Cargando coordinación…
++						</p>
++					)}
++					{!loading && !target && (
++						<div className="studio-box">Crea una tarea en el tablero para empezar.</div>
++					)}
++					{target && (
++						<>
++							<section className="studio-box studio-agents-stack studio-agents-hero" data-testid="studio-agents-hero">
++								<div className="studio-row studio-wrap">
++									<strong className="studio-row studio-agents-hero-head">
++										<SparklesIcon />
++										Siguiente tarea disponible
++									</strong>
++									<span className="studio-pill studio-push">task.next</span>
++								</div>
++								<div className="studio-row studio-wrap">
++									<strong className="studio-agents-title" data-testid="studio-agents-next-title">
++										{nextSelection?.selected
++											? `${nextSelection.selected.taskId} · ${nextSelection.selected.title}`
++											: "Sin tareas elegibles"}
++									</strong>
++									{nextSelection?.selected && (
++										<button
++											type="button"
++											className="studio-main studio-push"
++											data-testid="studio-agents-select-next"
++											onClick={() => selectTask(nextSelection.selected?.taskId ?? target.id)}
++										>
++											<ArrowRightIcon />
++											Seleccionar
++										</button>
++									)}
++								</div>
++								<span className="studio-agents-muted">
++									Primero se descartan bloqueos, después se ordena por prioridad y número.
++								</span>
++							</section>
++							<div className="studio-row studio-wrap">
++								<select
++									className="studio-agents-select"
++									aria-label="Tarea"
++									data-testid="studio-agents-task-select"
++									value={target.id}
++									onChange={(event) => selectTask(event.target.value)}
++								>
++									{selectorTasks.map((task) => (
++										<option key={task.id} value={task.id}>
++											{task.id} · {task.title}
++										</option>
++									))}
++								</select>
++								<button
++									type="button"
++									data-testid="studio-agents-detail"
++									onClick={() => onOpenTask(target)}
++								>
++									<PenIcon />
++									Detalle
++								</button>
++								<button
++									type="button"
++									className="studio-main"
++									data-testid="studio-agents-propose"
++									onClick={() => onOpenTask(target)}
++								>
++									<PullRequestIcon />
++									Proponer cambio
++								</button>
++							</div>
++							<div className="studio-agents-cols">
++								<div className="studio-agents-stack">
++									<section className="studio-box studio-agents-stack" data-testid="studio-agents-why">
++										<div className="studio-row">
++											<strong>¿Por qué esta tarea?</strong>
++											<span className="studio-pill studio-push" data-testid="studio-agents-priority">
++												{target.priority ?? "—"}
++											</span>
++										</div>
++										{!eligibility ? (
++											<span className="studio-agents-muted">Cargando…</span>
++										) : reasons.length === 0 ? (
++											<div className="studio-agents-green" data-testid="studio-agents-reasons">
++												Sin impedimentos para este actor
++											</div>
++										) : (
++											<div className="studio-agents-orange" data-testid="studio-agents-reasons">
++												{reasons.join(" · ")}
++											</div>
++										)}
++										<div className="studio-agents-line" data-testid="studio-agents-reservation">
++											{reservationText}
++										</div>
++										<div className="studio-row studio-wrap" data-testid="studio-agents-actions">
++											{heldByYou ? (
++												<>
++													<button
++														type="button"
++														data-testid="studio-agents-renew"
++														disabled={busy !== null}
++														onClick={() => void runClaimAction("renew")}
++													>
++														<TimerResetIcon />
++														{busy === "renew" ? "Renovando…" : "Renovar 30 min"}
++													</button>
++													<button
++														type="button"
++														data-testid="studio-agents-release"
++														disabled={busy !== null}
++														onClick={() => setReleaseOpen(true)}
++													>
++														<UnlockIcon />
++														Liberar
++													</button>
++												</>
++											) : heldByOther ? (
++												<span className="studio-agents-muted" data-testid="studio-agents-holder-only">
++													Solo el titular puede modificar la reserva.
++												</span>
++											) : canReserve ? (
++												<button
++													type="button"
++													className="studio-main"
++													data-testid="studio-agents-claim"
++													disabled={busy !== null}
++													onClick={() => void runClaimAction("claim")}
++												>
++													<LockIcon />
++													{busy === "claim" ? "Reservando…" : "Reservar 30 min"}
++												</button>
++											) : (
++												<span className="studio-agents-muted" data-testid="studio-agents-blocked-claim">
++													Revisa los impedimentos antes de reservar.
++												</span>
++											)}
++										</div>
++									</section>
++									<section className="studio-box studio-agents-stack" data-testid="studio-agents-evidence">
++										<div className="studio-row">
++											<strong>Evidencias · {evidenceRows.length}</strong>
++											<button
++												type="button"
++												className="studio-push"
++												data-testid="studio-agents-evidence-add"
++												aria-expanded={evidenceFormOpen}
++												onClick={() => setEvidenceFormOpen((open) => !open)}
++											>
++												<PlusIcon />
++												Añadir
++											</button>
++										</div>
++										{evidenceFormOpen && (
++											<form
++												className="studio-agents-stack"
++												data-testid="studio-agents-evidence-form"
++												onSubmit={(event) => {
++													event.preventDefault();
++													void handleAddEvidence();
++												}}
++											>
++												<label className="studio-agents-field">
++													Criterio
++													<select
++														data-testid="studio-agents-evidence-criterion"
++														value={evidenceCriterion}
++														onChange={(event) => setEvidenceCriterion(Number(event.target.value))}
++													>
++														{criteriaOptions.length > 0 ? (
++															criteriaOptions.map((criterion, index) => (
++																<option key={index} value={index}>
++																	{criterion.text}
++																</option>
++															))
++														) : (
++															<option value={0}>Sin criterios declarados</option>
++														)}
++													</select>
++												</label>
++												<label className="studio-agents-field">
++													Método
++													<input
++														type="text"
++														data-testid="studio-agents-evidence-method"
++														value={evidenceMethod}
++														onChange={(event) => setEvidenceMethod(event.target.value)}
++														required
++													/>
++												</label>
++												<label className="studio-agents-field">
++													Resultado
++													<select
++														data-testid="studio-agents-evidence-result"
++														value={evidenceResult}
++														onChange={(event) => setEvidenceResult(event.target.value)}
++													>
++														<option value="pass">pass</option>
++														<option value="fail">fail</option>
++													</select>
++												</label>
++												<label className="studio-agents-field">
++													Nota
++													<input
++														type="text"
++														data-testid="studio-agents-evidence-note"
++														value={evidenceNote}
++														onChange={(event) => setEvidenceNote(event.target.value)}
++													/>
++												</label>
++												<button
++													type="submit"
++													className="studio-main"
++													data-testid="studio-agents-evidence-save"
++													disabled={busy !== null || !evidenceMethod.trim() || criteriaOptions.length === 0}
++												>
++													<CheckIcon />
++													Registrar evidencia
++												</button>
++											</form>
++										)}
++										{evidenceRows.length === 0 ? (
++											<span className="studio-agents-muted">
++												Añadir pruebas no cambia el estado de la tarea.
++											</span>
++										) : (
++											<div className="studio-agents-stack">
++												{evidenceRows.map((row) => (
++													<div className="studio-agents-line" key={row.key} data-testid="studio-agents-evidence-item">
++														<span className="studio-agents-muted">
++															{row.stale ? "Revisar vigencia" : row.accepted ? "Aceptada" : "Pendiente"} · {row.state}
++														</span>
++														<p>{row.text}</p>
++														{!row.accepted && !row.stale && (
++															<button
++																type="button"
++																data-testid="studio-agents-evidence-accept"
++																disabled={busy !== null}
++																onClick={() => void handleAcceptEvidence(row)}
++															>
++																<CheckIcon />
++																Aceptar
++															</button>
++														)}
++													</div>
++												))}
++											</div>
++										)}
++									</section>
++								</div>
++								<section className="studio-box studio-agents-stack" data-testid="studio-agents-context">
++									<div className="studio-row studio-wrap">
++										<strong>Cápsula de contexto</strong>
++										<button
++											type="button"
++											className="studio-push"
++											data-testid="studio-agents-context-download"
++											disabled={busy !== null}
++											onClick={() => void handleDownloadContext()}
++										>
++											<DownloadIcon />
++											JSON
++										</button>
++									</div>
++									<pre className="studio-agents-pre" data-testid="studio-agents-context-pre">
++										{JSON.stringify(capsuleProjection, null, 2)}
++									</pre>
++								</section>
++							</div>
++						</>
++					)}
++				</div>
++			</div>
++			<ConfirmDialog
++				isOpen={releaseOpen}
++				title="Liberar reserva"
++				description={
++					target
++						? `Se libera la reserva de ${target.id} en manos de ${actor.trim()} (generación ${eligibility?.claimGeneration ?? "—"}). La tarea vuelve a estar disponible para otro actor.`
++						: ""
++				}
++				confirmLabel="Liberar"
++				cancelLabel="Cancelar"
++				testId="studio-agents-release-confirm"
++				busy={busy === "release"}
++				onConfirm={() => void runClaimAction("release")}
++				onCancel={() => setReleaseOpen(false)}
++			/>
++		</div>
++	);
++}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index d70a6a98..b37e3ba2 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -101,6 +101,31 @@ export interface ClaimRecord {
+ 	delegationSupported: boolean;
+ }
+ 
++/** One next-work candidate as `GET /api/work/next` serves it (HDB-324). */
++export interface NextCandidateView {
++	taskId: string;
++	title: string;
++	priority?: string | null;
++	priorityRank?: number;
++	ordinal?: number | null;
++	dependentsCount?: number;
++	eligibility: TaskEligibility;
++}
++
++/** Next-work selection of `GET /api/work/next` (HDB-324): the Rust
++ * motor's preview ranking. `reserved` is always false here:
++ * previewing selects, it never reserves. */
++export interface NextSelectionView {
++	outcome: string;
++	reserved: boolean;
++	suggestionDoesNotReserve?: boolean;
++	actor?: string;
++	selected: NextCandidateView | null;
++	rankedEligible?: NextCandidateView[];
++	coverage?: { complete?: boolean; coveredTasks?: number };
++	explanations?: Array<Record<string, unknown>>;
++}
++
+ /** One stored evidence record as the report serializes it (HDB-61). */
+ export interface EvidenceRecordView {
+ 	id: string;
+@@ -907,20 +932,20 @@ export class ApiClient {
+ 		return this.fetchJson<TaskEligibility>(`${API_BASE}/tasks/${encodeURIComponent(id)}/eligibility${params}`);
+ 	}
+ 
+-	async claimTask(id: string, actor: string): Promise<ClaimRecord> {
++	async claimTask(id: string, actor: string, leaseTtlSeconds?: number): Promise<ClaimRecord> {
+ 		return (
+ 			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/claim`, {
+ 				method: "POST",
+-				body: JSON.stringify({ actor }),
++				body: JSON.stringify(leaseTtlSeconds ? { actor, leaseTtlSeconds } : { actor }),
+ 			})
+ 		).json();
+ 	}
+ 
+-	async renewTask(id: string, actor: string, generation: number): Promise<ClaimRecord> {
++	async renewTask(id: string, actor: string, generation: number, leaseTtlSeconds?: number): Promise<ClaimRecord> {
+ 		return (
+ 			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/renew`, {
+ 				method: "POST",
+-				body: JSON.stringify({ actor, generation }),
++				body: JSON.stringify(leaseTtlSeconds ? { actor, generation, leaseTtlSeconds } : { actor, generation }),
+ 			})
+ 		).json();
+ 	}
+@@ -1002,6 +1027,29 @@ export class ApiClient {
+ 		return this.fetchJson<MyWorkReport>(`${API_BASE}/work/my-work?actor=${encodeURIComponent(actor.trim())}`);
+ 	}
+ 
++	/** Next-work preview served by Rust (HDB-324): the selection and
++	 * its ranking come from the shared motor (`preview_next`), never
++	 * from a client-side ranking. Previewing reserves nothing. */
++	async fetchWorkNext(actor: string): Promise<NextSelectionView> {
++		if (this.snapshot) {
++			return { outcome: "no-work", reserved: false, suggestionDoesNotReserve: true, selected: null, rankedEligible: [] };
++		}
++		return this.fetchJson<NextSelectionView>(`${API_BASE}/work/next?actor=${encodeURIComponent(actor.trim())}`);
++	}
++
++	/** Number of capabilities the served catalog currently lists
++	 * (HDB-324): the Agentes tab label reads the real count from
++	 * `GET /api/capabilities/discover` instead of a frozen number. */
++	async fetchCatalogCount(): Promise<number | null> {
++		if (this.snapshot) return null;
++		try {
++			const doc = await this.fetchJson<{ capabilities?: unknown[] }>(`${API_BASE}/capabilities/discover`);
++			return Array.isArray(doc.capabilities) ? doc.capabilities.length : null;
++		} catch {
++			return null;
++		}
++	}
++
+ 	async fetchSavedQueries(actor?: string): Promise<SavedQuery[]> {
+ 		const trimmed = actor?.trim() ?? "";
+ 		const suffix = trimmed ? `?actor=${encodeURIComponent(trimmed)}` : "";
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 72a9955b..8821985a 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -110,6 +110,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-library.css";
+ @import "./studio-docs.css";
+ @import "./studio-plan.css";
++@import "./studio-agents.css";
+ @import "./studio-settings.css";
+ @import "./studio-sync.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+new file mode 100644
+index 00000000..af7b1dbb
+--- /dev/null
++++ b/src/web/styles/studio-agents.css
+@@ -0,0 +1,125 @@
++/* Agents coordination (HDB-324 / R9-17): hero candidate, task
++   selector, why/reservation box, evidence box and context capsule
++   over the shared studio-board base (boxes, tabs, pills, main and
++   flat buttons). Metrics, colors and type follow the Studio
++   prototype (.agHero/.agTitle/.agLine/.agPre in the external R9
++   kit); the embedded Inter face is reused, never redeclared. The
++   classic presentation is untouched: every rule is scoped under
++   .studio-agents-root, which StudioAgents only renders with Studio
++   navigation enabled. */
++
++.studio-agents-workspace {
++	padding-bottom: 23px;
++}
++
++.studio-agents-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-agents-title-row {
++	margin-bottom: 20px;
++}
++
++.studio-agents-muted {
++	color: var(--studio-muted);
++}
++
++.studio-agents-hero-head {
++	color: var(--studio-accent);
++}
++
++.studio-agents-root .studio-agents-hero {
++	background: linear-gradient(112deg, var(--studio-tint), var(--studio-paper));
++	border-color: #bebee5;
++	padding: 20px;
++}
++
++.studio-agents-title {
++	font-size: clamp(17px, 1.7vw, 22px);
++	letter-spacing: -0.025em;
++	line-height: 1.3;
++	flex: 1 1 240px;
++}
++
++.studio-agents-select {
++	flex: 1 1 270px;
++	min-width: 0;
++}
++
++.studio-agents-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++	align-items: start;
++}
++
++.studio-agents-line {
++	border-top: 1px solid var(--studio-line);
++	padding-top: 12px;
++}
++
++.studio-agents-green {
++	color: var(--studio-green);
++}
++
++.studio-agents-orange {
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	border-radius: 8px;
++	padding: 8px 11px;
++}
++
++.studio-agents-alert {
++	border: 1px solid #e8c9a8;
++	border-radius: 8px;
++	background: var(--studio-peach);
++	color: var(--studio-warn);
++	padding: 9px 12px;
++	font-size: 13px;
++	font-weight: 550;
++}
++
++.studio-agents-notice {
++	color: var(--studio-muted);
++	font-size: 13px;
++	margin: 0;
++}
++
++.studio-agents-field {
++	display: grid;
++	gap: 6px;
++	font-size: 13px;
++}
++
++.studio-agents-evidence p {
++	margin: 4px 0 8px;
++}
++
++.studio-agents-pre {
++	margin: 0;
++	padding: 14px;
++	background: var(--studio-bg);
++	border-radius: 9px;
++	overflow: auto;
++	font: 12px/1.65 ui-monospace, monospace;
++	white-space: pre-wrap;
++	max-height: 430px;
++	tab-size: 2;
++	color: var(--studio-ink);
++}
++
++@media (max-width: 760px) {
++	.studio-agents-cols {
++		grid-template-columns: 1fr;
++	}
++
++	.studio-agents-title-row {
++		margin-bottom: 12px;
++	}
++
++	.studio-agents-workspace {
++		padding-bottom: 14px;
++	}
++}
+-- 
+2.56.1
+

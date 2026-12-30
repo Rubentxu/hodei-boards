@@ -1,0 +1,384 @@
+From 9f2f4cd81e083af33e2ea6ff68277900aa91bf88 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 15:10:00 +0100
+Subject: [PATCH 2/2] feat(web): Mi trabajo Studio por actor con reserva real
+ (HDB-324)
+
+---
+ src/web/App.tsx                  |   5 +-
+ src/web/components/TasksPage.tsx | 203 +++++++++++++++++++++++++------
+ 2 files changed, 167 insertions(+), 41 deletions(-)
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 4d51e560..85e185d2 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -714,9 +714,10 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     return <InitializationScreen onInitialized={handleInitialized} />;
+   }
+ 
+-  const tasksPage = (layout: TaskLayout) => (
++  const tasksPage = (layout: TaskLayout, mineMode = false) => (
+     <TasksPage
+       layout={layout}
++      mineMode={mineMode}
+       tasks={tasksPageTasks}
+       statuses={statuses}
+       availableLabels={availableLabels}
+@@ -871,7 +872,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+               <>
+                 <Route path="drafts" element={<DraftsList onNewDraft={handleNewDraft} statuses={statuses} priorities={config?.priorities} projects={availableProjects} dateFormat={config?.dateFormat} />} />
+                 <Route path="archived" element={<ArchivedPage onRefreshData={refreshData} />} />
+-                <Route path="my-work" element={<MyWorkPage />} />
++                <Route path="my-work" element={studioNavigation ? tasksPage('board', true) : <MyWorkPage />} />
+               </>
+             )}
+             {projectRecordRoutes}
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index a6897365..ec773e2e 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -64,6 +64,14 @@ interface TasksPageProps {
+ 	dateFormat?: string;
+ 	onOpenTask: (task: Task) => void;
+ 	onNewTask: () => void;
++	/**
++	 * My work mode (HDB-324 / R9-17): the same Studio board over the
++	 * shared local actor's pool (assigned to the actor or held by a
++	 * vigente claim), across every workspace project, instead of the
++	 * current project's corpus. The actor selection is coordination
++	 * context only: it grants no permission.
++	 */
++	mineMode?: boolean;
+ 	onRefreshData: () => Promise<void>;
+ 	onTasksUpdated: (tasks: Task[], requestTask: Task) => void;
+ }
+@@ -173,6 +181,32 @@ function normalizeActorKey(value: string): string {
+ 	return value.trim().replace(/^@/, "").toLowerCase();
+ }
+ 
++/**
++ * Whether a task belongs to the selected actor's work (HDB-324):
++ * assigned to the actor, held by the actor under a vigente claim
++ * (the served claim fields of the task list: live state, holder
++ * and generation, lease not expired), or served in the actor's
++ * my-work report (`workIds`, which in the hosted profile is the
++ * authenticated principal's own work regardless of the local
++ * selection). This mirrors the Rust `build_my_work` pool rule
++ * (assignee or current claim holder) over served fields only.
++ */
++function isMineTask(task: Task, actor: string, workIds: ReadonlySet<string>): boolean {
++	const wanted = normalizeActorKey(actor);
++	if (workIds.has(task.id)) return true;
++	if (!wanted) return false;
++	if ((task.assignee ?? []).some((name) => normalizeActorKey(name) === wanted)) return true;
++	const vigente =
++		(task.claimState === "held-by-you" || task.claimState === "held-by-other") &&
++		task.claimGeneration != null &&
++		(task.leaseExpiresAtUnix == null || task.leaseExpiresAtUnix > Math.floor(Date.now() / 1000));
++	return (
++		vigente &&
++		task.claimHolderSubject != null &&
++		normalizeActorKey(task.claimHolderSubject) === wanted
++	);
++}
++
+ /** A saved-view identifier derived from its display name (no whitespace, `/` or `@`). */
+ function slugifyViewId(name: string): string {
+ 	const slug = name
+@@ -242,6 +276,7 @@ export default function TasksPage({
+ 	onNewTask,
+ 	onRefreshData,
+ 	onTasksUpdated,
++	mineMode = false,
+ }: TasksPageProps) {
+ 	const { apiClient, canWrite } = useBrowserAccess();
+ 	const [searchParams, setSearchParams] = useSearchParams();
+@@ -282,7 +317,30 @@ export default function TasksPage({
+ 	// same route, with its workspace corpus loaded from every project.
+ 	const [studioFlowOpen, setStudioFlowOpen] = useState(false);
+ 	const [studioFlowCorpus, setStudioFlowCorpus] = useState<RelationTask[] | null>(null);
+-	const studioViewKey = studioFlowOpen ? "flow" : layout;
++	// My work mode (HDB-324): the layout tabs switch local state
++	// instead of navigating away from /my-work, the pool comes from
++	// the workspace corpus, and changing the shared actor empties
++	// the previous context (selection included) before the new
++	// actor's pool is served.
++	const [mineLayout, setMineLayout] = useState<TaskLayout>("board");
++	const effectiveLayout = mineMode ? mineLayout : layout;
++	const [mineActor, setMineActor] = useState(() => readStoredLocalActor() ?? "local");
++	const mineActorRef = useRef(mineActor);
++	const [mineCorpus, setMineCorpus] = useState<RelationTask[] | null>(null);
++	const [mineWorkIds, setMineWorkIds] = useState<ReadonlySet<string>>(new Set());
++	useEffect(() => {
++		const syncMineActor = () => {
++			const next = readStoredLocalActor() ?? "local";
++			if (normalizeActorKey(mineActorRef.current) !== normalizeActorKey(next)) {
++				setStudioSelectedIds([]);
++			}
++			mineActorRef.current = next;
++			setMineActor(next);
++		};
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncMineActor);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, syncMineActor);
++	}, []);
++	const studioViewKey = studioFlowOpen ? "flow" : effectiveLayout;
+ 	// Primitive deps only: pageOwner is a fresh object per render, and
+ 	// keying the loader on it would refetch the corpus in a loop.
+ 	const studioFlowOwnProjectId =
+@@ -313,6 +371,59 @@ export default function TasksPage({
+ 		},
+ 		[navigate, onOpenTask, pageOwner],
+ 	);
++	// My work corpus (HDB-324): every workspace project's tasks,
++	// loaded like the flow corpus; the actor's my-work report is
++	// fetched alongside so the hosted profile (whose task lists
++	// carry no holder) still pools claim-held work.
++	const mineOwnProjectId =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++	const mineOwnProjectName =
++		typeof pageOwner === "object" && pageOwner !== null ? pageOwner.name : undefined;
++	useEffect(() => {
++		if (!mineMode || !studioEnabled) return;
++		let active = true;
++		void fetchRelationCorpus(mineOwnProjectId, tasks, mineOwnProjectName).then((corpus) => {
++			if (active) setMineCorpus(corpus);
++		});
++		return () => {
++			active = false;
++		};
++	}, [mineMode, studioEnabled, mineOwnProjectId, mineOwnProjectName, tasks]);
++	useEffect(() => {
++		if (!mineMode || !studioEnabled || !mineActor.trim()) {
++			setMineWorkIds(new Set());
++			return;
++		}
++		let active = true;
++		apiClient
++			.fetchMyWork(mineActor)
++			.then((report) => {
++				if (active) setMineWorkIds(new Set(report.items.map((item) => item.taskId)));
++			})
++			.catch(() => {
++				if (active) setMineWorkIds(new Set());
++			});
++		return () => {
++			active = false;
++		};
++	}, [apiClient, mineMode, studioEnabled, mineActor]);
++	const mineOpenTask = useCallback(
++		(task: Task) => {
++			const ownProjectId =
++				typeof pageOwner === "object" && pageOwner !== null ? pageOwner.id : undefined;
++			const projectId = (task as RelationTask).projectId as string | undefined;
++			if (!ownProjectId || !projectId || projectId === ownProjectId || projectId === "single") {
++				onOpenTask(task);
++				return;
++			}
++			// A sibling project's sheet lives in its owning project, as
++			// in the flow view: a full navigation lands there.
++			window.location.assign(
++				`${projectPageBase(projectId)}${TASK_LAYOUT_PATHS.board}?task=${encodeURIComponent(task.id)}`,
++			);
++		},
++		[onOpenTask, pageOwner],
++	);
+ 	const studioScrollRef = useRef<HTMLDivElement | null>(null);
+ 	const studioScrollByLayout = useRef<Record<string, number>>({});
+ 	const studioPreviousLayout = useRef(layout);
+@@ -354,13 +465,13 @@ export default function TasksPage({
+ 	}, [isLoading, loadError, isBeneathTask, searchParams, filters, setSearchParams]);
+ 
+ 	useEffect(() => {
+-		rememberTaskLayout(layout);
+-	}, [layout]);
++		if (!mineMode) rememberTaskLayout(layout);
++	}, [layout, mineMode]);
+ 
+ 	const laneMode = readLaneMode(searchParams);
+ 	useEffect(() => {
+-		if (layout === "board") rememberLaneMode(laneMode);
+-	}, [layout, laneMode]);
++		if (!mineMode && layout === "board") rememberLaneMode(laneMode);
++	}, [layout, laneMode, mineMode]);
+ 
+ 	const changeLaneMode = (mode: LaneMode) => {
+ 		// Remembered first: "none" leaves the URL without a lane, and readLaneMode then reads the remembered mode.
+@@ -403,31 +514,39 @@ export default function TasksPage({
+ 		return () => clearTimeout(timer);
+ 	}, [highlightTaskId, tasks, onOpenTask]);
+ 
++	// The corpus the page filters over: the project tasks normally,
++	// the workspace corpus in My work mode (HDB-324).
++	const baseTasks: Task[] = mineMode && mineCorpus ? mineCorpus : tasks;
++
+ 	// The shared task search narrows the tasks once, for whichever layout shows them. Its index is built only while
+ 	// there is text to search for.
+ 	const hasSearchText = filters.search.trim() !== "";
+-	const searchIndex = useMemo(() => (hasSearchText ? createTaskSearchIndex(tasks) : undefined), [hasSearchText, tasks]);
++	const searchIndex = useMemo(() => (hasSearchText ? createTaskSearchIndex(baseTasks) : undefined), [hasSearchText, baseTasks]);
+ 	const allMilestones = useMemo(
+ 		() => [...milestoneEntities, ...archivedMilestones],
+ 		[milestoneEntities, archivedMilestones],
+ 	);
+ 	// Valid while the browser holds every task. If it holds a part, filter on the server, which runs the same function.
++	// In My work mode the actor pool applies first (assigned or
++	// claim-held vigente, over the served fields), then the URL
++	// filters narrow it further, as in the prototype's pool().
+ 	const visibleTasks = useMemo(() => {
+-		const matches = applyTaskFilters(tasks, toTaskFilterOptions(filters, allMilestones), searchIndex);
++		const pool = mineMode ? baseTasks.filter((task) => isMineTask(task, mineActor, mineWorkIds)) : baseTasks;
++		const matches = applyTaskFilters(pool, toTaskFilterOptions(filters, allMilestones), searchIndex);
+ 		return filters.ready ? matches.filter((task) => "isReady" in task && task.isReady === true) : matches;
+-	}, [tasks, filters, allMilestones, searchIndex]);
++	}, [baseTasks, filters, allMilestones, searchIndex, mineMode, mineActor, mineWorkIds]);
+ 
+-	const assignees = useMemo(() => collectAssignees(tasks), [tasks]);
+-	const labels = useMemo(() => collectAvailableLabels(tasks, availableLabels), [tasks, availableLabels]);
++	const assignees = useMemo(() => collectAssignees(baseTasks), [baseTasks]);
++	const labels = useMemo(() => collectAvailableLabels(baseTasks, availableLabels), [baseTasks, availableLabels]);
+ 	const hasTasksWithMilestones = useMemo(() => {
+ 		const laneMilestone = createLaneMilestoneResolver(milestoneEntities, archivedMilestones);
+-		return tasks.some((task) => Boolean(laneMilestone(task.milestone)));
+-	}, [tasks, milestoneEntities, archivedMilestones]);
++		return baseTasks.some((task) => Boolean(laneMilestone(task.milestone)));
++	}, [baseTasks, milestoneEntities, archivedMilestones]);
+ 	const filtered = isFiltered(filters);
+ 
+ 	// Parents and subtasks, read once per task list: among every task, which markers count, and among the tasks the
+ 	// filters keep, which an opened parent lists.
+-	const taskHierarchy = useMemo(() => createTaskHierarchy(tasks), [tasks]);
++	const taskHierarchy = useMemo(() => createTaskHierarchy(baseTasks), [baseTasks]);
+ 	const visibleTaskHierarchy = useMemo(() => createTaskHierarchy(visibleTasks), [visibleTasks]);
+ 	const nesting = useMemo<TaskNesting>(
+ 		() => ({ all: taskHierarchy, visible: visibleTaskHierarchy, isFiltered: filtered }),
+@@ -776,20 +895,22 @@ export default function TasksPage({
+ 	}
+ 
+ 	if (studioEnabled) {
+-		const studioTitle = filters.needsFeedback
+-			? "Preguntas"
+-			: typeof pageOwner === "object" && pageOwner !== null
+-				? pageOwner.name
+-				: APP_PAGES.tasks.label;
++		const studioTitle = mineMode
++			? "Mi trabajo"
++			: filters.needsFeedback
++				? "Preguntas"
++				: typeof pageOwner === "object" && pageOwner !== null
++					? pageOwner.name
++					: APP_PAGES.tasks.label;
+ 		const activeFilterCount = countActiveFilters(filters);
+ 		const clearAllFilters = () => changeFilters(NO_TASK_FILTERS);
+ 		return (
+-			<div className="studio-board-root flex min-h-full flex-col md:h-full" data-studio-board="true" data-density={density}>
++			<div className="studio-board-root flex min-h-full flex-col md:h-full" data-studio-board="true" data-density={density} {...(mineMode ? { "data-testid": "studio-mine" } : {})}>
+ 				<div className="studio-board-workspace">
+ 					<div className="studio-row studio-wrap studio-board-header-row">
+ 						<h1>{studioTitle}</h1>
+-						<span className="studio-badge">{tasks.length} tareas</span>
+-						{canWrite && (
++						{!mineMode && <span className="studio-badge">{baseTasks.length} tareas</span>}
++						{canWrite && !mineMode && (
+ 							<span className="studio-row studio-push">
+ 								<button type="button" className="studio-main" data-testid="task-create-open" onClick={onNewTask}>
+ 									<StudioPlusIcon />
+@@ -803,11 +924,12 @@ export default function TasksPage({
+ 							<button
+ 								type="button"
+ 								data-testid="studio-layout-board"
+-								aria-current={layout === "board" && !studioFlowOpen ? "page" : undefined}
+-								className={layout === "board" && !studioFlowOpen ? "studio-on" : undefined}
++								aria-current={effectiveLayout === "board" && !studioFlowOpen ? "page" : undefined}
++								className={effectiveLayout === "board" && !studioFlowOpen ? "studio-on" : undefined}
+ 								onClick={() => {
+ 									setStudioFlowOpen(false);
+-									navigate({ pathname: TASK_LAYOUT_PATHS.board, search: location.search });
++									if (mineMode) setMineLayout("board");
++									else navigate({ pathname: TASK_LAYOUT_PATHS.board, search: location.search });
+ 								}}
+ 							>
+ 								<StudioColumnsIcon />
+@@ -816,11 +938,12 @@ export default function TasksPage({
+ 							<button
+ 								type="button"
+ 								data-testid="studio-layout-list"
+-								aria-current={layout === "list" && !studioFlowOpen ? "page" : undefined}
+-								className={layout === "list" && !studioFlowOpen ? "studio-on" : undefined}
++								aria-current={effectiveLayout === "list" && !studioFlowOpen ? "page" : undefined}
++								className={effectiveLayout === "list" && !studioFlowOpen ? "studio-on" : undefined}
+ 								onClick={() => {
+ 									setStudioFlowOpen(false);
+-									navigate({ pathname: TASK_LAYOUT_PATHS.list, search: location.search });
++									if (mineMode) setMineLayout("list");
++									else navigate({ pathname: TASK_LAYOUT_PATHS.list, search: location.search });
+ 								}}
+ 							>
+ 								<StudioListIcon />
+@@ -837,13 +960,15 @@ export default function TasksPage({
+ 								Flujo
+ 							</button>
+ 						</span>
+-						<button
+-							type="button"
+-							onClick={() => setStudioDeclaredNotice("Multiproyecto: el tablero conjunto llega con R9-06.")}
+-						>
+-							<StudioLayersIcon />
+-							Multiproyecto
+-						</button>
++						{!mineMode && (
++							<button
++								type="button"
++								onClick={() => setStudioDeclaredNotice("Multiproyecto: el tablero conjunto llega con R9-06.")}
++							>
++								<StudioLayersIcon />
++								Multiproyecto
++							</button>
++						)}
+ 						<button
+ 							type="button"
+ 							aria-pressed={filters.ready}
+@@ -985,7 +1110,7 @@ export default function TasksPage({
+ 										) : (
+ 											<p className="py-10 text-center text-sm">Cargando el flujo…</p>
+ 										)
+-									) : layout === "list" ? (
++									) : effectiveLayout === "list" ? (
+ 										<TaskList
+ 											tasks={visibleTasks}
+ 											density={density}
+@@ -997,7 +1122,7 @@ export default function TasksPage({
+ 											isLoading={isLoading}
+ 											dateFormat={dateFormat}
+ 											showNewestOpenQuestion={filters.needsFeedback}
+-											onOpenTask={onOpenTask}
++											onOpenTask={mineMode ? mineOpenTask : onOpenTask}
+ 											onCleanup={openCleanup}
+ 											studio
+ 											studioSelectedIds={studioSelectedIds}
+@@ -1010,11 +1135,11 @@ export default function TasksPage({
+ 										/>
+ 									) : (
+ 										<Board
+-											tasks={tasks}
++											tasks={baseTasks}
+ 											visibleTasks={visibleTasks}
+ 											density={density}
+ 											nesting={nesting}
+-											onOpenTask={onOpenTask}
++											onOpenTask={mineMode ? mineOpenTask : onOpenTask}
+ 											onRefreshData={onRefreshData}
+ 											onTasksUpdated={onTasksUpdated}
+ 											statuses={statuses}
+@@ -1033,7 +1158,7 @@ export default function TasksPage({
+ 											onStudioBatchOpen={openBatchDrawer}
+ 											isFiltered={filtered}
+ 											onClearFilters={clearAllFilters}
+-											onNewTaskInStatus={() => onNewTask()}
++											onNewTaskInStatus={mineMode ? undefined : () => onNewTask()}
+ 										/>
+ 									)}
+ 								</div>
+-- 
+2.56.1
+

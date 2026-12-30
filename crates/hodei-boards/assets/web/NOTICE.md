@@ -1185,16 +1185,107 @@ estado. Nuevos `data-testid`: `studio-plan`,
 `studio-plan-ms-name`, `studio-plan-ms-due`, `studio-plan-ms-save` y
 `studio-plan-archive-confirm`.
 
-Con la serie `0001..0099`, el manifiesto registra (Bun `1.3.13`):
+La página Agentes Studio (HDB-324, R9-17; parche `0100`) sustituye
+el destino declarado `agents` cuando el marco Studio está activo
+(con el marco desactivado renderiza intacta la vista declarada) y
+une el panel de coordinación con la reserva real de Rust: el héroe
+«Siguiente tarea disponible» es la selección servida por la ruta
+nueva `GET /api/work/next?actor=…` (el mismo motor
+`preview_next` que la CLI `task next` sin `--claim`;
+previsualizar nunca reserva), el selector elige la tarea sobre el
+corpus del proyecto, «¿Por qué esta tarea?» muestra los motivos de
+elegibilidad servidos por `GET /api/tasks/{id}/eligibility` (en
+verde, «Sin impedimentos para este actor», cuando la lista servida
+está vacía) y la línea de reserva declara titular, estado y
+vencimiento del lease reales, con el tiempo restante calculado
+desde el vencimiento servido. Reservar, Renovar y Liberar (30
+minutos; liberación con diálogo propio de confirmación) van a los
+endpoints de claims existentes con el actor local compartido como
+contexto de coordinación: la selección de actor no concede
+permisos —en el perfil hosted gated, un actor seleccionado sin
+permiso de escritura sigue denegado en las escrituras y el panel
+muestra el rechazo sin éxito falso—, y un claim competido responde
+409, que el perdedor ve en el aviso de error mientras el titular
+releído sigue siendo el ganador. La caja de evidencias lee
+`GET /api/tasks/{id}/evidence`, añade soporte declarado sin
+cambiar el estado de la tarea y acepta por criterio con la
+revisión servida como cerca. La cápsula de contexto proyecta en la
+forma del prototipo los campos servidos (tarea, elegibilidad y
+evidencias); el botón JSON descarga la cápsula completa de Rust
+desde `GET /api/tasks/{id}/context`. Las pestañas Catálogo (con el
+conteo real servido por `GET /api/capabilities/discover`) y Consola
+JSON quedan reservadas a R9-18 con aviso declarado, sin simular
+esa pantalla. Al cambiar el actor compartido, el panel vacía la
+selección, la elegibilidad, las evidencias y los avisos antes de
+cargar el contexto del nuevo actor. «Detalle» y «Proponer cambio»
+abren la ficha real de la tarea elegida (donde el botón de
+propuesta sigue declarado hasta R9-20). Nuevos `data-testid`:
+`studio-agents`, `studio-agents-tab-coordination`,
+`studio-agents-tab-catalog`, `studio-agents-tab-console`,
+`studio-agents-api`, `studio-agents-api-panel`,
+`studio-agents-scope`, `studio-agents-notice`,
+`studio-agents-notice-dismiss`, `studio-agents-error`,
+`studio-agents-error-retry`, `studio-agents-error-dismiss`,
+`studio-agents-loading`, `studio-agents-hero`,
+`studio-agents-next-title`, `studio-agents-select-next`,
+`studio-agents-task-select`, `studio-agents-detail`,
+`studio-agents-propose`, `studio-agents-why`,
+`studio-agents-priority`, `studio-agents-reasons`,
+`studio-agents-reservation`, `studio-agents-actions`,
+`studio-agents-claim`, `studio-agents-renew`,
+`studio-agents-release`, `studio-agents-holder-only`,
+`studio-agents-blocked-claim`, `studio-agents-evidence`,
+`studio-agents-evidence-add`, `studio-agents-evidence-form`,
+`studio-agents-evidence-criterion`,
+`studio-agents-evidence-method`, `studio-agents-evidence-result`,
+`studio-agents-evidence-note`, `studio-agents-evidence-save`,
+`studio-agents-evidence-item`, `studio-agents-evidence-accept`,
+`studio-agents-context`, `studio-agents-context-download`,
+`studio-agents-context-pre` y `studio-agents-release-confirm`.
+
+El modo «Mi trabajo» Studio (HDB-324, R9-17; parche `0101`) monta
+la ruta `my-work` sobre el tablero Studio con el marco activo (con
+el marco desactivado renderiza intacta la página clásica
+`MyWorkPage`): título «Mi trabajo», sin badge de conteo ni botón
+de alta, y el pool del actor compartido —tareas asignadas a él o
+reservadas por él con el lease vigente— sobre el corpus de todos
+los proyectos del workspace, desde los campos de claim servidos en
+la lista de tareas más el informe `GET /api/work/my-work` en unión
+(la vía que conserva las reservas en el perfil hosted, cuyas
+listas no exponen al titular). Cambiar de actor vacía la
+selección por lotes, cierra la ficha abierta del actor previo
+(parche `0108`: el panel escucha el mismo evento y cierra por la
+vía de guardar borrador y cerrar) y repone el pool del nuevo
+actor; las
+pestañas Tablero/Lista/Flujo cambian el layout dentro de la propia
+ruta sin navegar al tablero del proyecto, y abrir una tarea de
+otro proyecto navega a la ficha en su proyecto propietario, como
+en Flujo. Nuevo `data-testid`: `studio-mine` en la raíz del
+tablero en este modo.
+
+Con la serie `0001..0108`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 675 942 | `4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 477 970 | `be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 698 332 | `66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 479 569 | `86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 18 110 bytes y el CSS 3 538 sobre la serie de HDB-322
+El JS crece 22 390 bytes y el CSS 1 599 sobre la serie de HDB-323
+por los parches `0100` a `0108` (la página Agentes con la
+coordinación servida por Rust —héroe `task.next`, motivos, reserva
+con tiempo restante, evidencias y cápsula—, el modo «Mi trabajo»
+del tablero por actor con el corpus transversal y el vaciado del
+contexto al cambiar de actor, el orden del corpus en ese modo —los
+ordinales por proyecto no son comparables entre proyectos—, la
+lectura de motivos bloqueantes servidos en el panel de Agentes y,
+en la corrección goldfish de HDB-324, el alcance «bloqueantes» de
+la línea sin impedimentos —el conjunto filtrado en cliente cuenta
+`status-not-initial` como no bloqueante: no impide reservar, solo
+ser la siguiente servida— y el cierre de la ficha abierta al
+cambiar de actor).
+Con la serie de HDB-323 el JS crecía 18 110 bytes y el CSS 3 538
 por los parches `0093` a `0099` (la página Planificación y el panel
 de asignación con la previsualización del motor, el equipo elegido
 en la previsualización, las métricas finas medidas en el

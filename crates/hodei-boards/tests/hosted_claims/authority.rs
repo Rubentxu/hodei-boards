@@ -304,3 +304,111 @@ permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == B
         .expect("restored authority confirms");
     assert_eq!(confirmed.state, OperationState::Confirmed);
 }
+
+/// HDB-324 goldfish correction (2): the hosted branch of
+/// `GET /api/work/next` had no focal (`hosted_claims` never called
+/// it and `work_next_http` is local-only). The selection must be
+/// the authenticated principal's, never the `?actor=` parameter:
+/// Alice may write TASK-1 only, Bob TASK-2 only, both may read
+/// both, so each principal's next differs and a foreign `?actor=`
+/// cannot move it. A principal of another account (no permission
+/// over the corpus) gets the same uniform 404 as every other
+/// gated route instead of a selection.
+#[tokio::test]
+async fn work_next_hosted_principal_rules_over_actor_param() {
+    let root = scratch_project();
+    fs::write(
+        root.join("backlog/tasks/task-2 - Beta.md"),
+        "---\nid: TASK-2\ntitle: Beta\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nlabels: []\ndependencies: []\n---\n\n## Description\n\nBeta body.\n",
+    )
+    .expect("task-2");
+    // Policy v2 for this focal: per-principal write split over the
+    // two visible tasks (read of both for each), so the principal
+    // — not any query parameter — decides each selection.
+    let policy_v2 = r#"
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/alice", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-2");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteSource", resource == Boards::BacklogSource::"hrn:hodei:boards:global:acme:BacklogSource/src-main");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-1");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"ReadWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-2");
+permit(principal == Iam::User::"hrn:hodei:iam:global:acme:User/bob", action == Boards::Action::"WriteWorkItem", resource == Boards::WorkItem::"hrn:hodei:boards:global:acme:WorkItem/TASK-2");
+"#;
+    let authorizer_v2 = Arc::new(HostedAuthorizer::new(
+        PolicyBundleDraft::new("work-next-rev2", None, policy_v2)
+            .publish()
+            .expect("policy v2 bundle"),
+    ));
+    let store: Arc<dyn OperationStore> =
+        Arc::new(SqliteOperationStore::in_memory().expect("store"));
+    let claims = Arc::new(HostedClaimService::new(store, authorizer_v2.clone()));
+    let gate = Arc::new(
+        HostedGate::new(Arc::new(TestAuthenticator), authorizer_v2, scope()).with_claims(claims),
+    );
+    let project = ProjectContext::open(&root).expect("project");
+    let state = LocalApiState::new(project, "127.0.0.1", IpAddr::from([127, 0, 0, 1]))
+        .with_hosted_gate(gate);
+    let app = local_router(state);
+
+    // The principal rules without any actor parameter.
+    let (status, alice_next) = gated_call(app.clone(), "GET", "/api/work/next", "alice", None).await;
+    assert_eq!(status, StatusCode::OK, "{alice_next}");
+    assert_eq!(
+        alice_next["actor"],
+        json!("hrn:hodei:iam:global:acme:User/alice"),
+        "{alice_next}"
+    );
+    assert_eq!(alice_next["reserved"], json!(false), "{alice_next}");
+    assert_eq!(
+        alice_next["selected"]["taskId"],
+        json!("TASK-1"),
+        "alice writes TASK-1 only: {alice_next}"
+    );
+
+    // A foreign ?actor= is ignored: same principal, same selection.
+    let (status, forged) = gated_call(
+        app.clone(),
+        "GET",
+        "/api/work/next?actor=bob",
+        "alice",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{forged}");
+    assert_eq!(forged["actor"], alice_next["actor"], "{forged}");
+    assert_eq!(forged["selected"]["taskId"], json!("TASK-1"), "{forged}");
+
+    // Bob's own selection is his write set, proving the split above
+    // is the principal's and not a fixed corpus answer.
+    let (status, bob_next) = gated_call(app.clone(), "GET", "/api/work/next", "bob", None).await;
+    assert_eq!(status, StatusCode::OK, "{bob_next}");
+    assert_eq!(
+        bob_next["actor"],
+        json!("hrn:hodei:iam:global:acme:User/bob"),
+        "{bob_next}"
+    );
+    assert_eq!(bob_next["selected"]["taskId"], json!("TASK-2"), "{bob_next}");
+
+    // No permission over the corpus (foreign account): uniform 404,
+    // the same absence every other gated route answers here.
+    let (status, _) = gated_call(app.clone(), "GET", "/api/work/next", "carol", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "foreign principal work/next");
+    let (status, _) = gated_call(
+        app.clone(),
+        "GET",
+        "/api/tasks/TASK-1/eligibility",
+        "carol",
+        None,
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "foreign principal eligibility (same uniform 404)"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}

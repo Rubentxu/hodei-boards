@@ -1,0 +1,66 @@
+From 778a44f91ba1ca4764cab21bd3c662fda7fe4443 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 16:20:00 +0100
+Subject: [PATCH] fix(web): movil de Agentes e indice de criterio de evidencia
+ (HDB-324)
+
+---
+ src/web/components/StudioAgents.tsx | 8 ++++----
+ src/web/styles/studio-agents.css    | 4 +++-
+ 2 files changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index 3caa61af..98ba9570 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -231,7 +231,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	const [apiPanelOpen, setApiPanelOpen] = useState(false);
+ 	const [releaseOpen, setReleaseOpen] = useState(false);
+ 	const [evidenceFormOpen, setEvidenceFormOpen] = useState(false);
+-	const [evidenceCriterion, setEvidenceCriterion] = useState(0);
++	const [evidenceCriterion, setEvidenceCriterion] = useState(1);
+ 	const [evidenceMethod, setEvidenceMethod] = useState("");
+ 	const [evidenceResult, setEvidenceResult] = useState("pass");
+ 	const [evidenceNote, setEvidenceNote] = useState("");
+@@ -678,7 +678,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 									{nextSelection?.selected && (
+ 										<button
+ 											type="button"
+-											className="studio-main studio-push"
++											className="studio-main"
+ 											data-testid="studio-agents-select-next"
+ 											onClick={() => selectTask(nextSelection.selected?.taskId ?? target.id)}
+ 										>
+@@ -824,12 +824,12 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 													>
+ 														{criteriaOptions.length > 0 ? (
+ 															criteriaOptions.map((criterion, index) => (
+-																<option key={index} value={index}>
++																<option key={index} value={index + 1}>
+ 																	{criterion.text}
+ 																</option>
+ 															))
+ 														) : (
+-															<option value={0}>Sin criterios declarados</option>
++															<option value={1}>Sin criterios declarados</option>
+ 														)}
+ 													</select>
+ 												</label>
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 2f9c155b..576eb9af 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -119,7 +119,9 @@
+ 	}
+ 
+ 	.studio-agents-title-row {
+-		margin-bottom: 8px;
++		/* On mobile the prototype gap is the 12px stack gap alone
++		   (measured: tabs sit 12px below the h1 box). */
++		margin-bottom: 0;
+ 	}
+ 
+ 	.studio-agents-workspace {
+-- 
+2.56.1
+

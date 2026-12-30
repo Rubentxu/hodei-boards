@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 94026,
+      "built_bytes": 99439,
       "built_name": "NOTICE.md",
-      "built_sha256": "763f286ef10cad3d6dfcc45d20bc900410f3f85b426d299e05e59006927dcd9a",
+      "built_sha256": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
       "byte_identical": true,
-      "embedded_bytes": 94026,
-      "embedded_sha256": "763f286ef10cad3d6dfcc45d20bc900410f3f85b426d299e05e59006927dcd9a",
+      "embedded_bytes": 99439,
+      "embedded_sha256": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7675942,
-      "built_name": "chunk-hd1c0w47.js",
-      "built_sha256": "4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa",
+      "built_bytes": 7698332,
+      "built_name": "chunk-b3gap5hb.js",
+      "built_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
       "byte_identical": true,
-      "embedded_bytes": 7675942,
-      "embedded_sha256": "4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa",
+      "embedded_bytes": 7698332,
+      "embedded_sha256": "66aa2cde56ccef5bd16e5556e714c6c843a5f142152a59d9e459571bdd0a03aa",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 299687,
+      "oracle_ref_delta_bytes": 322077,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 477970,
-      "built_name": "chunk-2v8fny9k.css",
-      "built_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
+      "built_bytes": 479569,
+      "built_name": "chunk-2bdmtaj2.css",
+      "built_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
       "byte_identical": true,
-      "embedded_bytes": 477970,
-      "embedded_sha256": "be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40",
+      "embedded_bytes": 479569,
+      "embedded_sha256": "86336e953a18cda0465b5a1baeca868e091484e66f28744ee21872c0c5ea432a",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1522,9 +1522,54 @@
       "bytes": 2650,
       "file": "0099-fix-web-aviso-de-conflicto-preciso-en-Planificacion-HDB-323.patch",
       "sha256": "98dfa70f7c8d5975097d27949013fedf334073da54185661c74ae25ec26b0c1c"
+    },
+    {
+      "bytes": 43701,
+      "file": "0100-feat-web-pagina-Agentes-Studio-con-coordinacion-real-HDB-324.patch",
+      "sha256": "6b81183db7549d2a29a684784fec0a3b5128f6adbdac62ea288c7c9136a299d1"
+    },
+    {
+      "bytes": 17342,
+      "file": "0101-feat-web-Mi-trabajo-Studio-por-actor-con-reserva-real-HDB-324.patch",
+      "sha256": "d3284f30f63f0f7960ababf5c8b8d8f7753e12c119f2b3165f4e84d4220b8403"
+    },
+    {
+      "bytes": 5776,
+      "file": "0102-fix-web-orden-del-corpus-en-Mi-trabajo-y-motivos-bloqueantes-en-Agentes-HDB-324.patch",
+      "sha256": "871d655cb3b42962274ae771d67b98a1fae2b8da9429aa6500efd583a541aad8"
+    },
+    {
+      "bytes": 941,
+      "file": "0103-fix-web-margen-del-titulo-de-Agentes-segun-el-prototipo-HDB-324.patch",
+      "sha256": "4dea0ababfe345354ddd3b6f6eec69464a5a00b77aaeaadc708c0e398cf99125"
+    },
+    {
+      "bytes": 1032,
+      "file": "0104-fix-web-ajusta-un-pixel-el-margen-del-titulo-de-Agentes-HDB-324.patch",
+      "sha256": "78b1c653823ae38bb5341760cf8aa2b71b8aa9d3148bc3f53dcc73257afd077a"
+    },
+    {
+      "bytes": 1345,
+      "file": "0105-fix-web-icono-sparkles-de-Agentes-segun-lucide-HDB-324.patch",
+      "sha256": "b333d105755ff2aad9df46763b097f11256d92aaaf460d23081f9c0430599f97"
+    },
+    {
+      "bytes": 2602,
+      "file": "0106-fix-web-movil-de-Agentes-e-indice-de-criterio-de-evidencia-HDB-324.patch",
+      "sha256": "30e55dde3cc68da2082990a67dda1268a72fdb1b9794800456e724718404a5d8"
+    },
+    {
+      "bytes": 1896,
+      "file": "0107-fix-web-sparkles-del-kit-y-estado-aceptada-de-evidencia-HDB-324.patch",
+      "sha256": "8ce73b8b30a98d412aeb2759818aa608fcd842f7812c149c114641632cf388f5"
+    },
+    {
+      "bytes": 3076,
+      "file": "0108-fix-web-impedimentos-bloqueantes-y-cierre-del-panel-al-cambiar-de-actor-HDB-324.patch",
+      "sha256": "f472348e1ffe440d146b9948c1d64b1f7d93c5ab7335781f70aa1182a69bda43"
     }
   ],
-  "patches_count": 99,
+  "patches_count": 108,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
