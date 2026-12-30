@@ -9257,8 +9257,11 @@ async fn search(
     // oracle byte for byte; serde_json would print small values in exponent form.
     const SCORE_PLACEHOLDER: &str = "\"score\":\"__hdb16_raw_score__\"";
     // Readiness resolves against the visible active plus archived
-    // corpus, like the detail read; without the flag the search
-    // payload stays byte-identical to the oracle surface.
+    // corpus, like the detail read; without the flag no readiness
+    // fields are attached. The claim dimension (HDB-336) is always
+    // attached below, so search task values are no longer identical
+    // to the oracle surface: they carry the same additive claim
+    // fields as the list read.
     let readiness_corpus = if include_readiness {
         let archived =
             state.hosted_visible_tasks(&context, load_archived_tasks(&project).unwrap_or_default());
