@@ -10,7 +10,7 @@ conjunto disponible del mismo extremo bajo el perfil elegido
 (local completo o local de solo lectura) y la superficie
 (todas, CLI, MCP o WebMCP), y el contrato de la operación
 seleccionada del `GET /api/capabilities/describe` (parches web
-`0128`–`0131`; bundle `all_match: true`, 131 parches). La
+`0128`–`0132`; bundle `all_match: true`, 132 parches). La
 ejecución de operaciones desde la consola JSON es R9-19: esa
 pestaña queda declarada y ningún detalle ofrece ejecución.
 
@@ -18,11 +18,24 @@ pestaña queda declarada y ningún detalle ofrece ejecución.
 
 - **Pestañas de Agentes**: Coordinación (HDB-324, intacta),
   Catálogo · N (N servido por discover, nunca una constante;
-  hoy 52 en local completo) y Consola JSON (declarada R9-19).
+  hoy 52 en local completo): ese N es el total declarado sin
+  filtrar por contexto —también 52 en solo lectura, donde los
+  disponibles son 22—, así que el nombre accesible y el título
+  de la pestaña declaran ambos números («N declaradas en total,
+  M disponibles en este perfil», con los valores servidos de
+  cada contexto) junto al conteo del cuerpo, que sí es el de
+  disponibles del contexto; una línea visible adicional junto
+  a la pestaña o al conteo ensancharía los rects `tab_catalog`
+  y `count`, que están en el scope de bordes, y rompería esa
+  medida, por lo que la aclaración visible vive aquí y la de
+  interacción en el nombre accesible/título (parche `0132`).
+  Y Consola JSON (declarada R9-19).
   El botón API local abre el drawer lateral sobre la pestaña
-  activa; al abrirlo el foco cae en su botón de cierre y al
-  cerrarlo (Escape o fondo) vuelve al botón API local
-  (asertado por DOM en el arnés).
+  activa; al abrirlo el foco cae en su botón de cierre, Tab y
+  Shift+Tab ciclan dentro del drawer (trampa de foco acorde
+  con su `aria-modal="true"`, asertada por DOM: Tab desde el
+  último control vuelve al primero) y al cerrarlo (Escape o
+  fondo) vuelve al botón API local.
 - **Catálogo**: buscador por acción o alias (id, título,
   descripción, permiso, efecto y aliases servidos), selector
   de superficie («Todas las interfaces», CLI, MCP, WebMCP) y
@@ -69,10 +82,13 @@ Regiones entregadas: recorte de contenido `x=[234,W)` escritorio /
 `x=[0,W)` móvil, `y=[0,H)`. Veredicto de integridad del arnés:
 **PASS**; veredicto de producto: **FAIL** solo por el exceso
 numérico de las seis filas, descompuesto por elemento en
-`element_slices` y acotado en las excepciones del recibo. Bordes
-(≤4 px escritorio, ≤6 px móvil) y colores planos cumplen en las
-seis filas (bordes 0,0 px en escritorio y 1,45 px en
-catalogo-390; planos con delta 0). El suelo del kit medido sin
+`element_slices` y acotado en las excepciones del recibo. Bordes:
+**PASS en el scope de claves del recibo** en las seis filas
+(≤4 px escritorio, ≤6 px móvil; bordes 0,0 px en escritorio y
+1,45 px en catalogo-390; fuera de ese scope quedan el alcance,
+la nota y la caja en catálogo y el título y el `pre` del panel
+en api, medidos en slices) y colores planos cumplen (planos
+con delta 0). El suelo del kit medido sin
 candidato supera el 1 % en catalogo-1280 (1,189 %),
 catalogo-390 (2,649 %) y api-390 (2,145 %); queda bajo
 presupuesto en las otras tres (0,77 % / 0,693 % / 0,949 %).
@@ -80,7 +96,7 @@ presupuesto en las otras tres (0,77 % / 0,693 % / 0,949 %).
 | Caso | % >32 RGB | Sobre el 1 % | Borde máx. | Plano máx. | Veredicto |
 | --- | --- | --- | --- | --- | --- |
 | catalogo 1440×900 | 1,926 % | +10056 px | 0,0 / 4 px | 0 | DIFERENCIA |
-| api 1440×900 | 5,673 % | +50726 px | 0,0 / 4 px | 0 | DIFERENCIA |
+| api 1440×900 | 5,673 % | +50720 px | 0,0 / 4 px | 0 | DIFERENCIA |
 | catalogo 1280×720 | 2,327 % | +9991 px | 0,0 / 4 px | 0 | DIFERENCIA |
 | api 1280×720 | 8,057 % | +53147 px | 0,0 / 4 px | 0 | DIFERENCIA |
 | catalogo 390×844 | 5,66 % | +15340 px | 1,45 / 6 px | 0 | DIFERENCIA |
@@ -98,6 +114,24 @@ titulo_panel/codigo_panel/panel/fondo. Sin controles ausentes
 ni recortados dentro de la región en las seis filas
 (inventario por caso en el recibo; `catalog_box` fuera de la
 región en 1280/390 es contenido bajo el fold, no un recorte).
+
+Descomposición del suelo (excepción 4 del recibo): el suelo sin
+candidato es 0,770 % en catalogo-1440, 0,693 % en api-1440,
+1,189 % en catalogo-1280, 0,949 % en api-1280, 2,649 % en
+catalogo-390 y 2,145 % en api-390. El solape suelo∩candidato
+dentro de la región entregada (umbral >32 RGB) es 7.344 px en
+catalogo-1440, 5.256 px en api-1440, 7.530 px en
+catalogo-1280, 4.964 px en api-1280, 6.119 px en catalogo-390
+(32,8 % de sus 18.631 px sobre el umbral) y 4.902 px en
+api-390 (9,2 % de sus 53.253 px sobre el umbral). Quedan
+píxeles propios del candidato en todas las filas por encima
+del presupuesto: 12.512 px en catalogo-390 (3,8× el
+presupuesto del 1 % de esa fila) y ≥48.351 px en api-390.
+Contra el prototipo renderizado localmente, sin la
+referencia del kit, las seis filas siguen en FAIL (1,504 %,
+5,638 %, 1,838 %, 8,029 %, 5,291 % y 16,151 %, en el orden de
+la tabla): el suelo solapa solo una fracción menor del
+exceso de catalogo-390 y de api-390 y no los explica.
 
 ## Recorridos reales (navegador contra el binario Rust)
 
@@ -117,8 +151,11 @@ diff de árbol prueba que la navegación no escribió nada:
    el haystack servido (CLI), buscar sin resultados deja
    «0 capacidades» y al limpiar se restaura el catálogo.
 3. `perfil_solo_lectura_denied` (**negativo AC3**): con el
-   perfil de solo lectura el conteo es el servido de ese
-   perfil (22), las de escritura llevan «No disponible» y al
+   perfil de solo lectura el conteo del cuerpo es el servido
+   de ese perfil (22) y la pestaña sigue mostrando el total
+   declarado (52), que su nombre accesible/título distingue
+   como «declaradas en total» frente a las disponibles, las de
+   escritura llevan «No disponible» y al
    seleccionar `task.edit` el detalle muestra el motivo real
    403 `permission-denied` y la alternativa (perfil completo),
    contrastado por API y CLI `describe`, con **cero botones
@@ -132,9 +169,13 @@ diff de árbol prueba que la navegación no escribió nada:
    ausentes en este contexto.
 5. `api_local_drawer`: perfil/versión/conteo servidos,
    extremos reales y límites documentados, áreas sin
-   catalogar; foco al botón de cierre al abrir, Escape cierra
-   y restaura el foco al botón API local, el fondo también
-   cierra.
+   catalogar; foco al botón de cierre al abrir, Tab desde el
+   último control del drawer vuelve al primero y Shift+Tab
+   desde el primero vuelve al último (trampa de foco,
+   `tab_from_last_focusable_wraps_to_first_in_drawer` y
+   `shift_tab_from_first_focusable_wraps_to_last_in_drawer`),
+   Escape cierra y restaura el foco al botón API local, el
+   fondo también cierra.
 6. `consola_declarada_r9_19`: abrir Consola JSON declara
    R9-19 sin simular la consola ni cambiar de pestaña.
 7. `movil_lectura`: a 390×844 sin desbordamiento horizontal y
@@ -190,7 +231,10 @@ prototipo, fondo de coordinación servida) de presentación
 acotada (selector de perfil sin rect de prototipo, alcance
 oculto solo en móvil-catalogo para no desplazar la caja 29 px
 medidos, filas móviles a 12 px), el suelo del rasterizador del
-kit ya sobre presupuesto en tres filas sin candidato, el
+kit ya sobre presupuesto en tres filas sin candidato —con su
+descomposición por solape suelo∩candidato y el FAIL mantenido
+también contra el prototipo local (sección «Tabla visual»)—,
+el
 alcance exacto del perfil hospedado (solo CLI; la UI local
 nunca lo pide) y la consola JSON declarada a R9-19 sin
 ejecución ofrecida.
@@ -199,8 +243,8 @@ ejecución ofrecida.
 
 - Lector de pantalla real (sin lector en el arnés); roles,
   `aria-label`, `aria-pressed` y foco sí se ejercitan por DOM
-  (foco al abrir el drawer y restauración al cerrarlo,
-  asertados).
+  (foco al abrir el drawer, trampa Tab/Shift+Tab dentro de él y
+  restauración al cerrarlo, asertados).
 - Pintura del anillo de foco (su anillo no se aserta en píxeles).
 - Navegador hospedado gated (el veredicto hospedado se cubre
   por CLI/API en `negatives_api`, no por recorrido).
@@ -216,8 +260,11 @@ ejecución ofrecida.
   presentado: en solo lectura las operaciones de escritura se
   conservan visibles como no disponibles (con motivo y
   alternativa al seleccionarlas) en vez de ocultarse; el
-  conteo visible es siempre el de disponibles de ese
-  contexto, así que quien busque una operación denegada la
+  conteo visible del cuerpo es siempre el de disponibles de
+  ese contexto (22 en solo lectura), mientras la pestaña
+  muestra el total declarado sin filtrar (52 también allí),
+  desambiguado en su nombre accesible/título y en esta
+  evidencia; quien busque una operación denegada la
   encuentra denegada, nunca activa ni ausente en silencio.
 - El servidor local fija `profile: local` en
   discover/describe: el veredicto hospedado solo puede verse

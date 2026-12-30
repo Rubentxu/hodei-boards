@@ -7,7 +7,7 @@
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is CATALOGO_EDGE_KEYS / API_EDGE_KEYS only",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-    "journeys": "real mouse travel in Playwright over the workspace lab copy: coordination tab, catalog tab with served count (tab, count text, row ids in order, titles and handle pills contrasted against CLI discover), search filtering and restore, selected-operation detail contrasted field by field against API describe and CLI describe (required inputs, properties, conditional properties, permission, effects, version, idempotency, offline, handles, cliHelp, availability), read-only profile negative (write operation shows the real 403 permission-denied motive and alternative with no enabled action button, contrasted by API and CLI describe), WebMCP surface negative (task.next absent not-on-surface 404 with alternative surfaces, no enabled action), API local drawer (served profile/version/count, real endpoints and limits, focus to close asserted in DOM, Escape closes and restores focus, backdrop closes), declared JSON console notice (R9-19), mobile no-overflow, classic frame renders the declared view; the whole navigation leaves the tree byte-identical"
+    "journeys": "real mouse travel in Playwright over the workspace lab copy: coordination tab, catalog tab with served count (tab, count text, row ids in order, titles and handle pills contrasted against CLI discover), search filtering and restore, selected-operation detail contrasted field by field against API describe and CLI describe (required inputs, properties, conditional properties, permission, effects, version, idempotency, offline, handles, cliHelp, availability), read-only profile negative (write operation shows the real 403 permission-denied motive and alternative with no enabled action button, contrasted by API and CLI describe), WebMCP surface negative (task.next absent not-on-surface 404 with alternative surfaces, no enabled action), API local drawer (served profile/version/count, real endpoints and limits, focus to close asserted in DOM, Tab/Shift+Tab trapped inside the drawer (wrap last-to-first and first-to-last), Escape closes and restores focus, backdrop closes), declared JSON console notice (R9-19), mobile no-overflow, classic frame renders the declared view; the whole navigation leaves the tree byte-identical"
   },
   "kit": {
     "unique_references": 138,
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "153bbf028efecf3950586c2fbb48246588a59950c98358d00f93d7e1209c6ff5",
-    "size_bytes": 38270552,
-    "version_line": "hodei-boards 0.1.0 (revision 0700354ac2c9-dirty, profile release)",
+    "sha256": "8b78e7c32978f024b54f02a051370a3a86b0c8c8a481ab523c237e589475a5d9",
+    "size_bytes": 38274648,
+    "version_line": "hodei-boards 0.1.0 (revision 5e5e82337575-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "56a32db7e03e4d48105008cf3bae55f9562b1b2a52a1140d007b179022487574",
-      "chunk-sv6qq5ky.js": "fd8b2e32c74529c1892326f824a6333e7468327fbf5fff86b4911a452de1e62e",
+      "NOTICE.md": "041c67ef987d5fb48eaebbd8dc84296832a3049660ef54ad98b2933bde8feb31",
+      "chunk-sv6qq5ky.js": "b009f75c1f7207f97b92a104ca1932c70e31b4b5325832dbe54c3382a693ac23",
       "chunk-t03whq8k.css": "46102836444ab87cd87cd6cccfc8a1aa09ecc7311e92549d681ffa1b91a306d0",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "d5f02106cd2497b57afd0c36a3463a5da86a91d9f5ec53109110454c2113dc41",
+      "manifest.json": "33828889f3811f3bc67c8b631a2b74f5fdda99fcf83a601915aa6ae3c1c2c76c",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -533,7 +533,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/catalogo-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/catalogo-1440.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/catalogo-1440.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 1.926,
         "pixels_over": 20910,
@@ -1099,10 +1099,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/api-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/api-1440.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/api-1440.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 5.673,
-        "pixels_over": 61580,
+        "pixels_over": 61574,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -1126,8 +1126,8 @@
           "panel_resto": {
             "y0": 297,
             "y1": 900,
-            "pct_over_threshold": 5.372,
-            "pixels_over": 39066
+            "pct_over_threshold": 5.371,
+            "pixels_over": 39060
           }
         },
         "element_slices": {
@@ -1345,8 +1345,8 @@
             }
           },
           "sum_pixels_over": 59111,
-          "region_pixels_over": 61580,
-          "remainder_pixels_over": 2469,
+          "region_pixels_over": 61574,
+          "remainder_pixels_over": 2463,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el selector de perfil sin rect de prototipo), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -1356,7 +1356,7 @@
             1419,
             788
           ],
-          "pixels": 61580
+          "pixels": 61574
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -1489,7 +1489,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/catalogo-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/catalogo-1280.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/catalogo-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 2.327,
         "pixels_over": 17522,
@@ -2057,7 +2057,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/api-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/api-1280.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/api-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 8.057,
         "pixels_over": 60678,
@@ -2447,7 +2447,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/catalogo-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/catalogo-390.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/catalogo-390.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 5.66,
         "pixels_over": 18631,
@@ -3015,7 +3015,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/api-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run1/api-390.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run1/api-390.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 16.178,
         "pixels_over": 53253,
@@ -3407,7 +3407,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/catalogo-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/catalogo-1440.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/catalogo-1440.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 1.926,
         "pixels_over": 20910,
@@ -3973,10 +3973,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/api-1440.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/api-1440.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/api-1440.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 5.673,
-        "pixels_over": 61580,
+        "pixels_over": 61574,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -4000,8 +4000,8 @@
           "panel_resto": {
             "y0": 297,
             "y1": 900,
-            "pct_over_threshold": 5.372,
-            "pixels_over": 39066
+            "pct_over_threshold": 5.371,
+            "pixels_over": 39060
           }
         },
         "element_slices": {
@@ -4219,8 +4219,8 @@
             }
           },
           "sum_pixels_over": 59111,
-          "region_pixels_over": 61580,
-          "remainder_pixels_over": 2469,
+          "region_pixels_over": 61574,
+          "remainder_pixels_over": 2463,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el selector de perfil sin rect de prototipo), no medicion del propio slicer; el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -4230,7 +4230,7 @@
             1419,
             788
           ],
-          "pixels": 61580
+          "pixels": 61574
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -4363,7 +4363,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/catalogo-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/catalogo-1280.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/catalogo-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 2.327,
         "pixels_over": 17522,
@@ -4931,7 +4931,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/api-1280.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/api-1280.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/api-1280.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 8.057,
         "pixels_over": 60678,
@@ -5321,7 +5321,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/catalogo-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/catalogo-390.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/catalogo-390.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 5.66,
         "pixels_over": 18631,
@@ -5889,7 +5889,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/api-390.png",
-        "candidate": "/tmp/muse-811dc235fc1b/hdb327-f_n195bx/runs/run2/api-390.png",
+        "candidate": "/tmp/hdb327-workfin-Q5Y3kI/runs/run2/api-390.png",
         "verdict": "DIFERENCIA",
         "pct_over_threshold": 16.178,
         "pixels_over": 53253,
@@ -6864,8 +6864,8 @@
           }
         },
         "sum_pixels_over": 59111,
-        "region_pixels_over": 61580,
-        "remainder_pixels_over": 2469,
+        "region_pixels_over": 61574,
+        "remainder_pixels_over": 2463,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el selector de perfil sin rect de prototipo), no medicion del propio slicer; el slicer solo mide los grupos."
       },
       "catalogo-1280": {
@@ -8055,12 +8055,21 @@
         "uncatalogued_gaps_listed": true,
         "capabilities_endpoint_agrees": true,
         "focus_lands_on_close": true,
+        "tab_from_last_focusable_wraps_to_first_in_drawer": true,
+        "shift_tab_from_first_focusable_wraps_to_last_in_drawer": true,
         "escape_closes_and_restores_focus": true,
         "backdrop_closes": true
       },
       "detail": {
         "focus_open": "studio-agents-api-close",
         "focus_after_esc": "studio-agents-api",
+        "drawer_focus_trap": {
+          "count": 1,
+          "first": "studio-agents-api-close",
+          "last": "studio-agents-api-close"
+        },
+        "focus_after_tab": "studio-agents-api-close",
+        "focus_after_shift_tab": "studio-agents-api-close",
         "gaps": "work, plan, execution, fabric",
         "panel_excerpt": "API local | Cerrar |  | API local servida por Rust. Perfil servido: local · Catálogo v1 · 52 capacidades en este contexto · Actor: Ilargia (la selección solo se refleja en los documentos; no concede permisos). |  | Descubre el catálogo y describe una operación con su versión, campos obligatorios, efecto y dis"
       }
@@ -8881,18 +8890,18 @@
     }
   },
   "exceptions": [
-    "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-18 (catalogo y api en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido. Bordes: PASS en las seis filas (0,0 px en escritorio; 1,45 px en catalogo-390, tolerancia 6). Planos: PASS en las seis (delta maximo 0). Numerico: FAIL en las seis (catalogo 1,926 % / 2,327 % / 5,66 %; api 5,67 % / 8,057 % / 16,178 %; excesos sobre el 1 % de 10056 / 9991 / 15340 px en catalogo y ~50730 / 53147 / 49962 px en api, con oscilacion de raster de ±20 px entre corridas en api-1440). Ninguna excepcion convierte el FAIL en PASS; el exceso se descompone en element_slices por caso.",
+    "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-18 (catalogo y api en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido. Bordes: PASS en el scope de claves del recibo en las seis filas (0,0 px en escritorio; 1,45 px en catalogo-390, tolerancia 6; fuera de ese scope quedan alcance, nota y caja en catalogo y titulo y pre del panel en api, medidos en slices). Planos: PASS en las seis (delta maximo 0). Numerico: FAIL en las seis (catalogo 1,926 % / 2,327 % / 5,66 %; api 5,67 % / 8,057 % / 16,178 %; excesos sobre el 1 % de 10056 / 9991 / 15340 px en catalogo y ~50720 / 53147 / 49962 px en api, con oscilacion de raster de ±20 px entre corridas en api-1440). Ninguna excepcion convierte el FAIL en PASS; el exceso se descompone en element_slices por caso.",
     "Catalogo, dato de filas (no presentacion): cada fila pinta el titulo servido por el catalogo Rust (title en ingles del activo MCP, p. ej. «Describe Capability») frente al resultado corto en espanol del prototipo («Veredicto y motivo»), y los distintivos salen de los handles servidos (cli/mcp/webmcp) frente a los canales declarados del prototipo (CLI/MCP/WebMCP/SDK/API): 46 de las 52 filas difieren en canales (medido en catalog_dump.justification_vs_52), porque el catalogo Rust no declara handle SDK ni API. El coste vive en los slices fila_1/fila_2/caja (catalogo-1440: 1698 + 2125 + 13132 px; catalogo-1280: 1691 + 2169 + 9707 px; catalogo-390: 2409 + 2791 + 8797 px) mas la nota servida, que anade perfil y permisos (2729/3032 px). Rust conserva la autoridad: ni el titulo ni los distintivos se traducen ni se inventan en el cliente.",
     "Catalogo, controles sin rect de prototipo (presentacion acotada por AC1): el selector de perfil (Local completo / Local solo lectura) no existe en el prototipo; vive en la fila de pestanas solo con la pestana Catalogo abierta (slice perfil = 0 por construccion, coste en alcance/resto) y en movil el texto de alcance se oculta solo en esa pestana (slice alcance 728 px en catalogo-390) porque con el ocupaba una tercera linea y desplazaba la caja 29 px medidos (antes del parche 0131: caja dy 29 y punto plano a 9 RGB sobre el fondo). Las filas moviles van a 12 px para que los titulos servidos conserven una linea (altura de fila del prototipo; edge_max movil 1,45 px).",
     "API local, dato del panel (no presentacion): el drawer pinta los extremos y limites reales servidos por Rust (discover/describe con parametros, 400, version no soportada, veredictos 200/403/404, perfil local, areas sin catalogar) frente a la demostracion window.hodeiStudio del prototipo, que declara en su propio texto estar separada del SDK, el MCP y el WebMCP de produccion. El coste vive en titulo_panel (1744 px en los tres tamanos), codigo_panel (5543 px escritorio, 5936 px movil) y el resto del panel (47655 / 47637 / 45573 px). El fondo atenuado es la coordinacion servida (HOD-101 elegida por task.next) frente a la semilla del prototipo (HOD-105): slices fondo 4169 / 4004 px en escritorio y 0 en movil (drawer a ancho completo).",
-    "Suelo del rasterizador del kit sin candidato: el render local del prototipo en este mismo Chromium ya diverge de la referencia del kit sobre el presupuesto del 1 % en catalogo-1280 (1,189 %, 8957 px), catalogo-390 (2,649 %, 8719 px) y api-390 (2,145 %, 7059 px); en catalogo-1440 (0,77 %), api-1440 (0,693 %) y api-1280 (0,949 %) el suelo queda bajo presupuesto. Medido sin candidato en same_rasterizer_kit_vs_local: el exceso de esas tres filas nace ya sobre un suelo no nulo ajeno al producto.",
+    "Suelo del rasterizador del kit sin candidato: el render local del prototipo en este mismo Chromium ya diverge de la referencia del kit sobre el presupuesto del 1 % en catalogo-1280 (1,189 %, 8957 px), catalogo-390 (2,649 %, 8719 px) y api-390 (2,145 %, 7059 px); en catalogo-1440 (0,77 %), api-1440 (0,693 %) y api-1280 (0,949 %) el suelo queda bajo presupuesto. Medido sin candidato en same_rasterizer_kit_vs_local: el suelo sin candidato es 0,770 % en catalogo-1440, 0,693 % en api-1440, 1,189 % en catalogo-1280, 0,949 % en api-1280, 2,649 % en catalogo-390 y 2,145 % en api-390. Descomposicion medida en la revision goldfish (solape suelo con candidato dentro de la region entregada, umbral >32 RGB): 7344 px en catalogo-1440, 5256 px en api-1440, 7530 px en catalogo-1280, 4964 px en api-1280, 6119 px en catalogo-390 (32,8 % de sus 18631 px sobre el umbral) y 4902 px en api-390 (9,2 % de sus 53253 px sobre el umbral). Restan pixeles propios del candidato en todas las filas por encima del presupuesto: 12512 px en catalogo-390 (3,8 veces el presupuesto del 1 % de esa fila) y al menos 48351 px en api-390. Contra el prototipo renderizado localmente, sin la referencia del kit, las seis filas siguen en FAIL (1,504 % en catalogo-1440, 5,638 % en api-1440, 1,838 % en catalogo-1280, 8,029 % en api-1280, 5,291 % en catalogo-390 y 16,151 % en api-390): el suelo solapa solo una fraccion menor del exceso de catalogo-390 y de api-390 y no las explica; el FAIL numerico se mantiene en las seis filas.",
     "Alcance exacto del perfil hospedado: este servidor local fija profile local en discover/describe (handler capability_request), asi que la UI nunca pide el perfil hospedado; su veredicto (discover 0, describe denegado hosted-profile para conocidas y ausente unknown-capability para desconocidas) se ejercita por CLI en negatives_api sobre el mismo binario, y el drawer lo declara como limite. Sin recorrido de navegador hospedado (ver NOT_RUN).",
     "Consola JSON declarada, no simulada: la tercera pestana de Agentes declara R9-19 con aviso al abrirla (recorrido consola_declarada_r9_19); el catalogo de R9-18 es descriptivo y ningun detalle ofrece ejecucion (cero botones de accion habilitados en los tres contextos ejercitados: disponible, denegado y ausente)."
   ],
   "not_run": [
     {
       "item": "Lector de pantalla real",
-      "cause": "Sin lector de pantalla en el arnes; roles, aria-label, aria-pressed y foco DOM si se ejercitan (foco al abrir el drawer en studio-agents-api-close y restaura al boton API local al cerrar con Escape, asertado)."
+      "cause": "Sin lector de pantalla en el arnes; roles, aria-label, aria-pressed y foco DOM si se ejercitan (foco al abrir el drawer en studio-agents-api-close, trampa Tab/Shift+Tab dentro del drawer y restaura al boton API local al cerrar con Escape, asertado)."
     },
     {
       "item": "Pintura del anillo de foco en pixeles",
@@ -8917,7 +8926,7 @@
   ],
   "risks": [
     "El catalogo visible deriva disponibilidad del contexto presentado (perfil completo o solo lectura, superficie): discover local nunca pide otro perfil que no sea local, asi que el veredicto hospedado solo puede verse por CLI; la UI lo declara en el drawer de API local.",
-    "Las filas no disponibles se conservan visibles con motivo y alternativa en vez de ocultarse: buscar por una operacion de escritura en solo lectura la encuentra denegada, nunca activa; el conteo visible es siempre el de disponibles del contexto.",
+    "Las filas no disponibles se conservan visibles con motivo y alternativa en vez de ocultarse: buscar por una operacion de escritura en solo lectura la encuentra denegada, nunca activa; el conteo visible del cuerpo es siempre el de disponibles del contexto; la pestana muestra en cambio el total declarado sin filtrar (52 tambien en solo lectura, donde los disponibles son 22) y su nombre accesible y titulo declaran ambos numeros («N declaradas en total, M disponibles en este perfil») para que el total no se lea como conteo unico.",
     "Los distintivos de fila salen de los handles servidos (cli/mcp/webmcp): operaciones historicamente anunciadas con SDK/API en el prototipo aparecen sin esos distintivos porque el catalogo Rust no declara ese handle; no se inventa ninguno."
   ],
   "verdict": "FAIL",
@@ -8925,11 +8934,11 @@
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
-      "workdir_removed": true,
+      "workdir_removed": false,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb327_receipt.py\n?? crates/hodei-boards/assets/web/patches/0128-feat-web-catalogo-de-capacidades-servido-y-API-local-en-Agentes-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0129-fix-web-ancho-del-buscador-del-catalogo-filas-moviles-y-foco-al-detalle-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0130-fix-web-perfil-en-la-fila-de-pestanas-y-buscador-a-212px-medidos-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0131-fix-web-catalogo-movil-sin-salto-de-alcance-y-filas-de-una-linea-HDB-327.patch",
-      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb327_receipt.py\n?? crates/hodei-boards/assets/web/patches/0128-feat-web-catalogo-de-capacidades-servido-y-API-local-en-Agentes-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0129-fix-web-ancho-del-buscador-del-catalogo-filas-moviles-y-foco-al-detalle-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0130-fix-web-perfil-en-la-fila-de-pestanas-y-buscador-a-212px-medidos-HDB-327.patch\n?? crates/hodei-boards/assets/web/patches/0131-fix-web-catalogo-movil-sin-salto-de-alcance-y-filas-de-una-linea-HDB-327.patch",
+      "repo_status_before_excluding_evidence": " M compat/runner/hdb327_receipt.py",
+      "repo_status_after_excluding_evidence": " M compat/runner/hdb327_receipt.py",
       "ok": true
     }
   },
@@ -8937,5 +8946,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "5e7e93d223feec18581a0460d7769329edc2156fd7286e2ae83013dff6af7428"
+  "receipt_sha256": "0b0152c2f6ebdbcd42672c041f1a48926d92918adca9620f3c3380b13aa453f5"
 }

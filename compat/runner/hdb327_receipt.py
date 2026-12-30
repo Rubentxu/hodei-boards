@@ -1140,6 +1140,24 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
             focus_open = page.evaluate("document.activeElement?.getAttribute('data-testid')")
             caps_status, caps_doc = _api_get(server, "/projects/hod/api/capabilities")
             gaps = ", ".join(g.get("area", "") for g in cli_full.get("uncataloguedGaps", []))
+            trap = page.evaluate(
+                "() => { const panel = document.querySelector('[data-testid=\"studio-agents-api-panel\"]'); "
+                "const f = Array.from(panel.querySelectorAll('a[href], button:not([disabled]), "
+                "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), "
+                "textarea:not([disabled]), [tabindex]')).filter((e) => e.tabIndex >= 0); "
+                "return {count: f.length, first: f[0]?.getAttribute('data-testid') || null, "
+                "last: f[f.length - 1]?.getAttribute('data-testid') || null}; }"
+            )
+            if trap.get("last"):
+                page.locator(f'[data-testid="{trap["last"]}"]').focus()
+            page.keyboard.press("Tab")
+            page.wait_for_timeout(200)
+            focus_after_tab = page.evaluate("document.activeElement?.getAttribute('data-testid')")
+            if trap.get("first"):
+                page.locator(f'[data-testid="{trap["first"]}"]').focus()
+            page.keyboard.press("Shift+Tab")
+            page.wait_for_timeout(200)
+            focus_after_shift_tab = page.evaluate("document.activeElement?.getAttribute('data-testid')")
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
             closed_after_esc = page.locator('[data-testid="studio-agents-api-panel"]').count() == 0
@@ -1166,11 +1184,17 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
                 "capabilities_endpoint_agrees": bool(
                     caps_status == 200 and caps_doc.get("servingProfile") == "local"),
                 "focus_lands_on_close": focus_open == "studio-agents-api-close",
+                "tab_from_last_focusable_wraps_to_first_in_drawer": bool(
+                    (trap.get("count") or 0) >= 1 and focus_after_tab == trap.get("first")),
+                "shift_tab_from_first_focusable_wraps_to_last_in_drawer": bool(
+                    (trap.get("count") or 0) >= 1 and focus_after_shift_tab == trap.get("last")),
                 "escape_closes_and_restores_focus": bool(
                     closed_after_esc and focus_after_esc == "studio-agents-api"),
                 "backdrop_closes": closed_after_backdrop,
             }, {
                 "focus_open": focus_open, "focus_after_esc": focus_after_esc,
+                "drawer_focus_trap": trap, "focus_after_tab": focus_after_tab,
+                "focus_after_shift_tab": focus_after_shift_tab,
                 "gaps": gaps,
                 "panel_excerpt": panel_text[:300].replace("\n", " | "),
             }
@@ -1360,11 +1384,11 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 
 
 EXCEPTIONS: list[str] = [
-    "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-18 (catalogo y api en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido. Bordes: PASS en las seis filas (0,0 px en escritorio; 1,45 px en catalogo-390, tolerancia 6). Planos: PASS en las seis (delta maximo 0). Numerico: FAIL en las seis (catalogo 1,926 % / 2,327 % / 5,66 %; api 5,67 % / 8,057 % / 16,178 %; excesos sobre el 1 % de 10056 / 9991 / 15340 px en catalogo y ~50730 / 53147 / 49962 px en api, con oscilacion de raster de ±20 px entre corridas en api-1440). Ninguna excepcion convierte el FAIL en PASS; el exceso se descompone en element_slices por caso.",
+    "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-18 (catalogo y api en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido. Bordes: PASS en el scope de claves del recibo en las seis filas (0,0 px en escritorio; 1,45 px en catalogo-390, tolerancia 6; fuera de ese scope quedan alcance, nota y caja en catalogo y titulo y pre del panel en api, medidos en slices). Planos: PASS en las seis (delta maximo 0). Numerico: FAIL en las seis (catalogo 1,926 % / 2,327 % / 5,66 %; api 5,67 % / 8,057 % / 16,178 %; excesos sobre el 1 % de 10056 / 9991 / 15340 px en catalogo y ~50720 / 53147 / 49962 px en api, con oscilacion de raster de ±20 px entre corridas en api-1440). Ninguna excepcion convierte el FAIL en PASS; el exceso se descompone en element_slices por caso.",
     "Catalogo, dato de filas (no presentacion): cada fila pinta el titulo servido por el catalogo Rust (title en ingles del activo MCP, p. ej. «Describe Capability») frente al resultado corto en espanol del prototipo («Veredicto y motivo»), y los distintivos salen de los handles servidos (cli/mcp/webmcp) frente a los canales declarados del prototipo (CLI/MCP/WebMCP/SDK/API): 46 de las 52 filas difieren en canales (medido en catalog_dump.justification_vs_52), porque el catalogo Rust no declara handle SDK ni API. El coste vive en los slices fila_1/fila_2/caja (catalogo-1440: 1698 + 2125 + 13132 px; catalogo-1280: 1691 + 2169 + 9707 px; catalogo-390: 2409 + 2791 + 8797 px) mas la nota servida, que anade perfil y permisos (2729/3032 px). Rust conserva la autoridad: ni el titulo ni los distintivos se traducen ni se inventan en el cliente.",
     "Catalogo, controles sin rect de prototipo (presentacion acotada por AC1): el selector de perfil (Local completo / Local solo lectura) no existe en el prototipo; vive en la fila de pestanas solo con la pestana Catalogo abierta (slice perfil = 0 por construccion, coste en alcance/resto) y en movil el texto de alcance se oculta solo en esa pestana (slice alcance 728 px en catalogo-390) porque con el ocupaba una tercera linea y desplazaba la caja 29 px medidos (antes del parche 0131: caja dy 29 y punto plano a 9 RGB sobre el fondo). Las filas moviles van a 12 px para que los titulos servidos conserven una linea (altura de fila del prototipo; edge_max movil 1,45 px).",
     "API local, dato del panel (no presentacion): el drawer pinta los extremos y limites reales servidos por Rust (discover/describe con parametros, 400, version no soportada, veredictos 200/403/404, perfil local, areas sin catalogar) frente a la demostracion window.hodeiStudio del prototipo, que declara en su propio texto estar separada del SDK, el MCP y el WebMCP de produccion. El coste vive en titulo_panel (1744 px en los tres tamanos), codigo_panel (5543 px escritorio, 5936 px movil) y el resto del panel (47655 / 47637 / 45573 px). El fondo atenuado es la coordinacion servida (HOD-101 elegida por task.next) frente a la semilla del prototipo (HOD-105): slices fondo 4169 / 4004 px en escritorio y 0 en movil (drawer a ancho completo).",
-    "Suelo del rasterizador del kit sin candidato: el render local del prototipo en este mismo Chromium ya diverge de la referencia del kit sobre el presupuesto del 1 % en catalogo-1280 (1,189 %, 8957 px), catalogo-390 (2,649 %, 8719 px) y api-390 (2,145 %, 7059 px); en catalogo-1440 (0,77 %), api-1440 (0,693 %) y api-1280 (0,949 %) el suelo queda bajo presupuesto. Medido sin candidato en same_rasterizer_kit_vs_local: el exceso de esas tres filas nace ya sobre un suelo no nulo ajeno al producto.",
+    "Suelo del rasterizador del kit sin candidato: el render local del prototipo en este mismo Chromium ya diverge de la referencia del kit sobre el presupuesto del 1 % en catalogo-1280 (1,189 %, 8957 px), catalogo-390 (2,649 %, 8719 px) y api-390 (2,145 %, 7059 px); en catalogo-1440 (0,77 %), api-1440 (0,693 %) y api-1280 (0,949 %) el suelo queda bajo presupuesto. Medido sin candidato en same_rasterizer_kit_vs_local: el suelo sin candidato es 0,770 % en catalogo-1440, 0,693 % en api-1440, 1,189 % en catalogo-1280, 0,949 % en api-1280, 2,649 % en catalogo-390 y 2,145 % en api-390. Descomposicion medida en la revision goldfish (solape suelo con candidato dentro de la region entregada, umbral >32 RGB): 7344 px en catalogo-1440, 5256 px en api-1440, 7530 px en catalogo-1280, 4964 px en api-1280, 6119 px en catalogo-390 (32,8 % de sus 18631 px sobre el umbral) y 4902 px en api-390 (9,2 % de sus 53253 px sobre el umbral). Restan pixeles propios del candidato en todas las filas por encima del presupuesto: 12512 px en catalogo-390 (3,8 veces el presupuesto del 1 % de esa fila) y al menos 48351 px en api-390. Contra el prototipo renderizado localmente, sin la referencia del kit, las seis filas siguen en FAIL (1,504 % en catalogo-1440, 5,638 % en api-1440, 1,838 % en catalogo-1280, 8,029 % en api-1280, 5,291 % en catalogo-390 y 16,151 % en api-390): el suelo solapa solo una fraccion menor del exceso de catalogo-390 y de api-390 y no las explica; el FAIL numerico se mantiene en las seis filas.",
     "Alcance exacto del perfil hospedado: este servidor local fija profile local en discover/describe (handler capability_request), asi que la UI nunca pide el perfil hospedado; su veredicto (discover 0, describe denegado hosted-profile para conocidas y ausente unknown-capability para desconocidas) se ejercita por CLI en negatives_api sobre el mismo binario, y el drawer lo declara como limite. Sin recorrido de navegador hospedado (ver NOT_RUN).",
     "Consola JSON declarada, no simulada: la tercera pestana de Agentes declara R9-19 con aviso al abrirla (recorrido consola_declarada_r9_19); el catalogo de R9-18 es descriptivo y ningun detalle ofrece ejecucion (cero botones de accion habilitados en los tres contextos ejercitados: disponible, denegado y ausente).",
 ]
@@ -1372,7 +1396,7 @@ EXCEPTIONS: list[str] = [
 NOT_RUN = [
     {
         "item": "Lector de pantalla real",
-        "cause": "Sin lector de pantalla en el arnes; roles, aria-label, aria-pressed y foco DOM si se ejercitan (foco al abrir el drawer en studio-agents-api-close y restaura al boton API local al cerrar con Escape, asertado).",
+        "cause": "Sin lector de pantalla en el arnes; roles, aria-label, aria-pressed y foco DOM si se ejercitan (foco al abrir el drawer en studio-agents-api-close, trampa Tab/Shift+Tab dentro del drawer y restaura al boton API local al cerrar con Escape, asertado).",
     },
     {
         "item": "Pintura del anillo de foco en pixeles",
@@ -1398,7 +1422,7 @@ NOT_RUN = [
 
 RISKS = [
     "El catalogo visible deriva disponibilidad del contexto presentado (perfil completo o solo lectura, superficie): discover local nunca pide otro perfil que no sea local, asi que el veredicto hospedado solo puede verse por CLI; la UI lo declara en el drawer de API local.",
-    "Las filas no disponibles se conservan visibles con motivo y alternativa en vez de ocultarse: buscar por una operacion de escritura en solo lectura la encuentra denegada, nunca activa; el conteo visible es siempre el de disponibles del contexto.",
+    "Las filas no disponibles se conservan visibles con motivo y alternativa en vez de ocultarse: buscar por una operacion de escritura en solo lectura la encuentra denegada, nunca activa; el conteo visible del cuerpo es siempre el de disponibles del contexto; la pestana muestra en cambio el total declarado sin filtrar (52 tambien en solo lectura, donde los disponibles son 22) y su nombre accesible y titulo declaran ambos numeros («N declaradas en total, M disponibles en este perfil») para que el total no se lea como conteo unico.",
     "Los distintivos de fila salen de los handles servidos (cli/mcp/webmcp): operaciones historicamente anunciadas con SDK/API en el prototipo aparecen sin esos distintivos porque el catalogo Rust no declara ese handle; no se inventa ninguno.",
 ]
 
@@ -1441,7 +1465,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is CATALOGO_EDGE_KEYS / API_EDGE_KEYS only",
 			"flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-			"journeys": "real mouse travel in Playwright over the workspace lab copy: coordination tab, catalog tab with served count (tab, count text, row ids in order, titles and handle pills contrasted against CLI discover), search filtering and restore, selected-operation detail contrasted field by field against API describe and CLI describe (required inputs, properties, conditional properties, permission, effects, version, idempotency, offline, handles, cliHelp, availability), read-only profile negative (write operation shows the real 403 permission-denied motive and alternative with no enabled action button, contrasted by API and CLI describe), WebMCP surface negative (task.next absent not-on-surface 404 with alternative surfaces, no enabled action), API local drawer (served profile/version/count, real endpoints and limits, focus to close asserted in DOM, Escape closes and restores focus, backdrop closes), declared JSON console notice (R9-19), mobile no-overflow, classic frame renders the declared view; the whole navigation leaves the tree byte-identical",
+			"journeys": "real mouse travel in Playwright over the workspace lab copy: coordination tab, catalog tab with served count (tab, count text, row ids in order, titles and handle pills contrasted against CLI discover), search filtering and restore, selected-operation detail contrasted field by field against API describe and CLI describe (required inputs, properties, conditional properties, permission, effects, version, idempotency, offline, handles, cliHelp, availability), read-only profile negative (write operation shows the real 403 permission-denied motive and alternative with no enabled action button, contrasted by API and CLI describe), WebMCP surface negative (task.next absent not-on-surface 404 with alternative surfaces, no enabled action), API local drawer (served profile/version/count, real endpoints and limits, focus to close asserted in DOM, Tab/Shift+Tab trapped inside the drawer (wrap last-to-first and first-to-last), Escape closes and restores focus, backdrop closes), declared JSON console notice (R9-19), mobile no-overflow, classic frame renders the declared view; the whole navigation leaves the tree byte-identical",
 		},
 	}
 	user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")
