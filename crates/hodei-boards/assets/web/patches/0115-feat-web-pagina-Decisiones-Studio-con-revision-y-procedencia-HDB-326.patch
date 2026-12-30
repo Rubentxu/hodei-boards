@@ -1,0 +1,1206 @@
+From 182342b380ed1ba1c8095d06a7d6c3af26b3a14f Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 17:27:38 +0100
+Subject: [PATCH] feat(web): pagina Decisiones Studio con revision y
+ procedencia (HDB-326)
+
+---
+ src/types/index.ts                     |    2 +
+ src/web/App.tsx                        |    5 +-
+ src/web/components/StudioDecisions.tsx | 1041 ++++++++++++++++++++++++
+ src/web/styles/source.css              |    1 +
+ src/web/styles/studio-adr.css          |   86 ++
+ 5 files changed, 1133 insertions(+), 2 deletions(-)
+ create mode 100644 src/web/components/StudioDecisions.tsx
+ create mode 100644 src/web/styles/studio-adr.css
+
+diff --git a/src/types/index.ts b/src/types/index.ts
+index d245a9f..3598e8e 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -284,6 +284,8 @@ export interface Decision {
+ 	date: string;
+ 	updatedDate?: string;
+ 	supersededBy?: string;
++	/** Resolution, rejection, or supersession reason when recorded. */
++	resolutionReason?: string;
+ 	status: string;
+ 	context: string;
+ 	decision: string;
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index f8f3f72..c0738cd 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Link, Navigate, Route, Routes, useLocation,
+ import Layout from './components/Layout';
+ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
++import StudioDecisions from './components/StudioDecisions';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+ import StudioStatistics from './components/StudioStatistics';
+@@ -784,8 +785,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       )}
+       {sections.decisions && (
+         <>
+-          <Route path="decisions" element={<DecisionLog decisions={decisions} statuses={getDecisionStatusValues(config)} dateFormat={config?.dateFormat} />} />
+-          <Route path="decisions/:id/:title?" element={<DecisionDetail decisions={decisions} onRefreshData={refreshData} dateFormat={config?.dateFormat} />} />
++          <Route path="decisions" element={<StudioDecisions decisions={decisions} statuses={getDecisionStatusValues(config)} dateFormat={config?.dateFormat} onRefreshData={refreshData} />} />
++          <Route path="decisions/:id/:title?" element={<StudioDecisions decisions={decisions} statuses={getDecisionStatusValues(config)} dateFormat={config?.dateFormat} onRefreshData={refreshData} />} />
+         </>
+       )}
+     </>
+diff --git a/src/web/components/StudioDecisions.tsx b/src/web/components/StudioDecisions.tsx
+new file mode 100644
+index 0000000..403845a
+--- /dev/null
++++ b/src/web/components/StudioDecisions.tsx
+@@ -0,0 +1,1041 @@
++import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { Link, useNavigate, useParams } from "react-router-dom";
++import type { Decision, Task } from "../../types";
++import { projectIdFromPath } from "../lib/workspace";
++import { createRecordUrlPath } from "../utils/urlHelpers";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { useTheme } from "../contexts/ThemeContext";
++import {
++	readStudioNavigationEnabled,
++	STUDIO_NAVIGATION_CHANGED_EVENT,
++} from "../lib/studio-navigation";
++import MermaidMarkdown from "./MermaidMarkdown";
++import TaskLink from "./TaskLink";
++import DecisionLog from "./DecisionLog";
++import DecisionDetail from "./DecisionDetail";
++
++/**
++ * Studio decisions page (HDB-326 / R9-14): the mirror of the
++ * prototype's ADR view (index, highlighted status, body, linked
++ * tasks and the substitution action) over the existing decision
++ * contract (`/api/decisions`): no parallel store. Accept, reject,
++ * reopen and supersede ride the same `PUT /api/decisions/{id}` the
++ * classic pages use — status, `supersededBy` link and resolution
++ * reason — and the server stays the authority: a supersession
++ * cycle answers 400 without writing, and the panel shows that real
++ * refusal instead of a false success. Every confirmed review is
++ * re-read and contrasted before it counts. Provenance is walked
++ * over the served corpus: the forward `supersededBy` link, the
++ * decisions that point back at this one, and the recorded origin
++ * (promoted question or workspace move) when the record carries it.
++ * With the Studio frame off, the classic log/detail render.
++ */
++
++const DEFAULT_STATUSES = ["proposed", "accepted", "rejected", "superseded"];
++
++const STANDARD_LABELS: Record<string, string> = {
++	proposed: "Propuesta",
++	accepted: "Aceptada",
++	rejected: "Rechazada",
++	superseded: "Sustituida",
++};
++
++type ReviewKind = "accept" | "reject" | "substitute" | "reopen";
++
++const REVIEW_TARGET: Record<ReviewKind, string> = {
++	accept: "accepted",
++	reject: "rejected",
++	substitute: "superseded",
++	reopen: "proposed",
++};
++
++interface ReviewState {
++	kind: ReviewKind;
++	candidateId: string;
++}
++
++interface SectionFields {
++	title: string;
++	context: string;
++	decision: string;
++	consequences: string;
++	alternatives: string;
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<polyline points="7 10 12 15 17 10" />
++			<line x1="12" x2="12" y1="15" y2="3" />
++		</svg>
++	);
++}
++
++function PencilIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-1.694.5L2.1 22.9l6.225-1.048a2 2 0 0 0 1.5-.83l9.346-11.29a1 1 0 0 0 0-1.92z" />
++			<path d="m15 5 4 4" />
++		</svg>
++	);
++}
++
++function PlusIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="M12 5v14" />
++		</svg>
++	);
++}
++
++function CheckSquareIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 6H3a2 2 0 0 0-2 2v8a2 2 0 0 1 2-2h18a2 2 0 0 1 2 2V8a2 2 0 0 0-2-2z" opacity="0" />
++			<rect width="18" height="18" x="3" y="3" rx="2" />
++			<path d="m9 12 2 2 4-4" />
++		</svg>
++	);
++}
++
++function FileIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
++			<path d="M14 2v4a2 2 0 0 0 2 2h4" />
++		</svg>
++	);
++}
++
++function CloseIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M18 6 6 18" />
++			<path d="m6 6 12 12" />
++		</svg>
++	);
++}
++
++/** Display code of a decision: `decision-1` under HOD reads `HOD-ADR-1`. */
++function adrCode(decision: Decision, prefix: string): string {
++	const num = (decision.id ?? "").replace(/^decision-/i, "");
++	const code = num !== decision.id ? `ADR-${num || decision.id}` : (decision.id ?? "");
++	return prefix ? `${prefix}-${code}` : code;
++}
++
++function standardKey(status: string): string {
++	const lower = (status ?? "").toLowerCase();
++	return lower in STANDARD_LABELS ? lower : "";
++}
++
++function statusLabel(status: string): string {
++	return STANDARD_LABELS[(status ?? "").toLowerCase()] ?? status;
++}
++
++/** The configured spelling of a standard status, or the standard key itself. */
++function configuredValue(statuses: string[], key: string): string {
++	return statuses.find((value) => value.toLowerCase() === key) ?? key;
++}
++
++function sameId(a: string | undefined, b: string | undefined): boolean {
++	return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
++}
++
++/** A task documents this record when its documentation list names it by id or path. */
++function taskLinksDecision(task: Task, decision: Decision): boolean {
++	const entries = task.documentation ?? [];
++	const candidates = new Set<string>();
++	candidates.add(decision.id);
++	if (decision.path) {
++		candidates.add(decision.path);
++		candidates.add(`decisions/${decision.path}`);
++		candidates.add(decision.path.split("/").pop() ?? decision.path);
++	}
++	return entries.some((entry) => candidates.has(entry));
++}
++
++interface StudioDecisionsProps {
++	decisions: Decision[];
++	statuses?: string[];
++	dateFormat?: string;
++	onRefreshData?: () => void | Promise<void>;
++}
++
++export default function StudioDecisions(props: StudioDecisionsProps) {
++	const { id: routeId = "" } = useParams();
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++	useEffect(() => {
++		const update = (event: Event) =>
++			setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
++
++	if (!studioFrame) {
++		return routeId ? (
++			<DecisionDetail decisions={props.decisions} onRefreshData={props.onRefreshData} dateFormat={props.dateFormat} />
++		) : (
++			<DecisionLog decisions={props.decisions} statuses={props.statuses ?? []} dateFormat={props.dateFormat} />
++		);
++	}
++	return <StudioDecisionsContent />;
++}
++
++function StudioDecisionsContent() {
++	const { apiClient, canWrite } = useBrowserAccess();
++	const { theme } = useTheme();
++	const navigate = useNavigate();
++	const { id: routeId = "" } = useParams();
++	const projectId = projectIdFromPath(window.location.pathname);
++	const prefix = (projectId ?? "").toUpperCase();
++	const creating = routeId === "new";
++	const identity = !creating && routeId ? routeId : "";
++
++	const [decisions, setDecisions] = useState<Decision[]>([]);
++	const [archivedDecisions, setArchivedDecisions] = useState<Decision[]>([]);
++	const [tasks, setTasks] = useState<Task[]>([]);
++	const [statusValues, setStatusValues] = useState<string[]>(DEFAULT_STATUSES);
++	const [selected, setSelected] = useState<Decision | null>(null);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState("");
++	const [onlyArchived, setOnlyArchived] = useState(false);
++	const [notice, setNotice] = useState("");
++	const [search, setSearch] = useState("");
++	const [statusFilter, setStatusFilter] = useState("");
++	const [busy, setBusy] = useState(false);
++
++	const [review, setReview] = useState<ReviewState | null>(null);
++	const [reviewNote, setReviewNote] = useState("");
++	const [reviewError, setReviewError] = useState("");
++	const noteRef = useRef<HTMLTextAreaElement | null>(null);
++
++	const [editorOpen, setEditorOpen] = useState(false);
++	const [editorCreating, setEditorCreating] = useState(false);
++	const [fields, setFields] = useState<SectionFields>({ title: "", context: "", decision: "", consequences: "", alternatives: "" });
++	const [editError, setEditError] = useState("");
++	const titleInputRef = useRef<HTMLInputElement | null>(null);
++	const editButtonRef = useRef<HTMLButtonElement | null>(null);
++
++	const query = search.trim().toLowerCase();
++	const listSource = onlyArchived ? archivedDecisions : decisions;
++	const visible = useMemo(
++		() =>
++			listSource.filter(
++				(decision) =>
++					(!statusFilter || decision.status.toLowerCase() === statusFilter.toLowerCase()) &&
++					(!query ||
++						decision.title.toLowerCase().includes(query) ||
++						adrCode(decision, prefix).toLowerCase().includes(query) ||
++						decision.id.toLowerCase().includes(query) ||
++						`${decision.context} ${decision.decision} ${decision.consequences} ${decision.alternatives ?? ""}`
++							.toLowerCase()
++							.includes(query)),
++			),
++		[listSource, statusFilter, query, prefix],
++	);
++
++	const allKnown = useMemo(() => [...decisions, ...archivedDecisions], [decisions, archivedDecisions]);
++	const byId = useMemo(() => {
++		const map = new Map<string, Decision>();
++		for (const decision of allKnown) map.set(decision.id.toLowerCase(), decision);
++		return map;
++	}, [allKnown]);
++
++	const linkedTasks = useMemo(
++		() => (selected ? tasks.filter((task) => taskLinksDecision(task, selected)) : []),
++		[tasks, selected],
++	);
++	const successor = useMemo(() => {
++		if (!selected?.supersededBy) return null;
++		return byId.get(selected.supersededBy.toLowerCase()) ?? null;
++	}, [selected, byId]);
++	const predecessors = useMemo(
++		() => (selected ? allKnown.filter((d) => sameId(d.supersededBy, selected.id)) : []),
++		[allKnown, selected],
++	);
++	const originTask = useMemo(() => {
++		if (!selected?.sourceQuestion) return null;
++		return tasks.find((task) => task.id === selected.sourceQuestion?.taskId) ?? null;
++	}, [tasks, selected]);
++	const hasOrigin = !!selected?.sourceQuestion || !!selected?.sourceProject || !!selected?.sourceDecisionId;
++	const relationCount =
++		linkedTasks.length + predecessors.length + (successor ? 1 : 0) + (hasOrigin ? 1 : 0);
++
++	// Substitution candidates mirror the prototype: accepted, active, not this one.
++	const candidates = useMemo(
++		() =>
++			selected
++				? decisions.filter(
++						(d) => standardKey(d.status) === "accepted" && !sameId(d.id, selected.id),
++					)
++				: [],
++		[decisions, selected],
++	);
++
++	const loadLists = useCallback(async () => {
++		const [decisionList, taskList] = await Promise.all([
++			apiClient.fetchDecisions(),
++			apiClient.fetchTasks().catch(() => [] as Task[]),
++		]);
++		setDecisions(decisionList.filter((d) => !d.archived));
++		setTasks(taskList);
++		try {
++			setArchivedDecisions(await apiClient.fetchArchivedDecisions());
++		} catch {
++			setArchivedDecisions([]);
++		}
++		try {
++			const served = await apiClient.getDecisionStatuses();
++			if (served.length > 0) setStatusValues(served);
++		} catch {
++			// Keep the standard defaults; the server still validates writes.
++		}
++		return decisionList;
++	}, [apiClient]);
++
++	useEffect(() => {
++		let active = true;
++		setLoading(true);
++		loadLists()
++			.then(async (decisionList) => {
++				if (!active) return;
++				if (creating) {
++					setSelected(null);
++					setLoading(false);
++					return;
++				}
++				if (identity) {
++					try {
++						const decision = await apiClient.fetchDecision(identity);
++						if (active) setSelected(decision);
++					} catch (error) {
++						if (active) setLoadError(error instanceof Error ? error.message : String(error));
++					}
++				} else if (!onlyArchived) {
++					const first = decisionList.find((d) => !d.archived) ?? null;
++					if (first && active) {
++						try {
++							const decision = await apiClient.fetchDecision(first.id);
++							if (active) setSelected(decision);
++						} catch {
++							if (active) setSelected(first);
++						}
++					}
++				}
++				if (active) setLoading(false);
++			})
++			.catch((error: Error) => {
++				if (active) {
++					setLoadError(error.message);
++					setLoading(false);
++				}
++			});
++		return () => {
++			active = false;
++		};
++		// onlyArchived is applied by toggling below; the lists reload there.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [apiClient, identity, creating]);
++
++	useEffect(() => {
++		if (!notice) return;
++		const timer = window.setTimeout(() => setNotice(""), 5000);
++		return () => window.clearTimeout(timer);
++	}, [notice]);
++
++	useEffect(() => {
++		if (review) noteRef.current?.focus();
++	}, [review]);
++
++	useEffect(() => {
++		if (editorOpen) titleInputRef.current?.focus();
++	}, [editorOpen]);
++
++	useEffect(() => {
++		if (!review && !editorOpen) return;
++		const onKey = (event: KeyboardEvent) => {
++			if (event.key !== "Escape" || busy) return;
++			if (review) closeReview();
++			else closeEditor();
++		};
++		window.addEventListener("keydown", onKey);
++		return () => window.removeEventListener("keydown", onKey);
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [review, editorOpen, busy]);
++
++	async function toggleArchived(next: boolean) {
++		setOnlyArchived(next);
++		setSelected(null);
++		setReview(null);
++		if (next) {
++			try {
++				setArchivedDecisions(await apiClient.fetchArchivedDecisions());
++			} catch {
++				setArchivedDecisions([]);
++			}
++		}
++	}
++
++	function decisionHref(decision: Decision): string {
++		return createRecordUrlPath("/decisions", decision);
++	}
++
++	async function selectDecision(decision: Decision) {
++		setReview(null);
++		setReviewError("");
++		try {
++			const full = await apiClient.fetchDecision(decision.id);
++			setSelected(full);
++		} catch {
++			setSelected(decision);
++		}
++		navigate(decisionHref(decision));
++	}
++
++	function openReview(kind: ReviewKind) {
++		if (!selected) return;
++		setReviewError("");
++		setReviewNote("");
++		setReview({
++			kind,
++			candidateId: kind === "substitute" ? (candidates[0]?.id ?? "") : "",
++		});
++	}
++
++	function closeReview() {
++		setReview(null);
++		setReviewError("");
++	}
++
++	async function confirmReview() {
++		if (!selected || !review) return;
++		const note = reviewNote.trim();
++		if (review.kind === "substitute" && !review.candidateId) {
++			setReviewError("Antes debes aceptar otra decisión.");
++			return;
++		}
++		if (!note) {
++			setReviewError("Escribe el motivo");
++			noteRef.current?.focus();
++			return;
++		}
++		const targetKey = REVIEW_TARGET[review.kind];
++		const payload: Parameters<typeof apiClient.updateDecision>[1] = {
++			status: configuredValue(statusValues, targetKey),
++			resolutionReason: note,
++		};
++		if (review.kind === "substitute") payload.supersededBy = review.candidateId;
++		if (review.kind === "reopen") payload.supersededBy = "";
++		setBusy(true);
++		setReviewError("");
++		try {
++			await apiClient.updateDecision(selected.id, payload);
++			// No false success: re-read and contrast status, link and reason.
++			const fresh = await apiClient.fetchDecision(selected.id);
++			const linkOk =
++				review.kind === "substitute"
++					? sameId(fresh.supersededBy, review.candidateId)
++					: review.kind === "reopen"
++						? !fresh.supersededBy
++						: true;
++			if (standardKey(fresh.status) !== targetKey || !linkOk || (fresh.resolutionReason ?? "") !== note) {
++				setReviewError(
++					"El servidor respondió, pero la decisión releída no coincide con la revisión enviada; se muestra lo que hay en el servidor y nada se da por confirmado.",
++				);
++				setSelected(fresh);
++				return;
++			}
++			closeReview();
++			await loadLists();
++			setSelected(fresh);
++			setNotice(`Decisión "${fresh.title}" revisada: ${statusLabel(fresh.status)}.`);
++		} catch (error) {
++			// Real refusal (for example a supersession cycle): stay open, show it.
++			setReviewError(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	function openCreateEditor() {
++		setEditorCreating(true);
++		setFields({ title: "", context: "", decision: "", consequences: "", alternatives: "" });
++		setEditError("");
++		setEditorOpen(true);
++	}
++
++	function openEditor() {
++		if (!selected) return;
++		setEditorCreating(false);
++		setFields({
++			title: selected.title,
++			context: selected.context ?? "",
++			decision: selected.decision ?? "",
++			consequences: selected.consequences ?? "",
++			alternatives: selected.alternatives ?? "",
++		});
++		setEditError("");
++		setEditorOpen(true);
++	}
++
++	function closeEditor() {
++		setEditorOpen(false);
++		setEditError("");
++		if (creating) navigate("/decisions");
++		editButtonRef.current?.focus();
++	}
++
++	async function persistEditor() {
++		if (!fields.title.trim()) {
++			setEditError("Escribe un título.");
++			titleInputRef.current?.focus();
++			return;
++		}
++		setBusy(true);
++		setEditError("");
++		try {
++			if (editorCreating) {
++				const created = await apiClient.createDecision({
++					title: fields.title.trim(),
++					context: fields.context,
++					decision: fields.decision,
++					consequences: fields.consequences,
++					alternatives: fields.alternatives || undefined,
++				});
++				const stored = await apiClient.fetchDecision(created.id);
++				if (stored.title !== fields.title.trim()) {
++					setEditError("El servidor respondió, pero la decisión releída no coincide con la enviada; el editor queda abierto y nada se da por guardado.");
++					return;
++				}
++				await loadLists();
++				setSelected(stored);
++				setEditorOpen(false);
++				setNotice(`Decisión "${stored.title}" guardada.`);
++				navigate(decisionHref(stored));
++				return;
++			}
++			if (!selected) return;
++			const input: Parameters<typeof apiClient.updateDecision>[1] = {};
++			if (fields.title.trim() !== selected.title) input.title = fields.title.trim();
++			if (fields.context !== (selected.context ?? "")) input.context = fields.context;
++			if (fields.decision !== (selected.decision ?? "")) input.decision = fields.decision;
++			if (fields.consequences !== (selected.consequences ?? "")) input.consequences = fields.consequences;
++			if (fields.alternatives !== (selected.alternatives ?? "")) input.alternatives = fields.alternatives;
++			if (Object.keys(input).length === 0) {
++				setEditorOpen(false);
++				setNotice("Sin cambios que guardar.");
++				return;
++			}
++			await apiClient.updateDecision(selected.id, input);
++			const stored = await apiClient.fetchDecision(selected.id);
++			const contrasts: Array<[string, string]> = [
++				[stored.title, fields.title.trim()],
++				[stored.context ?? "", fields.context],
++				[stored.decision ?? "", fields.decision],
++				[stored.consequences ?? "", fields.consequences],
++				[stored.alternatives ?? "", fields.alternatives],
++			];
++			if (contrasts.some(([served, sent]) => served !== sent)) {
++				setEditError("El servidor respondió, pero la decisión releída no coincide con la enviada; el editor queda abierto y nada se da por guardado.");
++				setSelected(stored);
++				return;
++			}
++			await loadLists();
++			setSelected(stored);
++			setEditorOpen(false);
++			setNotice(`Decisión "${stored.title}" guardada.`);
++		} catch (error) {
++			setEditError(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	function downloadMarkdown() {
++		if (!selected) return;
++		const code = adrCode(selected, prefix);
++		const parts = [
++			`# ${selected.title}`,
++			"",
++			`${code} · ${statusLabel(selected.status)}${selected.supersededBy ? ` · Sustituida por ${selected.supersededBy}` : ""}`,
++			"",
++			"## Contexto",
++			"",
++			selected.context ?? "",
++			"",
++			"## Decisión",
++			"",
++			selected.decision ?? "",
++			"",
++			"## Consecuencias",
++			"",
++			selected.consequences ?? "",
++		];
++		if (selected.alternatives) parts.push("", "## Alternativas", "", selected.alternatives);
++		const url = URL.createObjectURL(new Blob([parts.join("\n")], { type: "text/markdown" }));
++		const anchor = document.createElement("a");
++		anchor.href = url;
++		anchor.download = `${code}.md`;
++		anchor.click();
++		URL.revokeObjectURL(url);
++	}
++
++	async function toggleArchive() {
++		if (!selected) return;
++		setBusy(true);
++		try {
++			if (selected.archived) await apiClient.restoreDecision(selected.id);
++			else await apiClient.archiveDecision(selected.id);
++			await loadLists();
++			setNotice(selected.archived ? "Decisión restaurada." : "Decisión archivada.");
++			setSelected(null);
++			navigate("/decisions");
++		} catch (error) {
++			setNotice(error instanceof Error ? error.message : String(error));
++		} finally {
++			setBusy(false);
++		}
++	}
++
++	const isSelected = (decision: Decision) => !!selected && sameId(decision.id, selected.id);
++	const writable = canWrite && !!selected && !selected.archived;
++	const currentKey = selected ? standardKey(selected.status) : "";
++	const reviewTargetLabel = review ? statusLabel(configuredValue(statusValues, REVIEW_TARGET[review.kind])) : "";
++	const readerDate = selected ? (selected.updatedDate ?? selected.date ?? "").slice(0, 10) : "";
++	const sections = selected
++		? [
++				{ label: "Contexto", body: selected.context ?? "" },
++				{ label: "Decisión", body: selected.decision ?? "" },
++				{ label: "Consecuencias", body: selected.consequences ?? "" },
++				...(selected.alternatives !== undefined
++					? [{ label: "Alternativas", body: selected.alternatives ?? "" }]
++					: []),
++			]
++		: [];
++
++	useEffect(() => {
++		if (creating && !editorOpen && canWrite) openCreateEditor();
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [creating]);
++
++	return (
++		<div className="studio-board-root studio-docs-root studio-adr-root" data-testid="studio-decisions">
++			<div className="studio-docs-stack">
++				<h1 className="studio-docs-title">Decisiones</h1>
++				<div className="studio-docs-toolbar">
++					<input
++						type="search"
++						className="studio-docs-search"
++						data-testid="studio-adr-search"
++						aria-label="Buscar en decisiones"
++						placeholder="Buscar en decisiones..."
++						value={search}
++						onChange={(event) => setSearch(event.target.value)}
++					/>
++					<select
++						className="studio-adr-status-select"
++						data-testid="studio-adr-status-filter"
++						aria-label="Estado de decisión"
++						value={statusFilter}
++						onChange={(event) => setStatusFilter(event.target.value)}
++					>
++						<option value="">Todos</option>
++						{statusValues.map((value) => (
++							<option key={value} value={value}>
++								{statusLabel(value)}
++							</option>
++						))}
++					</select>
++					<label className="studio-docs-check">
++						<input
++							type="checkbox"
++							data-testid="studio-adr-only-archived"
++							checked={onlyArchived}
++							onChange={(event) => void toggleArchived(event.target.checked)}
++						/>
++						Solo archivo
++					</label>
++					{canWrite && (
++						<button
++							type="button"
++							className="studio-main studio-docs-new"
++							data-testid="studio-adr-new"
++							onClick={openCreateEditor}
++						>
++							<PlusIcon />
++							Nueva decisión
++						</button>
++					)}
++				</div>
++				{loadError && (
++					<p role="alert" className="studio-docs-alert">
++						{loadError}
++					</p>
++				)}
++				<div className="studio-docs-grid">
++					<section className="studio-box studio-docs-index" data-testid="studio-adr-index" aria-label="Índice de decisiones">
++						<p className="studio-docs-count" data-testid="studio-adr-count">
++							{loading ? "Cargando decisiones…" : `${visible.length} decisiones`}
++						</p>
++						{visible.length === 0 && !loading && (
++							<p className="studio-docs-empty">
++								{listSource.length ? "Ninguna decisión coincide con la búsqueda." : "Sin decisiones."}
++							</p>
++						)}
++						{visible.map((decision) => (
++							<Link
++								key={decision.id}
++								to={decisionHref(decision)}
++								className={isSelected(decision) ? "studio-docs-doc studio-docs-doc-on" : "studio-docs-doc"}
++								data-testid="studio-adr-decision"
++								data-decision-id={decision.id}
++								onClick={(event) => {
++									event.preventDefault();
++									void selectDecision(decision);
++								}}
++							>
++								<span className="studio-docs-doc-code">
++									{adrCode(decision, prefix)} · {statusLabel(decision.status)}
++								</span>
++								<span className="studio-docs-doc-title">{decision.title}</span>
++							</Link>
++						))}
++					</section>
++					<section className="studio-box studio-docs-reader" data-testid="studio-adr-reader" aria-label="Lectura de la decisión">
++						{selected ? (
++							<>
++								<div className="studio-docs-reader-head">
++									<span className="studio-pill" data-testid="studio-adr-reader-code">
++										{adrCode(selected, prefix)}
++									</span>
++									<b
++										className={currentKey === "accepted" ? "studio-adr-status studio-adr-status-green" : "studio-adr-status studio-adr-status-muted"}
++										data-testid="studio-adr-reader-status"
++									>
++										{statusLabel(selected.status)}
++									</b>
++									{readerDate && (
++										<span className="studio-docs-muted studio-adr-date" data-testid="studio-adr-reader-date">
++											{readerDate}
++										</span>
++									)}
++									{selected.archived && <span className="studio-badge">Archivada</span>}
++									<span className="studio-push studio-docs-actions">
++										<button type="button" data-testid="studio-adr-markdown" onClick={downloadMarkdown}>
++											<DownloadIcon />
++											Markdown
++										</button>
++										{writable && (
++											<button type="button" data-testid="studio-adr-edit" ref={editButtonRef} onClick={openEditor}>
++												<PencilIcon />
++												Editar
++											</button>
++										)}
++										{canWrite && (
++											<button type="button" data-testid="studio-adr-archive" disabled={busy} onClick={() => void toggleArchive()}>
++												{selected.archived ? "Restaurar" : "Archivar"}
++											</button>
++										)}
++									</span>
++								</div>
++								<h2 className="studio-docs-reader-title" data-testid="studio-adr-reader-title">
++									{selected.title}
++								</h2>
++								{writable && (
++									<div className="studio-adr-review" data-testid="studio-adr-review">
++										{currentKey === "proposed" && (
++											<>
++												<button type="button" className="studio-main" data-testid="studio-adr-accept" onClick={() => openReview("accept")}>
++													Aceptar
++												</button>
++												<button type="button" data-testid="studio-adr-reject" onClick={() => openReview("reject")}>
++													Rechazar
++												</button>
++											</>
++										)}
++										{currentKey === "accepted" && (
++											<button type="button" data-testid="studio-adr-substitute" onClick={() => openReview("substitute")}>
++												Sustituir por otra decisión
++											</button>
++										)}
++										{currentKey !== "proposed" && currentKey !== "accepted" && (
++											<button type="button" data-testid="studio-adr-reopen" onClick={() => openReview("reopen")}>
++												Reabrir propuesta
++											</button>
++										)}
++									</div>
++								)}
++								<div className="record-markdown task-markdown studio-docs-prose" data-color-mode={theme} data-testid="studio-adr-body">
++									{sections.every((section) => !section.body.trim()) ? (
++										<p className="studio-docs-muted">Sin contenido todavía.</p>
++									) : (
++										sections.map((section) => (
++											<Fragment key={section.label}>
++												<h3>{section.label}</h3>
++												{section.body.trim() && <MermaidMarkdown source={section.body} theme={theme} />}
++											</Fragment>
++										))
++									)}
++								</div>
++								<div className="studio-docs-relations" data-testid="studio-adr-relations">
++									<p className="studio-docs-relations-title" data-testid="studio-adr-relations-title">
++										Relaciones · {relationCount}
++									</p>
++									{relationCount === 0 && <p className="studio-docs-muted">Sin relaciones.</p>}
++									{linkedTasks.map((task) => (
++										<TaskLink
++											key={task.id}
++											task={task}
++											className="studio-docs-relation"
++											data-testid="studio-adr-relation-task"
++											data-task-id={task.id}
++										>
++											<CheckSquareIcon />
++											<span>
++												{task.id} · {task.title}
++											</span>
++										</TaskLink>
++									))}
++									{predecessors.map((decision) => (
++										<button
++											key={decision.id}
++											type="button"
++											className="studio-docs-relation studio-adr-relation-button"
++											data-testid="studio-adr-relation-decision"
++											data-decision-id={decision.id}
++											data-relation="supersedes"
++											onClick={() => void selectDecision(decision)}
++										>
++											<FileIcon />
++											<span>
++												Sustituye a {adrCode(decision, prefix)} · {decision.title}
++												{decision.archived ? " (archivo)" : ""}
++											</span>
++										</button>
++									))}
++									{successor && (
++										<button
++											type="button"
++											className="studio-docs-relation studio-adr-relation-button"
++											data-testid="studio-adr-relation-decision"
++											data-decision-id={successor.id}
++											data-relation="superseded-by"
++											onClick={() => void selectDecision(successor)}
++										>
++											<FileIcon />
++											<span>
++												Sustituida por {adrCode(successor, prefix)} · {successor.title}
++												{successor.archived ? " (archivo)" : ""}
++											</span>
++										</button>
++									)}
++									{selected.sourceQuestion &&
++										(originTask ? (
++											<TaskLink
++												task={originTask}
++												className="studio-docs-relation"
++												data-testid="studio-adr-origin"
++											>
++												<CheckSquareIcon />
++												<span>
++													Origen · {originTask.id} · pregunta {selected.sourceQuestion.index + 1}
++												</span>
++											</TaskLink>
++										) : (
++											<p className="studio-docs-muted" data-testid="studio-adr-origin">
++												Origen · {selected.sourceQuestion.taskId} · pregunta {selected.sourceQuestion.index + 1}
++											</p>
++										))}
++									{!selected.sourceQuestion && (selected.sourceProject || selected.sourceDecisionId) && (
++										<p className="studio-docs-muted" data-testid="studio-adr-origin">
++											Origen · {selected.sourceProject ?? ""} · {selected.sourceDecisionId ?? ""}
++										</p>
++									)}
++									{selected.resolutionReason && (
++										<div className="studio-adr-resolution" data-testid="studio-adr-resolution">
++											<b>{statusLabel(selected.status)}</b>
++											<p>{selected.resolutionReason}</p>
++										</div>
++									)}
++								</div>
++							</>
++						) : (
++							<p className="studio-docs-muted" data-testid="studio-adr-reader-empty">
++								{loading ? "Cargando decisión…" : "Selecciona una decisión del índice."}
++							</p>
++						)}
++					</section>
++				</div>
++			</div>
++			{review && selected && (
++				<div
++					className="studio-docs-overlay"
++					onClick={(event) => {
++						if (event.target === event.currentTarget && !busy) closeReview();
++					}}
++				>
++					<div
++						className="studio-docs-panel studio-adr-panel"
++						role="dialog"
++						aria-modal="true"
++						aria-label={`Revisión · ${adrCode(selected, prefix)}`}
++						data-testid="studio-adr-review-panel"
++					>
++						<div className="studio-docs-panel-head">
++							<h2>Revisión · {adrCode(selected, prefix)}</h2>
++							<button type="button" className="studio-docs-close" data-testid="studio-adr-review-close" disabled={busy} onClick={closeReview}>
++								<CloseIcon />
++								Cerrar
++							</button>
++						</div>
++						<div className="studio-docs-panel-body studio-adr-panel-body">
++							<p className="studio-adr-review-title">
++								<strong>{selected.title}</strong>
++							</p>
++							<p data-testid="studio-adr-review-transition">
++								{statusLabel(selected.status)} → {reviewTargetLabel}
++							</p>
++							{review.kind === "substitute" && (
++								<label className="studio-docs-field">
++									Decisión que la sustituye
++									<select
++										data-testid="studio-adr-review-candidate"
++										aria-label="Decisión que la sustituye"
++										value={review.candidateId}
++										onChange={(event) => setReview({ ...review, candidateId: event.target.value })}
++									>
++										{candidates.map((candidate) => (
++											<option key={candidate.id} value={candidate.id}>
++												{adrCode(candidate, prefix)} · {candidate.title}
++											</option>
++										))}
++									</select>
++								</label>
++							)}
++							{review.kind === "substitute" && candidates.length === 0 && (
++								<p role="alert" className="studio-adr-no-candidate" data-testid="studio-adr-review-no-candidate">
++									Antes debes aceptar otra decisión.
++								</p>
++							)}
++							<label className="studio-docs-field">
++								Motivo
++								<textarea
++									ref={noteRef}
++									data-testid="studio-adr-review-note"
++									aria-label="Motivo"
++									rows={3}
++									required
++									value={reviewNote}
++									onChange={(event) => setReviewNote(event.target.value)}
++								/>
++							</label>
++							{reviewError && (
++								<p role="alert" className="studio-docs-alert" data-testid="studio-adr-review-error">
++									{reviewError}
++								</p>
++							)}
++							<button
++								type="button"
++								className="studio-main studio-adr-review-confirm"
++								data-testid="studio-adr-review-confirm"
++								disabled={busy || (review.kind === "substitute" && candidates.length === 0)}
++								onClick={() => void confirmReview()}
++							>
++								{busy ? "Confirmando…" : "Confirmar revisión"}
++							</button>
++						</div>
++					</div>
++				</div>
++			)}
++			{editorOpen && (
++				<div
++					className="studio-docs-overlay"
++					onClick={(event) => {
++						if (event.target === event.currentTarget && !busy) closeEditor();
++					}}
++				>
++					<div
++						className="studio-docs-panel"
++						role="dialog"
++						aria-modal="true"
++						aria-label={editorCreating ? "Nueva decisión" : `Editar ${selected ? adrCode(selected, prefix) : "decisión"}`}
++						data-testid="studio-adr-editor"
++					>
++						<div className="studio-docs-panel-head">
++							<h2>{editorCreating ? "Nueva decisión" : `Editar ${selected ? adrCode(selected, prefix) : ""}`}</h2>
++							<button type="button" className="studio-docs-close" data-testid="studio-adr-editor-close" disabled={busy} onClick={closeEditor}>
++								<CloseIcon />
++								Cerrar
++							</button>
++						</div>
++						<div className="studio-docs-panel-body">
++							{editError && (
++								<p role="alert" className="studio-docs-alert" data-testid="studio-adr-editor-error">
++									{editError}
++								</p>
++							)}
++							{!editorCreating && (
++								<p className="studio-docs-muted">Al guardar un cambio de contenido se abre una propuesta para revisión.</p>
++							)}
++							<label className="studio-docs-field">
++								Título
++								<input
++									ref={titleInputRef}
++									type="text"
++									data-testid="studio-adr-editor-title"
++									aria-label="Título"
++									value={fields.title}
++									onChange={(event) => setFields({ ...fields, title: event.target.value })}
++								/>
++							</label>
++							{(
++								[
++									["context", "Contexto"],
++									["decision", "Decisión"],
++									["consequences", "Consecuencias"],
++									["alternatives", "Alternativas"],
++								] as Array<[keyof SectionFields, string]>
++							).map(([key, label]) => (
++								<label key={key} className="studio-docs-field">
++									{label}
++									<textarea
++										className="studio-adr-textarea"
++										data-testid={`studio-adr-editor-${key}`}
++										aria-label={label}
++										rows={4}
++										value={fields[key]}
++										onChange={(event) => setFields({ ...fields, [key]: event.target.value })}
++									/>
++								</label>
++							))}
++							<div className="studio-docs-panel-foot">
++								<span className="studio-push studio-docs-row">
++									<button type="button" className="studio-flat" data-testid="studio-adr-cancel" disabled={busy} onClick={closeEditor}>
++										Cancelar
++									</button>
++									<button
++										type="button"
++										className="studio-main"
++										data-testid="studio-adr-save"
++										disabled={busy}
++										onClick={() => void persistEditor()}
++									>
++										{busy ? "Guardando…" : "Guardar"}
++									</button>
++								</span>
++							</div>
++						</div>
++					</div>
++				</div>
++			)}
++			{notice && (
++				<p className="studio-docs-notice" role="status" data-testid="studio-adr-notice">
++					{notice}
++				</p>
++			)}
++		</div>
++	);
++}
++
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index dcd0198..0a06efb 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -109,6 +109,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-portfolio.css";
+ @import "./studio-library.css";
+ @import "./studio-docs.css";
++@import "./studio-adr.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+new file mode 100644
+index 0000000..b0c9eec
+--- /dev/null
++++ b/src/web/styles/studio-adr.css
+@@ -0,0 +1,86 @@
++/* Studio decisions (HDB-326 / R9-14): ADR index/reader over the
++   docs layout (studio-docs.css) plus the status filter, the
++   highlighted status, the review row, the narrow review panel and
++   the section editor fields. Base metrics, pills, boxes and
++   buttons come from studio-board.css under .studio-board-root. */
++
++.studio-adr-status-select {
++	height: 36px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	font: inherit;
++	font-size: 13px;
++	padding: 0 8px;
++}
++
++.studio-adr-status {
++	font-size: 13px;
++	font-weight: 700;
++}
++
++.studio-adr-status-green {
++	color: #067647;
++}
++
++.studio-adr-status-muted {
++	color: var(--studio-muted);
++}
++
++.studio-adr-date {
++	font-size: 13px;
++}
++
++.studio-adr-review {
++	display: flex;
++	flex-wrap: wrap;
++	gap: 8px;
++	margin: 14px 0 2px;
++}
++
++.studio-adr-panel {
++	width: min(540px, 100%);
++}
++
++.studio-adr-panel-body {
++	display: grid;
++	gap: 14px;
++	align-content: start;
++}
++
++.studio-adr-review-title {
++	font-size: 15px;
++	color: var(--studio-ink);
++}
++
++.studio-adr-no-candidate {
++	font-size: 13px;
++	color: var(--studio-ink);
++}
++
++.studio-adr-review-confirm {
++	width: 100%;
++}
++
++.studio-adr-textarea {
++	width: 100%;
++	min-height: 96px;
++	resize: vertical;
++}
++
++.studio-adr-relation-button {
++	font: inherit;
++	text-align: left;
++	cursor: pointer;
++}
++
++.studio-adr-resolution {
++	margin-top: 10px;
++}
++
++.studio-adr-resolution p {
++	color: var(--studio-muted);
++	font-size: 13px;
++	margin-top: 2px;
++}
+-- 
+2.56.1
+
