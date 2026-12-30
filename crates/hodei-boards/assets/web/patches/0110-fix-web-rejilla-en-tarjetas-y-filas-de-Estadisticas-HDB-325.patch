@@ -1,0 +1,52 @@
+From 1c1825319807ef7ce21376513afd79094c192a1e Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 16:42:32 +0100
+Subject: [PATCH] fix(web): rejilla en tarjetas y filas de Estadisticas
+ (HDB-325)
+
+---
+ src/web/styles/studio-stats.css | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/styles/studio-stats.css b/src/web/styles/studio-stats.css
+index 50e9de0b..b5723f77 100644
+--- a/src/web/styles/studio-stats.css
++++ b/src/web/styles/studio-stats.css
+@@ -62,12 +62,15 @@
+ 	align-items: start;
+ }
+ 
+-.studio-stats-card {
++.studio-board-root button.studio-stats-card {
++	display: grid;
++	justify-items: start;
+ 	text-align: left;
+ 	font: inherit;
+ 	font-size: 14px;
+ 	color: var(--studio-ink);
+ 	cursor: pointer;
++	padding: var(--studio-gap);
+ }
+ 
+ .studio-stats-count {
+@@ -90,7 +93,7 @@
+ 	border-radius: 10px;
+ }
+ 
+-.studio-stats-bucket-row {
++.studio-board-root button.studio-stats-bucket-row {
+ 	border: 0;
+ 	background: none;
+ 	padding: 0;
+@@ -100,7 +103,7 @@
+ 	text-align: left;
+ }
+ 
+-.studio-stats-bucket-row:hover {
++.studio-board-root button.studio-stats-bucket-row:hover {
+ 	background: none;
+ 	color: inherit;
+ }
+-- 
+2.56.1
+

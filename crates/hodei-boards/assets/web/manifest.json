@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 481256,
-      "built_name": "chunk-01c6fr2t.css",
-      "built_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
+      "built_bytes": 481390,
+      "built_name": "chunk-fa2fjanz.css",
+      "built_sha256": "1f99f2e576f6af2fc47b69bebcec55ba99eb5e3456de52591acfe4e7faf3669f",
       "byte_identical": true,
-      "embedded_bytes": 481256,
-      "embedded_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
+      "embedded_bytes": 481390,
+      "embedded_sha256": "1f99f2e576f6af2fc47b69bebcec55ba99eb5e3456de52591acfe4e7faf3669f",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1572,9 +1572,14 @@
       "bytes": 27875,
       "file": "0109-feat-web-pagina-Estadisticas-Studio-navegable-a-la-coleccion-explicada-HDB-325.patch",
       "sha256": "bf47e9fa35c5728e50d75a87f51743e819319147c3b4f404b9dff32aadd1ccea"
+    },
+    {
+      "bytes": 1189,
+      "file": "0110-fix-web-rejilla-en-tarjetas-y-filas-de-Estadisticas-HDB-325.patch",
+      "sha256": "3994420c9b50b2b8523db0a0e65e051f00ae3ef31b18b7b9caaba332a382147a"
     }
   ],
-  "patches_count": 109,
+  "patches_count": 110,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

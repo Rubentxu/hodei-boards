@@ -1,0 +1,6197 @@
+{
+  "tarea": "HDB-325",
+  "alcance": "R9-24 Navegar desde métricas a la colección explicada (página Estadísticas Studio: totales por estado, barras de responsable y prioridad y trabajo que requiere atención servidos por GET /api/work/statistics; cada indicador abre la colección explicada de GET /api/work/statistics/collection con los IDs concretos y el motivo servido de pertenencia, volviendo con ámbito y filtros de origen visibles) sobre work_experience/queries.rs y el motor de experiencia",
+  "metodo": {
+    "regions": "stats content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded; shared topbar R9-03 inside the crop)",
+    "bands": "stats: cabecera_estados/carga_y_prioridad/atencion, cut at DOM landmarks measured on the locally rendered prototype",
+    "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is STATS_EDGE_KEYS only",
+    "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
+    "journeys": "real mouse travel in Playwright over the workspace lab copy: open the Ilargia workload indicator and the HOD-104.1 blocker, compare collection IDs and totals against an independent CLI read (task list --json filtered by assignee/status/dependencies) and the summary buckets, return keeping project/actor chips and reopen; zero data over a real empty VAC project (0 counts, 0% tracks, no NaN, empty collection) in UI and API; incomplete coverage by claiming a foreign shell scope (UI banner with no affirming cards, API total null + coverage unknown) and restoring; disk tree byte-identical across navigation; mobile overflow check; classic-frame control renders the classic Statistics page"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "12abdfefe429a6a0c45d22e4775bc44a6a48c1cffbe8affbb2a468755f09c95e"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "1faaf5ac458686818a521b7f9df83eaeb547cd7608ff526042540bddc69452c2",
+    "size_bytes": 38218584,
+    "version_line": "hodei-boards 0.1.0 (revision 52f68ea78261, profile release)",
+    "build_once_receipt_sha256": "c766623b0e29e78e67a55a5f83ee8bf4a6085f2314e53771ebf0ac151913d888",
+    "build_once_source_sha": "52f68ea78261b0b642d4258a0098cdc10f522a4a",
+    "build_once_artifact_matches": true
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "f13b4bcc2b4cccfb52fb60fbeece47d1646593a84d183fdc064dd9c8f59c875d",
+      "chunk-sv6qq5ky.js": "e372b566e7c67c60bfe1006aeadcc4bb116671abda6324fc8e2f2577c2cfb683",
+      "chunk-t03whq8k.css": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "7f495b0f32fd8a70aa54d8abc649f40b84d4c358cf13a2c5c4893c224fdcd00e",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "seed_note": "sin ajuste de semilla para R9-24: el constructor compartido ya importa las 10 tareas HOD del tablero, la pregunta abierta de HOD-103, el claim de HOD-104 (Ada) y la dependencia HOD-104.1 -> HOD-101; las dependencias cruzadas del prototipo (HOD-101 -> ND-101) no tienen almacen unico y no se importan (ver excepciones). Se crea ademas el proyecto vacio VAC para el negativo de cero datos"
+  },
+  "visual": {
+    "landmarks_prototype": {
+      "stats-1440": {
+        "topbar": {
+          "x": 234,
+          "y": 0,
+          "w": 1206,
+          "h": 60
+        },
+        "title": {
+          "x": 262.796875,
+          "y": 83,
+          "w": 148.203125,
+          "h": 38.46875
+        },
+        "status_card_1": {
+          "x": 262.796875,
+          "y": 141.46875,
+          "w": 370.796875,
+          "h": 123.1875
+        },
+        "status_card_2": {
+          "x": 651.59375,
+          "y": 141.46875,
+          "w": 370.796875,
+          "h": 123.1875
+        },
+        "status_card_3": {
+          "x": 1040.390625,
+          "y": 141.46875,
+          "w": 370.8125,
+          "h": 123.1875
+        },
+        "status_count_1": {
+          "x": 279.796875,
+          "y": 191.1875,
+          "w": 336.796875,
+          "h": 38.46875
+        },
+        "track_1": {
+          "x": 279.796875,
+          "y": 241.65625,
+          "w": 336.796875,
+          "h": 6
+        },
+        "resp_box": {
+          "x": 262.796875,
+          "y": 276.65625,
+          "w": 568.203125,
+          "h": 315.703125
+        },
+        "resp_row_1": {
+          "x": 279.796875,
+          "y": 333.765625,
+          "w": 534.203125,
+          "h": 20.71875
+        },
+        "resp_row_2": {
+          "x": 279.796875,
+          "y": 384.484375,
+          "w": 534.203125,
+          "h": 20.71875
+        },
+        "prio_box": {
+          "x": 843,
+          "y": 276.65625,
+          "w": 568.203125,
+          "h": 315.703125
+        },
+        "prio_row_1": {
+          "x": 860,
+          "y": 333.765625,
+          "w": 534.203125,
+          "h": 20.71875
+        },
+        "attention_title": {
+          "x": 262.796875,
+          "y": 604.359375,
+          "w": 1148.40625,
+          "h": 28.109375
+        },
+        "attention_row_1": {
+          "x": 262.796875,
+          "y": 644.46875,
+          "w": 1148.40625,
+          "h": 70.84375
+        },
+        "attention_row_2": {
+          "x": 262.796875,
+          "y": 727.3125,
+          "w": 1148.40625,
+          "h": 70.84375
+        },
+        "attention_row_3": {
+          "x": 262.796875,
+          "y": 810.15625,
+          "w": 1148.40625,
+          "h": 70.84375
+        }
+      },
+      "stats-1280": {
+        "topbar": {
+          "x": 234,
+          "y": 0,
+          "w": 1046,
+          "h": 60
+        },
+        "title": {
+          "x": 259.59375,
+          "y": 83,
+          "w": 148.203125,
+          "h": 38.46875
+        },
+        "status_card_1": {
+          "x": 259.59375,
+          "y": 141.46875,
+          "w": 319.59375,
+          "h": 123.1875
+        },
+        "status_card_2": {
+          "x": 597.1875,
+          "y": 141.46875,
+          "w": 319.609375,
+          "h": 123.1875
+        },
+        "status_card_3": {
+          "x": 934.796875,
+          "y": 141.46875,
+          "w": 319.59375,
+          "h": 123.1875
+        },
+        "status_count_1": {
+          "x": 276.59375,
+          "y": 191.1875,
+          "w": 285.59375,
+          "h": 38.46875
+        },
+        "track_1": {
+          "x": 276.59375,
+          "y": 241.65625,
+          "w": 285.59375,
+          "h": 6
+        },
+        "resp_box": {
+          "x": 259.59375,
+          "y": 276.65625,
+          "w": 491.40625,
+          "h": 315.703125
+        },
+        "resp_row_1": {
+          "x": 276.59375,
+          "y": 333.765625,
+          "w": 457.40625,
+          "h": 20.71875
+        },
+        "resp_row_2": {
+          "x": 276.59375,
+          "y": 384.484375,
+          "w": 457.40625,
+          "h": 20.71875
+        },
+        "prio_box": {
+          "x": 763,
+          "y": 276.65625,
+          "w": 491.40625,
+          "h": 315.703125
+        },
+        "prio_row_1": {
+          "x": 780,
+          "y": 333.765625,
+          "w": 457.40625,
+          "h": 20.71875
+        },
+        "attention_title": {
+          "x": 259.59375,
+          "y": 604.359375,
+          "w": 994.8125,
+          "h": 28.109375
+        },
+        "attention_row_1": {
+          "x": 259.59375,
+          "y": 644.46875,
+          "w": 994.8125,
+          "h": 70.84375
+        },
+        "attention_row_2": {
+          "x": 259.59375,
+          "y": 727.3125,
+          "w": 994.8125,
+          "h": 70.84375
+        },
+        "attention_row_3": {
+          "x": 259.59375,
+          "y": 810.15625,
+          "w": 994.8125,
+          "h": 70.84375
+        }
+      },
+      "stats-390": {
+        "topbar": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 98.6875
+        },
+        "title": {
+          "x": 14,
+          "y": 112.6875,
+          "w": 123.40625,
+          "h": 32.546875
+        },
+        "status_card_1": {
+          "x": 14,
+          "y": 157.234375,
+          "w": 362,
+          "h": 117.265625
+        },
+        "status_card_2": {
+          "x": 14,
+          "y": 284.5,
+          "w": 362,
+          "h": 117.265625
+        },
+        "status_card_3": {
+          "x": 14,
+          "y": 411.765625,
+          "w": 362,
+          "h": 117.265625
+        },
+        "status_count_1": {
+          "x": 31,
+          "y": 206.953125,
+          "w": 328,
+          "h": 32.546875
+        },
+        "track_1": {
+          "x": 31,
+          "y": 251.5,
+          "w": 328,
+          "h": 6
+        },
+        "resp_box": {
+          "x": 14,
+          "y": 541.03125,
+          "w": 362,
+          "h": 315.703125
+        },
+        "resp_row_1": {
+          "x": 31,
+          "y": 598.140625,
+          "w": 328,
+          "h": 20.71875
+        },
+        "resp_row_2": {
+          "x": 31,
+          "y": 648.859375,
+          "w": 328,
+          "h": 20.71875
+        },
+        "prio_box": {
+          "x": 14,
+          "y": 868.734375,
+          "w": 362,
+          "h": 214.265625
+        },
+        "prio_row_1": {
+          "x": 31,
+          "y": 925.84375,
+          "w": 328,
+          "h": 20.71875
+        },
+        "attention_title": {
+          "x": 14,
+          "y": 1095,
+          "w": 362,
+          "h": 28.109375
+        },
+        "attention_row_1": {
+          "x": 14,
+          "y": 1135.109375,
+          "w": 362,
+          "h": 179.375
+        },
+        "attention_row_2": {
+          "x": 14,
+          "y": 1326.484375,
+          "w": 362,
+          "h": 179.375
+        },
+        "attention_row_3": {
+          "x": 14,
+          "y": 1517.859375,
+          "w": 362,
+          "h": 115.6875
+        }
+      }
+    },
+    "same_rasterizer_kit_vs_local": {
+      "stats-1440": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 1085400
+      },
+      "stats-1280": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 753120
+      },
+      "stats-390": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 329160
+      }
+    },
+    "font_isolation": {
+      "prototype_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084
+      },
+      "served_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084,
+        "css_asset": "chunk-t03whq8k.css",
+        "css_sha256": "fc12c1953aeee771a5a93db949c48d2ada4d81e2e1181637c6ac2539e040f7a8"
+      }
+    },
+    "run1": [
+      {
+        "state": "stats",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/stats-1440.png",
+        "candidate": "/tmp/hdb325-run1/runs/run1/stats-1440.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.963,
+        "pixels_over": 43011,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 265,
+            "pct_over_threshold": 1.891,
+            "pixels_over": 6043
+          },
+          "carga_y_prioridad": {
+            "y0": 265,
+            "y1": 592,
+            "pct_over_threshold": 4.362,
+            "pixels_over": 17203
+          },
+          "atencion": {
+            "y0": 592,
+            "y1": 900,
+            "pct_over_threshold": 5.321,
+            "pixels_over": 19765
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 148.203125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    411,
+                    121
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 370.796875,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    634,
+                    265
+                  ],
+                  "pixels_over": 2393
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2393
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 651.59375,
+                    "y": 141.46875,
+                    "w": 370.796875,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    652,
+                    141,
+                    1022,
+                    265
+                  ],
+                  "pixels_over": 2033
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 651.59375,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2033
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 1040.390625,
+                    "y": 141.46875,
+                    "w": 370.8125,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    1040,
+                    141,
+                    1411,
+                    265
+                  ],
+                  "pixels_over": 1469
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1040.390625,
+                  "y": 141.46875,
+                  "w": 370.8125,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1469
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 191.1875,
+                    "w": 336.796875,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    280,
+                    191,
+                    617,
+                    230
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 471.515625,
+                  "y": 158.46875,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 241.65625,
+                    "w": 336.796875,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    280,
+                    242,
+                    617,
+                    248
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 496.875,
+                  "y": 171.0625,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 276.65625,
+                    "w": 568.203125,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    263,
+                    277,
+                    831,
+                    592
+                  ],
+                  "pixels_over": 8937
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 218.65625,
+                  "w": 568.203125,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 8937
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 333.765625,
+                    "w": 534.203125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    280,
+                    334,
+                    814,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 275.765625,
+                  "w": 534.203125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 843,
+                    "y": 276.65625,
+                    "w": 568.203125,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    843,
+                    277,
+                    1411,
+                    592
+                  ],
+                  "pixels_over": 8266
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 843,
+                  "y": 218.65625,
+                  "w": 568.203125,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 8266
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 860,
+                    "y": 333.765625,
+                    "w": 534.203125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    860,
+                    334,
+                    1394,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 860,
+                  "y": 275.765625,
+                  "w": 534.203125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 604.359375,
+                    "w": 1148.40625,
+                    "h": 28.109375
+                  },
+                  "pixel_box": [
+                    263,
+                    604,
+                    1411,
+                    632
+                  ],
+                  "pixels_over": 1947
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 626.984375,
+                  "w": 1148.40625,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 1947
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 644.46875,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    644,
+                    1411,
+                    715
+                  ],
+                  "pixels_over": 5847
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 667.09375,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5847
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 727.3125,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    727,
+                    1411,
+                    798
+                  ],
+                  "pixels_over": 5440
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 749.9375,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5440
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 810.15625,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    810,
+                    1411,
+                    881
+                  ],
+                  "pixels_over": 4842
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 832.78125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 4842
+            }
+          },
+          "sum_pixels_over": 41174,
+          "region_pixels_over": 43011,
+          "remainder_pixels_over": 1837,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            263,
+            24,
+            1393,
+            876
+          ],
+          "pixels": 43011
+        },
+        "edge_max_delta": 336.8,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "status_card_1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_count_1": {
+            "dx": 191.72,
+            "dy": 32.72,
+            "dw": 319.44,
+            "dh": 7.28,
+            "max": 319.44
+          },
+          "track_1": {
+            "dx": 217.08,
+            "dy": 70.59,
+            "dw": 336.8,
+            "dh": 0,
+            "max": 336.8
+          },
+          "resp_box": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 80.62,
+            "max": 80.62
+          },
+          "resp_row_1": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "resp_row_2": {
+            "dx": 0.0,
+            "dy": 41.88,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 41.88
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 53.06,
+            "max": 58.0
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "attention_title": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          },
+          "attention_row_1": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          }
+        },
+        "flat_max_delta": 80,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              268.796875,
+              147.46875
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              84,
+              92,
+              109
+            ],
+            "max_delta": 80,
+            "point": [
+              284.796875,
+              244.65625
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              268.796875,
+              282.65625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 234,
+            "y": 0,
+            "w": 1206,
+            "h": 60
+          },
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 148.203125,
+            "h": 38.46875
+          },
+          "status_card_1": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 370.796875,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 651.59375,
+            "y": 141.46875,
+            "w": 370.796875,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 1040.390625,
+            "y": 141.46875,
+            "w": 370.8125,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 471.515625,
+            "y": 158.46875,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 496.875,
+            "y": 171.0625,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 262.796875,
+            "y": 218.65625,
+            "w": 568.203125,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 279.796875,
+            "y": 275.765625,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 279.796875,
+            "y": 342.609375,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 843,
+            "y": 218.65625,
+            "w": 568.203125,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 860,
+            "y": 275.765625,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 262.796875,
+            "y": 626.984375,
+            "w": 1148.40625,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 262.796875,
+            "y": 667.09375,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "attention_row_2": {
+            "x": 262.796875,
+            "y": 749.9375,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "attention_row_3": {
+            "x": 262.796875,
+            "y": 832.78125,
+            "w": 1148.40625,
+            "h": 70.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "attention_row_3"
+          ]
+        }
+      },
+      {
+        "state": "stats",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/stats-1280.png",
+        "candidate": "/tmp/hdb325-run1/runs/run1/stats-1280.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 4.058,
+        "pixels_over": 30561,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 265,
+            "pct_over_threshold": 2.068,
+            "pixels_over": 5731
+          },
+          "carga_y_prioridad": {
+            "y0": 265,
+            "y1": 592,
+            "pct_over_threshold": 4.5,
+            "pixels_over": 15391
+          },
+          "atencion": {
+            "y0": 592,
+            "y1": 720,
+            "pct_over_threshold": 7.05,
+            "pixels_over": 9439
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 148.203125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    408,
+                    121
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 319.59375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    579,
+                    265
+                  ],
+                  "pixels_over": 2267
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2267
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 597.1875,
+                    "y": 141.46875,
+                    "w": 319.609375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    597,
+                    141,
+                    917,
+                    265
+                  ],
+                  "pixels_over": 1943
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 597.1875,
+                  "y": 141.46875,
+                  "w": 319.609375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1943
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 934.796875,
+                    "y": 141.46875,
+                    "w": 319.59375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    935,
+                    141,
+                    1254,
+                    265
+                  ],
+                  "pixels_over": 1373
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 934.796875,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1373
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 191.1875,
+                    "w": 285.59375,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    277,
+                    191,
+                    562,
+                    230
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 442.703125,
+                  "y": 158.46875,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 241.65625,
+                    "w": 285.59375,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    277,
+                    242,
+                    562,
+                    248
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 468.0625,
+                  "y": 171.0625,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 276.65625,
+                    "w": 491.40625,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    260,
+                    277,
+                    751,
+                    592
+                  ],
+                  "pixels_over": 8049
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 218.65625,
+                  "w": 491.40625,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 8049
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 333.765625,
+                    "w": 457.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    277,
+                    334,
+                    734,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 275.765625,
+                  "w": 457.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 763,
+                    "y": 276.65625,
+                    "w": 491.40625,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    763,
+                    277,
+                    1254,
+                    592
+                  ],
+                  "pixels_over": 7342
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 763,
+                  "y": 218.65625,
+                  "w": 491.40625,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 7342
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 780,
+                    "y": 333.765625,
+                    "w": 457.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    780,
+                    334,
+                    1237,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 780,
+                  "y": 275.765625,
+                  "w": 457.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 604.359375,
+                    "w": 994.8125,
+                    "h": 28.109375
+                  },
+                  "pixel_box": [
+                    260,
+                    604,
+                    1254,
+                    632
+                  ],
+                  "pixels_over": 1949
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 626.984375,
+                  "w": 994.8125,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 1949
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 644.46875,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    644,
+                    1254,
+                    715
+                  ],
+                  "pixels_over": 5847
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 667.09375,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5847
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 727.3125,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 749.9375,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 810.15625,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 832.78125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "sum_pixels_over": 28770,
+          "region_pixels_over": 30561,
+          "remainder_pixels_over": 1791,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            260,
+            24,
+            1236,
+            710
+          ],
+          "pixels": 30561
+        },
+        "edge_max_delta": 285.59,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "status_card_1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_count_1": {
+            "dx": 166.11,
+            "dy": 32.72,
+            "dw": 268.23,
+            "dh": 7.28,
+            "max": 268.23
+          },
+          "track_1": {
+            "dx": 191.47,
+            "dy": 70.59,
+            "dw": 285.59,
+            "dh": 0,
+            "max": 285.59
+          },
+          "resp_box": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 80.62,
+            "max": 80.62
+          },
+          "resp_row_1": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "resp_row_2": {
+            "dx": 0.0,
+            "dy": 41.88,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 41.88
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 53.06,
+            "max": 58.0
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "attention_title": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          },
+          "attention_row_1": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          }
+        },
+        "flat_max_delta": 80,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              265.59375,
+              147.46875
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              84,
+              92,
+              109
+            ],
+            "max_delta": 80,
+            "point": [
+              281.59375,
+              244.65625
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              265.59375,
+              282.65625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 234,
+            "y": 0,
+            "w": 1046,
+            "h": 60
+          },
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 148.203125,
+            "h": 38.46875
+          },
+          "status_card_1": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 319.59375,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 597.1875,
+            "y": 141.46875,
+            "w": 319.609375,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 934.796875,
+            "y": 141.46875,
+            "w": 319.59375,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 442.703125,
+            "y": 158.46875,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 468.0625,
+            "y": 171.0625,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 259.59375,
+            "y": 218.65625,
+            "w": 491.40625,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 276.59375,
+            "y": 275.765625,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 276.59375,
+            "y": 342.609375,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 763,
+            "y": 218.65625,
+            "w": 491.40625,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 780,
+            "y": 275.765625,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 259.59375,
+            "y": 626.984375,
+            "w": 994.8125,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 259.59375,
+            "y": 667.09375,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "attention_row_2": {
+            "x": 259.59375,
+            "y": 749.9375,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "attention_row_3": {
+            "x": 259.59375,
+            "y": 832.78125,
+            "w": 994.8125,
+            "h": 70.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "attention_row_1",
+            "attention_row_2",
+            "attention_row_3"
+          ]
+        }
+      },
+      {
+        "state": "stats",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/stats-390.png",
+        "candidate": "/tmp/hdb325-run1/runs/run1/stats-390.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.58,
+        "pixels_over": 11783,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 274,
+            "pct_over_threshold": 1.907,
+            "pixels_over": 2038
+          },
+          "carga_y_prioridad": {
+            "y0": 274,
+            "y1": 857,
+            "pct_over_threshold": 4.384,
+            "pixels_over": 9745
+          },
+          "atencion": {
+            "y0": 857,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 123.40625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    137,
+                    145
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 123.40625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    274
+                  ],
+                  "pixels_over": 1890
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1890
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 284.5,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    284,
+                    376,
+                    402
+                  ],
+                  "pixels_over": 1449
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 240.421875,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1449
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 411.765625,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    412,
+                    376,
+                    529
+                  ],
+                  "pixels_over": 2130
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 323.609375,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2130
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 206.953125,
+                    "w": 328,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    31,
+                    207,
+                    359,
+                    240
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 218.3125,
+                  "y": 174.234375,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 251.5,
+                    "w": 328,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    31,
+                    252,
+                    359,
+                    258
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 243.671875,
+                  "y": 186.828125,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 541.03125,
+                    "w": 362,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    14,
+                    541,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 5946
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 400.796875,
+                  "w": 362,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 5946
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 598.140625,
+                    "w": 328,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    31,
+                    598,
+                    359,
+                    619
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 457.90625,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 868.734375,
+                    "w": 362,
+                    "h": 214.265625
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 809.125,
+                  "w": 362,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 925.84375,
+                    "w": 328,
+                    "h": 20.71875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 866.234375,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1095,
+                    "w": 362,
+                    "h": 28.109375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1083.765625,
+                  "w": 362,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1135.109375,
+                    "w": 362,
+                    "h": 179.375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1123.875,
+                  "w": 362,
+                  "h": 115.6875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1326.484375,
+                    "w": 362,
+                    "h": 179.375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1251.5625,
+                  "w": 362,
+                  "h": 134.53125
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1517.859375,
+                    "w": 362,
+                    "h": 115.6875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1398.09375,
+                  "w": 362,
+                  "h": 160.53125
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "sum_pixels_over": 11415,
+          "region_pixels_over": 11783,
+          "remainder_pixels_over": 368,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            31,
+            23,
+            358,
+            843
+          ],
+          "pixels": 11783
+        },
+        "edge_max_delta": 328,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "status_card_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 52.08
+          },
+          "status_card_2": {
+            "dx": 0,
+            "dy": 44.08,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 52.08
+          },
+          "status_card_3": {
+            "dx": 0,
+            "dy": 88.16,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 88.16
+          },
+          "status_count_1": {
+            "dx": 187.31,
+            "dy": 32.72,
+            "dw": 310.64,
+            "dh": 1.36,
+            "max": 310.64
+          },
+          "track_1": {
+            "dx": 212.67,
+            "dy": 64.67,
+            "dw": 328,
+            "dh": 0,
+            "max": 328
+          },
+          "resp_box": {
+            "dx": 0,
+            "dy": 140.23,
+            "dw": 0,
+            "dh": 80.62,
+            "max": 140.23
+          },
+          "resp_row_1": {
+            "dx": 0,
+            "dy": 140.23,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 140.23
+          },
+          "resp_row_2": {
+            "dx": 0,
+            "dy": 124.11,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 124.11
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 59.61,
+            "dw": 0,
+            "dh": 48.38,
+            "max": 59.61
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 59.61,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 59.61
+          },
+          "attention_title": {
+            "dx": 0,
+            "dy": 11.23,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 11.23
+          },
+          "attention_row_1": {
+            "dx": 0,
+            "dy": 11.23,
+            "dw": 0,
+            "dh": 63.69,
+            "max": 63.69
+          }
+        },
+        "flat_max_delta": 223,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              20.0,
+              163.234375
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 223,
+            "point": [
+              36.0,
+              254.5
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              20.0,
+              547.03125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 98.6875
+          },
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 123.40625,
+            "h": 32.546875
+          },
+          "status_card_1": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 14,
+            "y": 240.421875,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 14,
+            "y": 323.609375,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 218.3125,
+            "y": 174.234375,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 243.671875,
+            "y": 186.828125,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 14,
+            "y": 400.796875,
+            "w": 362,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 31,
+            "y": 457.90625,
+            "w": 328,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 31,
+            "y": 524.75,
+            "w": 328,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 14,
+            "y": 809.125,
+            "w": 362,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 31,
+            "y": 866.234375,
+            "w": 328,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 14,
+            "y": 1083.765625,
+            "w": 362,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 14,
+            "y": 1123.875,
+            "w": 362,
+            "h": 115.6875
+          },
+          "attention_row_2": {
+            "x": 14,
+            "y": 1251.5625,
+            "w": 362,
+            "h": 134.53125
+          },
+          "attention_row_3": {
+            "x": 14,
+            "y": 1398.09375,
+            "w": 362,
+            "h": 160.53125
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "prio_box",
+            "prio_row_1",
+            "attention_title",
+            "attention_row_1",
+            "attention_row_2",
+            "attention_row_3"
+          ]
+        }
+      }
+    ],
+    "run2": [
+      {
+        "state": "stats",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/stats-1440.png",
+        "candidate": "/tmp/hdb325-run1/runs/run2/stats-1440.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.963,
+        "pixels_over": 43011,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 265,
+            "pct_over_threshold": 1.891,
+            "pixels_over": 6043
+          },
+          "carga_y_prioridad": {
+            "y0": 265,
+            "y1": 592,
+            "pct_over_threshold": 4.362,
+            "pixels_over": 17203
+          },
+          "atencion": {
+            "y0": 592,
+            "y1": 900,
+            "pct_over_threshold": 5.321,
+            "pixels_over": 19765
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 148.203125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    411,
+                    121
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 370.796875,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    634,
+                    265
+                  ],
+                  "pixels_over": 2393
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2393
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 651.59375,
+                    "y": 141.46875,
+                    "w": 370.796875,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    652,
+                    141,
+                    1022,
+                    265
+                  ],
+                  "pixels_over": 2033
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 651.59375,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2033
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 1040.390625,
+                    "y": 141.46875,
+                    "w": 370.8125,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    1040,
+                    141,
+                    1411,
+                    265
+                  ],
+                  "pixels_over": 1469
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1040.390625,
+                  "y": 141.46875,
+                  "w": 370.8125,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1469
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 191.1875,
+                    "w": 336.796875,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    280,
+                    191,
+                    617,
+                    230
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 471.515625,
+                  "y": 158.46875,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 241.65625,
+                    "w": 336.796875,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    280,
+                    242,
+                    617,
+                    248
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 496.875,
+                  "y": 171.0625,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 276.65625,
+                    "w": 568.203125,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    263,
+                    277,
+                    831,
+                    592
+                  ],
+                  "pixels_over": 8937
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 218.65625,
+                  "w": 568.203125,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 8937
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 333.765625,
+                    "w": 534.203125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    280,
+                    334,
+                    814,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 275.765625,
+                  "w": 534.203125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 843,
+                    "y": 276.65625,
+                    "w": 568.203125,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    843,
+                    277,
+                    1411,
+                    592
+                  ],
+                  "pixels_over": 8266
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 843,
+                  "y": 218.65625,
+                  "w": 568.203125,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 8266
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 860,
+                    "y": 333.765625,
+                    "w": 534.203125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    860,
+                    334,
+                    1394,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 860,
+                  "y": 275.765625,
+                  "w": 534.203125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 604.359375,
+                    "w": 1148.40625,
+                    "h": 28.109375
+                  },
+                  "pixel_box": [
+                    263,
+                    604,
+                    1411,
+                    632
+                  ],
+                  "pixels_over": 1947
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 626.984375,
+                  "w": 1148.40625,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 1947
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 644.46875,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    644,
+                    1411,
+                    715
+                  ],
+                  "pixels_over": 5847
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 667.09375,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5847
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 727.3125,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    727,
+                    1411,
+                    798
+                  ],
+                  "pixels_over": 5440
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 749.9375,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5440
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 810.15625,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    810,
+                    1411,
+                    881
+                  ],
+                  "pixels_over": 4842
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 832.78125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 4842
+            }
+          },
+          "sum_pixels_over": 41174,
+          "region_pixels_over": 43011,
+          "remainder_pixels_over": 1837,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            263,
+            24,
+            1393,
+            876
+          ],
+          "pixels": 43011
+        },
+        "edge_max_delta": 336.8,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "status_card_1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_count_1": {
+            "dx": 191.72,
+            "dy": 32.72,
+            "dw": 319.44,
+            "dh": 7.28,
+            "max": 319.44
+          },
+          "track_1": {
+            "dx": 217.08,
+            "dy": 70.59,
+            "dw": 336.8,
+            "dh": 0,
+            "max": 336.8
+          },
+          "resp_box": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 80.62,
+            "max": 80.62
+          },
+          "resp_row_1": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "resp_row_2": {
+            "dx": 0.0,
+            "dy": 41.88,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 41.88
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 53.06,
+            "max": 58.0
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "attention_title": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          },
+          "attention_row_1": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          }
+        },
+        "flat_max_delta": 80,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              268.796875,
+              147.46875
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              84,
+              92,
+              109
+            ],
+            "max_delta": 80,
+            "point": [
+              284.796875,
+              244.65625
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              268.796875,
+              282.65625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 234,
+            "y": 0,
+            "w": 1206,
+            "h": 60
+          },
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 148.203125,
+            "h": 38.46875
+          },
+          "status_card_1": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 370.796875,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 651.59375,
+            "y": 141.46875,
+            "w": 370.796875,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 1040.390625,
+            "y": 141.46875,
+            "w": 370.8125,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 471.515625,
+            "y": 158.46875,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 496.875,
+            "y": 171.0625,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 262.796875,
+            "y": 218.65625,
+            "w": 568.203125,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 279.796875,
+            "y": 275.765625,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 279.796875,
+            "y": 342.609375,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 843,
+            "y": 218.65625,
+            "w": 568.203125,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 860,
+            "y": 275.765625,
+            "w": 534.203125,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 262.796875,
+            "y": 626.984375,
+            "w": 1148.40625,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 262.796875,
+            "y": 667.09375,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "attention_row_2": {
+            "x": 262.796875,
+            "y": 749.9375,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "attention_row_3": {
+            "x": 262.796875,
+            "y": 832.78125,
+            "w": 1148.40625,
+            "h": 70.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "attention_row_3"
+          ]
+        }
+      },
+      {
+        "state": "stats",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/stats-1280.png",
+        "candidate": "/tmp/hdb325-run1/runs/run2/stats-1280.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 4.058,
+        "pixels_over": 30561,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 265,
+            "pct_over_threshold": 2.068,
+            "pixels_over": 5731
+          },
+          "carga_y_prioridad": {
+            "y0": 265,
+            "y1": 592,
+            "pct_over_threshold": 4.5,
+            "pixels_over": 15391
+          },
+          "atencion": {
+            "y0": 592,
+            "y1": 720,
+            "pct_over_threshold": 7.05,
+            "pixels_over": 9439
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 148.203125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    408,
+                    121
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 319.59375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    579,
+                    265
+                  ],
+                  "pixels_over": 2267
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2267
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 597.1875,
+                    "y": 141.46875,
+                    "w": 319.609375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    597,
+                    141,
+                    917,
+                    265
+                  ],
+                  "pixels_over": 1943
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 597.1875,
+                  "y": 141.46875,
+                  "w": 319.609375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1943
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 934.796875,
+                    "y": 141.46875,
+                    "w": 319.59375,
+                    "h": 123.1875
+                  },
+                  "pixel_box": [
+                    935,
+                    141,
+                    1254,
+                    265
+                  ],
+                  "pixels_over": 1373
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 934.796875,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1373
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 191.1875,
+                    "w": 285.59375,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    277,
+                    191,
+                    562,
+                    230
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 442.703125,
+                  "y": 158.46875,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 241.65625,
+                    "w": 285.59375,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    277,
+                    242,
+                    562,
+                    248
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 468.0625,
+                  "y": 171.0625,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 276.65625,
+                    "w": 491.40625,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    260,
+                    277,
+                    751,
+                    592
+                  ],
+                  "pixels_over": 8049
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 218.65625,
+                  "w": 491.40625,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 8049
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 333.765625,
+                    "w": 457.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    277,
+                    334,
+                    734,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 275.765625,
+                  "w": 457.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 763,
+                    "y": 276.65625,
+                    "w": 491.40625,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    763,
+                    277,
+                    1254,
+                    592
+                  ],
+                  "pixels_over": 7342
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 763,
+                  "y": 218.65625,
+                  "w": 491.40625,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 7342
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 780,
+                    "y": 333.765625,
+                    "w": 457.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    780,
+                    334,
+                    1237,
+                    354
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 780,
+                  "y": 275.765625,
+                  "w": 457.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 604.359375,
+                    "w": 994.8125,
+                    "h": 28.109375
+                  },
+                  "pixel_box": [
+                    260,
+                    604,
+                    1254,
+                    632
+                  ],
+                  "pixels_over": 1949
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 626.984375,
+                  "w": 994.8125,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 1949
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 644.46875,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    644,
+                    1254,
+                    715
+                  ],
+                  "pixels_over": 5847
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 667.09375,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 5847
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 727.3125,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 749.9375,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 810.15625,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 832.78125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "sum_pixels_over": 28770,
+          "region_pixels_over": 30561,
+          "remainder_pixels_over": 1791,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            260,
+            24,
+            1236,
+            710
+          ],
+          "pixels": 30561
+        },
+        "edge_max_delta": 285.59,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "status_card_1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_card_3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 58.0,
+            "max": 58.0
+          },
+          "status_count_1": {
+            "dx": 166.11,
+            "dy": 32.72,
+            "dw": 268.23,
+            "dh": 7.28,
+            "max": 268.23
+          },
+          "track_1": {
+            "dx": 191.47,
+            "dy": 70.59,
+            "dw": 285.59,
+            "dh": 0,
+            "max": 285.59
+          },
+          "resp_box": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 80.62,
+            "max": 80.62
+          },
+          "resp_row_1": {
+            "dx": 0.0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "resp_row_2": {
+            "dx": 0.0,
+            "dy": 41.88,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 41.88
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 53.06,
+            "max": 58.0
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 58.0,
+            "dw": 0.0,
+            "dh": 16.12,
+            "max": 58.0
+          },
+          "attention_title": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          },
+          "attention_row_1": {
+            "dx": 0.0,
+            "dy": 22.62,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 22.62
+          }
+        },
+        "flat_max_delta": 80,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              265.59375,
+              147.46875
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              84,
+              92,
+              109
+            ],
+            "max_delta": 80,
+            "point": [
+              281.59375,
+              244.65625
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              265.59375,
+              282.65625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 234,
+            "y": 0,
+            "w": 1046,
+            "h": 60
+          },
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 148.203125,
+            "h": 38.46875
+          },
+          "status_card_1": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 319.59375,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 597.1875,
+            "y": 141.46875,
+            "w": 319.609375,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 934.796875,
+            "y": 141.46875,
+            "w": 319.59375,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 442.703125,
+            "y": 158.46875,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 468.0625,
+            "y": 171.0625,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 259.59375,
+            "y": 218.65625,
+            "w": 491.40625,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 276.59375,
+            "y": 275.765625,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 276.59375,
+            "y": 342.609375,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 763,
+            "y": 218.65625,
+            "w": 491.40625,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 780,
+            "y": 275.765625,
+            "w": 457.40625,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 259.59375,
+            "y": 626.984375,
+            "w": 994.8125,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 259.59375,
+            "y": 667.09375,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "attention_row_2": {
+            "x": 259.59375,
+            "y": 749.9375,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "attention_row_3": {
+            "x": 259.59375,
+            "y": 832.78125,
+            "w": 994.8125,
+            "h": 70.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "attention_row_1",
+            "attention_row_2",
+            "attention_row_3"
+          ]
+        }
+      },
+      {
+        "state": "stats",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/stats-390.png",
+        "candidate": "/tmp/hdb325-run1/runs/run2/stats-390.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.58,
+        "pixels_over": 11783,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera_estados": {
+            "y0": 0,
+            "y1": 274,
+            "pct_over_threshold": 1.907,
+            "pixels_over": 2038
+          },
+          "carga_y_prioridad": {
+            "y0": 274,
+            "y1": 857,
+            "pct_over_threshold": 4.384,
+            "pixels_over": 9745
+          },
+          "atencion": {
+            "y0": 857,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 123.40625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    137,
+                    145
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 123.40625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "tarjeta_estado_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    274
+                  ],
+                  "pixels_over": 1890
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1890
+            },
+            "tarjeta_estado_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 284.5,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    284,
+                    376,
+                    402
+                  ],
+                  "pixels_over": 1449
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 240.421875,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 1449
+            },
+            "tarjeta_estado_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 411.765625,
+                    "w": 362,
+                    "h": 117.265625
+                  },
+                  "pixel_box": [
+                    14,
+                    412,
+                    376,
+                    529
+                  ],
+                  "pixels_over": 2130
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 323.609375,
+                  "w": 362,
+                  "h": 65.1875
+                }
+              ],
+              "pixels_over": 2130
+            },
+            "contador_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 206.953125,
+                    "w": 328,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    31,
+                    207,
+                    359,
+                    240
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 218.3125,
+                  "y": 174.234375,
+                  "w": 17.359375,
+                  "h": 31.1875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "barra_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 251.5,
+                    "w": 328,
+                    "h": 6
+                  },
+                  "pixel_box": [
+                    31,
+                    252,
+                    359,
+                    258
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 243.671875,
+                  "y": 186.828125,
+                  "w": 0,
+                  "h": 6
+                }
+              ],
+              "pixels_over": 0
+            },
+            "responsable_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 541.03125,
+                    "w": 362,
+                    "h": 315.703125
+                  },
+                  "pixel_box": [
+                    14,
+                    541,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 5946
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 400.796875,
+                  "w": 362,
+                  "h": 396.328125
+                }
+              ],
+              "pixels_over": 5946
+            },
+            "responsable_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 598.140625,
+                    "w": 328,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    31,
+                    598,
+                    359,
+                    619
+                  ],
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 457.90625,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_caja": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 868.734375,
+                    "w": 362,
+                    "h": 214.265625
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 809.125,
+                  "w": 362,
+                  "h": 262.640625
+                }
+              ],
+              "pixels_over": 0
+            },
+            "prioridad_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 925.84375,
+                    "w": 328,
+                    "h": 20.71875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 866.234375,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_titulo": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1095,
+                    "w": 362,
+                    "h": 28.109375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1083.765625,
+                  "w": 362,
+                  "h": 28.109375
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_1": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1135.109375,
+                    "w": 362,
+                    "h": 179.375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1123.875,
+                  "w": 362,
+                  "h": 115.6875
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_2": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1326.484375,
+                    "w": 362,
+                    "h": 179.375
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1251.5625,
+                  "w": 362,
+                  "h": 134.53125
+                }
+              ],
+              "pixels_over": 0
+            },
+            "atencion_fila_3": {
+              "rects": [
+                {
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 1517.859375,
+                    "w": 362,
+                    "h": 115.6875
+                  },
+                  "pixel_box": null,
+                  "pixels_over": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 1398.09375,
+                  "w": 362,
+                  "h": 160.53125
+                }
+              ],
+              "pixels_over": 0
+            }
+          },
+          "sum_pixels_over": 11415,
+          "region_pixels_over": 11783,
+          "remainder_pixels_over": 368,
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            31,
+            23,
+            358,
+            843
+          ],
+          "pixels": 11783
+        },
+        "edge_max_delta": 328,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": false,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "status_card_1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 52.08
+          },
+          "status_card_2": {
+            "dx": 0,
+            "dy": 44.08,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 52.08
+          },
+          "status_card_3": {
+            "dx": 0,
+            "dy": 88.16,
+            "dw": 0,
+            "dh": 52.08,
+            "max": 88.16
+          },
+          "status_count_1": {
+            "dx": 187.31,
+            "dy": 32.72,
+            "dw": 310.64,
+            "dh": 1.36,
+            "max": 310.64
+          },
+          "track_1": {
+            "dx": 212.67,
+            "dy": 64.67,
+            "dw": 328,
+            "dh": 0,
+            "max": 328
+          },
+          "resp_box": {
+            "dx": 0,
+            "dy": 140.23,
+            "dw": 0,
+            "dh": 80.62,
+            "max": 140.23
+          },
+          "resp_row_1": {
+            "dx": 0,
+            "dy": 140.23,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 140.23
+          },
+          "resp_row_2": {
+            "dx": 0,
+            "dy": 124.11,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 124.11
+          },
+          "prio_box": {
+            "dx": 0,
+            "dy": 59.61,
+            "dw": 0,
+            "dh": 48.38,
+            "max": 59.61
+          },
+          "prio_row_1": {
+            "dx": 0,
+            "dy": 59.61,
+            "dw": 0,
+            "dh": 16.12,
+            "max": 59.61
+          },
+          "attention_title": {
+            "dx": 0,
+            "dy": 11.23,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 11.23
+          },
+          "attention_row_1": {
+            "dx": 0,
+            "dy": 11.23,
+            "dw": 0,
+            "dh": 63.69,
+            "max": 63.69
+          }
+        },
+        "flat_max_delta": 223,
+        "flat_pass": false,
+        "flat_points": {
+          "card1_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              20.0,
+              163.234375
+            ]
+          },
+          "track_green": {
+            "ref": [
+              32,
+              172,
+              140
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 223,
+            "point": [
+              36.0,
+              254.5
+            ]
+          },
+          "resp_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              20.0,
+              547.03125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "topbar": {
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 98.6875
+          },
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 123.40625,
+            "h": 32.546875
+          },
+          "status_card_1": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_card_2": {
+            "x": 14,
+            "y": 240.421875,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_card_3": {
+            "x": 14,
+            "y": 323.609375,
+            "w": 362,
+            "h": 65.1875
+          },
+          "status_count_1": {
+            "x": 218.3125,
+            "y": 174.234375,
+            "w": 17.359375,
+            "h": 31.1875
+          },
+          "track_1": {
+            "x": 243.671875,
+            "y": 186.828125,
+            "w": 0,
+            "h": 6
+          },
+          "resp_box": {
+            "x": 14,
+            "y": 400.796875,
+            "w": 362,
+            "h": 396.328125
+          },
+          "resp_row_1": {
+            "x": 31,
+            "y": 457.90625,
+            "w": 328,
+            "h": 36.84375
+          },
+          "resp_row_2": {
+            "x": 31,
+            "y": 524.75,
+            "w": 328,
+            "h": 36.84375
+          },
+          "prio_box": {
+            "x": 14,
+            "y": 809.125,
+            "w": 362,
+            "h": 262.640625
+          },
+          "prio_row_1": {
+            "x": 31,
+            "y": 866.234375,
+            "w": 328,
+            "h": 36.84375
+          },
+          "attention_title": {
+            "x": 14,
+            "y": 1083.765625,
+            "w": 362,
+            "h": 28.109375
+          },
+          "attention_row_1": {
+            "x": 14,
+            "y": 1123.875,
+            "w": 362,
+            "h": 115.6875
+          },
+          "attention_row_2": {
+            "x": 14,
+            "y": 1251.5625,
+            "w": 362,
+            "h": 134.53125
+          },
+          "attention_row_3": {
+            "x": 14,
+            "y": 1398.09375,
+            "w": 362,
+            "h": 160.53125
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "prio_box",
+            "prio_row_1",
+            "attention_title",
+            "attention_row_1",
+            "attention_row_2",
+            "attention_row_3"
+          ]
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "case": "stats-1440",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "stats-1280",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "stats-390",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      }
+    ],
+    "element_slices_run1": {
+      "stats-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  263,
+                  83,
+                  411,
+                  121
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 83,
+                "w": 148.203125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "tarjeta_estado_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  263,
+                  141,
+                  634,
+                  265
+                ],
+                "pixels_over": 2393
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 141.46875,
+                "w": 370.796875,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 2393
+          },
+          "tarjeta_estado_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 141.46875,
+                  "w": 370.796875,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  652,
+                  141,
+                  1022,
+                  265
+                ],
+                "pixels_over": 2033
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 651.59375,
+                "y": 141.46875,
+                "w": 370.796875,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 2033
+          },
+          "tarjeta_estado_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 1040.390625,
+                  "y": 141.46875,
+                  "w": 370.8125,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  1040,
+                  141,
+                  1411,
+                  265
+                ],
+                "pixels_over": 1469
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1040.390625,
+                "y": 141.46875,
+                "w": 370.8125,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 1469
+          },
+          "contador_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 191.1875,
+                  "w": 336.796875,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  280,
+                  191,
+                  617,
+                  230
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 471.515625,
+                "y": 158.46875,
+                "w": 17.359375,
+                "h": 31.1875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "barra_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 241.65625,
+                  "w": 336.796875,
+                  "h": 6
+                },
+                "pixel_box": [
+                  280,
+                  242,
+                  617,
+                  248
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 496.875,
+                "y": 171.0625,
+                "w": 0,
+                "h": 6
+              }
+            ],
+            "pixels_over": 0
+          },
+          "responsable_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 276.65625,
+                  "w": 568.203125,
+                  "h": 315.703125
+                },
+                "pixel_box": [
+                  263,
+                  277,
+                  831,
+                  592
+                ],
+                "pixels_over": 8937
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 218.65625,
+                "w": 568.203125,
+                "h": 396.328125
+              }
+            ],
+            "pixels_over": 8937
+          },
+          "responsable_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 333.765625,
+                  "w": 534.203125,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  280,
+                  334,
+                  814,
+                  354
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 275.765625,
+                "w": 534.203125,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "prioridad_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 843,
+                  "y": 276.65625,
+                  "w": 568.203125,
+                  "h": 315.703125
+                },
+                "pixel_box": [
+                  843,
+                  277,
+                  1411,
+                  592
+                ],
+                "pixels_over": 8266
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 843,
+                "y": 218.65625,
+                "w": 568.203125,
+                "h": 262.640625
+              }
+            ],
+            "pixels_over": 8266
+          },
+          "prioridad_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 860,
+                  "y": 333.765625,
+                  "w": 534.203125,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  860,
+                  334,
+                  1394,
+                  354
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 860,
+                "y": 275.765625,
+                "w": 534.203125,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 604.359375,
+                  "w": 1148.40625,
+                  "h": 28.109375
+                },
+                "pixel_box": [
+                  263,
+                  604,
+                  1411,
+                  632
+                ],
+                "pixels_over": 1947
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 626.984375,
+                "w": 1148.40625,
+                "h": 28.109375
+              }
+            ],
+            "pixels_over": 1947
+          },
+          "atencion_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 644.46875,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  263,
+                  644,
+                  1411,
+                  715
+                ],
+                "pixels_over": 5847
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 667.09375,
+                "w": 1148.40625,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 5847
+          },
+          "atencion_fila_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 727.3125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  263,
+                  727,
+                  1411,
+                  798
+                ],
+                "pixels_over": 5440
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 749.9375,
+                "w": 1148.40625,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 5440
+          },
+          "atencion_fila_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 810.15625,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  263,
+                  810,
+                  1411,
+                  881
+                ],
+                "pixels_over": 4842
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 832.78125,
+                "w": 1148.40625,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 4842
+          }
+        },
+        "sum_pixels_over": 41174,
+        "region_pixels_over": 43011,
+        "remainder_pixels_over": 1837,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+      },
+      "stats-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 148.203125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  260,
+                  83,
+                  408,
+                  121
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 83,
+                "w": 148.203125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "tarjeta_estado_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  260,
+                  141,
+                  579,
+                  265
+                ],
+                "pixels_over": 2267
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 141.46875,
+                "w": 319.59375,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 2267
+          },
+          "tarjeta_estado_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 141.46875,
+                  "w": 319.609375,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  597,
+                  141,
+                  917,
+                  265
+                ],
+                "pixels_over": 1943
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 597.1875,
+                "y": 141.46875,
+                "w": 319.609375,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 1943
+          },
+          "tarjeta_estado_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 934.796875,
+                  "y": 141.46875,
+                  "w": 319.59375,
+                  "h": 123.1875
+                },
+                "pixel_box": [
+                  935,
+                  141,
+                  1254,
+                  265
+                ],
+                "pixels_over": 1373
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 934.796875,
+                "y": 141.46875,
+                "w": 319.59375,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 1373
+          },
+          "contador_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 191.1875,
+                  "w": 285.59375,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  277,
+                  191,
+                  562,
+                  230
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 442.703125,
+                "y": 158.46875,
+                "w": 17.359375,
+                "h": 31.1875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "barra_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 241.65625,
+                  "w": 285.59375,
+                  "h": 6
+                },
+                "pixel_box": [
+                  277,
+                  242,
+                  562,
+                  248
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 468.0625,
+                "y": 171.0625,
+                "w": 0,
+                "h": 6
+              }
+            ],
+            "pixels_over": 0
+          },
+          "responsable_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 276.65625,
+                  "w": 491.40625,
+                  "h": 315.703125
+                },
+                "pixel_box": [
+                  260,
+                  277,
+                  751,
+                  592
+                ],
+                "pixels_over": 8049
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 218.65625,
+                "w": 491.40625,
+                "h": 396.328125
+              }
+            ],
+            "pixels_over": 8049
+          },
+          "responsable_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 333.765625,
+                  "w": 457.40625,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  277,
+                  334,
+                  734,
+                  354
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 275.765625,
+                "w": 457.40625,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "prioridad_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 763,
+                  "y": 276.65625,
+                  "w": 491.40625,
+                  "h": 315.703125
+                },
+                "pixel_box": [
+                  763,
+                  277,
+                  1254,
+                  592
+                ],
+                "pixels_over": 7342
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 763,
+                "y": 218.65625,
+                "w": 491.40625,
+                "h": 262.640625
+              }
+            ],
+            "pixels_over": 7342
+          },
+          "prioridad_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 780,
+                  "y": 333.765625,
+                  "w": 457.40625,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  780,
+                  334,
+                  1237,
+                  354
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 780,
+                "y": 275.765625,
+                "w": 457.40625,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 604.359375,
+                  "w": 994.8125,
+                  "h": 28.109375
+                },
+                "pixel_box": [
+                  260,
+                  604,
+                  1254,
+                  632
+                ],
+                "pixels_over": 1949
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 626.984375,
+                "w": 994.8125,
+                "h": 28.109375
+              }
+            ],
+            "pixels_over": 1949
+          },
+          "atencion_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 644.46875,
+                  "w": 994.8125,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  260,
+                  644,
+                  1254,
+                  715
+                ],
+                "pixels_over": 5847
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 667.09375,
+                "w": 994.8125,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 5847
+          },
+          "atencion_fila_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 727.3125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 749.9375,
+                "w": 994.8125,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_fila_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 810.15625,
+                  "w": 994.8125,
+                  "h": 70.84375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 832.78125,
+                "w": 994.8125,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 0
+          }
+        },
+        "sum_pixels_over": 28770,
+        "region_pixels_over": 30561,
+        "remainder_pixels_over": 1791,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+      },
+      "stats-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 123.40625,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  14,
+                  113,
+                  137,
+                  145
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 112.6875,
+                "w": 123.40625,
+                "h": 32.546875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "tarjeta_estado_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 117.265625
+                },
+                "pixel_box": [
+                  14,
+                  157,
+                  376,
+                  274
+                ],
+                "pixels_over": 1890
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 157.234375,
+                "w": 362,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 1890
+          },
+          "tarjeta_estado_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 284.5,
+                  "w": 362,
+                  "h": 117.265625
+                },
+                "pixel_box": [
+                  14,
+                  284,
+                  376,
+                  402
+                ],
+                "pixels_over": 1449
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 240.421875,
+                "w": 362,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 1449
+          },
+          "tarjeta_estado_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 411.765625,
+                  "w": 362,
+                  "h": 117.265625
+                },
+                "pixel_box": [
+                  14,
+                  412,
+                  376,
+                  529
+                ],
+                "pixels_over": 2130
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 323.609375,
+                "w": 362,
+                "h": 65.1875
+              }
+            ],
+            "pixels_over": 2130
+          },
+          "contador_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 206.953125,
+                  "w": 328,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  31,
+                  207,
+                  359,
+                  240
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 218.3125,
+                "y": 174.234375,
+                "w": 17.359375,
+                "h": 31.1875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "barra_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 251.5,
+                  "w": 328,
+                  "h": 6
+                },
+                "pixel_box": [
+                  31,
+                  252,
+                  359,
+                  258
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 243.671875,
+                "y": 186.828125,
+                "w": 0,
+                "h": 6
+              }
+            ],
+            "pixels_over": 0
+          },
+          "responsable_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 541.03125,
+                  "w": 362,
+                  "h": 315.703125
+                },
+                "pixel_box": [
+                  14,
+                  541,
+                  376,
+                  844
+                ],
+                "pixels_over": 5946
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 400.796875,
+                "w": 362,
+                "h": 396.328125
+              }
+            ],
+            "pixels_over": 5946
+          },
+          "responsable_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 598.140625,
+                  "w": 328,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  31,
+                  598,
+                  359,
+                  619
+                ],
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 457.90625,
+                "w": 328,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "prioridad_caja": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 868.734375,
+                  "w": 362,
+                  "h": 214.265625
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 809.125,
+                "w": 362,
+                "h": 262.640625
+              }
+            ],
+            "pixels_over": 0
+          },
+          "prioridad_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 925.84375,
+                  "w": 328,
+                  "h": 20.71875
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 866.234375,
+                "w": 328,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_titulo": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1095,
+                  "w": 362,
+                  "h": 28.109375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 1083.765625,
+                "w": 362,
+                "h": 28.109375
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_fila_1": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1135.109375,
+                  "w": 362,
+                  "h": 179.375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 1123.875,
+                "w": 362,
+                "h": 115.6875
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_fila_2": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1326.484375,
+                  "w": 362,
+                  "h": 179.375
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 1251.5625,
+                "w": 362,
+                "h": 134.53125
+              }
+            ],
+            "pixels_over": 0
+          },
+          "atencion_fila_3": {
+            "rects": [
+              {
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 1517.859375,
+                  "w": 362,
+                  "h": 115.6875
+                },
+                "pixel_box": null,
+                "pixels_over": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 1398.09375,
+                "w": 362,
+                "h": 160.53125
+              }
+            ],
+            "pixels_over": 0
+          }
+        },
+        "sum_pixels_over": 11415,
+        "region_pixels_over": 11783,
+        "remainder_pixels_over": 368,
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects y la cabecera compartida sobre el titulo, fuera de los rects de slice), no medicion del propio slicer; el slicer solo mide los grupos."
+      }
+    }
+  },
+  "journeys": {
+    "carga_por_equipo_coleccion": {
+      "result": "PASS",
+      "detail": {
+        "collection_ids": [
+          "HOD-101",
+          "HOD-105",
+          "HOD-108"
+        ],
+        "cli_ids": [
+          "HOD-101",
+          "HOD-105",
+          "HOD-108"
+        ],
+        "api_ids": [
+          "HOD-101",
+          "HOD-105",
+          "HOD-108"
+        ],
+        "summary_bucket_count": 3,
+        "chips": {
+          "project": "Proyecto: Hodei Boards",
+          "actor": "Actor: Ilargia",
+          "origin": "Responsable: Ilargia",
+          "total": "3 tareas"
+        },
+        "reasons": [
+          "Responsable: Ilargia",
+          "Responsable: Ilargia",
+          "Responsable: Ilargia"
+        ],
+        "tree_changed": []
+      }
+    },
+    "bloqueo_coleccion_explicada": {
+      "result": "PASS",
+      "detail": {
+        "collection_ids": [
+          "HOD-104.1",
+          "HOD-101"
+        ],
+        "cli_dependencies_hod104_1": [
+          "HOD-101"
+        ],
+        "cli_blocker_status": "Pendiente",
+        "chips": {
+          "project": "Proyecto: Hodei Boards",
+          "actor": "Actor: Ilargia",
+          "origin": "Bloqueos de HOD-104.1",
+          "total": "2 tareas"
+        },
+        "reasons": [
+          "Espera a HOD-101",
+          "Bloquea a HOD-104.1 · Estado: Pendiente"
+        ],
+        "tree_changed": []
+      }
+    },
+    "volver_mantiene_ambito_y_filtros": {
+      "result": "PASS",
+      "detail": {
+        "first_ids": [
+          "HOD-101",
+          "HOD-105",
+          "HOD-108"
+        ],
+        "status_pendiente_cli_ids": [
+          "HOD-101",
+          "HOD-102",
+          "HOD-103",
+          "HOD-104.1"
+        ],
+        "counts_after_back": []
+      }
+    },
+    "cero_datos_sin_dividir_por_cero": {
+      "result": "PASS",
+      "detail": {
+        "counts": [
+          "0",
+          "0",
+          "0"
+        ],
+        "track_widths": [
+          "0%",
+          "0%",
+          "0%"
+        ],
+        "no_nan": true,
+        "empty_collection_shown": true
+      }
+    },
+    "cobertura_incompleta_no_es_cero": {
+      "result": "PASS",
+      "detail": {
+        "banner": "Cobertura incompleta: el resumen no afirma ningún total; lo desconocido no cuenta como cero.",
+        "cards_in_unknown_state": 0,
+        "restore_scope_status": 200,
+        "counts_after_restore": [
+          "4",
+          "3",
+          "3"
+        ]
+      }
+    },
+    "movil_stats": {
+      "result": "PASS",
+      "detail": {
+        "no_horizontal_overflow": true,
+        "first_card_box": {
+          "x": 14,
+          "y": 157.234375,
+          "width": 362,
+          "height": 65.1875
+        }
+      }
+    },
+    "clasico_estadisticas": {
+      "result": "PASS",
+      "detail": {
+        "classic_statistics_total_tasks": true,
+        "studio_page_gone_when_off": true
+      }
+    },
+    "_page_errors": []
+  },
+  "statistics_dump": {
+    "summary": {
+      "total": 10,
+      "coverageStatus": "complete",
+      "partial": false,
+      "statuses": [
+        {
+          "key": "Pendiente",
+          "label": "Pendiente",
+          "count": 4,
+          "sharePercent": 40.0
+        },
+        {
+          "key": "En curso",
+          "label": "En curso",
+          "count": 3,
+          "sharePercent": 30.0
+        },
+        {
+          "key": "Terminada",
+          "label": "Terminada",
+          "count": 3,
+          "sharePercent": 30.0
+        }
+      ],
+      "priorities": [
+        {
+          "key": "Alta",
+          "label": "Alta",
+          "count": 4,
+          "sharePercent": 40.0
+        },
+        {
+          "key": "Media",
+          "label": "Media",
+          "count": 3,
+          "sharePercent": 30.0
+        },
+        {
+          "key": "Baja",
+          "label": "Baja",
+          "count": 3,
+          "sharePercent": 30.0
+        }
+      ],
+      "assignees": [
+        {
+          "key": "Ilargia",
+          "label": "Ilargia",
+          "count": 3,
+          "sharePercent": 30.0
+        },
+        {
+          "key": "Ane",
+          "label": "Ane",
+          "count": 3,
+          "sharePercent": 30.0
+        },
+        {
+          "key": "Mikel",
+          "label": "Mikel",
+          "count": 2,
+          "sharePercent": 20.0
+        },
+        {
+          "key": "Ada",
+          "label": "Ada",
+          "count": 1,
+          "sharePercent": 10.0
+        },
+        {
+          "key": "Unai",
+          "label": "Unai",
+          "count": 1,
+          "sharePercent": 10.0
+        }
+      ],
+      "attention": [
+        {
+          "taskId": "HOD-103",
+          "title": "Ajustar la navegación con teclado",
+          "status": "Pendiente",
+          "blockers": [],
+          "reasons": [
+            "Falta respuesta"
+          ]
+        },
+        {
+          "taskId": "HOD-104",
+          "title": "Comparar cambios antes de confirmar",
+          "status": "En curso",
+          "blockers": [],
+          "reasons": [
+            "Reserva de Ada"
+          ]
+        },
+        {
+          "taskId": "HOD-104.1",
+          "title": "Comprobar el orden del diff",
+          "status": "Pendiente",
+          "blockers": [
+            "HOD-101"
+          ],
+          "reasons": [
+            "Espera a HOD-101"
+          ]
+        }
+      ]
+    },
+    "collections": {
+      "status_pendiente": {
+        "total": 4,
+        "ids": [
+          "HOD-101",
+          "HOD-102",
+          "HOD-103",
+          "HOD-104.1"
+        ]
+      },
+      "assignee_ilargia": {
+        "total": 3,
+        "ids": [
+          "HOD-101",
+          "HOD-105",
+          "HOD-108"
+        ]
+      },
+      "priority_alta": {
+        "total": 4,
+        "ids": [
+          "HOD-101",
+          "HOD-104",
+          "HOD-104.1",
+          "HOD-107"
+        ]
+      },
+      "attention": {
+        "total": 3,
+        "ids": [
+          "HOD-103",
+          "HOD-104",
+          "HOD-104.1"
+        ]
+      }
+    },
+    "cli_independent": {
+      "status_pendiente_ids": [
+        "HOD-101",
+        "HOD-102",
+        "HOD-103",
+        "HOD-104.1"
+      ],
+      "assignee_ilargia_ids": [
+        "HOD-101",
+        "HOD-105",
+        "HOD-108"
+      ],
+      "priority_alta_ids": [
+        "HOD-101",
+        "HOD-104",
+        "HOD-104.1",
+        "HOD-107"
+      ]
+    }
+  },
+  "negatives_api": {
+    "checks": {
+      "summary_without_actor_400": true,
+      "collection_without_actor_400": true,
+      "summary_total_10_complete": true,
+      "summary_raw_finite": true,
+      "status_bucket_matches_cli": true,
+      "status_collection_matches_cli": true,
+      "empty_assignee_true_zero": true,
+      "vac_project_zero_finite_shares": true,
+      "unknown_coverage_null_not_zero": true,
+      "unknown_collection_null_not_zero": true,
+      "scope_restored_total_10": true
+    },
+    "detail": {
+      "summary_without_actor_status": 400,
+      "collection_without_actor_status": 400,
+      "summary": {
+        "status": 200,
+        "total": 10,
+        "coverageStatus": "complete",
+        "statuses": [
+          [
+            "Pendiente",
+            4
+          ],
+          [
+            "En curso",
+            3
+          ],
+          [
+            "Terminada",
+            3
+          ]
+        ],
+        "assignee_ilargia": 3,
+        "raw_has_nan_or_infinity": false
+      },
+      "status_pendiente": {
+        "summary_count": 4,
+        "cli_ids": [
+          "HOD-101",
+          "HOD-102",
+          "HOD-103",
+          "HOD-104.1"
+        ]
+      },
+      "status_collection_ids": [
+        "HOD-101",
+        "HOD-102",
+        "HOD-103",
+        "HOD-104.1"
+      ],
+      "empty_assignee_collection": {
+        "total": 0,
+        "coverageStatus": "complete",
+        "items": []
+      },
+      "vac_summary": {
+        "status": 200,
+        "total": 0,
+        "coverageStatus": "complete",
+        "status_counts": [
+          [
+            "To Do",
+            0,
+            0.0
+          ],
+          [
+            "In Progress",
+            0,
+            0.0
+          ],
+          [
+            "Done",
+            0,
+            0.0
+          ]
+        ]
+      },
+      "unknown_coverage": {
+        "summary_total": null,
+        "summary_coverage": "unknown",
+        "summary_partial": true,
+        "collection_total": null,
+        "collection_coverage": "unknown",
+        "collection_items": []
+      }
+    }
+  },
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "exceptions": [
+    "Region entregada (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las tres filas R9-24 (stats en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
+    "Etiquetas de estado (dato servido, no presentacion): las tarjetas pintan los estados configurados servidos por Rust («Pendiente», «En curso», «Terminada») donde el prototipo pinta su vocabulario local («Por hacer», «En curso», «Hecho»). Los conteos 4/3/3 y las barras coinciden; la diferencia de glifo vive en los slices de tarjeta y se mide por slice.",
+    "Atencion (dato del corpus Rust, no presentacion): el prototipo deriva la fila de dependencias cruzadas de la semilla (HOD-101 espera a ND-101; HOD-102 espera a PK-101), que el constructor de semilla Rust no puede importar como dependencia de un solo proyecto (quedan registradas como enlaces entre proyectos en el id-map). El motor Rust sirve la atencion derivable del corpus autorizado del proyecto activo: HOD-103 (pregunta sin respuesta), HOD-104 (reserva de Ada) y HOD-104.1 (espera a HOD-101). Rust conserva la autoridad: el coste vive en los slices atencion_* y en el resto.",
+    "Vincular (contrato): el boton Vincular de cada fila de atencion abre la ficha real de la tarea, donde las dependencias se editan con el contrato real; no se simula el dialogo local del prototipo (ese dialogo es alcance de R9-09). La navegacion a bloqueos se ejerce con los chips de bloqueador de cada fila.",
+    "Suelo del rasterizador del kit (medido sin candidato, kit frente a prototipo local en este Chromium; ver same_rasterizer_kit_vs_local): se publica por tamano en el recibo. Si en algun tamano el suelo solo ya supera el presupuesto del 1 %, la diferencia se descompone por slices y este suelo es su causa medida, no presentacion del candidato.",
+    "Residuo de iconos (presentacion): el trazo de los iconos inline del candidato frente a los glifos del kit puede dejar residuo en chips y botones con icono; se aisla por slice y, si supera el presupuesto, se propone excepcion acotada con la causa medida (presentacion, no dato)."
+  ],
+  "not_run": [
+    "Lector de pantalla real sobre la superficie: no ejecutado (sin lector en el arnes); la estructura (landmarks, aria-label de indicadores y barras, region de coleccion) se ejercita por DOM en los recorridos.",
+    "Pintura del anillo de foco: el foco y la navegacion por teclado no se asertan en pixeles; los controles ejercitados reciben foco real en los recorridos sin verificar el anillo pintado.",
+    "Perfil hosted gated en navegador: este arnes sirve el perfil local, asi que el recorrido de navegador hosted no se ejecuta; las ramas hosted de GET /api/work/statistics y de su coleccion componen el mismo nucleo autorizado sobre el corpus visible del principal (mismo patron que GET /api/work/next en HDB-324) y no se afirma recorrido de navegador hosted.",
+    "Correccion independiente del cotejo numerico: pendiente (revisor distinto del implementador); el arnes deja el metodo y el recibo para esa lectura."
+  ],
+  "risks": [
+    "La definicion de corpus es unica por construccion: el resumen y cada coleccion se calculan en Rust sobre la misma porcion autorizada (sin borradores), asi que el total de un indicador y el cardinal de su coleccion coinciden por construccion y el recorrido lo re-verifica contra lectura CLI independiente.",
+    "Cero y desconocido son estados distintos por contrato: corpus vacio sirve total 0 con shares 0.0 (sin division por cero, ejercido en UI y API sobre el proyecto vacio de laboratorio); cobertura desconocida (ambito ajeno) sirve total null y la UI lo declara incompleto sin dibujar ceros (ejercido en UI y API).",
+    "Las dependencias entre proyectos no entran en el corpus de un proyecto: un bloqueo cruzado real no se deriva en la pagina de un solo proyecto (la vista de cartera multiproyecto, GET /api/work/portfolio, si resuelve el cierre transitivo entre fuentes autorizadas); la pagina declara los bloqueos servidos de su ambito.",
+    "La seleccion de actor es contexto de coordinacion para las razones de reserva ajena: en local el ?actor= nombra al principal consultado y en hosted el servidor lo sustituye por el principal verificado; ningun agregado concede permiso.",
+    "Las barras dibujan el sharePercent servido por Rust (division unica count*100/total); un redondeo de presentacion del servidor no puede producir NaN porque el cero se sirve como 0.0 explicito."
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "the stats region diverges from Studio or a journey failed; see visual cases, journeys and exceptions (excess decomposed in element_slices)",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": false,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "?? compat/runner/hdb325_receipt.py",
+      "repo_status_after_excluding_evidence": "?? compat/runner/hdb325_receipt.py",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "5f697725132fc0ba9c2b1e31ed803b64cdedcba029508b22313ce13ff1789c3e"
+}
