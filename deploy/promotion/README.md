@@ -40,7 +40,10 @@ Declaradas antes de empezar, porque condicionan cada paso:
   salida. kindnetd (el CNI de kind) **no** aplica NetworkPolicy:
   en kind la política queda verificada estructuralmente y su
   aplicación es `NOT_RUN`. En un clúster real exige un CNI que la
-  aplique (Cilium, Calico, …) y evidencia de ello.
+  aplique (Cilium, Calico, …) y **evidencia de tráfico real
+  denegado** contra ese clúster: desde HDB-337 el gate nunca da
+  PASS por el nombre del CNI o de su DaemonSet; sin sonda de
+  tráfico denegado el chequeo es `NOT_RUN` y `--strict` deniega.
 - **El almacenamiento de laboratorio no es CSI**: kind trae el
   provisioner local-path (`rancher.io/local-path`), no un driver
   CSI. El claim `ReadWriteOncePod` funciona vía binder del
@@ -127,9 +130,12 @@ helm pull "oci://$REGISTRY/charts/hodei-boards" --version "$CHART_VERSION" \
 
 El digest del artefacto OCI del chart (el que fija Flux y audita la
 puerta) se lee **del registro en una petición independiente**, en
-una variable distinta de la del push (el Paso 7 compara ambas; con
-la misma variable en los dos lados la comparación no probaría
-nada):
+una variable distinta de la del push. Desde HDB-337 la puerta ya
+no acepta ese valor del llamante en modo normal: el Paso 7 pasa
+`--chart-manifest-url` y **el gate deriva el digest observado del
+propio registro** (cabecera `Docker-Content-Digest` de una lectura
+HEAD/GET independiente). La lectura siguiente queda como
+diagnóstico del operador y contraste, no como entrada del gate:
 
 ```sh
 CHART_DIGEST_OBSERVED=$(curl -fsSI \
@@ -496,57 +502,117 @@ python3 deploy/promotion/check_promotion.py check \
   --expected-image-repository "$REGISTRY/hodei-boards/image" \
   --expected-image-digest "$IMAGE_DIGEST" \
   --expected-chart-digest "$CHART_DIGEST_PUSHED" \
-  --observed-chart-digest "$CHART_DIGEST_OBSERVED"
+  --chart-manifest-url "https://$REGISTRY/v2/charts/hodei-boards/manifests/$CHART_VERSION"
 ```
 
+(En el laboratorio HTTP en loopback la URL es
+`http://127.0.0.1:<puerto>/v2/charts/hodei-boards/manifests/$CHART_VERSION`.)
+
 El digest de chart **esperado** es el que devolvió `helm push` en
-el Paso 2 (`$CHART_DIGEST_PUSHED`) y el **observado** es el leído
-del registro en una petición independiente
-(`$CHART_DIGEST_OBSERVED`): si pasaras la misma variable a ambos
-lados, la comparación sería tautológica y no probaría nada. El
-gate no consulta el registro por sí mismo; el digest observado lo
-aporta el llamante.
+el Paso 2 (`$CHART_DIGEST_PUSHED`). El **observado** lo deriva el
+propio gate del registro con `--chart-manifest-url` (lectura
+independiente `Docker-Content-Digest`): desde HDB-337 el modo
+normal **no acepta** `--observed-chart-digest` del llamante
+(`chart-digest-not-derived`), porque pasar la misma variable a
+ambos lados hacía la comparación tautológica. La lectura
+`$CHART_DIGEST_OBSERVED` del Paso 2 queda como diagnóstico.
 
-Salida esperada: `"verdict": "PROMOTE"` (exit 0). En kind el
-veredicto trae dos `NOT_RUN` honestos, no fallos:
-`networkpolicy-enforcement-not-evidenced` (kindnetd no aplica la
-política) y `csi-driver-not-run` (local-path no es CSI). Con
-`--strict` esos `NOT_RUN` deniegan: en un clúster real, promueve
-solo con CNI que evidencie aplicación y driver CSI presente.
+**Flags esperados obligatorios (HDB-337).** En modo normal el gate
+deniega si falta `--expected-image-repository`,
+`--expected-image-digest` o `--expected-chart-digest`
+(`expected-image-*-missing`, `expected-chart-digest-missing`):
+sin valor esperado no hay verificación que valga. El único modo
+que puede omitirlos es `--lab-mode` **explícito**, pensado para
+laboratorio: queda registrado en el veredicto (`"labMode": true`
+y chequeo `lab-mode-explicit` en `NOT_RUN`), nunca promueve en
+silencio, y con `--strict` deniega. No uses `--lab-mode` para una
+promoción real.
 
-Atajos y fuera-de-alcance del gate (declarados, no escondidos):
+Salida esperada: `"verdict": "PROMOTE"` (exit 0) con
+`"labMode": false`. En kind el veredicto trae dos `NOT_RUN`
+honestos, no fallos: `networkpolicy-enforcement-not-evidenced`
+(kindnetd no aplica la política; sin sonda de tráfico denegado no
+hay PASS, ni siquiera con un CNI de nombre conocido) y
+`csi-driver-not-run` (local-path no es CSI). Con `--strict` esos
+`NOT_RUN` deniegan: en un clúster real, promueve solo con tráfico
+real denegado evidenciado, CNI que aplique la política y driver
+CSI presente.
 
-- **Sin `--expected-image-repository`/`--expected-image-digest`
-  la imagen no se verifica contra ningún valor**: el gate solo
-  comprueba que la referencia lleve un digest `sha256:<64 hex>`
-  bien formado y sin etiqueta. Pasar siempre el digest esperado
-  de tu registro, como en el comando de arriba.
-- **El digest de chart observado lo aporta el llamante**
-  (`--observed-chart-digest`): el gate no consulta el registro;
-  si mientes en ese argumento, la comparación no ve nada.
-- **El Deployment vivo del snapshot no se cruza con el
-  renderizado**: imagen, ServiceAccount, etiquetas y postura de
-  seguridad salen del render que tú pasas; del snapshot se cruzan
-  NetworkPolicy, RBAC, ServiceAccounts, StorageClasses, CSIDrivers
-  y PVC. Una deriva entre lo renderizado y lo realmente desplegado
-  no la detecta este gate: renderiza lo que está en el clúster.
-- **El selector de la NetworkPolicy renderizada no se verifica**:
-  del render solo se comprueban `policyTypes` e ingress/egress
-  vacíos; el `podSelector` que debe casar con los pods es el de la
-  NetworkPolicy viva del snapshot.
-- **No cubre**: subjects `Group`/`User` de los bindings (solo
-  subjects `ServiceAccount` se evalúan), `envFrom.secretRef` (solo
-  `env[].valueFrom.secretKeyRef` y montajes de volumen), ni
-  `hostNetwork`/`hostPID`/`hostIPC` del pod spec, ni
-  `initContainers`/`ephemeralContainers` (solo `containers[].image`
-  y su postura cuentan).
-- **El PASS de enforcement por CNI se decide por nombre, no por
-  tráfico**: el recolector detecta el CNI por el nombre de su
-  DaemonSet en `kube-system` (`cilium`, `calico-node`, `canal`,
-  `kindnet`) y el gate da PASS si ese nombre está en su lista de
-  CNI que aplican NetworkPolicy. No hay sonda de tráfico real ni
-  verificación de que la política de este namespace la esté
-  aplicando ese CNI; en kindnetd el resultado es `NOT_RUN`.
+Qué cierra HDB-337 (antes atajos declarados, ahora denegaciones):
+
+- **Flags esperados ausentes deniegan** en modo normal (imagen y
+  chart); solo `--lab-mode` explícito los omite, registrado en el
+  veredicto y denegado con `--strict`.
+- **El digest de chart observado lo deriva el gate del registro**
+  (`--chart-manifest-url`); el valor del llamante solo vale en
+  `--lab-mode`.
+- **El Deployment vivo se cruza con el renderizado**: imagen por
+  digest exacta, réplicas (render 1; vivo distinto deniega,
+  p. ej. 2 réplicas vivas), volúmenes (origen y nombre referenciado:
+  claim, Secret o fuentes proyectadas) y `serviceAccountName`.
+  Sin Deployment vivo en el snapshot, deniega
+  (`deployment-live-missing`).
+- **El selector de la NetworkPolicy renderizada se verifica**
+  contra las etiquetas de los pods, y la política **viva se cruza
+  con la renderizada** (mismo nombre y mismo `podSelector`,
+  `policyTypes`, `ingress` y `egress`): una política renombrada o
+  editada que aún seleccione los pods deniega
+  (`networkpolicy-live-differs-from-rendered`).
+- **Subjects `Group`/`User` evaluados**: un binding de grupo o
+  usuario a un rol privilegiado (`cluster-admin`, comodín o
+  lectura de Secretos) deniega igual que a la ServiceAccount de la
+  app (`system:masters` → `cluster-admin` incluido). Un binding a
+  un rol estrecho no deniega.
+- **`envFrom.secretRef`, `hostNetwork`/`hostPID`/`hostIPC` e
+  `initContainers`/`ephemeralContainers` privilegiados deniegan**
+  (también en el Deployment vivo para los flags de host).
+- **Services recogidos y NodePort denegado**: el snapshot recoge
+  los Services del namespace; un Service `NodePort` (o con
+  `nodePort`) renderizado o vivo deniega
+  (`service-nodeport-exposed`) salvo justificación declarada en el
+  render (`hodei-boards/promotion-allow-nodeport: "true"` más
+  `...-reason` no vacío). Un snapshot sin colección `services`
+  deniega (`service-snapshot-missing`).
+- **Enforcement sin PASS por nombre**: el PASS por nombre de CNI
+  o DaemonSet se eliminó. El chequeo `networkpolicy-enforcement`
+  solo pasa con evidencia de **tráfico real denegado** ejecutada
+  contra el clúster (`--networkpolicy-enforcement-evidence` con
+  `{"result": "denied"}`, o el campo equivalente del snapshot);
+  en cualquier otro caso es `NOT_RUN` y `--strict` deniega. En
+  kind con kindnetd la sonda de tráfico es **permitida**, así que
+  el resultado honesto es `NOT_RUN` (ver
+  [`compat/evidence/hdb-337/`](../../compat/evidence/hdb-337/)).
+
+Huecos restantes (declarados, no escondidos; lo que el gate **no**
+prueba):
+
+- **Deriva fuera de los campos cruzados**: el cruce vivo↔render
+  compara imagen, réplicas, volúmenes (origen + referencia, no
+  `mountPath`/`readOnly`/`subPath`), ServiceAccount y flags de
+  host, más RBAC, NetworkPolicy y NodePort. No compara `args`,
+  `env` (valores), recursos, sondas, `imagePullSecrets`,
+  etiquetas/anotaciones más allá del selector, ni la imagen de
+  init/ephemeral contra el digest esperado (solo su postura y sus
+  Secretos).
+- **Bindings fuera del snapshot**: solo se escanean los bindings
+  renderizados y los del namespace (más todos los
+  `ClusterRoleBinding`). Un `RoleBinding` de otro namespace no se
+  ve. Grupo/usuario a rol **estrecho** pasa por diseño.
+- **Services que no son NodePort**: un Service `LoadBalancer`
+  renderizado sin `nodePort` explícito o un Service `ClusterIP`
+  extra no deniegan; en vivo el `nodePort` asignado por el
+  proveedor sí dispararía el chequeo.
+- **`envFrom.configMapRef`** no se chequea (no es un Secreto);
+  `secretRef`/`secretKeyRef`/montajes se comparan por **nombre**
+  contra la lista permitida, sin leer valores.
+- **Digest de chart sin autenticar**: la derivación lee el
+  manifiesto sin credenciales; un registro privado que exija auth
+  devuelve error de entrada (deniega, exit 2). Provisionar esa
+  lectura autenticada queda fuera.
+- **Pods y ephemera posteriores**: el gate evalúa manifiestos y
+  snapshot; no prueba que el pod esté Ready ni detecta un
+  `ephemeralContainers` añadido después vía subresource que el
+  snapshot de Deployments no refleje.
 
 Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 
@@ -554,19 +620,26 @@ Denegaciones (`"verdict": "DENY"`, exit 1) y su código:
 | --- | --- |
 | Digest de imagen distinto del esperado | `digest-mismatch` |
 | Imagen por etiqueta (`:latest`, `:<tag>@digest`) | `image-not-pinned-by-digest` |
+| Flag esperado ausente en modo normal | `expected-image-repository-missing`, `expected-image-digest-missing`, `expected-chart-digest-missing` |
+| Digest de chart no derivado del registro | `chart-digest-not-derived` |
 | Digest del chart OCI distinto | `chart-digest-mismatch` |
 | `cluster-admin` ligado a la ServiceAccount de la app | `broad-credentials-cluster-admin` |
 | Bindings cluster-wide, comodines RBAC o lectura de Secretos | `broad-credentials-*` |
+| Grupo/usuario ligado a rol privilegiado | `broad-credentials-group-binding`, `broad-credentials-user-binding` |
 | Token de ServiceAccount automontado | `sa-token-automount-not-disabled` |
-| Contenedor privilegiado o uid 0 | `privileged-container` |
-| Secret renderizado o montaje de Secret inesperado | `rendered-secret-present`, `unexpected-secret-mount` |
+| Contenedor/init/ephemeral privilegiado o uid 0 | `privileged-container`, `privilege-escalation-allowed` |
+| `hostNetwork`/`hostPID`/`hostIPC` | `host-namespaces-shared` |
+| Secret renderizado o montaje de Secret inesperado | `rendered-secret-present`, `unexpected-secret-mount`, `unexpected-secret-envfrom` |
+| Deployment vivo distinto del render (réplicas, imagen, volúmenes, SA) | `deployment-live-*-mismatch`, `deployment-live-missing` |
+| Service NodePort sin justificar | `service-nodeport-exposed`, `service-snapshot-missing` |
 | Sin NetworkPolicy en el namespace | `networkpolicy-missing` |
-| NetworkPolicy que no selecciona los pods | `networkpolicy-selector-mismatch` |
+| NetworkPolicy que no selecciona los pods | `networkpolicy-selector-mismatch`, `networkpolicy-rendered-selector-mismatch` |
+| NetworkPolicy viva distinta de la renderizada | `networkpolicy-live-differs-from-rendered` |
 | Ingress/egress abiertos en la política | `networkpolicy-ingress-open`, `networkpolicy-egress-open` |
 | Sin evidencia de almacenamiento/CSI | `csi-evidence-missing` |
 | Provisioner o PVC de la evidencia no coinciden con el clúster | `csi-evidence-provisioner-mismatch`, `csi-evidence-pvc-mismatch` |
 
-Tests offline de cada código:
+Tests offline de cada código (67 casos):
 `python3 deploy/promotion/test_check_promotion.py`.
 
 ## Paso 8 — Ejemplo Flux fijado
@@ -624,3 +697,8 @@ El ejercicio reproducible completo (kind efímero, registro local,
 chart e imagen por digest, gate positivo y negativos en vivo,
 recuperación y reversión, limpieza) está en
 [`compat/evidence/hdb-304/`](../../compat/evidence/hdb-304/).
+El endurecimiento HDB-337 (flags obligatorios, cruces en vivo,
+NodePort, Group/User, enforcement por tráfico real) ejercita en
+vivo el camino feliz en modo normal sin `--lab-mode` y los tres
+negativos de HDB-305 en
+[`compat/evidence/hdb-337/`](../../compat/evidence/hdb-337/).
