@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7530522,
-      "built_name": "chunk-det70dp4.js",
-      "built_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
+      "built_bytes": 7550270,
+      "built_name": "chunk-tgc6dr0h.js",
+      "built_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
       "byte_identical": true,
-      "embedded_bytes": 7530522,
-      "embedded_sha256": "83c6fa08b744d658dec1de63cdb038d04f574adb241d5968a090cf990113b0ac",
+      "embedded_bytes": 7550270,
+      "embedded_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 154267,
+      "oracle_ref_delta_bytes": 174015,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 450043,
-      "built_name": "chunk-fnr4bebn.css",
-      "built_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
+      "built_bytes": 451954,
+      "built_name": "chunk-1be4wh0z.css",
+      "built_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
       "byte_identical": true,
-      "embedded_bytes": 450043,
-      "embedded_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
+      "embedded_bytes": 451954,
+      "embedded_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1238,9 +1238,14 @@
       "bytes": 5870,
       "file": "0044-fix-web-sin-asignar-real-en-servidor-y-vistas-filtradas-por-actor-HDB-312.patch",
       "sha256": "6bb4ed33e059d1af3cec67c8fd2c315502238a769a3f116ef4a531dbdd6e87e4"
+    },
+    {
+      "bytes": 38707,
+      "file": "0045-feat-web-cartera-studio-tablero-conjunto-y-alta-HDB-313.patch",
+      "sha256": "2dd6b4dcc8b9b845e77bb683f9da771864e3deeb331be341422930214460b0a4"
     }
   ],
-  "patches_count": 44,
+  "patches_count": 45,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

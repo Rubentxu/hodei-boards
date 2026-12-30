@@ -1225,6 +1225,10 @@ pub fn workspace_router(state: WorkspaceApiState) -> Router {
             get(get_workspace_listing).with_state(state.clone()),
         )
         .route(
+            "/api/workspace/projects",
+            post(post_workspace_project).with_state(state.clone()),
+        )
+        .route(
             "/workspace/api/record-events",
             get(workspace_record_events).with_state(state.clone()),
         )
@@ -1286,7 +1290,9 @@ async fn guard_workspace_host(
     let gate = state.hosted_gate_effective();
     let path = request.uri().path().to_string();
     let records_route = path.starts_with("/workspace/api/");
-    let listing_route = path == "/api/workspace" || path == "/api/version";
+    let listing_route = path == "/api/workspace"
+        || path == "/api/version"
+        || (path == "/api/workspace/projects" && request.method() == Method::POST);
     let project_route = path.starts_with("/projects/");
     if gate.is_none()
         && crate::hosted::hosted_mode_requested()
@@ -1302,10 +1308,14 @@ async fn guard_workspace_host(
             let stripped = format!("/api{}", &path["/workspace".len()..]);
             hosted_route_target(gate.scope(), request.method(), &stripped, false)
         } else if listing_route {
-            Some((
-                crate::authz::ACTION_READ_SOURCE,
-                gate.scope().source_hrn().clone(),
-            ))
+            // The alta (POST /api/workspace/projects) writes the
+            // manifest, so it needs the write action, not the read one.
+            let action = if path == "/api/workspace/projects" {
+                crate::authz::ACTION_WRITE_SOURCE
+            } else {
+                crate::authz::ACTION_READ_SOURCE
+            };
+            Some((action, gate.scope().source_hrn().clone()))
         } else {
             None
         };
@@ -1444,9 +1454,21 @@ async fn workspace_fallback(
 }
 
 /// Lists the workspace projects with their configured names.
+///
+/// The manifest is re-read on every request (HDB-313): a project
+/// registered through the alta endpoint appears without restarting,
+/// and a root that became inaccessible since startup reports its
+/// error while the healthy projects stay listed. Each readable
+/// entry also carries its task prefix, per-status counts and Git
+/// branch (`served` marks the projects already mounted at startup;
+/// a freshly registered one needs a restart before its pages open).
 async fn get_workspace_listing(State(state): State<WorkspaceApiState>) -> Response {
-    let projects: Vec<Value> = state
-        .projects
+    let disk_projects =
+        match hodei_boards_backlog::workspace::read_workspace_projects(&state.file) {
+            Ok(projects) => projects,
+            Err(_) => state.projects.clone(),
+        };
+    let projects: Vec<Value> = disk_projects
         .iter()
         .map(|project| {
             let mut entry = Map::new();
@@ -1455,28 +1477,38 @@ async fn get_workspace_listing(State(state): State<WorkspaceApiState>) -> Respon
                 "path".to_string(),
                 json!(project.path.display().to_string()),
             );
+            entry.insert(
+                "served".to_string(),
+                json!(state.states.contains_key(&project.id)),
+            );
             if let Some(name) = &project.name {
                 entry.insert("name".to_string(), json!(name));
             }
             if let Some(error) = &project.error {
                 entry.insert("error".to_string(), json!(error));
             }
-            if state.states.contains_key(&project.id) {
-                match hodei_boards_backlog::workspace::open_project_readonly(&project.path) {
-                    Ok(context) => {
-                        entry.insert(
-                            "projectName".to_string(),
-                            json!(context.config.project_name),
-                        );
+            let summary =
+                hodei_boards_backlog::workspace::read_workspace_project_summary(project);
+            if let Some(error) = &summary.error {
+                entry.insert("error".to_string(), json!(error));
+            } else {
+                entry.insert("projectName".to_string(), json!(summary.name));
+                if let Some(prefix) = &summary.task_prefix {
+                    entry.insert("taskPrefix".to_string(), json!(prefix));
+                }
+                if let Some(counts) = &summary.status_counts {
+                    let counts_json: Vec<Value> = counts
+                        .iter()
+                        .map(|(status, count)| json!([status, count]))
+                        .collect();
+                    entry.insert("statusCounts".to_string(), json!(counts_json));
+                }
+                match hodei_boards_backlog::workspace::current_git_branch(&project.path) {
+                    Some(branch) => {
+                        entry.insert("branch".to_string(), json!(branch));
                     }
-                    Err(_) => {
-                        entry.insert(
-                            "error".to_string(),
-                            json!(format!(
-                                "No Backlog project configuration at {}.",
-                                project.path.display()
-                            )),
-                        );
+                    None => {
+                        entry.insert("branch".to_string(), Value::Null);
                     }
                 }
             }
@@ -1486,6 +1518,238 @@ async fn get_workspace_listing(State(state): State<WorkspaceApiState>) -> Respon
     json_response(
         StatusCode::OK,
         json!({"mode": "workspace", "projects": projects}),
+    )
+}
+
+/// Writes the workspace manifest back with one more project (HDB-313).
+///
+/// The rewrite is built from the parsed entries (absolute paths, so
+/// the meaning survives the round trip) plus the new one, and lands
+/// through a same-directory temporary file renamed over the manifest,
+/// so a crash mid-write never leaves a truncated manifest behind.
+fn rewrite_workspace_manifest(
+    file: &Path,
+    projects: &[hodei_boards_backlog::workspace::WorkspaceProject],
+    records_directory: &str,
+) -> Result<(), String> {
+    fn yaml_scalar(value: &str) -> String {
+        format!("'{}'", value.replace('\'', "''"))
+    }
+    let mut text = String::from("projects:\n");
+    for project in projects {
+        text.push_str(&format!(
+            "  {}: {{path: {}, name: {}}}\n",
+            project.id,
+            yaml_scalar(&project.path.display().to_string()),
+            yaml_scalar(project.name.as_deref().unwrap_or(&project.id)),
+        ));
+    }
+    if records_directory != "backlog" {
+        text.push_str(&format!(
+            "backlog_directory: {}\n",
+            yaml_scalar(records_directory)
+        ));
+    }
+    let tmp = file.with_extension("yml.tmp");
+    std::fs::write(&tmp, text).map_err(|error| error.to_string())?;
+    std::fs::rename(&tmp, file).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Registers one authorized root as a workspace project (HDB-313).
+///
+/// Only a canonical path strictly inside the workspace root (the
+/// folder holding the manifest) may be registered: anything outside
+/// that authorized scope is refused with 403 and never written, so
+/// its tasks can appear on no board or search. A path already in the
+/// manifest, or an id/prefix another project already owns, is a 409
+/// and writes nothing. On success the manifest gains the entry at
+/// once (the listing re-reads it), while the new project's pages
+/// mount at the next server start, which the response states plainly.
+async fn post_workspace_project(
+    State(state): State<WorkspaceApiState>,
+    body: Bytes,
+) -> Response {
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => {
+            return json_response(
+                StatusCode::BAD_REQUEST,
+                json!({"error": "Request body must be JSON.", "code": "PROJECT_INVALID"}),
+            );
+        }
+    };
+    let text = |key: &str| {
+        payload
+            .get(key)
+            .and_then(Value::as_str)
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let Some(path_text) = text("path").or_else(|| text("root")) else {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({"error": "path is required.", "code": "PROJECT_INVALID"}),
+        );
+    };
+    let root = match std::fs::canonicalize(&state.root) {
+        Ok(root) => root,
+        Err(error) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": error.to_string(), "code": "PROJECT_INVALID"}),
+            );
+        }
+    };
+    let candidate = match std::fs::canonicalize(&path_text) {
+        Ok(path) => path,
+        Err(_) => {
+            return json_response(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({
+                    "error": format!("No project directory at {path_text}."),
+                    "code": "PROJECT_NOT_FOUND",
+                }),
+            );
+        }
+    };
+    if candidate == root || !candidate.starts_with(&root) {
+        return json_response(
+            StatusCode::FORBIDDEN,
+            json!({
+                "error": "Project path is outside the authorized workspace root.",
+                "code": "PROJECT_OUT_OF_SCOPE",
+            }),
+        );
+    }
+    let context =
+        match hodei_boards_backlog::workspace::open_project_readonly(&candidate) {
+            Ok(context) => context,
+            Err(message) => {
+                return json_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    json!({"error": message, "code": "PROJECT_NOT_BACKLOG"}),
+                );
+            }
+        };
+    let parsed = match hodei_boards_backlog::workspace::read_workspace_file(&state.file) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": message, "code": "PROJECT_INVALID"}),
+            );
+        }
+    };
+    if parsed.projects.iter().any(|project| {
+        std::fs::canonicalize(&project.path).ok().as_ref() == Some(&candidate)
+            || project.path == candidate
+    }) {
+        return json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": "That project root is already registered in this workspace.",
+                "code": "PROJECT_DUPLICATE_PATH",
+            }),
+        );
+    }
+    let prefix = text("prefix")
+        .unwrap_or_else(|| context.config.task_prefix.clone().unwrap_or_default())
+        .to_uppercase();
+    if !prefix.is_empty()
+        && (prefix.len() < 2
+            || prefix.len() > 10
+            || !prefix.chars().all(|ch| ch.is_ascii_uppercase()))
+    {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "error": "Prefijo único must be 2 to 10 uppercase letters.",
+                "code": "PROJECT_INVALID",
+            }),
+        );
+    }
+    let id = if prefix.is_empty() {
+        candidate
+            .file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    } else {
+        prefix.to_lowercase()
+    };
+    let valid_id = !id.is_empty()
+        && id.chars().next().is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && id.chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-');
+    if !valid_id {
+        return json_response(
+            StatusCode::BAD_REQUEST,
+            json!({
+                "error": format!("Cannot derive a workspace project key from '{id}'."),
+                "code": "PROJECT_INVALID",
+            }),
+        );
+    }
+    if parsed.projects.iter().any(|project| project.id == id) {
+        return json_response(
+            StatusCode::CONFLICT,
+            json!({
+                "error": format!("Workspace project key '{id}' is already registered."),
+                "code": "PROJECT_DUPLICATE_ID",
+            }),
+        );
+    }
+    if !prefix.is_empty() {
+        for project in &parsed.projects {
+            if let Ok(existing) =
+                hodei_boards_backlog::workspace::open_project_readonly(&project.path)
+            {
+                if existing.config.task_prefix.as_deref() == Some(prefix.as_str()) {
+                    return json_response(
+                        StatusCode::CONFLICT,
+                        json!({
+                            "error": format!(
+                                "Task prefix '{prefix}' already belongs to project '{}'.",
+                                project.id
+                            ),
+                            "code": "PROJECT_DUPLICATE_PREFIX",
+                        }),
+                    );
+                }
+            }
+        }
+    }
+    let name = text("name")
+        .unwrap_or_else(|| context.config.project_name.trim().to_string());
+    let name = if name.is_empty() {
+        context.config.project_name.clone()
+    } else {
+        name
+    };
+    let mut projects = parsed.projects.clone();
+    projects.push(hodei_boards_backlog::workspace::WorkspaceProject {
+        id: id.clone(),
+        path: candidate.clone(),
+        name: Some(name.clone()),
+        error: None,
+    });
+    if let Err(message) =
+        rewrite_workspace_manifest(&state.file, &projects, &parsed.records_directory)
+    {
+        return json_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": message, "code": "PROJECT_INVALID"}),
+        );
+    }
+    json_response(
+        StatusCode::CREATED,
+        json!({
+            "id": id,
+            "path": candidate.display().to_string(),
+            "name": name,
+            "taskPrefix": prefix,
+            "restartRequired": true,
+        }),
     )
 }
 
