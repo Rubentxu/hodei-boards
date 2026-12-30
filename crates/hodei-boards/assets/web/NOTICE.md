@@ -1407,6 +1407,25 @@ el anunciado y se muestra el persistido o el error). Con la serie
 de HDB-328 el conteo de parches pasa a 138 con los ajustes de
 retícula, navegación y alineación medidos en la evidencia.
 
+La página Ejecuciones Studio (HDB-329, R9-22; parche `0139`) es el
+centro de ejecuciones servido por Rust sobre el outbox INT-01
+existente (`/api/executions*`), sin tienda paralela ni cambio de
+contrato: emisión determinista por tarea, revisión y criterio
+(reemitir replaya la misma identidad), entrega al ejecutor de
+referencia del proceso servidor con respuesta perdida simulable
+y reconciliación por consulta antes de cualquier reemisión;
+los reintentos deduplican recibos por secuencia y ningún éxito
+se anuncia sin corroborar la proyección releída del registro.
+Cada solicitud enlaza a la evidencia de su criterio en la
+pestaña Expediente de la ficha (HDB-320). El resultado del
+ejecutor de referencia es una simulación determinista y se
+etiqueta como tal: nunca es una publicación de Fabric ni
+acredita el criterio por sí solo. Sin proveedor Fabric
+configurado en el servidor (endpoint y transporte wire), el
+centro declara la indisponibilidad en lugar de fabricar una
+publicación. Con la serie de HDB-329 el conteo de parches pasa
+a 139.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

@@ -1,0 +1,1098 @@
+From e7caa6d7261ff9300c2b3af0107d002cc94b0b5e Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:14:56 +0100
+Subject: [PATCH] feat(web): pagina Ejecuciones Studio con centro de
+ ejecuciones (HDB-329)
+
+---
+ src/web/App.tsx                         |   3 +-
+ src/web/components/StudioExecutions.tsx | 590 ++++++++++++++++++++++++
+ src/web/components/TaskDetails.tsx      |  15 +-
+ src/web/lib/api.ts                      | 170 +++++++
+ src/web/lib/studio-frame.ts             |   2 +-
+ src/web/styles/source.css               |   1 +
+ src/web/styles/studio-executions.css    | 201 ++++++++
+ 7 files changed, 975 insertions(+), 7 deletions(-)
+ create mode 100644 src/web/components/StudioExecutions.tsx
+ create mode 100644 src/web/styles/studio-executions.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 5ebeb2b..490cacc 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -5,6 +5,7 @@ import TasksPage from './components/TasksPage';
+ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioDecisions from './components/StudioDecisions';
+ import StudioReviews from './components/StudioReviews';
++import StudioExecutions from './components/StudioExecutions';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+ import StudioStatistics from './components/StudioStatistics';
+@@ -885,7 +886,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             <Route path="library" element={<StudioLibrary />} />
+             <Route path="agents" element={<StudioAgents tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} docs={docs} onOpenTask={handleOpenTask} onRefreshData={refreshData} />} />
+             <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
+-            <Route path="execution" element={<StudioDeclaredView viewKey="execution" title="Ejecuciones" taskRef="R9-22" />} />
++            <Route path="execution" element={<StudioExecutions tasks={tasksPageTasks} onOpenTask={handleOpenTask} />} />
+             <Route path="review" element={<StudioReviews tasks={tasksPageTasks} statuses={statuses} onOpenTask={handleOpenTask} />} />
+             <Route path="sync" element={<StudioSync />} />
+             <Route path="guide" element={<StudioDeclaredView viewKey="guide" title="Recorridos" taskRef="R9-26" />} />
+diff --git a/src/web/components/StudioExecutions.tsx b/src/web/components/StudioExecutions.tsx
+new file mode 100644
+index 0000000..fdc54fb
+--- /dev/null
++++ b/src/web/components/StudioExecutions.tsx
+@@ -0,0 +1,590 @@
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { useNavigate } from "react-router-dom";
++import type { Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { useAddressBarLocation } from "../contexts/AddressBarLocationContext.tsx";
++import { useOverviewTaskProject } from "../contexts/WorkspaceContext";
++import {
++	loadLocalActor,
++	LOCAL_ACTOR_CHANGED_EVENT,
++} from "../lib/local-actor";
++import { taskLinkTarget } from "../lib/task-links.ts";
++import type {
++	ExecutionEntryView,
++	FabricAvailability,
++} from "../lib/api";
++
++/**
++ * Studio execution center (HDB-329 / R9-22): issued execution
++ * requests, their delivery state and history, and the link to
++ * the criterion evidence in the task sheet Expediente tab
++ * (HDB-320), all served by Rust over the INT-01 outbox
++ * (`/api/executions*`) with no parallel store. Issuance is
++ * deterministic per task revision and criterion, so reissuing
++ * replays the same identity. Delivery goes to the reference
++ * executor (a deterministic simulation, never a Fabric
++ * publication): a lost response stays `unknown-result` until
++ * reconciliation consults the consumer before any re-emission,
++ * and retries deduplicate receipts by sequence. When Fabric
++ * is not configured in this server the center states the
++ * unavailability openly; a simulated result is never presented
++ * as a real publication and never accredits a criterion.
++ */
++
++const STATE_LABELS: Record<string, string> = {
++	pending: "Emitida",
++	"unknown-result": "Resultado desconocido",
++	admitted: "Admitida",
++	rejected: "Rechazada",
++};
++
++const STEP_LABELS = ["Emitida", "Entregada", "Resultado observado"];
++
++function taskKey(id: string): string {
++	return id.replace(/^([a-z]+)-(\d)/, (_m, prefix: string, digit: string) => `${prefix.toUpperCase()}-${digit}`);
++}
++
++function shortRevision(revision?: string | null): string {
++	return revision ? revision.slice(0, 7) : "—";
++}
++
++function errorText(error: unknown): string {
++	if (error instanceof Error && error.message) return error.message;
++	return String(error);
++}
++
++function SendIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m22 2-7 20-4-9-9-4Z" />
++			<path d="M22 2 11 13" />
++		</svg>
++	);
++}
++
++function FolderIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
++		</svg>
++	);
++}
++
++function PlayIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<polygon points="6 3 20 12 6 21 6 3" />
++		</svg>
++	);
++}
++
++function WifiOffIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m2 2 20 20" />
++			<path d="M8.5 16.5a5 5 0 0 1 7 0" />
++			<path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
++			<path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
++			<path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
++			<path d="M5 13a10 10 0 0 1 5.24-2.76" />
++			<line x1="12" x2="12.01" y1="20" y2="20" />
++		</svg>
++	);
++}
++
++function RefreshIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++			<path d="M21 3v5h-5" />
++			<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++			<path d="M8 16H3v5" />
++		</svg>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<polyline points="7 10 12 15 17 10" />
++			<line x1="12" x2="12" y1="15" y2="3" />
++		</svg>
++	);
++}
++
++function ChevronIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m9 18 6-6-6-6" />
++		</svg>
++	);
++}
++
++interface StudioExecutionsProps {
++	tasks: Task[];
++	onOpenTask: (task: Pick<Task, "id" | "title">) => void;
++}
++
++export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
++	const { apiClient } = useBrowserAccess();
++	const navigate = useNavigate();
++	const location = useAddressBarLocation();
++	const overviewProject = useOverviewTaskProject();
++	const [actor, setActor] = useState<string>(() => loadLocalActor());
++	const [executions, setExecutions] = useState<ExecutionEntryView[]>([]);
++	const [fabric, setFabric] = useState<FabricAvailability | null>(null);
++	const [loading, setLoading] = useState(true);
++	const [loadError, setLoadError] = useState<string | null>(null);
++	const [selectedTaskId, setSelectedTaskId] = useState<string>("");
++	const [selectedCriterion, setSelectedCriterion] = useState<number>(1);
++	const [busy, setBusy] = useState<string | null>(null);
++	const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
++
++	useEffect(() => {
++		const onActorChanged = () => setActor(loadLocalActor());
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++	}, []);
++
++	const reloadList = useCallback(async () => {
++		setLoading(true);
++		setLoadError(null);
++		try {
++			const doc = await apiClient.fetchExecutions();
++			setExecutions(doc.executions);
++			setFabric(doc.fabric);
++			return doc.executions;
++		} catch (error) {
++			setLoadError(errorText(error));
++			return [];
++		} finally {
++			setLoading(false);
++		}
++	}, [apiClient]);
++
++	useEffect(() => {
++		void reloadList();
++	}, [reloadList]);
++
++	const tasksWithCriteria = useMemo(
++		() => tasks.filter((task) => (task.acceptanceCriteriaItems?.length ?? 0) > 0),
++		[tasks],
++	);
++	const selectedTask = useMemo(
++		() =>
++			tasksWithCriteria.find((task) => task.id === selectedTaskId) ??
++			tasksWithCriteria[0],
++		[tasksWithCriteria, selectedTaskId],
++	);
++	const selectedCriteria = selectedTask?.acceptanceCriteriaItems ?? [];
++	const effectiveCriterion = selectedCriteria.some((c) => c.index === selectedCriterion)
++		? selectedCriterion
++		: (selectedCriteria[0]?.index ?? 1);
++
++	const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
++
++	// Opens the task sheet on its Expediente tab (HDB-320), the
++	// same query channel the Preguntas queue uses for
++	// Conversación (HDB-319): `expediente=true` lands the sheet
++	// on tab 4 even over a stashed draft buffer.
++	const openExpediente = useCallback(
++		(task: Pick<Task, "id" | "title">) => {
++			const target = taskLinkTarget(task, location, overviewProject);
++			const hashAt = target.to.indexOf("#");
++			const base = hashAt >= 0 ? target.to.slice(0, hashAt) : target.to;
++			const hash = hashAt >= 0 ? target.to.slice(hashAt) : "";
++			const joiner = base.includes("?") ? "&" : "?";
++			navigate(`${base}${joiner}expediente=true${hash}`, {
++				state: target.state,
++				replace: target.replace,
++			});
++		},
++		[location, navigate, overviewProject],
++	);
++
++	const downloadReceipt = useCallback((entry: ExecutionEntryView) => {
++		const payload = { request: entry.request, projection: entry.projection };
++		const blob = new Blob([`${JSON.stringify(payload, null, 2)}\n`], { type: "application/json" });
++		const url = URL.createObjectURL(blob);
++		const link = document.createElement("a");
++		link.href = url;
++		link.download = `${entry.requestId}.json`;
++		link.click();
++		URL.revokeObjectURL(url);
++	}, []);
++
++	const findEntry = useCallback(
++		(list: ExecutionEntryView[], requestId: string) =>
++			list.find((entry) => entry.requestId === requestId) ?? null,
++		[],
++	);
++
++	const handleIssue = useCallback(async () => {
++		if (!selectedTask) return;
++		setBusy("issue");
++		setNotice(null);
++		try {
++			const issued = await apiClient.issueExecution(
++				selectedTask.id,
++				effectiveCriterion,
++				actor || "local",
++			);
++			const list = await reloadList();
++			const entry = findEntry(list, issued.request.requestId);
++			if (!entry) {
++				setNotice({
++					kind: "error",
++					text: "La solicitud no aparece en el registro releído; ningún éxito se anuncia sin evidencia persistida.",
++				});
++				return;
++			}
++			setNotice({
++				kind: "success",
++				text: issued.replayed
++					? `Solicitud ya emitida · ${entry.requestId} · misma identidad, sin duplicar`
++					: `Solicitud emitida · ${entry.requestId} · criterio ${entry.criterionIndex ?? effectiveCriterion} · revisión ${shortRevision(entry.request.taskRevision)}`,
++			});
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudo emitir la solicitud: ${errorText(error)}` });
++		} finally {
++			setBusy(null);
++		}
++	}, [actor, apiClient, effectiveCriterion, findEntry, reloadList, selectedTask]);
++
++	const handleDeliver = useCallback(
++		async (entry: ExecutionEntryView, loseResponse: boolean) => {
++			setBusy(entry.requestId);
++			setNotice(null);
++			try {
++				const result = await apiClient.deliverExecution(entry.taskId, entry.requestId, loseResponse);
++				const list = await reloadList();
++				const reread = findEntry(list, entry.requestId);
++				if (!reread) {
++					setNotice({
++						kind: "error",
++						text: "La entrega no se refleja en el registro releído; ningún éxito se anuncia sin evidencia persistida.",
++					});
++					return;
++				}
++				if (loseResponse) {
++					setNotice({
++						kind: "error",
++						text: `Respuesta perdida · ${reread.requestId} · estado ${STATE_LABELS[reread.projection.state] ?? reread.projection.state} · intentos ${reread.projection.deliveryAttempts}. El intento quedó registrado; no se ha reemitido nada.`,
++					});
++				} else if (reread.projection.currentResult) {
++					const current = reread.projection.currentResult;
++					setNotice({
++						kind: "success",
++						text: `Entrega confirmada por el ejecutor de referencia (simulación) · recibo ${current.receiptId} · resultado ${current.result ?? "—"} · no es una publicación de Fabric`,
++					});
++				} else {
++					setNotice({
++						kind: "success",
++						text: `Entrega registrada · ${reread.requestId} · estado ${STATE_LABELS[reread.projection.state] ?? reread.projection.state} · intentos ${reread.projection.deliveryAttempts}`,
++					});
++				}
++				void result;
++			} catch (error) {
++				setNotice({ kind: "error", text: `No se pudo entregar la solicitud: ${errorText(error)}` });
++			} finally {
++				setBusy(null);
++			}
++		},
++		[apiClient, findEntry, reloadList],
++	);
++
++	const handleReconcile = useCallback(
++		async (entry: ExecutionEntryView) => {
++			const attemptsBefore = entry.projection.deliveryAttempts;
++			setBusy(entry.requestId);
++			setNotice(null);
++			try {
++				await apiClient.reconcileExecution(entry.taskId, entry.requestId);
++				const list = await reloadList();
++				const reread = findEntry(list, entry.requestId);
++				if (!reread || reread.projection.state === "unknown-result") {
++					setNotice({
++						kind: "error",
++						text: "La reconciliación no dejó la solicitud confirmada en el registro releído; se mantiene en resultado desconocido.",
++					});
++					return;
++				}
++				const attemptsAfter = reread.projection.deliveryAttempts;
++				setNotice({
++				kind: "success",
++					text:
++						attemptsAfter > attemptsBefore
++							? `Reconciliado con reemisión declarada · la consulta al consumidor fue negativa en este proceso; se entregó una vez más (intentos ${attemptsBefore} → ${attemptsAfter}) y los recibos son únicos`
++							: `Reconciliado sin reemisión · recibos recuperados por consulta, intentos sin cambio (${attemptsAfter})`,
++				});
++			} catch (error) {
++				setNotice({ kind: "error", text: `No se pudo reconciliar la solicitud: ${errorText(error)}` });
++			} finally {
++				setBusy(null);
++			}
++		},
++		[apiClient, findEntry, reloadList],
++	);
++
++	const fabricEnabled = fabric?.enabled ?? false;
++	const verdictLabel = (verdict: string) =>
++		verdict === "current" ? "vigente" : verdict === "historical" ? "histórico" : "no verificable";
++
++	const renderEntry = (entry: ExecutionEntryView) => {
++		const projection = entry.projection;
++		const itemTask = taskById.get(entry.taskId);
++		const stepActual = projection.currentResult ? 2 : projection.deliveryAttempts > 0 ? 1 : 0;
++		const maxDeliveries = entry.request.limits?.maxDeliveries ?? 3;
++		const busyHere = busy === entry.requestId;
++		return (
++			<section
++				className="studio-box studio-executions-item"
++				data-testid="studio-executions-item"
++				data-request-id={entry.requestId}
++				data-task-id={entry.taskId}
++				data-state={projection.state}
++				key={entry.requestId}
++			>
++				<div className="studio-row studio-wrap studio-executions-item-head">
++					<b>
++						{taskKey(entry.taskId)} · Criterio {entry.criterionIndex ?? "—"} · r
++						{shortRevision(entry.request.taskRevision)}
++					</b>
++					<span
++						className={`studio-pill${entry.stale ? " studio-pill-warm" : ""}`}
++						data-testid="studio-executions-state-pill"
++					>
++						{entry.stale
++							? "Revisión antigua"
++							: (STATE_LABELS[projection.state] ?? projection.state)}
++					</span>
++					<span className="studio-push" />
++					<button
++						type="button"
++						className="studio-flat"
++						data-testid="studio-executions-receipt-download"
++						onClick={() => downloadReceipt(entry)}
++					>
++						<DownloadIcon />
++						Recibo JSON
++					</button>
++				</div>
++				<h3 className="studio-executions-criterion">{entry.criterionText}</h3>
++				<div className="studio-row studio-wrap studio-executions-steps" aria-label="Pasos de la entrega">
++					{STEP_LABELS.map((label, index) => (
++						<span key={label} className="studio-executions-step">
++							{index > 0 && <ChevronIcon />}
++							<span className={index <= stepActual ? "studio-pill" : "studio-badge"}>
++								{index + 1} · {label}
++							</span>
++						</span>
++					))}
++				</div>
++				<p className="studio-executions-meta" data-testid="studio-executions-request-line">
++					Solicitud {entry.requestId} · ruta {entry.route} · actor{" "}
++					{entry.request.effectiveActor?.subject ?? "—"} · intentos{" "}
++					{projection.deliveryAttempts}/{maxDeliveries}
++				</p>
++				{entry.stale && (
++					<p className="studio-executions-stale" role="status" data-testid="studio-executions-stale-note">
++						Ligada a una revisión anterior: prepara una nueva solicitud sobre el criterio vigente.
++					</p>
++				)}
++				{projection.currentResult && (
++					<p className="studio-executions-simulated" data-testid="studio-executions-simulated-line">
++						Ejecutor de referencia (simulación) · {projection.currentResult.runRef?.runId ?? "sin ejecución"} ·
++						resultado {projection.currentResult.result ?? "—"}
++					</p>
++				)}
++				<p className="studio-executions-fabric" data-testid="studio-executions-fabric-line">
++					{fabricEnabled
++						? `Fabric · cursor ${typeof fabric?.cursor === "string" ? fabric.cursor : "sin mapping vinculado"} · publicación ${typeof fabric?.publication === "string" ? fabric.publication : "ninguna vinculada"}`
++						: "Publicación Fabric: no disponible en este servidor (sin proveedor configurado). El resultado anterior, cuando existe, es del ejecutor de referencia (simulación) y no acredita una publicación real."}
++				</p>
++				{projection.receipts.length > 0 && (
++					<div className="studio-executions-history" data-testid="studio-executions-history">
++						{projection.receipts.map((projected) => (
++							<small key={projected.receipt.receiptId}>
++								#{projected.receipt.sequence} · {projected.receipt.kind} ·{" "}
++								{verdictLabel(projected.verdict)} · {projected.receipt.receiptId}
++								{projected.receipt.result ? ` · resultado ${projected.receipt.result}` : ""}
++								{projected.receipt.reason ? ` · ${projected.receipt.reason}` : ""}
++								{projected.receipt.deliveryAttempt
++									? ` · intento ${projected.receipt.deliveryAttempt}`
++									: ""}
++							</small>
++						))}
++					</div>
++				)}
++				<div className="studio-row studio-wrap studio-executions-actions">
++					{!entry.stale && projection.state === "pending" && (
++						<>
++							<button
++								type="button"
++								className="studio-main"
++								data-testid="studio-executions-deliver"
++								disabled={busyHere}
++								onClick={() => void handleDeliver(entry, false)}
++							>
++								<PlayIcon />
++								Entregar
++							</button>
++							<button
++								type="button"
++								data-testid="studio-executions-lose"
++								disabled={busyHere}
++								onClick={() => void handleDeliver(entry, true)}
++							>
++								<WifiOffIcon />
++								Simular respuesta perdida
++							</button>
++						</>
++					)}
++					{!entry.stale && projection.state === "unknown-result" && (
++						<button
++							type="button"
++							className="studio-main"
++							data-testid="studio-executions-reconcile"
++							disabled={busyHere}
++							onClick={() => void handleReconcile(entry)}
++						>
++							<RefreshIcon />
++							Reconciliar respuesta
++						</button>
++					)}
++					{!entry.stale &&
++						(projection.state === "admitted" ||
++							(projection.state === "rejected" &&
++								projection.deliveryAttempts < maxDeliveries)) && (
++						<button
++							type="button"
++							data-testid="studio-executions-retry"
++							disabled={busyHere}
++							onClick={() => void handleDeliver(entry, false)}
++						>
++							<RefreshIcon />
++							Reintentar entrega
++						</button>
++					)}
++					<button
++						type="button"
++						data-testid="studio-executions-open-expediente-item"
++						onClick={() =>
++							openExpediente(itemTask ?? { id: entry.taskId, title: entry.taskTitle })
++						}
++					>
++						<FolderIcon />
++						Abrir expediente
++					</button>
++				</div>
++			</section>
++		);
++	};
++
++	return (
++		<div className="studio-board-root studio-executions-root" data-testid="studio-executions">
++			<div className="studio-executions-stack">
++				<h1 className="studio-executions-title">Ejecuciones</h1>
++				<section className="studio-box studio-executions-compose" data-testid="studio-executions-compose">
++					<div className="studio-row studio-wrap studio-executions-compose-head">
++						<h2>Solicitudes por criterio</h2>
++						<span className="studio-pill studio-pill-warm studio-push" data-testid="studio-executions-fabric-pill">
++							{fabricEnabled ? "Fabric configurado" : "Ejecutor de referencia (simulación)"}
++						</span>
++					</div>
++					<p className="studio-executions-intro">
++						Una solicitud queda vinculada al criterio y a la revisión. Un recibo por sí solo no acepta
++						el criterio ni cierra la tarea.
++					</p>
++					{selectedTask ? (
++						<>
++							<div className="studio-executions-cols">
++								<label className="studio-executions-field">
++									Tarea con criterios
++									<select
++										data-testid="studio-executions-task-select"
++										value={selectedTask.id}
++										onChange={(event) => {
++											setSelectedTaskId(event.target.value);
++											setSelectedCriterion(1);
++										}}
++									>
++										{tasksWithCriteria.map((task) => (
++											<option key={task.id} value={task.id}>
++												{taskKey(task.id)} · {task.title}
++											</option>
++										))}
++									</select>
++								</label>
++								<label className="studio-executions-field">
++									Criterio
++									<select
++										data-testid="studio-executions-criterion-select"
++										value={effectiveCriterion}
++										onChange={(event) => setSelectedCriterion(Number(event.target.value))}
++									>
++										{selectedCriteria.map((criterion) => (
++											<option key={criterion.index} value={criterion.index}>
++												{criterion.index} · {criterion.text}
++											</option>
++										))}
++									</select>
++								</label>
++							</div>
++							<div className="studio-row studio-wrap studio-executions-compose-actions">
++								<button
++									type="button"
++									className="studio-main"
++									data-testid="studio-executions-issue"
++									disabled={busy === "issue" || !actor}
++									onClick={() => void handleIssue()}
++								>
++									<SendIcon />
++									Emitir solicitud
++								</button>
++								<button
++									type="button"
++									data-testid="studio-executions-open-expediente"
++									onClick={() => openExpediente(selectedTask)}
++								>
++									<FolderIcon />
++									Abrir expediente
++								</button>
++							</div>
++						</>
++					) : (
++						<p className="studio-executions-muted">Añade criterios de aceptación a una tarea.</p>
++					)}
++				</section>
++
++				{notice && (
++					<p
++						role={notice.kind === "success" ? "status" : "alert"}
++						className={notice.kind === "success" ? "studio-executions-notice-ok" : "studio-executions-notice-error"}
++						data-testid="studio-executions-notice"
++					>
++						{notice.text}
++					</p>
++				)}
++				{loadError && (
++					<div className="studio-executions-error" role="alert" data-testid="studio-executions-load-error">
++						<p>No se pudieron cargar las ejecuciones: {loadError}</p>
++						<button type="button" data-testid="studio-executions-retry" onClick={() => void reloadList()}>
++							Reintentar
++						</button>
++					</div>
++				)}
++
++				<h2 className="studio-executions-register">Registro de entregas</h2>
++				{loading && <p className="studio-executions-muted">Cargando ejecuciones…</p>}
++				{!loading && !loadError && executions.length === 0 && (
++					<div className="studio-box studio-executions-empty" data-testid="studio-executions-empty">
++						Sin solicitudes. Elige un criterio y emite la primera.
++					</div>
++				)}
++				{executions.map(renderEntry)}
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index eadb9c1..09478b2 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -255,7 +255,10 @@ export default function TaskDetails({
+   const navigate = useNavigate();
+   const questionSection = useRef<HTMLDivElement>(null);
+   const questionHash = /^#q[1-9]\d*$/.test(addressBarLocation.hash) ? addressBarLocation.hash : "";
+-  const fromFeedback = new URLSearchParams(addressBarLocation.search).get("needsFeedback") === "true";
++  const searchParams = new URLSearchParams(addressBarLocation.search);
++  const fromFeedback = searchParams.get("needsFeedback") === "true";
++  // Opening from the execution center (HDB-329) lands on Expediente.
++  const fromExpediente = searchParams.get("expediente") === "true";
+   useEffect(() => {
+     const target = questionHash || (fromFeedback ? "[data-open-question]" : "");
+     const question = target && questionSection.current?.querySelector<HTMLElement>(target);
+@@ -1077,9 +1080,10 @@ export default function TaskDetails({
+       setModifiedFiles(buffer.form.modifiedFiles);
+       setMilestone(buffer.form.milestone);
+       setDueDate(buffer.form.dueDate);
+-      // Opening from the Preguntas queue (HDB-319) lands on Conversación,
+-      // even over a stashed tab, like the prototype's Responder action.
+-      setStudioTab(fromFeedback ? 3 : buffer.tab);
++      // Opening from the Preguntas queue (HDB-319) lands on Conversación
++      // and from the execution center (HDB-329) on Expediente, even over
++      // a stashed tab, like the prototype's Responder action.
++      setStudioTab(fromExpediente ? 4 : fromFeedback ? 3 : buffer.tab);
+       setStudioChildTitle(buffer.childTitle);
+       setStudioQuestionDraft(buffer.questionDraft);
+       setStudioAnswerDrafts(buffer.answerDrafts);
+@@ -1090,7 +1094,8 @@ export default function TaskDetails({
+       setMode("edit");
+       return;
+     }
+-    if (fromFeedback) setStudioTab(3);
++    if (fromExpediente) setStudioTab(4);
++    else if (fromFeedback) setStudioTab(3);
+     if (isCreateMode && assignee.length === 0) {
+       // Same default as the Studio frame actor: the stored local actor, or
+       // the first assignee in corpus order when none was stored.
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 971c7ec..b66f9f5 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -185,6 +185,93 @@ export interface ChangeApplyResult {
+ 	conflicts?: unknown[];
+ }
+ 
++/** Fabric provider availability of `GET /api/executions` (HDB-329):
++ * honest not-run unless this build carries the wire transport
++ * and a configured endpoint. The reference executor result is a
++ * simulation and never a Fabric publication. */
++export interface FabricAvailability {
++	enabled: boolean;
++	reason: string;
++	endpointConfigured: boolean;
++	wireTransport: boolean;
++	simulation: boolean;
++	note: string;
++	cursor: unknown;
++	publication: unknown;
++}
++
++/** One issued execution request as read back (HDB-329). */
++export interface ExecutionRequestView {
++	requestId: string;
++	route: string;
++	destination?: string;
++	taskRevision: string;
++	issuedAtUnix?: number;
++	criterion?: {
++		criterionHash?: string;
++		criterionText?: string;
++		criterionIndex?: number | null;
++	};
++	effectiveActor?: {
++		subject: string;
++		kind?: string;
++	};
++	limits?: {
++		maxDeliveries: number;
++		deadlineUnix: number;
++	};
++}
++
++/** One stored delivery receipt with its verdict (HDB-329). */
++export interface ProjectedReceiptView {
++	receipt: {
++		receiptId: string;
++		sequence: number;
++		kind: string;
++		result?: string | null;
++		reason?: string | null;
++		deliveryAttempt?: number;
++		runRef?: {
++			runId: string;
++			runtime: string;
++		} | null;
++	};
++	verdict: string;
++}
++
++/** Delivery projection of one request (HDB-329). */
++export interface DeliveryProjectionView {
++	requestId: string;
++	state: string;
++	deliveryState: string;
++	unknownResult: boolean;
++	deliveryAttempts: number;
++	receipts: ProjectedReceiptView[];
++	currentResult?: ProjectedReceiptView["receipt"] | null;
++	runRef?: {
++		runId: string;
++		runtime: string;
++	} | null;
++}
++
++/** One center entry: request, projection and harness counts. */
++export interface ExecutionEntryView {
++	taskId: string;
++	taskTitle: string;
++	criterionIndex: number | null;
++	criterionText: string;
++	requestId: string;
++	route: string;
++	stale: boolean;
++	request: ExecutionRequestView;
++	projection: DeliveryProjectionView;
++	harness: {
++		deliveries: number;
++		effects: number;
++		perProcess: boolean;
++	};
++}
++
+ /** Discovery document of `GET /api/capabilities/discover` (HDB-327). */
+ export interface CapabilityDiscovery {
+ 	schemaVersion?: number;
+@@ -1569,6 +1656,89 @@ export class ApiClient {
+ 		});
+ 	}
+ 
++	/** Execution center list (HDB-329 / R9-22). */
++	async fetchExecutions(): Promise<{
++		executions: ExecutionEntryView[];
++		fabric: FabricAvailability;
++	}> {
++		if (this.snapshot) {
++			return {
++				executions: [],
++				fabric: {
++					enabled: false,
++					reason: "Sin servidor local: las ejecuciones no están disponibles en la exportación estática",
++					endpointConfigured: false,
++					wireTransport: false,
++					simulation: true,
++					note: "El ejecutor de referencia es una simulación determinista: su resultado no es una publicación de Fabric ni acredita el criterio.",
++					cursor: null,
++					publication: null,
++				},
++			};
++		}
++		const doc = await this.fetchJson<{
++			executions?: ExecutionEntryView[];
++			fabric: FabricAvailability;
++		}>(`${API_BASE}/executions`);
++		return { executions: doc.executions ?? [], fabric: doc.fabric };
++	}
++
++	/** Issues the deterministic request for one criterion (HDB-329). */
++	async issueExecution(
++		taskId: string,
++		criterionIndex: number,
++		actor: string,
++	): Promise<{
++		request: ExecutionRequestView;
++		replayed: boolean;
++		projection: DeliveryProjectionView;
++		fabric: FabricAvailability;
++	}> {
++		return this.fetchJson(`${API_BASE}/executions/issue`, {
++			method: "POST",
++			body: JSON.stringify({ taskId, criterionIndex, actor }),
++		});
++	}
++
++	/** Delivers one request to the reference executor (HDB-329);
++	 * with loseResponse the consumer response is discarded. */
++	async deliverExecution(
++		taskId: string,
++		requestId: string,
++		loseResponse: boolean,
++	): Promise<{
++		delivery: {
++			attempt: number;
++			responseLost: boolean;
++			verdicts: Array<{ sequence: number; receiptId: string; verdict: string }>;
++		};
++		projection: DeliveryProjectionView;
++		harness: ExecutionEntryView["harness"];
++		fabric: FabricAvailability;
++	}> {
++		return this.fetchJson(`${API_BASE}/executions/deliver`, {
++			method: "POST",
++			body: JSON.stringify({ taskId, requestId, loseResponse }),
++		});
++	}
++
++	/** Reconciles a lost response before any re-emission (HDB-329). */
++	async reconcileExecution(
++		taskId: string,
++		requestId: string,
++	): Promise<{
++		reconcile: { reconciled: boolean };
++		reemitted: boolean;
++		projection: DeliveryProjectionView;
++		harness: ExecutionEntryView["harness"];
++		fabric: FabricAvailability;
++	}> {
++		return this.fetchJson(`${API_BASE}/executions/reconcile`, {
++			method: "POST",
++			body: JSON.stringify({ taskId, requestId }),
++		});
++	}
++
+ 	async fetchStatuses(): Promise<string[]> {
+ 		if (this.snapshot) return publishedStatuses(this.snapshot.config);
+ 		const response = await this.fetchLive(`${API_BASE}/statuses`);
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index d6fc9b4..140320e 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -53,7 +53,7 @@ export const STUDIO_PROJECT_DESTINATIONS: StudioDestination[] = [
+ export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
+ 	{ key: 'agents', label: 'Agentes', projectPath: null, declaredTask: 'R9-18' },
+ 	{ key: 'recipes', label: 'Recetas y relevos', projectPath: null, declaredTask: 'R9-21' },
+-	{ key: 'execution', label: 'Ejecuciones', projectPath: null, declaredTask: 'R9-22' },
++	{ key: 'execution', label: 'Ejecuciones', projectPath: '/execution', declaredTask: null },
+ 	{ key: 'review', label: 'Revisiones', projectPath: '/review', declaredTask: null },
+ 	{ key: 'sync', label: 'Sincronización', projectPath: null, declaredTask: 'R9-23' },
+ 	{ key: 'stats', label: 'Estadísticas', projectPath: '/statistics', declaredTask: null },
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 93c9827..78966ce 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -111,6 +111,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-docs.css";
+ @import "./studio-adr.css";
+ @import "./studio-reviews.css";
++@import "./studio-executions.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+new file mode 100644
+index 0000000..d6a0dbf
+--- /dev/null
++++ b/src/web/styles/studio-executions.css
+@@ -0,0 +1,201 @@
++/* Studio execution center (HDB-329 / R9-22): solicitudes por
++   criterio, registro de entregas with derived steps, honest
++   simulated-result and Fabric lines, receipt history and the
++   return to the Expediente tab. Base metrics, pills, boxes and
++   buttons come from studio-board.css under .studio-board-root. */
++
++.studio-executions-stack {
++	display: grid;
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-executions-title {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
++	width: fit-content;
++	color: var(--studio-ink);
++}
++
++.studio-executions-compose {
++	display: grid;
++	gap: 14px;
++	align-content: start;
++	padding: 20px;
++}
++
++.studio-executions-compose-head {
++	align-items: center;
++}
++
++.studio-executions-compose-head h2 {
++	font-size: 17px;
++	font-weight: 700;
++	line-height: 1.45;
++	color: var(--studio-ink);
++}
++
++.studio-executions-intro {
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-ink-2, var(--studio-ink));
++}
++
++.studio-executions-cols {
++	display: grid;
++	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
++	gap: 14px;
++}
++
++.studio-executions-field {
++	display: grid;
++	gap: 6px;
++	font-size: 13px;
++	font-weight: 600;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	min-width: 0;
++}
++
++.studio-executions-field select {
++	width: 100%;
++	height: 36px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	font-size: 14px;
++	line-height: 1.45;
++	padding: 0 10px;
++}
++
++.studio-executions-compose-actions {
++	margin-top: 2px;
++}
++
++.studio-executions-register {
++	font-size: 20px;
++	font-weight: 700;
++	letter-spacing: -0.4px;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	margin-top: 2px;
++}
++
++.studio-executions-empty {
++	padding: 20px;
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-executions-item {
++	display: grid;
++	gap: 10px;
++	align-content: start;
++	padding: 20px;
++}
++
++.studio-executions-item-head {
++	align-items: center;
++	font-size: 14px;
++}
++
++.studio-executions-criterion {
++	font-size: 16px;
++	font-weight: 700;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	overflow-wrap: anywhere;
++}
++
++.studio-executions-steps {
++	align-items: center;
++}
++
++.studio-executions-step {
++	display: inline-flex;
++	align-items: center;
++	gap: 8px;
++}
++
++.studio-executions-step svg {
++	width: 14px;
++	height: 14px;
++	color: var(--studio-muted);
++}
++
++.studio-executions-meta,
++.studio-executions-simulated,
++.studio-executions-fabric {
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-muted);
++	overflow-wrap: anywhere;
++}
++
++.studio-executions-stale {
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++}
++
++.studio-executions-history {
++	display: grid;
++	gap: 3px;
++}
++
++.studio-executions-history small {
++	font-size: 12px;
++	line-height: 1.5;
++	overflow-wrap: anywhere;
++}
++
++.studio-executions-actions {
++	margin-top: 2px;
++}
++
++.studio-executions-muted {
++	font-size: 13px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-executions-notice-ok {
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-green);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-paper);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-executions-notice-error {
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-peach);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-executions-error {
++	display: grid;
++	gap: 8px;
++	justify-items: start;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++}
++
++@media (max-width: 390px) {
++	.studio-executions-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
+-- 
+2.56.1
+
