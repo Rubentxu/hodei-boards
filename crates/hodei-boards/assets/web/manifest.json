@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483524,
-      "built_name": "chunk-c4m4ccgn.css",
-      "built_sha256": "774e0dde7ae37a6c53bdd2229042a13addced06e0edd121983acea3aa485999a",
+      "built_bytes": 483437,
+      "built_name": "chunk-mqnv7ayg.css",
+      "built_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
       "byte_identical": true,
-      "embedded_bytes": 483524,
-      "embedded_sha256": "774e0dde7ae37a6c53bdd2229042a13addced06e0edd121983acea3aa485999a",
+      "embedded_bytes": 483437,
+      "embedded_sha256": "53a09005bf9fb60269b6b42fe28c0f8f757947bb6d8df402d07e083d22c28d9d",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1652,9 +1652,14 @@
       "bytes": 818,
       "file": "0125-fix-web-paddings-del-panel-de-revision-y-del-lector-movil-HDB-326.patch",
       "sha256": "fa945d460a58a44e47fc75cbe9f09edf94128d7ffbec1824f504c296b4797266"
+    },
+    {
+      "bytes": 672,
+      "file": "0126-fix-web-revierte-el-padding-lateral-movil-del-lector-HDB-326.patch",
+      "sha256": "4b08813dc968de4f201a9ec3bdc5c8f8c68369e28cbcebe0ebad9d9919d0ec1b"
     }
   ],
-  "patches_count": 125,
+  "patches_count": 126,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

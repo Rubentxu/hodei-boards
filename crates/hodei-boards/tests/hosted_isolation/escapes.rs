@@ -1523,3 +1523,62 @@ async fn ac2_gitmode_create_lock_escape_denied_hosted() {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+// ---- HDB-326: a hosted principal with read-only access to a
+// decision keeps reading it but every review write (accept,
+// reject, substitute) is denied with the uniform 404 before the
+// store is touched, so the record on disk never changes. ----
+
+#[tokio::test]
+async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
+    let root = copy_fixture("decision-readonly-review");
+    let decisions_dir = root.join("backlog/decisions");
+    let decision_file = std::fs::read_dir(&decisions_dir)
+        .expect("decisions dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("decision-1"))
+        })
+        .expect("seed decision file");
+    let bytes_before = std::fs::read(&decision_file).expect("decision bytes");
+    let sink = Arc::new(InMemoryAuditSink::new());
+    let app = gated_app(
+        &root,
+        "acme",
+        POLICY,
+        HostedLimits::default(),
+        Arc::clone(&sink),
+    );
+    // Reading is preserved for the read-only principal.
+    let (status, _, body) = call(
+        app.clone(),
+        "GET",
+        Some("tok-alice-SECRET"),
+        "/api/decisions/decision-1",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Fuse"), "{body}");
+    // Accept, reject and substitute all answer the uniform 404.
+    for payload in [
+        r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#,
+        r#"{"status":"rejected","resolutionReason":"Sin permiso HDB-326"}"#,
+        r#"{"status":"superseded","supersededBy":"decision-1","resolutionReason":"Sin permiso HDB-326"}"#,
+    ] {
+        let (status, _, body) = call(
+            app.clone(),
+            "PUT",
+            Some("tok-alice-SECRET"),
+            "/api/decisions/decision-1",
+            Some(payload),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    }
+    let bytes_after = std::fs::read(&decision_file).expect("decision bytes after");
+    assert_eq!(bytes_before, bytes_after);
+    let _ = std::fs::remove_dir_all(&root);
+}
