@@ -8916,8 +8916,9 @@ async fn post_task_changes_withdraw(
 /// Takes a proposal into review by another actor (HDB-328, local
 /// profile only): re-binds the preview to the presented actor
 /// under a new token so the reviewer can then apply or withdraw
-/// it under the strict binding. Hosted callers keep the strict
-/// HDB-34 non-transferable check.
+/// it under the strict binding, preserving the original proposer
+/// in the stored preview (HDB-328 corrector). Hosted callers keep
+/// the strict HDB-34 non-transferable check, with no change.
 async fn post_task_change_take_review(
     State(state): State<LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
@@ -8956,6 +8957,7 @@ async fn post_task_change_take_review(
         &project,
         &token,
         &binding,
+        crate::task_claims::claim_now(),
         visible_ids.as_ref(),
         !gated,
     ) {

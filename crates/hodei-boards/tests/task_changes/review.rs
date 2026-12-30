@@ -1,11 +1,13 @@
 //! Bandeja review (HDB-328 / R9-20): cross-actor list and review
-//! reads in the local profile, server-side review transfer
-//! (take-review) re-binding the proposal to the reviewer under a
-//! new token, withdraw without applying (kept readable, never
-//! applicable afterwards), stale apply preserving the candidate,
-//! and redo superseding the previous proposal. The strict
-//! HDB-34 binding still governs direct view/apply: another actor
-//! cannot apply the proposer's token as-is.
+//! reads in the local profile, review transfer (take-review)
+//! re-binding the proposal to the reviewer under a new token
+//! while preserving the original proposer in the stored preview
+//! (HDB-328 corrector: `previousProposerActor`), withdraw
+//! without applying (kept readable, never applicable afterwards),
+//! stale apply preserving the candidate, and redo superseding
+//! the previous proposal. The strict HDB-34 binding still
+//! governs direct view/apply: another actor cannot apply the
+//! proposer's token as-is.
 
 use super::*;
 
@@ -96,6 +98,14 @@ async fn bandeja_cross_actor_review_transfer_and_apply_receipt() {
     assert_eq!(status, StatusCode::OK, "{taken}");
     assert_eq!(taken["transferred"], json!(true));
     assert_eq!(taken["replacesToken"], json!(token));
+    // The re-bound preview preserves the original proposer
+    // (alice) while the binding names the taker (bob).
+    assert_eq!(taken["proposerActor"], json!("alice"));
+    assert_eq!(taken["originalProposerActor"], json!("alice"));
+    assert_eq!(taken["previousProposerActor"], json!("alice"));
+    assert_eq!(taken["previousToken"], json!(token));
+    assert!(taken["replacedAtUnix"].as_i64().expect("replacedAtUnix") > 0);
+    assert_eq!(taken["binding"]["actor"], json!("bob"));
     let new_token = taken["token"].as_str().expect("new token").to_string();
     assert_ne!(new_token, token);
     let (status, _) = call(
@@ -148,6 +158,13 @@ async fn bandeja_cross_actor_review_transfer_and_apply_receipt() {
     .await;
     assert_eq!(status, StatusCode::OK, "{review}");
     assert_eq!(review["state"], json!("applied"));
+    // After bob took and applied alice's proposal, the review
+    // still names alice as the original proposer and bob as the
+    // current binding holder.
+    assert_eq!(review["proposerActor"], json!("alice"));
+    assert_eq!(review["originalProposerActor"], json!("alice"));
+    assert_eq!(review["previousProposerActor"], json!("alice"));
+    assert_eq!(review["binding"]["actor"], json!("bob"));
     assert_eq!(review["viewerIsProposer"], json!(true));
     assert_eq!(
         review["items"][0]["receipt"]["receiptId"],
@@ -317,4 +334,117 @@ async fn bandeja_redo_supersedes_and_applied_cannot_withdraw() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{withdrawn}");
+}
+
+/// HDB-328 corrector (F4): a third party ("Mallory") who takes
+/// alice's proposal into review must not erase who originally
+/// proposed it. The re-bound preview persisted in the sidecar,
+/// the bandeja list and every later review name alice as the
+/// original proposer (`previousProposerActor`) alongside Mallory
+/// as the current binding holder.
+#[tokio::test(flavor = "multi_thread")]
+async fn bandeja_third_party_take_preserves_original_proposer() {
+    let root = unique_project("r9-20-provenance");
+    let _ = write_task(&root, "TASK-1", "Alpha");
+    let app = local_router(state_for(&root));
+    let token = preview_title(&app, "alice", "Mallory Reviewed").await;
+
+    let (status, taken) = call(
+        &app,
+        "POST",
+        &format!("/api/tasks/changes/{token}/take-review"),
+        Some(json!({ "actor": "mallory" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{taken}");
+    assert_eq!(taken["transferred"], json!(true));
+    assert_eq!(taken["replacesToken"], json!(token));
+    assert_eq!(taken["previousProposerActor"], json!("alice"));
+    assert_eq!(taken["originalProposerActor"], json!("alice"));
+    assert_eq!(taken["proposerActor"], json!("alice"));
+    assert_eq!(taken["previousToken"], json!(token));
+    assert!(taken["replacedAtUnix"].as_i64().expect("replacedAtUnix") > 0);
+    assert_eq!(taken["binding"]["actor"], json!("mallory"));
+    let new_token = taken["token"].as_str().expect("new token").to_string();
+    assert_ne!(new_token, token);
+
+    // The predecessor is persisted in the sidecar preview file.
+    let previews_dir = root.join("backlog/.proposals/previews");
+    let stored = fs::read_dir(&previews_dir)
+        .expect("previews dir")
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter_map(|path| fs::read_to_string(path).ok())
+        .find(|text| text.contains(&new_token))
+        .expect("stored re-bound preview");
+    let stored_doc: Value =
+        serde_json::from_str(&stored).expect("stored preview is JSON");
+    assert_eq!(stored_doc["previousProposerActor"], json!("alice"));
+    assert!(
+        stored_doc["replacedAtUnix"].as_i64().expect("replacedAtUnix") > 0
+    );
+    assert_eq!(stored_doc["previousToken"], json!(token));
+    assert_eq!(stored_doc["binding"]["actor"], json!("mallory"));
+
+    // The bandeja list names both actors for any later reader.
+    let (status, list) = call(&app, "GET", "/api/tasks/changes?actor=alice", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let entry = list["proposals"]
+        .as_array()
+        .expect("proposals")
+        .iter()
+        .find(|p| p["token"] == new_token)
+        .expect("taken proposal in list")
+        .clone();
+    assert_eq!(entry["proposerActor"], json!("alice"));
+    assert_eq!(entry["previousProposerActor"], json!("alice"));
+    assert_eq!(entry["binding"]["actor"], json!("mallory"));
+
+    // The review read names both, for the taker and for the
+    // original proposer alike.
+    for actor in ["mallory", "alice"] {
+        let (status, review) = call(
+            &app,
+            "GET",
+            &format!("/api/tasks/changes/{new_token}/review?actor={actor}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{review}");
+        assert_eq!(review["previousProposerActor"], json!("alice"), "{actor}");
+        assert_eq!(review["proposerActor"], json!("alice"), "{actor}");
+        assert_eq!(review["binding"]["actor"], json!("mallory"), "{actor}");
+    }
+    let (status, review) = call(
+        &app,
+        "GET",
+        &format!("/api/tasks/changes/{new_token}/review?actor=mallory"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    assert_eq!(review["viewerIsProposer"], json!(true));
+
+    // Mallory applies under her own binding; the applied review
+    // still names alice as the original proposer.
+    let (status, applied) = call(
+        &app,
+        "POST",
+        "/api/tasks/changes/apply",
+        Some(json!({ "actor": "mallory", "token": new_token })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["receipt"]["items"][0]["state"], json!("confirmed"));
+    let (status, review) = call(
+        &app,
+        "GET",
+        &format!("/api/tasks/changes/{new_token}/review?actor=alice"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    assert_eq!(review["state"], json!("applied"));
+    assert_eq!(review["previousProposerActor"], json!("alice"));
+    assert_eq!(review["proposerActor"], json!("alice"));
+    assert_eq!(review["binding"]["actor"], json!("mallory"));
 }

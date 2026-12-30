@@ -328,11 +328,13 @@ pub fn validate_preview_token(
 /// *recorded* binding, targets and nonce, so token integrity never
 /// depends on the presenter. Tenant and scope must always match.
 /// When `allow_actor_change` is set (the local-profile bandeja
-/// review surface, where actors are self-declared and the transfer
-/// is recorded server-side), a different presented actor is
-/// accepted; otherwise any binding difference is not transferable,
-/// exactly as in [`validate_preview_token`]. Hosted callers pass
-/// `false` and keep the verified-principal binding of HDB-34.
+/// review surface, where actors are self-declared), a different
+/// presented actor is accepted and the take re-binds the stored
+/// preview to that actor preserving the original proposer
+/// (`previousProposerActor` in the sidecar, HDB-328 corrector);
+/// otherwise any binding difference is not transferable, exactly
+/// as in [`validate_preview_token`]. Hosted callers pass `false`
+/// and keep the verified-principal binding of HDB-34.
 pub fn validate_preview_token_for_review(
     token: &str,
     recorded_binding: &ProposalBinding,

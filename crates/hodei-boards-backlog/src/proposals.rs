@@ -138,6 +138,24 @@ pub struct StoredPreview {
     /// revision. Absent on proposals written before the bandeja.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by_token: Option<String>,
+    /// Original proposer actor preserved across a local review
+    /// take (HDB-328 corrector): when a third party takes the
+    /// proposal into review, the re-bound preview keeps the actor
+    /// that first proposed it here (and in `previous_token` /
+    /// `replaced_at_unix`), so later list, review and apply reads
+    /// still name who originally proposed the change alongside
+    /// the current binding holder (the taker). Set only by the
+    /// first take; successive takes keep the earliest original.
+    /// Absent until the first take.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_proposer_actor: Option<String>,
+    /// Token retired by that first take, which the preserved
+    /// original proposer held.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_token: Option<String>,
+    /// Instant of that first take (Unix seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_at_unix: Option<i64>,
 }
 
 impl StoredPreview {
@@ -162,6 +180,9 @@ impl StoredPreview {
             items,
             withdrawn: None,
             superseded_by_token: None,
+            previous_proposer_actor: None,
+            previous_token: None,
+            replaced_at_unix: None,
         }
     }
 }

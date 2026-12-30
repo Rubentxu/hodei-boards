@@ -1207,12 +1207,30 @@ fn preview_item_json(item: &StoredPreviewItem) -> Value {
     })
 }
 
+/// Actor that originally proposed a preview (HDB-328 corrector):
+/// the preserved original proposer after a local review take
+/// re-bound the preview to a taker, otherwise the recorded
+/// binding actor. `proposerActor` in the bandeja surfaces names
+/// this original proposer; the current holder (taker) is the
+/// binding actor.
+fn original_proposer_actor(preview: &StoredPreview) -> &str {
+    preview
+        .previous_proposer_actor
+        .as_deref()
+        .unwrap_or(&preview.binding.actor)
+}
+
 fn preview_json(preview: &StoredPreview) -> Value {
     json!({
         "capability": CHANGE_CAPABILITY,
         "baselineBatchContract": BASELINE_BATCH_CONTRACT,
         "token": preview.token,
         "binding": preview.binding,
+        "proposerActor": original_proposer_actor(preview),
+        "originalProposerActor": original_proposer_actor(preview),
+        "previousProposerActor": preview.previous_proposer_actor,
+        "previousToken": preview.previous_token,
+        "replacedAtUnix": preview.replaced_at_unix,
         "createdAtUnix": preview.created_at_unix,
         "frozenUpdatedDate": preview.frozen_updated_date,
         "items": preview.items.iter().map(preview_item_json).collect::<Vec<_>>(),
@@ -1421,7 +1439,11 @@ pub fn view_change(
         "baselineBatchContract": BASELINE_BATCH_CONTRACT,
         "token": preview.token,
         "state": bandeja_state(&preview, &flags),
-        "proposerActor": preview.binding.actor,
+        "proposerActor": original_proposer_actor(&preview),
+        "originalProposerActor": original_proposer_actor(&preview),
+        "previousProposerActor": preview.previous_proposer_actor,
+        "previousToken": preview.previous_token,
+        "replacedAtUnix": preview.replaced_at_unix,
         "withdrawn": preview.withdrawn,
         "supersededByToken": preview.superseded_by_token,
         "binding": preview.binding,
@@ -1569,7 +1591,11 @@ pub fn list_changes(
         proposals.push(json!({
             "token": preview.token,
             "state": bandeja_state(preview, &flags),
-            "proposerActor": preview.binding.actor,
+            "proposerActor": original_proposer_actor(preview),
+            "originalProposerActor": original_proposer_actor(preview),
+            "previousProposerActor": preview.previous_proposer_actor,
+            "previousToken": preview.previous_token,
+            "replacedAtUnix": preview.replaced_at_unix,
             "binding": preview.binding,
             "createdAtUnix": preview.created_at_unix,
             "withdrawn": preview.withdrawn,
@@ -1690,7 +1716,11 @@ pub fn review_change(
         "baselineBatchContract": BASELINE_BATCH_CONTRACT,
         "token": preview.token,
         "state": bandeja_state(&preview, &flags),
-        "proposerActor": preview.binding.actor,
+        "proposerActor": original_proposer_actor(&preview),
+        "originalProposerActor": original_proposer_actor(&preview),
+        "previousProposerActor": preview.previous_proposer_actor,
+        "previousToken": preview.previous_token,
+        "replacedAtUnix": preview.replaced_at_unix,
         "binding": preview.binding,
         "presentedActor": presented.actor,
         "viewerIsProposer": presented.actor == preview.binding.actor,
@@ -1707,14 +1737,24 @@ pub fn review_change(
 /// frozen date are unchanged, so the fingerprint of the new token
 /// binds the reviewer to exactly the same candidate; the old token
 /// stops resolving (a second reviewer lists the bandeja to find
-/// the current token). With `allow_transfer` unset this is the
-/// strict HDB-34 check (hosted profile). Transferring a proposal
-/// the presenter already owns is an idempotent no-op returning the
-/// same token.
+/// the current token). The re-bound preview preserves the
+/// original proposer in the sidecar (`previousProposerActor`,
+/// `previousToken`, `replacedAtUnix`; HDB-328 corrector), set by
+/// the first take and kept by later takes, so the resulting
+/// preview, list and review name both the original proposer and
+/// the current holder (the taker, the binding actor). The save
+/// of the re-bound preview and the removal of the old token file
+/// are not atomic: a crash between both writes leaves both
+/// tokens resolving until an operator reconciles the sidecar.
+/// With `allow_transfer` unset this is the strict HDB-34 check
+/// (hosted profile, unchanged and non-transferable).
+/// Transferring a proposal the presenter already owns is an
+/// idempotent no-op returning the same token.
 pub fn take_review(
     project: &ProjectContext,
     token: &str,
     presented: &ProposalBinding,
+    now_unix: i64,
     visible_ids: Option<&std::collections::BTreeSet<String>>,
     allow_transfer: bool,
 ) -> Result<Value, ChangeError> {
@@ -1742,7 +1782,7 @@ pub fn take_review(
     let nonce_counter = PREVIEW_NONCE.fetch_add(1, Ordering::SeqCst);
     let nonce = format!("review-{}-{nonce_counter}", std::process::id());
     let new_token = mint_preview_token(presented, &targets, &nonce)?;
-    let rebound = StoredPreview::new(
+    let mut rebound = StoredPreview::new(
         new_token,
         nonce,
         presented.clone(),
@@ -1750,6 +1790,19 @@ pub fn take_review(
         preview.frozen_updated_date.clone(),
         preview.items.clone(),
     );
+    // Preserve the original proposer across the take (HDB-328
+    // corrector): only the first take sets the predecessor; a
+    // later take keeps the earliest original proposer while the
+    // binding names the newest holder.
+    if preview.previous_proposer_actor.is_none() {
+        rebound.previous_proposer_actor = Some(preview.binding.actor.clone());
+        rebound.previous_token = Some(token.to_string());
+        rebound.replaced_at_unix = Some(now_unix);
+    } else {
+        rebound.previous_proposer_actor = preview.previous_proposer_actor.clone();
+        rebound.previous_token = preview.previous_token.clone();
+        rebound.replaced_at_unix = preview.replaced_at_unix;
+    }
     store.save_preview(&rebound).map_err(store_error)?;
     store.remove_preview(token).map_err(store_error)?;
     let mut value = preview_json(&rebound);
@@ -1769,6 +1822,11 @@ fn withdraw_json(preview: &StoredPreview) -> Value {
         "token": preview.token,
         "state": "withdrawn",
         "withdrawn": preview.withdrawn,
+        "proposerActor": original_proposer_actor(preview),
+        "originalProposerActor": original_proposer_actor(preview),
+        "previousProposerActor": preview.previous_proposer_actor,
+        "previousToken": preview.previous_token,
+        "replacedAtUnix": preview.replaced_at_unix,
         "binding": preview.binding,
     })
 }
