@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7530270,
-      "built_name": "chunk-94q17ata.js",
-      "built_sha256": "91877a191fb51f61cba867be954ec6001b779e61fe4d474a983e764cd9dc1dc4",
+      "built_bytes": 7530227,
+      "built_name": "chunk-nrdqdbyz.js",
+      "built_sha256": "6ef35fc396c492c2f5bef7ac72ffeb1e8a65f1ef57c7cede8f0ac3ee5755b320",
       "byte_identical": true,
-      "embedded_bytes": 7530270,
-      "embedded_sha256": "91877a191fb51f61cba867be954ec6001b779e61fe4d474a983e764cd9dc1dc4",
+      "embedded_bytes": 7530227,
+      "embedded_sha256": "6ef35fc396c492c2f5bef7ac72ffeb1e8a65f1ef57c7cede8f0ac3ee5755b320",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 154015,
+      "oracle_ref_delta_bytes": 153972,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 449917,
-      "built_name": "chunk-6rnhtsxz.css",
-      "built_sha256": "20b1c28ef2c7355e3b0afed7d1416323b9d792777bcc8150b6292270bf36112b",
+      "built_bytes": 450043,
+      "built_name": "chunk-fnr4bebn.css",
+      "built_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
       "byte_identical": true,
-      "embedded_bytes": 449917,
-      "embedded_sha256": "20b1c28ef2c7355e3b0afed7d1416323b9d792777bcc8150b6292270bf36112b",
+      "embedded_bytes": 450043,
+      "embedded_sha256": "77481771a79dedbe1b84eb62979726c27a705c20ff9f7c3bd7678d349c1967f6",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1228,9 +1228,14 @@
       "bytes": 53683,
       "file": "0042-feat-web-cajon-de-filtros-vistas-por-actor-y-lote-visible-HDB-312.patch",
       "sha256": "932cbca136670e0750ee6826947955d26bae571aa5874db2bb041babf37e2fce"
+    },
+    {
+      "bytes": 2789,
+      "file": "0043-fix-web-paddings-moviles-del-cajon-y-foco-del-dialogo-HDB-312.patch",
+      "sha256": "dd226d9c5e930bf3b926ef9793514877676973a1cd950d5088d0ca8536269413"
     }
   ],
-  "patches_count": 42,
+  "patches_count": 43,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

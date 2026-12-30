@@ -1,0 +1,78 @@
+From 4f8f7910d3d4d43f26cc6780f4620d8963430350 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 01:47:35 +0100
+Subject: [PATCH] fix(web): paddings moviles del cajon y foco del dialogo
+ studio (HDB-312)
+
+El prototipo estrecha cabecera y cuerpo a 12/14 px por debajo de
+760 px y su showModal enfoca el dialogo sin autofocus en campos.
+(HDB-312)
+---
+ src/web/components/StudioFilterDrawer.tsx |  7 +++----
+ src/web/styles/studio-organize.css        | 12 ++++++++++++
+ 2 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/components/StudioFilterDrawer.tsx b/src/web/components/StudioFilterDrawer.tsx
+index 697fef4..037e955 100644
+--- a/src/web/components/StudioFilterDrawer.tsx
++++ b/src/web/components/StudioFilterDrawer.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef, useState } from "react";
++import { useEffect, useState } from "react";
+ import type { LaneMode } from "../lib/lanes.ts";
+ import { UNASSIGNED } from "../lib/task-filters.ts";
+ import type { TaskDensity } from "../lib/task-density.ts";
+@@ -52,6 +52,8 @@ const Rows3Icon = () => (
+  * server board order (Manual); priority and due-date ordering have
+  * no engine in Rust and stay disabled. The classic filter panel
+  * keeps every filter for the classic presentation and the URL.
++ * Focus stays on the dialog, as in the prototype's showModal: no
++ * field is autofocused (its focus ring would draw over the panel).
+  */
+ export default function StudioFilterDrawer({
+ 	open,
+@@ -65,7 +67,6 @@ export default function StudioFilterDrawer({
+ 	onToggleDensity,
+ }: StudioFilterDrawerProps) {
+ 	const [draft, setDraft] = useState<StudioFilterDraft>(initial);
+-	const textRef = useRef<HTMLInputElement | null>(null);
+ 
+ 	useEffect(() => {
+ 		if (open) setDraft(initial);
+@@ -82,13 +83,11 @@ export default function StudioFilterDrawer({
+ 			overlayClassName="studio-organize-overlay"
+ 			dialogClassName="studio-organize-panel"
+ 			maxWidthClass="max-w-full"
+-			initialFocusRef={textRef}
+ 		>
+ 			<div className="studio-organize-stack">
+ 				<label className="studio-organize-field">
+ 					Texto
+ 					<input
+-						ref={textRef}
+ 						type="text"
+ 						data-testid="studio-filter-text"
+ 						aria-label="Texto"
+diff --git a/src/web/styles/studio-organize.css b/src/web/styles/studio-organize.css
+index cd684e3..30f56fe 100644
+--- a/src/web/styles/studio-organize.css
++++ b/src/web/styles/studio-organize.css
+@@ -107,3 +107,15 @@
+ .studio-organize-result-failed {
+ 	color: #994511;
+ }
++
++/* Prototype mobile panel paddings (@media max-width:760px):
++   #modalhead 12px and #modalbody/#workspace 14px. */
++@media (max-width: 760px) {
++	.studio-organize-panel > div:first-child {
++		padding: 12px;
++	}
++
++	.studio-organize-panel > div:last-child {
++		padding: 14px;
++	}
++}
+-- 
+2.56.1
+
