@@ -1312,7 +1312,7 @@ enlazar, contraste del enlace releído tras el 200 y estado
 ocupado durante el toggle)).
 
 La página Decisiones Studio (HDB-326, R9-14; parches `0115` a
-`0126`) sustituye el registro clásico de decisiones en el marco
+`0127`) sustituye el registro clásico de decisiones en el marco
 Studio por el índice del prototipo sobre el contrato existente:
 índice con el estado destacado, cuerpo por secciones servidas
 (Contexto, Decisión, Consecuencias y Alternativas), tareas
@@ -1329,12 +1329,29 @@ excepto la propia: el prototipo los limita a las aceptadas, pero
 con esa regla un ciclo sería inalcanzable desde la interfaz y la
 negativa del servidor no podría ejercitarse; el almacén admite
 cualquier sustituta activa y rechaza archivadas, auto-sustituciones
-y ciclos. Con la serie de HDB-326 el JS crecía 20 645 bytes y el
+y ciclos. La corrección goldfish de HDB-326 cerca además el PUT
+de decisiones con la misma convención que documentos (HDB-322):
+el servidor sirve `revision` (SHA-256 del fichero) en lecturas y
+respuestas de escritura, el PUT de revisión/sustitución acepta
+`expectedRevision` y ante desajuste responde 409 sin escribir
+(revalidado en el almacén bajo lock); el panel envía siempre la
+revisión servida capturada al abrir y se niega fail-closed si
+falta, así que un cambio concurrente entre abrir y confirmar se
+ve como 409 con el texto concurrente intacto y el del panel
+conservado. El PUT sin revisión por API directa sigue legacy
+escribiendo, como en documentos; esta página nunca lo usa. Las
+opciones de sustitución muestran el estado de la candidata, el
+aviso sin candidatas dice la regla real (basta otra decisión
+activa distinta de la propia), el conteo de relaciones declara su
+alcance («corpus visible») con nota explícita si la sucesora queda
+fuera de él, y el panel restaura el auto-foco a la nota al abrir.
+Con la serie de HDB-326 el JS crecía 20 645 bytes y el
 CSS 1 860 (la página Decisiones con su panel de revisión y el
 editor por secciones, las métricas del cuerpo y del panel medidas
 en el prototipo local —márgenes de párrafo del contenedor flex,
 ritmo de secciones y paddings del panel y del lector—
-y la envoltura por botón de las acciones en móvil).
+y la envoltura por botón de las acciones en móvil); el `0127` de
+la corrección suma 711 bytes de JS sin CSS.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

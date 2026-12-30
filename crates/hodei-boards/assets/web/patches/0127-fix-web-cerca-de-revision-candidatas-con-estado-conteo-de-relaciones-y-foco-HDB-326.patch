@@ -1,0 +1,216 @@
+From 7aabd9dc0040a89518a52ca222fc4006d506167d Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:54:17 +0100
+Subject: [PATCH] fix(web): cerca de revision en Decisiones, candidatas con
+ estado, conteo acotado y foco (HDB-326)
+
+El panel de revision y el editor envian siempre la revision servida capturada al abrir (expectedRevision) y se niegan fail-closed si falta: un cambio concurrente entre abrir y confirmar responde 409 visible, conserva el texto concurrente y el del panel, y nunca sale un PUT legacy desde esta pagina. Las opciones de sustitucion muestran el estado de cada candidata y el aviso sin candidatas dice la regla real (basta otra decision activa distinta de la propia). El titulo de relaciones declara su alcance (corpus visible) y una sucesora fuera del corpus se nombra como tal en vez de fingir totalidad. Se restaura el auto-foco a la nota al abrir el panel, retirado por 0116.
+---
+ src/types/index.ts                     |  4 ++
+ src/web/components/StudioDecisions.tsx | 64 ++++++++++++++++++++++----
+ 2 files changed, 60 insertions(+), 8 deletions(-)
+
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 3598e8e..2c6be6f 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -262,6 +262,8 @@ export interface DecisionUpdateInput {
+ 	decision?: string;
+ 	consequences?: string;
+ 	alternatives?: string;
++	/** Served revision the edit was opened against; a mismatch answers 409 without writing. */
++	expectedRevision?: string;
+ }
+ 
+ export interface DecisionSourceQuestion {
+@@ -286,6 +288,8 @@ export interface Decision {
+ 	supersededBy?: string;
+ 	/** Resolution, rejection, or supersession reason when recorded. */
+ 	resolutionReason?: string;
++	/** SHA-256 of the stored file bytes, served on single reads (HDB-326 fence). */
++	revision?: string;
+ 	status: string;
+ 	context: string;
+ 	decision: string;
+diff --git a/src/web/components/StudioDecisions.tsx b/src/web/components/StudioDecisions.tsx
+index bfdcef6..3aa5e1d 100644
+--- a/src/web/components/StudioDecisions.tsx
++++ b/src/web/components/StudioDecisions.tsx
+@@ -21,9 +21,13 @@ import DecisionDetail from "./DecisionDetail";
+  * contract (`/api/decisions`): no parallel store. Accept, reject,
+  * reopen and supersede ride the same `PUT /api/decisions/{id}` the
+  * classic pages use — status, `supersededBy` link and resolution
+- * reason — and the server stays the authority: a supersession
+- * cycle answers 400 without writing, and the panel shows that real
+- * refusal instead of a false success. Every confirmed review is
++ * reason — and the server stays the authority: every panel write
++ * carries the served `expectedRevision` captured when the panel
++ * opened, so a concurrent change answers 409 without writing and
++ * the panel keeps its draft; a supersession cycle answers 400
++ * without writing, and the panel shows that real refusal instead
++ * of a false success. Without a served revision the panel refuses
++ * fail-closed and never writes unfenced. Every confirmed review is
+  * re-read and contrasted before it counts. Provenance is walked
+  * over the served corpus: the forward `supersededBy` link, the
+  * decisions that point back at this one, and the recorded origin
+@@ -52,8 +56,14 @@ const REVIEW_TARGET: Record<ReviewKind, string> = {
+ interface ReviewState {
+ 	kind: ReviewKind;
+ 	candidateId: string;
++	/** Served revision captured when the panel opened (HDB-326 fence). */
++	revision: string;
+ }
+ 
++const NO_CANDIDATE_TEXT = "Hace falta otra decisión activa distinta de esta para poder sustituirla.";
++const NO_REVISION_TEXT =
++	"Esta decisión no trae la revisión servida necesaria para guardar sin sobrescribir un cambio concurrente. Recarga la página y vuelve a intentarlo; no se ha escrito nada.";
++
+ interface SectionFields {
+ 	title: string;
+ 	context: string;
+@@ -215,6 +225,8 @@ function StudioDecisionsContent() {
+ 	const [editorCreating, setEditorCreating] = useState(false);
+ 	const [fields, setFields] = useState<SectionFields>({ title: "", context: "", decision: "", consequences: "", alternatives: "" });
+ 	const [editError, setEditError] = useState("");
++	/** Served revision captured when the editor opened (HDB-326 fence). */
++	const [editorRevision, setEditorRevision] = useState("");
+ 	const titleInputRef = useRef<HTMLInputElement | null>(null);
+ 	const editButtonRef = useRef<HTMLButtonElement | null>(null);
+ 
+@@ -251,6 +263,11 @@ function StudioDecisionsContent() {
+ 		if (!selected?.supersededBy) return null;
+ 		return byId.get(selected.supersededBy.toLowerCase()) ?? null;
+ 	}, [selected, byId]);
++	// The served forward pointer names a successor that the visible
++	// corpus cannot resolve (outside authorized scope): the count
++	// title declares its visible scope and the row below says so
++	// instead of pretending there is no successor (HDB-326).
++	const successorMissing = !!selected?.supersededBy && !successor;
+ 	const predecessors = useMemo(
+ 		() => (selected ? allKnown.filter((d) => sameId(d.supersededBy, selected.id)) : []),
+ 		[allKnown, selected],
+@@ -261,7 +278,7 @@ function StudioDecisionsContent() {
+ 	}, [tasks, selected]);
+ 	const hasOrigin = !!selected?.sourceQuestion || !!selected?.sourceProject || !!selected?.sourceDecisionId;
+ 	const relationCount =
+-		linkedTasks.length + predecessors.length + (successor ? 1 : 0) + (hasOrigin ? 1 : 0);
++		linkedTasks.length + predecessors.length + (selected?.supersededBy ? 1 : 0) + (hasOrigin ? 1 : 0);
+ 
+ 	// Substitution candidates: every active decision except this one.
+ 	// The prototype restricts the list to accepted decisions, but the
+@@ -345,6 +362,13 @@ function StudioDecisionsContent() {
+ 		return () => window.clearTimeout(timer);
+ 	}, [notice]);
+ 
++	// Opening the review panel moves focus to the note (restored in
++	// HDB-326 correction; patch 0116 had removed it with the metrics
++	// pass and the harness did not assert focus either way).
++	useEffect(() => {
++		if (review) noteRef.current?.focus();
++	}, [review]);
++
+ 	useEffect(() => {
+ 		if (editorOpen) titleInputRef.current?.focus();
+ 	}, [editorOpen]);
+@@ -397,6 +421,7 @@ function StudioDecisionsContent() {
+ 		setReview({
+ 			kind,
+ 			candidateId: kind === "substitute" ? (candidates[0]?.id ?? "") : "",
++			revision: selected.revision ?? "",
+ 		});
+ 	}
+ 
+@@ -409,7 +434,7 @@ function StudioDecisionsContent() {
+ 		if (!selected || !review) return;
+ 		const note = reviewNote.trim();
+ 		if (review.kind === "substitute" && !review.candidateId) {
+-			setReviewError("Antes debes aceptar otra decisión.");
++			setReviewError(NO_CANDIDATE_TEXT);
+ 			return;
+ 		}
+ 		if (!note) {
+@@ -417,10 +442,19 @@ function StudioDecisionsContent() {
+ 			noteRef.current?.focus();
+ 			return;
+ 		}
++		// Fail-closed fence (HDB-326): the panel never writes without
++		// the served revision captured at open. A mismatch answers
++		// 409 below with the record untouched and this draft kept.
++		const expectedRevision = review.revision || selected.revision || "";
++		if (!expectedRevision) {
++			setReviewError(NO_REVISION_TEXT);
++			return;
++		}
+ 		const targetKey = REVIEW_TARGET[review.kind];
+ 		const payload: Parameters<typeof apiClient.updateDecision>[1] = {
+ 			status: configuredValue(statusValues, targetKey),
+ 			resolutionReason: note,
++			expectedRevision,
+ 		};
+ 		if (review.kind === "substitute") payload.supersededBy = review.candidateId;
+ 		if (review.kind === "reopen") payload.supersededBy = "";
+@@ -465,6 +499,7 @@ function StudioDecisionsContent() {
+ 	function openEditor() {
+ 		if (!selected) return;
+ 		setEditorCreating(false);
++		setEditorRevision(selected.revision ?? "");
+ 		setFields({
+ 			title: selected.title,
+ 			context: selected.context ?? "",
+@@ -524,6 +559,14 @@ function StudioDecisionsContent() {
+ 				setNotice("Sin cambios que guardar.");
+ 				return;
+ 			}
++			// Fail-closed fence (HDB-326): never save unfenced from
++			// this editor either; a 409 keeps the fields as typed.
++			const expectedRevision = editorRevision || selected.revision || "";
++			if (!expectedRevision) {
++				setEditError(NO_REVISION_TEXT);
++				return;
++			}
++			input.expectedRevision = expectedRevision;
+ 			await apiClient.updateDecision(selected.id, input);
+ 			const stored = await apiClient.fetchDecision(selected.id);
+ 			const contrasts: Array<[string, string]> = [
+@@ -777,7 +820,7 @@ function StudioDecisionsContent() {
+ 								</div>
+ 								<div className="studio-docs-relations" data-testid="studio-adr-relations">
+ 									<p className="studio-docs-relations-title" data-testid="studio-adr-relations-title">
+-										Relaciones · {relationCount}
++										Relaciones · {relationCount} (corpus visible)
+ 									</p>
+ 									{relationCount === 0 && <p className="studio-docs-muted">Sin relaciones.</p>}
+ 									{linkedTasks.map((task) => (
+@@ -827,6 +870,11 @@ function StudioDecisionsContent() {
+ 											</span>
+ 										</button>
+ 									)}
++									{successorMissing && (
++										<p className="studio-docs-muted" data-testid="studio-adr-relation-missing-successor">
++											Sustituida por {selected.supersededBy} · fuera del corpus visible
++										</p>
++									)}
+ 									{selected.sourceQuestion &&
+ 										(originTask ? (
+ 											<TaskLink
+@@ -904,7 +952,7 @@ function StudioDecisionsContent() {
+ 									>
+ 										{candidates.map((candidate) => (
+ 											<option key={candidate.id} value={candidate.id}>
+-												{adrCode(candidate, prefix)} · {candidate.title}
++												{adrCode(candidate, prefix)} · {candidate.title} · {statusLabel(candidate.status)}
+ 											</option>
+ 										))}
+ 									</select>
+@@ -912,7 +960,7 @@ function StudioDecisionsContent() {
+ 							)}
+ 							{review.kind === "substitute" && candidates.length === 0 && (
+ 								<p role="alert" className="studio-adr-no-candidate" data-testid="studio-adr-review-no-candidate">
+-									Antes debes aceptar otra decisión.
++									{NO_CANDIDATE_TEXT}
+ 								</p>
+ 							)}
+ 							<label className="studio-docs-field">
+-- 
+2.56.1
+

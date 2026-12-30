@@ -2,23 +2,23 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 100976,
+      "built_bytes": 102056,
       "built_name": "NOTICE.md",
-      "built_sha256": "722c95bee1a19b30c975d0b4252b73d578e5bee56fb1c90a26a6d3582e0bc3b0",
+      "built_sha256": "c3a449af0b3ea309f0bacf703d7199b009b35228d083bd5669c6f80caa0779b4",
       "byte_identical": true,
-      "embedded_bytes": 100976,
-      "embedded_sha256": "722c95bee1a19b30c975d0b4252b73d578e5bee56fb1c90a26a6d3582e0bc3b0",
+      "embedded_bytes": 102056,
+      "embedded_sha256": "c3a449af0b3ea309f0bacf703d7199b009b35228d083bd5669c6f80caa0779b4",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7730265,
-      "built_name": "chunk-h0e9zw4p.js",
-      "built_sha256": "f4321cbf40d7c4548e3026a1204bc6d9a4e52da641ce9ea3c2bf4796bd73268a",
+      "built_bytes": 7730976,
+      "built_name": "chunk-zhdzxtxy.js",
+      "built_sha256": "fe1fc64f1d7ff9e0f4da2b43839bd71e701a0559fe6a0f2de0af16a3a7d02edd",
       "byte_identical": true,
-      "embedded_bytes": 7730265,
-      "embedded_sha256": "f4321cbf40d7c4548e3026a1204bc6d9a4e52da641ce9ea3c2bf4796bd73268a",
+      "embedded_bytes": 7730976,
+      "embedded_sha256": "fe1fc64f1d7ff9e0f4da2b43839bd71e701a0559fe6a0f2de0af16a3a7d02edd",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 354010,
+      "oracle_ref_delta_bytes": 354721,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1657,9 +1657,14 @@
       "bytes": 672,
       "file": "0126-fix-web-revierte-el-padding-lateral-movil-del-lector-HDB-326.patch",
       "sha256": "4b08813dc968de4f201a9ec3bdc5c8f8c68369e28cbcebe0ebad9d9919d0ec1b"
+    },
+    {
+      "bytes": 10030,
+      "file": "0127-fix-web-cerca-de-revision-candidatas-con-estado-conteo-de-relaciones-y-foco-HDB-326.patch",
+      "sha256": "315e801adcbbab571f13ddb97521f255cec687f9fd0920baffecfedafb344de3"
     }
   ],
-  "patches_count": 126,
+  "patches_count": 127,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
