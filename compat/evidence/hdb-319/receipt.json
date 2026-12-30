@@ -5,7 +5,7 @@
     "regions": "sheet crop x=[W-980,W) desktop, x=[0,W) mobile, y=[0,H) with the Conversacion tab active (conversacion/responder); feedback workspace x=[234,W) desktop, x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
     "bands": "cabecera/titulo/pestanas/preguntas/nueva/comentarios/pie (sheet) and barra/titulo/tarjeta (feedback), cut at DOM landmarks measured on the locally rendered prototype",
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
-    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is SHEET_LANDMARK_KEYS / FEEDBACK_LANDMARK_KEYS only: the meta_pill rect is measured in the element slices, not in edge_deltas, so the 0.0 edge claim does not cover the wider candidate pill",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
     "journeys": "real mouse/keyboard travel in Playwright; every write re-read on disk (task file sha256 + raw text, decision file, whole-backlog tree diff for the promotion), by CLI (task view --json / decision view --json field by field) and MCP (task_view over stdio); cancel negative proves the question stays open and unwritten; concurrent CLI answer while the panel is open meets the 409 conflict with the typed text preserved; direct API negatives prove the second answer is rejected and the repeated promotion returns the same decision with no duplicate file"
   },
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "5f43d8c765a6bf6c95da474f91dba0918c92336b0de8fe1ef491c502a7489de7",
-    "size_bytes": 37613656,
-    "version_line": "hodei-boards 0.1.0 (revision 2ad1a6053c2c-dirty, profile release)",
+    "sha256": "a390ae357fe54c8e1a6e337e39ecbb319c969cc1bd5146c661a26bcb073333ef",
+    "size_bytes": 37617752,
+    "version_line": "hodei-boards 0.1.0 (revision 851469ac5340-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "b68ec11f99815fdeda8bd065f5f8f90b42531a71eb12e49725266a2bd13b4148",
-      "chunk-sv6qq5ky.js": "9ca43ffafcc86d7cd9f5617c605a23cb2d8a35011c4b493b03448c9550b237fe",
+      "NOTICE.md": "3517bf9f6a665f5877ef2a2df0bd3542c98d4c257446b79571cbcf3e4fafeb03",
+      "chunk-sv6qq5ky.js": "e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9",
       "chunk-t03whq8k.css": "197ccd8ed33fd6e21f4b1935c381ab65901f37fea316df36a0eda8e55159d2a9",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "d17f3d8d7f3c94b1169d484454509a9242ea7f1ce876e71241628abd30ede839",
+      "manifest.json": "d636f8fd3d003efda7324ad04344616d34e16c9cfa14ece502360e3f34802863",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -1022,10 +1022,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/conversacion-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/conversacion-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/conversacion-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.152,
-        "pixels_over": 1343,
+        "pct_over_threshold": 0.165,
+        "pixels_over": 1456,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -1043,8 +1043,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.906,
-            "pixels_over": 1340
+            "pct_over_threshold": 0.982,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 219,
@@ -1151,7 +1151,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -1162,7 +1162,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -1389,8 +1389,8 @@
               "pixels_over": 3
             }
           },
-          "sum_pixels_over": 1343,
-          "region_pixels_over": 1343,
+          "sum_pixels_over": 1456,
+          "region_pixels_over": 1456,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -1401,7 +1401,7 @@
             1271,
             683
           ],
-          "pixels": 1343
+          "pixels": 1456
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -1662,7 +1662,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -1760,10 +1760,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/responder-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/responder-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/responder-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.178,
-        "pixels_over": 1567,
+        "pct_over_threshold": 0.173,
+        "pixels_over": 1530,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -1781,8 +1781,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.954,
-            "pixels_over": 1411
+            "pct_over_threshold": 0.929,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 219,
@@ -1889,7 +1889,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -1900,7 +1900,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -2211,8 +2211,8 @@
               "pixels_over": 3
             }
           },
-          "sum_pixels_over": 1567,
-          "region_pixels_over": 1567,
+          "sum_pixels_over": 1530,
+          "region_pixels_over": 1530,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -2223,7 +2223,7 @@
             1271,
             851
           ],
-          "pixels": 1567
+          "pixels": 1530
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -2484,7 +2484,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -2602,7 +2602,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/feedback-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/feedback-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/feedback-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.014,
         "pixels_over": 148,
@@ -2970,10 +2970,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/conversacion-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/conversacion-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/conversacion-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.19,
-        "pixels_over": 1342,
+        "pct_over_threshold": 0.206,
+        "pixels_over": 1455,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -2991,8 +2991,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.906,
-            "pixels_over": 1340
+            "pct_over_threshold": 0.982,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 219,
@@ -3099,7 +3099,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -3110,7 +3110,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -3337,8 +3337,8 @@
               "pixels_over": 2
             }
           },
-          "sum_pixels_over": 1342,
-          "region_pixels_over": 1342,
+          "sum_pixels_over": 1455,
+          "region_pixels_over": 1455,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -3346,10 +3346,10 @@
           "bbox_region": [
             377,
             181,
-            671,
+            673,
             663
           ],
-          "pixels": 1342
+          "pixels": 1455
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3610,7 +3610,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -3708,10 +3708,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/responder-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/responder-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/responder-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.222,
-        "pixels_over": 1566,
+        "pct_over_threshold": 0.217,
+        "pixels_over": 1529,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -3729,8 +3729,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.954,
-            "pixels_over": 1411
+            "pct_over_threshold": 0.929,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 219,
@@ -3837,7 +3837,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -3848,7 +3848,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -4159,8 +4159,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 1566,
-          "region_pixels_over": 1566,
+          "sum_pixels_over": 1529,
+          "region_pixels_over": 1529,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -4171,7 +4171,7 @@
             679,
             687
           ],
-          "pixels": 1566
+          "pixels": 1529
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -4432,7 +4432,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -4553,7 +4553,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/feedback-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/feedback-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/feedback-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.02,
         "pixels_over": 148,
@@ -4921,10 +4921,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/conversacion-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/conversacion-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/conversacion-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.408,
-        "pixels_over": 1342,
+        "pct_over_threshold": 0.442,
+        "pixels_over": 1455,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -4942,8 +4942,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 1.952,
-            "pixels_over": 1340
+            "pct_over_threshold": 2.117,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 238,
@@ -5050,7 +5050,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -5061,7 +5061,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -5288,8 +5288,8 @@
               "pixels_over": 2
             }
           },
-          "sum_pixels_over": 1342,
-          "region_pixels_over": 1342,
+          "sum_pixels_over": 1455,
+          "region_pixels_over": 1455,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -5297,10 +5297,10 @@
           "bbox_region": [
             71,
             162,
-            365,
+            367,
             723
           ],
-          "pixels": 1342
+          "pixels": 1455
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -5561,7 +5561,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -5659,10 +5659,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/responder-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/responder-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/responder-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.475,
-        "pixels_over": 1564,
+        "pct_over_threshold": 0.464,
+        "pixels_over": 1527,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -5680,8 +5680,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 2.056,
-            "pixels_over": 1411
+            "pct_over_threshold": 2.002,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 238,
@@ -5788,7 +5788,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -5799,7 +5799,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -6105,8 +6105,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 1564,
-          "region_pixels_over": 1564,
+          "sum_pixels_over": 1527,
+          "region_pixels_over": 1527,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -6114,10 +6114,10 @@
           "bbox_region": [
             34,
             162,
-            362,
+            359,
             580
           ],
-          "pixels": 1564
+          "pixels": 1527
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -6361,7 +6361,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -6485,7 +6485,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/feedback-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run1/feedback-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run1/feedback-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.045,
         "pixels_over": 148,
@@ -6855,10 +6855,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/conversacion-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/conversacion-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/conversacion-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.152,
-        "pixels_over": 1343,
+        "pct_over_threshold": 0.165,
+        "pixels_over": 1456,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -6876,8 +6876,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.906,
-            "pixels_over": 1340
+            "pct_over_threshold": 0.982,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 219,
@@ -6984,7 +6984,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -6995,7 +6995,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -7222,8 +7222,8 @@
               "pixels_over": 3
             }
           },
-          "sum_pixels_over": 1343,
-          "region_pixels_over": 1343,
+          "sum_pixels_over": 1456,
+          "region_pixels_over": 1456,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -7234,7 +7234,7 @@
             1271,
             683
           ],
-          "pixels": 1343
+          "pixels": 1456
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -7495,7 +7495,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -7593,10 +7593,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/estados/responder-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/responder-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/responder-1440.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.178,
-        "pixels_over": 1567,
+        "pct_over_threshold": 0.173,
+        "pixels_over": 1530,
         "region_pixels": 882000,
         "region_box": [
           460,
@@ -7614,8 +7614,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.954,
-            "pixels_over": 1411
+            "pct_over_threshold": 0.929,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 219,
@@ -7722,7 +7722,7 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -7733,7 +7733,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -8044,8 +8044,8 @@
               "pixels_over": 3
             }
           },
-          "sum_pixels_over": 1567,
-          "region_pixels_over": 1567,
+          "sum_pixels_over": 1530,
+          "region_pixels_over": 1530,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -8056,7 +8056,7 @@
             1271,
             851
           ],
-          "pixels": 1567
+          "pixels": 1530
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -8317,7 +8317,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -8435,7 +8435,7 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/feedback-1440.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/feedback-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/feedback-1440.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.014,
         "pixels_over": 148,
@@ -8803,10 +8803,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/conversacion-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/conversacion-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/conversacion-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.19,
-        "pixels_over": 1342,
+        "pct_over_threshold": 0.206,
+        "pixels_over": 1455,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -8824,8 +8824,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.906,
-            "pixels_over": 1340
+            "pct_over_threshold": 0.982,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 219,
@@ -8932,7 +8932,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -8943,7 +8943,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -9170,8 +9170,8 @@
               "pixels_over": 2
             }
           },
-          "sum_pixels_over": 1342,
-          "region_pixels_over": 1342,
+          "sum_pixels_over": 1455,
+          "region_pixels_over": 1455,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -9179,10 +9179,10 @@
           "bbox_region": [
             377,
             181,
-            671,
+            673,
             663
           ],
-          "pixels": 1342
+          "pixels": 1455
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -9443,7 +9443,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -9541,10 +9541,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/estados/responder-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/responder-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/responder-1280.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.222,
-        "pixels_over": 1566,
+        "pct_over_threshold": 0.217,
+        "pixels_over": 1529,
         "region_pixels": 705600,
         "region_box": [
           300,
@@ -9562,8 +9562,8 @@
           "titulo": {
             "y0": 68,
             "y1": 219,
-            "pct_over_threshold": 0.954,
-            "pixels_over": 1411
+            "pct_over_threshold": 0.929,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 219,
@@ -9670,7 +9670,7 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -9681,7 +9681,7 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -9992,8 +9992,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 1566,
-          "region_pixels_over": 1566,
+          "sum_pixels_over": 1529,
+          "region_pixels_over": 1529,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -10004,7 +10004,7 @@
             679,
             687
           ],
-          "pixels": 1566
+          "pixels": 1529
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -10265,7 +10265,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -10386,7 +10386,7 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/feedback-1280.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/feedback-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/feedback-1280.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.02,
         "pixels_over": 148,
@@ -10754,10 +10754,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/conversacion-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/conversacion-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/conversacion-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.408,
-        "pixels_over": 1342,
+        "pct_over_threshold": 0.442,
+        "pixels_over": 1455,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -10775,8 +10775,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 1.952,
-            "pixels_over": 1340
+            "pct_over_threshold": 2.117,
+            "pixels_over": 1453
           },
           "pestanas": {
             "y0": 238,
@@ -10883,7 +10883,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1340
+                  "pixels_over": 1453
                 }
               ],
               "candidate_rects": [
@@ -10894,7 +10894,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1340
+              "pixels_over": 1453
             },
             "pestanas": {
               "rects": [
@@ -11121,8 +11121,8 @@
               "pixels_over": 2
             }
           },
-          "sum_pixels_over": 1342,
-          "region_pixels_over": 1342,
+          "sum_pixels_over": 1455,
+          "region_pixels_over": 1455,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -11130,10 +11130,10 @@
           "bbox_region": [
             71,
             162,
-            365,
+            367,
             723
           ],
-          "pixels": 1342
+          "pixels": 1455
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -11394,7 +11394,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 120,
+            "w": 122,
             "h": 23.015625
           },
           "tabs": {
@@ -11492,10 +11492,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/estados/responder-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/responder-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/responder-390.png",
         "verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.475,
-        "pixels_over": 1564,
+        "pct_over_threshold": 0.464,
+        "pixels_over": 1527,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -11513,8 +11513,8 @@
           "titulo": {
             "y0": 62,
             "y1": 238,
-            "pct_over_threshold": 2.056,
-            "pixels_over": 1411
+            "pct_over_threshold": 2.002,
+            "pixels_over": 1374
           },
           "pestanas": {
             "y0": 238,
@@ -11621,7 +11621,7 @@
                     376,
                     224
                   ],
-                  "pixels_over": 1411
+                  "pixels_over": 1374
                 }
               ],
               "candidate_rects": [
@@ -11632,7 +11632,7 @@
                   "h": 67.859375
                 }
               ],
-              "pixels_over": 1411
+              "pixels_over": 1374
             },
             "pestanas": {
               "rects": [
@@ -11938,8 +11938,8 @@
               "pixels_over": 0
             }
           },
-          "sum_pixels_over": 1564,
-          "region_pixels_over": 1564,
+          "sum_pixels_over": 1527,
+          "region_pixels_over": 1527,
           "remainder_pixels_over": 0,
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
         },
@@ -11947,10 +11947,10 @@
           "bbox_region": [
             34,
             162,
-            362,
+            359,
             580
           ],
-          "pixels": 1564
+          "pixels": 1527
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -12194,7 +12194,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 117,
+            "w": 114,
             "h": 23.015625
           },
           "tabs": {
@@ -12318,7 +12318,7 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/feedback-390.png",
-        "candidate": "/tmp/hdb319-_kimz1ih/runs/run2/feedback-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb319-zam8c36n/runs/run2/feedback-390.png",
         "verdict": "REQUIERE_REVISION",
         "pct_over_threshold": 0.045,
         "pixels_over": 148,
@@ -12822,7 +12822,7 @@
                   1420,
                   205
                 ],
-                "pixels_over": 1340
+                "pixels_over": 1453
               }
             ],
             "candidate_rects": [
@@ -12833,7 +12833,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1340
+            "pixels_over": 1453
           },
           "pestanas": {
             "rects": [
@@ -13060,8 +13060,8 @@
             "pixels_over": 3
           }
         },
-        "sum_pixels_over": 1343,
-        "region_pixels_over": 1343,
+        "sum_pixels_over": 1456,
+        "region_pixels_over": 1456,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -13139,7 +13139,7 @@
                   1420,
                   205
                 ],
-                "pixels_over": 1411
+                "pixels_over": 1374
               }
             ],
             "candidate_rects": [
@@ -13150,7 +13150,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1411
+            "pixels_over": 1374
           },
           "pestanas": {
             "rects": [
@@ -13461,8 +13461,8 @@
             "pixels_over": 3
           }
         },
-        "sum_pixels_over": 1567,
-        "region_pixels_over": 1567,
+        "sum_pixels_over": 1530,
+        "region_pixels_over": 1530,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -13717,7 +13717,7 @@
                   1260,
                   205
                 ],
-                "pixels_over": 1340
+                "pixels_over": 1453
               }
             ],
             "candidate_rects": [
@@ -13728,7 +13728,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1340
+            "pixels_over": 1453
           },
           "pestanas": {
             "rects": [
@@ -13955,8 +13955,8 @@
             "pixels_over": 2
           }
         },
-        "sum_pixels_over": 1342,
-        "region_pixels_over": 1342,
+        "sum_pixels_over": 1455,
+        "region_pixels_over": 1455,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -14034,7 +14034,7 @@
                   1260,
                   205
                 ],
-                "pixels_over": 1411
+                "pixels_over": 1374
               }
             ],
             "candidate_rects": [
@@ -14045,7 +14045,7 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 1411
+            "pixels_over": 1374
           },
           "pestanas": {
             "rects": [
@@ -14356,8 +14356,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 1566,
-        "region_pixels_over": 1566,
+        "sum_pixels_over": 1529,
+        "region_pixels_over": 1529,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -14612,7 +14612,7 @@
                   376,
                   224
                 ],
-                "pixels_over": 1340
+                "pixels_over": 1453
               }
             ],
             "candidate_rects": [
@@ -14623,7 +14623,7 @@
                 "h": 67.859375
               }
             ],
-            "pixels_over": 1340
+            "pixels_over": 1453
           },
           "pestanas": {
             "rects": [
@@ -14850,8 +14850,8 @@
             "pixels_over": 2
           }
         },
-        "sum_pixels_over": 1342,
-        "region_pixels_over": 1342,
+        "sum_pixels_over": 1455,
+        "region_pixels_over": 1455,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -14929,7 +14929,7 @@
                   376,
                   224
                 ],
-                "pixels_over": 1411
+                "pixels_over": 1374
               }
             ],
             "candidate_rects": [
@@ -14940,7 +14940,7 @@
                 "h": 67.859375
               }
             ],
-            "pixels_over": 1411
+            "pixels_over": 1374
           },
           "pestanas": {
             "rects": [
@@ -15246,8 +15246,8 @@
             "pixels_over": 0
           }
         },
-        "sum_pixels_over": 1564,
-        "region_pixels_over": 1564,
+        "sum_pixels_over": 1527,
+        "region_pixels_over": 1527,
         "remainder_pixels_over": 0,
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."
       },
@@ -15438,12 +15438,12 @@
         "question": {
           "index": 1,
           "body": "¿Qué destino tiene la propuesta si la revisión lo rechaza?",
-          "createdAt": "2026-12-30T07:40:45Z",
+          "createdAt": "2026-12-30T08:34:58Z",
           "author": "Ilargia",
           "answer": null
         },
-        "disk_before_sha256": "e9ecb8eb9b418e99b1a7feb062b2131860b094973d2ca6a70c63d5aee8a05a93",
-        "disk_after_sha256": "cde71859b1c795f2d9ff8a2fc9f54fa0928f12cfd6cfed847eb953cd826d5005",
+        "disk_before_sha256": "ac949d94de7c9f749f4ab40163c503d4e151651c68a54fc6c8b464f4b599f6e7",
+        "disk_after_sha256": "6e930eaf3c9ff4aedeb7041aea40dbe2526bd5f4be61970b588555e5b2c068ee",
         "other_task_sha_unchanged": true,
         "tab_label_with_counter": "Conversación •",
         "rail_preguntas_after_ask": "Preguntas2"
@@ -15475,8 +15475,8 @@
           "backlog/decisions/decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md"
         ],
         "disk_removed": [],
-        "task_file_sha256_before": "daf5ae759191ba2b6a3174d24db7668b4be02286db1178497e0f5c4967e4a7f8",
-        "task_file_sha256_after": "f7551ace4d68e3e123d156ccc9c76bb0e47a81d700c6adc45dd1109f68d49ab4",
+        "task_file_sha256_before": "8f38cf3a089afa4a02d9929ac3a17e280be55e0e2f0c9db29f2395d601c7efb8",
+        "task_file_sha256_after": "8d97dca8f20e19189cc723285baec8eeadeeb3f81788bf23098e26d2d4067e2f",
         "mcp_contains": {
           "La tarjeta que abrió la ficha recupera el foco al cerrarla.": true,
           "decision-2": true
@@ -15501,6 +15501,32 @@
         "rail_after_last_resolved": "Preguntas",
         "comment_author": "Ilargia",
         "queue_empty_text_present": true
+      }
+    },
+    "negativo_promocion_fallida_reintento": {
+      "result": "PASS",
+      "detail": {
+        "task_id": "HOD-101",
+        "question_index": 3,
+        "first_attempt": {
+          "answer_saved": true,
+          "decision_created": false,
+          "decisions_unchanged": true,
+          "panel_stayed_open": true,
+          "promote_checked_after_failure": true,
+          "answer_textarea_retained": false,
+          "no_rewrite_needed": true
+        },
+        "decision_id": "decision-3",
+        "decision_files_before": [
+          "decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
+          "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md"
+        ],
+        "decision_files_after": [
+          "decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
+          "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md",
+          "decision-3 - ¿Qué-decisión-se-crea-si-la-promoción-falla-al-primer-intento.md"
+        ]
       }
     },
     "pestana_expediente_reservada": {
@@ -15545,7 +15571,7 @@
           {
             "index": 1,
             "body": "¿Qué elemento recupera el foco al cerrar la ficha?",
-            "createdDate": "2026-12-30T07:39:34Z"
+            "createdDate": "2026-12-30T08:33:48Z"
           }
         ],
         "comments": []
@@ -15557,7 +15583,7 @@
           {
             "index": 1,
             "body": "¿Qué elemento recupera el foco al cerrar la ficha?",
-            "createdAt": "2026-12-30T07:39:34Z",
+            "createdAt": "2026-12-30T08:33:48Z",
             "author": null,
             "answer": null
           }
@@ -15573,7 +15599,7 @@
     },
     "repeat_promote_attempt": {
       "http_status": 200,
-      "body": "{\"id\":\"decision-2\",\"title\":\"¿Qué elemento recupera el foco al cerrar la ficha?\",\"date\":\"2026-12-30T07:40:57Z\",\"status\":\"proposed\",\"context\":\"\",\"decision\":\"La tarjeta que abrió la ficha recupera el foco al cerrarla.\",\"consequences\":\"\",\"rawContent\":\"## Context\\n\\n<!-- SECTION:CONTEXT:BEGIN -->\\n<!-- SECTION:CONTEXT:END -->\\n\\n## Decision\\n\\n<!-- SECTION:DECISION:BEGIN -->\\nLa tarjeta que abrió la ficha recupera el foco al cerrarla.\\n<!-- SECTION:DECISION:END -->\\n\\n## Consequences\\n\\n<!-- SECTION:CONSEQUENCES:BEGIN -->\\n<!-- SECTION:CONSEQUENCES:END -->\",\"path\":\"decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md\",\"sourceQuestion\":{\"taskId\":\"HOD-103\",\"index\":1},\"promotionId\":\"c48e6591-59b6-46c2-be01-c3d04d0762be\"}"
+      "body": "{\"id\":\"decision-2\",\"title\":\"¿Qué elemento recupera el foco al cerrar la ficha?\",\"date\":\"2026-12-30T08:35:09Z\",\"status\":\"proposed\",\"context\":\"\",\"decision\":\"La tarjeta que abrió la ficha recupera el foco al cerrarla.\",\"consequences\":\"\",\"rawContent\":\"## Context\\n\\n<!-- SECTION:CONTEXT:BEGIN -->\\n<!-- SECTION:CONTEXT:END -->\\n\\n## Decision\\n\\n<!-- SECTION:DECISION:BEGIN -->\\nLa tarjeta que abrió la ficha recupera el foco al cerrarla.\\n<!-- SECTION:DECISION:END -->\\n\\n## Consequences\\n\\n<!-- SECTION:CONSEQUENCES:BEGIN -->\\n<!-- SECTION:CONSEQUENCES:END -->\",\"path\":\"decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md\",\"sourceQuestion\":{\"taskId\":\"HOD-103\",\"index\":1},\"promotionId\":\"4a005fd6-8be4-45b3-9500-464c053aa75b\"}"
     },
     "repeat_promote_decision_id": "decision-2",
     "stale_revision_update": {
@@ -15585,11 +15611,11 @@
         {
           "index": 1,
           "body": "¿Qué elemento recupera el foco al cerrar la ficha?",
-          "createdAt": "2026-12-30T07:39:34Z",
+          "createdAt": "2026-12-30T08:33:48Z",
           "author": null,
           "answer": {
             "body": "La tarjeta que abrió la ficha recupera el foco al cerrarla.",
-            "createdAt": "2026-12-30T07:40:57Z",
+            "createdAt": "2026-12-30T08:35:09Z",
             "author": "Ilargia"
           },
           "decisionId": "decision-2"
@@ -15597,11 +15623,13 @@
       ],
       "decision_files_before": [
         "decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
-        "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md"
+        "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md",
+        "decision-3 - ¿Qué-decisión-se-crea-si-la-promoción-falla-al-primer-intento.md"
       ],
       "decision_files_after": [
         "decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
-        "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md"
+        "decision-2 - ¿Qué-elemento-recupera-el-foco-al-cerrar-la-ficha.md",
+        "decision-3 - ¿Qué-decisión-se-crea-si-la-promoción-falla-al-primer-intento.md"
       ]
     },
     "decision_id_before_negatives": "decision-2"
@@ -15618,8 +15646,8 @@
   },
   "exceptions": [
     "Regiones entregadas = la hoja con Conversacion activa (conversacion/responder, R9-10) y el workspace de Preguntas (feedback, R9-10 cola). El rail es R9-02 y queda fuera; la barra superior entra en la region feedback y su coste se mide en el slice barra (excepcion 3). La pestana Expediente (R9-11) sigue siendo slot nombrado y «Proponer cambio» queda reservado a R9-20 como en HDB-314.",
-    "Pildora de revision (misma excepcion que HDB-314/317): el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero frente al «Revision 1» del prototipo. Coste medido en el slice meta de conversacion/responder.",
-    "Pildora de ambito de la barra superior: «Modo local» (candidato, HDB-310) frente a «Demo local» (prototipo) dentro de la region feedback. Coste medido en el slice barra; el resto de la barra coincide.",
+    "Pildora de revision (misma excepcion que HDB-314/317): el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero frente al «Revision 1» del prototipo. Coste medido en el slice meta de conversacion/responder: dentro del rect de la pildora del prototipo solo difieren unas decenas de px de glifo; el resto del slice (mas de 1300 px) es la franja de ensanchamiento de la pildora mas ancha del candidato y el texto «Esc conserva…» desplazado, con la misma causa raiz heredada. El rect meta_pill no forma parte de edge_deltas (la afirmacion de bordes 0,0 cubre solo los rects de SHEET_LANDMARK_KEYS).",
+    "Pildora de ambito de la barra superior: «Modo local» (candidato, HDB-310) frente a «Demo local» (prototipo) dentro de la region feedback, mas los iconos fantasma de la derecha (x=1200-1299 a 1440; x=200-299 a 390) donde el candidato pinta botones con borde. Coste medido en el slice barra: 148 px = 118 de la pildora + 30 de los iconos, en los tres tamanos; el resto de la barra coincide.",
     "«Decision vinculada» muestra el ID de la decision (decision-N) en vez de su titulo: el payload de la tarea no trae el titulo y el estado ya-asistido-promovido no tiene fila en Visual.csv; el enlace verificable por CLI es el ID. Sin coste en las regiones entregadas.",
     "Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos).",
     "Pintura del anillo de foco: NOT_RUN como afirmacion pixel; la regla :focus-visible heredada no se aserta en raster."
@@ -15633,7 +15661,7 @@
     "propuestas: reservado a R9-20 (sin endpoint de lista; el boton declara el alcance)"
   ],
   "risks": [
-    "El guardado de Conversacion es secuencial por pieza (respuesta, promocion, pregunta, comentario) con revision comprobada en cada escritura: si un paso falla tras guardar otros, los guardados quedan y los borradores restantes se conservan en el panel; reintentar no duplica (la respuesta guardada no se reenvia y la promocion repetida devuelve la misma decision, medido en negativos API).",
+    "El guardado de Conversacion es secuencial por pieza (respuesta, promocion, pregunta, comentario) con revision comprobada en cada escritura: si un paso falla tras guardar otros, los guardados quedan y los borradores restantes se conservan en el panel. La no-duplicacion al reintentar esta probada solo para la respuesta (el servidor la rechaza con 400 si ya existe; el parche 0071 conserva el borrador y el cuerpo guardado hasta que la promocion aterriza, medido en el recorrido negativo_promocion_fallida_reintento) y para la promocion (idempotente, devuelve la misma decision). La pregunta y el comentario NO tienen clave de idempotencia: si el servidor confirma pero la respuesta se pierde, el reintento duplica (riesgo declarado).",
     "El autor de preguntas, respuestas y comentarios es el actor local almacenado (hodei-local-actor, «local» por defecto): la etiqueta «Anadir comentario como <actor>» lo declara antes de guardar.",
     "El borrador por Escape vive en la pestana (mapa en memoria, como el buffer de la ficha de HDB-314): recargar la pagina lo pierde.",
     "El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento (grupos + resto reconciliado) y las excepciones acotan su causa medida. La revision independiente debe aceptar o rechazar cada excepcion."
@@ -15646,8 +15674,8 @@
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": "M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb319_receipt.py\n?? crates/hodei-boards/assets/web/patches/0066-feat-web-pestana-Conversacion-de-la-ficha-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0067-feat-web-cola-Preguntas-de-Studio-con-Responder-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0068-fix-web-casilla-de-promocion-en-flujo-y-salto-de-Responder-en-movil-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0069-fix-web-margen-completo-de-la-casilla-de-promocion-en-la-etiqueta-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0070-fix-web-oculta-el-contador-del-rail-Studio-a-cero-HDB-319.patch",
-      "repo_status_after_excluding_evidence": "M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/chunk-t03whq8k.css\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? compat/runner/hdb319_receipt.py\n?? crates/hodei-boards/assets/web/patches/0066-feat-web-pestana-Conversacion-de-la-ficha-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0067-feat-web-cola-Preguntas-de-Studio-con-Responder-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0068-fix-web-casilla-de-promocion-en-flujo-y-salto-de-Responder-en-movil-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0069-fix-web-margen-completo-de-la-casilla-de-promocion-en-la-etiqueta-HDB-319.patch\n?? crates/hodei-boards/assets/web/patches/0070-fix-web-oculta-el-contador-del-rail-Studio-a-cero-HDB-319.patch",
+      "repo_status_before_excluding_evidence": " M compat/runner/hdb319_receipt.py\n M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? crates/hodei-boards/assets/web/patches/0071-fix-web-el-reintento-tras-una-promocion-fallida-no-reenvia-la-respuesta-HDB-319.patch",
+      "repo_status_after_excluding_evidence": " M compat/runner/hdb319_receipt.py\n M crates/hodei-boards/assets/web/NOTICE.md\n M crates/hodei-boards/assets/web/chunk-sv6qq5ky.js\n M crates/hodei-boards/assets/web/manifest.json\n M crates/hodei-boards/tests/capability_traversal.rs\n?? crates/hodei-boards/assets/web/patches/0071-fix-web-el-reintento-tras-una-promocion-fallida-no-reenvia-la-respuesta-HDB-319.patch",
       "ok": true
     }
   },
@@ -15655,5 +15683,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "8a2b7e4b06c3212e7404fe906c8fe8941c08f2d53daa87389608362dd71a675b"
+  "receipt_sha256": "b03788102265cf8dd40e3287e0dc6ece1022e72cc502ab67ea2e8b40b399a69b"
 }

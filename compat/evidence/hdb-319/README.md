@@ -5,13 +5,13 @@ Veredictos separados, como en HDB-314/317/318:
 | Veredicto | Valor | Qué exige |
 | --- | --- | --- |
 | Integridad del arnés | **PASS** | 138/138 referencias verificadas por SHA-256 contra `Visual.csv` (0 alteradas, 0 ausentes); semilla CLI sin discrepancias en ambas corridas (16 tareas); determinismo run1/run2 en los 9 casos (Δpct = 0,000 en todos); recorridos ejecutados sin errores de página; aislamiento (memoria de la persona intacta, `git status` fuera de evidencia sin cambios, workdir temporal retirado). |
-| Producto (numérico R9-10) | **PASS** | Las 9 regiones entregadas dentro de tolerancia en dos corridas: bordes ≤ 4 px CSS (≤ 6 en móvil; máximo medido 0,0), colores planos ±5 RGB (máximo medido 0) y ≤ 1 % de píxeles con diferencia máxima RGB > 32 (máximo medido 0,475 %). |
+| Producto (numérico R9-10) | **PASS** | Las 9 regiones entregadas dentro de tolerancia en dos corridas: bordes ≤ 4 px CSS (≤ 6 en móvil; máximo medido 0,0 sobre los rects de `edge_deltas`), colores planos ±5 RGB (máximo medido 0) y ≤ 1 % de píxeles con diferencia máxima RGB > 32 (máximo medido 0,464 %). |
 
 El `receipt.json` (con su `receipt_sha256` recomputable) lleva además
 los landmarks del prototipo renderizado localmente, el manifiesto de
 referencias y el volcado API+CLI del estado de conversación sembrado.
 La salida del focal está en `capability-traversal.txt` (1 passed; el
-conteo de parches del manifiesto pasa a 70).
+conteo de parches del manifiesto pasa a 71).
 
 ## Regiones entregadas (AC4/AC5)
 
@@ -26,15 +26,22 @@ conteo de parches del manifiesto pasa a 70).
 
 | Estado | Tamaño | % >32 | Píxeles | Región (px) | Bordes máx | Planos máx |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| conversacion | 1440×900 | 0,152 % | 1 343 | 882 000 | 0,0 px | 0 |
-| responder | 1440×900 | 0,178 % | 1 567 | 882 000 | 0,0 px | 0 |
+| conversacion | 1440×900 | 0,165 % | 1 456 | 882 000 | 0,0 px | 0 |
+| responder | 1440×900 | 0,173 % | 1 530 | 882 000 | 0,0 px | 0 |
 | feedback | 1440×900 | 0,014 % | 148 | 1 085 400 | 0,0 px | 0 |
-| conversacion | 1280×720 | 0,190 % | 1 342 | 705 600 | 0,0 px | 0 |
-| responder | 1280×720 | 0,222 % | 1 566 | 705 600 | 0,0 px | 0 |
+| conversacion | 1280×720 | 0,206 % | 1 455 | 705 600 | 0,0 px | 0 |
+| responder | 1280×720 | 0,217 % | 1 529 | 705 600 | 0,0 px | 0 |
 | feedback | 1280×720 | 0,020 % | 148 | 753 120 | 0,0 px | 0 |
-| conversacion | 390×844 | 0,408 % | 1 342 | 329 160 | 0,0 px | 0 |
-| responder | 390×844 | 0,475 % | 1 564 | 329 160 | 0,0 px | 0 |
+| conversacion | 390×844 | 0,442 % | 1 455 | 329 160 | 0,0 px | 0 |
+| responder | 390×844 | 0,464 % | 1 527 | 329 160 | 0,0 px | 0 |
 | feedback | 390×844 | 0,045 % | 148 | 329 160 | 0,0 px | 0 |
+
+La columna «Bordes máx» cubre solo los rects presentes en
+`edge_deltas` (`SHEET_LANDMARK_KEYS` / `FEEDBACK_LANDMARK_KEYS`): el
+rect `meta_pill` no forma parte de ese conjunto, así que el 0,0 no
+afirma nada sobre la píldora de revisión del candidato (122 px en
+`conversacion` y 114 px en `responder` frente a 69 px del prototipo
+en esta corrida), cuyo coste se mide en el slice `meta`.
 
 En 1280×720 y 390×844 el candidato deja `comentario_label` y
 `comentario` (y en móvil también el pie) bajo el borde inferior de la
@@ -49,18 +56,32 @@ que lo contiene, en orden de grupos; grupos + resto reconcilian
 exacto con el total de la región en los 9 casos (resto medido = 0 en
 todos). Lo medido:
 
-- `conversacion`: el slice `meta` concentra 1 340 de ~1 342 px en los
+- `conversacion`: el slice `meta` concentra 1 453 de ~1 455 px en los
   tres tamaños — es la píldora «Revisión <sha256[:8]>» frente al
-  «Revisión 1» del prototipo (excepción 2). Residuales: `pie` 2–3 px.
-- `responder`: `meta` 1 411 px (la misma píldora sobre otra huella;
-  +71 px frente a conversacion por los glifos distintos de la huella
-  en la misma fila, medido como residual del grupo) y `promocion`
-  153 px constantes en los tres tamaños (render de la casilla nativa
-  de 18×18 con posición ya coincidente a 0,0 px de borde). Ambos
-  dentro de tolerancia sin excepción propia.
-- `feedback`: el slice `barra` concentra los 148 px de cada tamaño —
-  la píldora «Modo local» frente a «Demo local» de la barra superior
-  (excepción 3), con el resto de la barra idéntico.
+  «Revisión 1» del prototipo (excepción 2). Dentro del rect de la
+  píldora del prototipo solo difieren 60 px de glifo; los 1 393 px
+  restantes son la franja de ensanchamiento de la píldora del
+  candidato (122 px frente a 69 px; 328 px) y el texto «Esc
+  conserva…» desplazado por esa píldora más ancha más allá de su
+  borde (1 065 px), con la misma píldora heredada como causa raíz.
+  Residuales: `pie` 2–3 px.
+- `responder`: `meta` 1 374 px (la misma píldora sobre otra huella)
+  y `promocion` 153 px constantes en los tres tamaños (render de la
+  casilla nativa de 18×18 con posición ya coincidente a 0,0 px de
+  borde). El slice `meta` queda 79 px por debajo del de
+  `conversacion`: +5 px son los glifos de la huella dentro de la
+  píldora del prototipo (65 frente a 60) y −84 px son el distinto
+  solape del texto «Esc conserva…» (y de la franja de
+  ensanchamiento) con la píldora del candidato, 8 px más estrecha
+  en esta corrida (114 frente a 122 px; su anchura depende de los
+  glifos de la huella de la semilla), no los glifos de la huella.
+  Ambos dentro de tolerancia sin excepción propia.
+- `feedback`: el slice `barra` concentra los 148 px de cada tamaño:
+  118 px de la píldora «Modo local» frente a «Demo local» (banda
+  izquierda de la barra) y 30 px de los iconos fantasma de la
+  derecha (x≈1200–1299 a 1440; x≈200–299 a 390) donde el candidato
+  pinta botones con borde (excepción 3), con el resto de la barra
+  idéntico.
 
 ### Mismo rasterizador (kit vs prototipo local)
 
@@ -85,6 +106,7 @@ de cada uno va en `journeys` del recibo.
 | `responder_y_promover_desde_cola` | PASS | Cola Preguntas con ambas tarjetas → Responder abre la ficha en Conversación → respuesta + casilla «Crear decisión…» + Guardar → CLI: respuesta de Ilargia y `decisionId: decision-2`; `decision view` devuelve la decisión con título = la pregunta y cuerpo = la respuesta; en disco solo cambian el fichero de HOD-103 (gana `Decision: decision-2`) y el nuevo fichero de la decisión (árbol completo comparado, sin borrados); MCP contiene respuesta y enlace. Al reabrir se lee «Decisión vinculada · decision-2» y el punto de HOD-103 desaparece. |
 | `negativo_concurrencia_409` | PASS | Con el panel de respuesta abierto y texto tecleado, la CLI responde la misma pregunta → Guardar responde 409 `TASK_CHANGED`: la hoja muestra «La versión guardada cambió. Se conserva tu edición.», el texto tecleado sigue en el textarea y la respuesta de la CLI no se sobrescribe ni tras Descartar. |
 | `ultima_pregunta_contador_cero` | PASS | Nueva pregunta en HOD-101 (contador «1») → respuesta y comentario en el mismo Guardar → CLI: Q2 respondida sin decisión y comentario de Ilargia; al reabrir no hay punto en la pestaña ni casilla en el rail («Preguntas» a secas); la cola muestra «No hay elementos pendientes» y el tablero conserva el contexto (HOD-101 reabrible). |
+| `negativo_promocion_fallida_reintento` | PASS | Nueva pregunta en HOD-101 → respuesta + casilla de promoción → la petición `promote-answer` se aborta de forma real en la capa de red del navegador (sin decisión creada) → al instante: CLI muestra la respuesta ya guardada sin `decisionId`, el directorio de decisiones intacto, el panel sigue abierto con la casilla marcada y sin exigir reescribir (la respuesta guardada se ve en el panel) → segundo Guardar en el mismo panel, sin teclear nada → CLI: `decisionId: decision-3` exactamente una vez (un solo fichero nuevo, título = la pregunta, cuerpo = la respuesta); al reabrir se lee «Decisión vinculada · decision-3». Si el reintento reenviara la respuesta, el servidor respondería 400 y abortaría antes de promover: no ocurre. |
 | `pestana_expediente_reservada` | PASS | Expediente sigue siendo el slot nombrado R9-11; el antiguo slot de Conversación ya no existe. |
 | `fallback_clasico` | PASS | Sin preferencia Studio no aparece ni la raíz Studio ni la hoja nueva. |
 
@@ -100,11 +122,14 @@ Es decir: la concurrencia real la cortan el servidor y la revisión —
 la segunda respuesta se rechaza, la promoción repetida es idempotente
 y el guardado con revisión vieja encuentra 409 sin borrar el texto.
 No hizo falta ninguna corrección en servidor: el contrato ya protegía
-(AC3 sin simulación en cliente).
+(AC3 sin simulación en cliente). La no-duplicación al reintentar
+está probada solo para la respuesta (400 si ya existe; el parche
+`0071` no la reenvía) y para la promoción (idempotente); la pregunta
+y el comentario no tienen clave de idempotencia (véase Riesgos).
 
-## Superficie (parches `0066`–`0070`)
+## Superficie (parches `0066`–`0071`)
 
-La pila web crece a 70 parches (`all_match: true`, conteo del focal
+La pila web crece a 71 parches (`all_match: true`, conteo del focal
 actualizado y salida persistida). Sin paquetes nuevos.
 
 - `0066` — Pestaña Conversación: cola de preguntas pendientes con
@@ -127,6 +152,17 @@ actualizado y salida persistida). Sin paquetes nuevos.
 - `0070` — La casilla de contador del rail de Studio deja de
   pintarse a cero, como en el `nav()` del prototipo (solo Studio;
   el clásico no se toca).
+- `0071` — Corrección de la revisión independiente sobre el guardado
+  secuencial: si la respuesta se guardaba y la promoción fallaba, el
+  borrador ya se había limpiado y el reintento quedaba bloqueado
+  (guardian sin respuesta tecleada; al reescribirla, el reenvío
+  recibía 400 antes de promover). Ahora el borrador de respuesta se
+  conserva hasta que la promoción aterriza, el cuerpo ya guardado
+  se recuerda en la sesión del panel (`studioSavedAnswersRef`) para
+  no reenviar nunca una respuesta guardada, el cuerpo de la
+  promoción cae a `conversationSavedTask.questions[i].answer.body`
+  si hace falta, y la tarea se refresca tras cada fallo con piezas
+  ya guardadas. Sin cambio de render con los borradores vacíos.
 
 Contratos Rust: reutilizados tal cual, sin crear sistema paralelo.
 Preguntar/responder/comentar ya eran escrituras de tarea con
@@ -151,11 +187,19 @@ Nuevos `data-testid`: `studio-question-*`, `studio-answer-*`,
 2. Píldora de revisión (misma excepción que HDB-314/317): el producto
    no almacena un contador de revisiones; la hoja muestra «Revisión
    `<sha256[:8]>`» con la huella real del fichero frente al «Revisión
-   1» del prototipo. Coste medido en el slice `meta` (~1 340 px).
+   1» del prototipo. Coste medido en el slice `meta`: 1 453 px en
+   `conversacion` y 1 374 px en `responder` (solo 60/65 px de glifo
+   dentro del rect de la píldora del prototipo; el resto es la
+   franja de ensanchamiento y el texto «Esc conserva…» desplazado,
+   misma causa raíz). El rect `meta_pill` no está en `edge_deltas`:
+   el «0,0 px» de bordes no cubre esta píldora.
 3. Píldora de ámbito de la barra superior: «Modo local» (candidato,
    HDB-310) frente a «Demo local» (prototipo) dentro de la región
-   `feedback`. Coste medido: 148 px en el slice `barra` en los tres
-   tamaños; el resto de la barra coincide.
+   `feedback`, más los iconos fantasma de la derecha donde el
+   candidato pinta botones con borde. Coste medido: 148 px en el
+   slice `barra` en los tres tamaños = 118 px de la píldora + 30 px
+   de los iconos (x≈1200–1299 a 1440; x≈200–299 a 390); el resto de
+   la barra coincide.
 4. «Decisión vinculada» muestra el ID de la decisión (`decision-N`)
    en vez de su título: el payload de la tarea no trae el título y el
    estado ya-respondido-promovido no tiene fila en `Visual.csv`; el
@@ -169,9 +213,12 @@ Nuevos `data-testid`: `studio-question-*`, `studio-answer-*`,
 
 Además de las excepciones, quedan dos residuales medidos dentro de
 tolerancia y sin excepción propia: en `responder`, el slice `meta`
-supera en 71 px al de `conversacion` (otros glifos de la huella en la
-misma píldora) y el slice `promocion` aporta 153 px constantes (el
-render de la casilla nativa con borde ya coincidente a 0,0 px).
+queda 79 px por debajo del de `conversacion` (+5 px de glifos de la
+huella dentro de la píldora y −84 px por el distinto solape del
+texto «Esc conserva…» con la píldora del candidato, 8 px más
+estrecha en esta corrida) y el slice `promocion` aporta 153 px
+constantes (el render de la casilla nativa con borde ya coincidente
+a 0,0 px).
 
 ## NOT_RUN
 
@@ -192,10 +239,15 @@ render de la casilla nativa con borde ya coincidente a 0,0 px).
 - El guardado de Conversación es secuencial por pieza (respuesta,
   promoción, pregunta, comentario) con revisión comprobada en cada
   escritura: si un paso falla tras guardar otros, los guardados
-  quedan y los borradores restantes se conservan en el panel;
-  reintentar no duplica (la respuesta guardada no se reenvía y la
-  promoción repetida devuelve la misma decisión, medido en negativos
-  API).
+  quedan y los borradores restantes se conservan en el panel. La
+  no-duplicación al reintentar está probada solo para la respuesta
+  (el servidor la rechaza con 400 si ya existe; el parche `0071`
+  conserva el borrador y el cuerpo guardado hasta que la promoción
+  aterriza, medido en `negativo_promocion_fallida_reintento`) y para
+  la promoción (idempotente, devuelve la misma decisión). La
+  pregunta y el comentario NO tienen clave de idempotencia: si el
+  servidor confirma pero la respuesta se pierde, el reintento
+  duplica (riesgo declarado).
 - El autor de preguntas, respuestas y comentarios es el actor local
   almacenado (`hodei-local-actor`, «local» por defecto): la etiqueta
   «Añadir comentario como \<actor\>» lo declara antes de guardar.

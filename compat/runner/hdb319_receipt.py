@@ -693,6 +693,8 @@ CONFLICT_CLI = "Respuesta guardada por CLI durante el conflicto."
 QUESTION_101_Q2 = "¿Qué ocurre con la propuesta si se archiva la tarea?"
 ANSWER_101_Q2 = "Queda archivada con la tarea y conserva su identificador."
 COMMENT_101 = "Comentario desde Conversación tras el conflicto."
+PROMO_FAIL_QUESTION = "¿Qué decisión se crea si la promoción falla al primer intento?"
+PROMO_FAIL_ANSWER = "La del reintento en el mismo panel, sin reescribir la respuesta."
 
 
 def _cli_decision_view(binary: Path, project_dir: Path, decision_id: str) -> dict[str, Any]:
@@ -1054,6 +1056,99 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 		        "comment_author": comments[-1].get("author"),
 		        "queue_empty_text_present": "No hay elementos pendientes" in body_text}
 
+	# AC3 half 3 (HDB-319 review correction): the sequential save lands
+	# the answer and then the promotion fails (forced for real here by
+	# aborting the promote-answer request at the browser network layer,
+	# so no decision is created on the first Guardar). The retry in the
+	# same panel must promote without rewriting the answer and without
+	# resending it (a resend would meet the server 400 for an already
+	# answered question and abort before promoting), creating exactly
+	# one decision with the saved answer as its body.
+	def journey_promocion_fallida() -> dict[str, Any]:
+		goto_board()
+		task_id = allocated["HOD-101"]
+		decisions_dir = project_dir / "backlog" / "decisions"
+		before_decisions = sorted(p.name for p in decisions_dir.glob("*.md")) if decisions_dir.is_dir() else []
+		open_conversacion("HOD-101")
+		page.locator('[data-testid="studio-new-question"]').fill(PROMO_FAIL_QUESTION)
+		save_and_close()
+		mid_cli = cli_view(task_id)
+		qs_mid = questions_of(mid_cli)
+		assert len(qs_mid) == 3 and not qs_mid[2].get("answer") and not qs_mid[2].get("decisionId"), qs_mid
+		open_conversacion("HOD-101")
+		page.locator('[data-testid="studio-answer-3"]').fill(PROMO_FAIL_ANSWER)
+		page.locator('[data-testid="studio-promote-3"]').check()
+		fail_flags = {"abort": True}
+
+		def _promote_gate(route: Any, request: Any) -> None:
+			if fail_flags["abort"]:
+				route.abort(error_code="failed")
+			else:
+				route.continue_()
+
+		page.route("**/promote-answer", _promote_gate)
+		try:
+			page.locator('[data-testid="studio-task-save"]').click(timeout=10000)
+			page.wait_for_timeout(1200)
+			# The first Guardar must leave the panel open with the answer
+			# already saved on disk and no decision created.
+			saved_cli = None
+			for _ in range(20):
+				candidate_cli = cli_view(task_id)
+				q3 = (questions_of(candidate_cli) or [None, None, {}])[2] or {}
+				if (q3.get("answer") or {}).get("body") == PROMO_FAIL_ANSWER:
+					saved_cli = candidate_cli
+					break
+				page.wait_for_timeout(500)
+			assert saved_cli is not None, questions_of(cli_view(task_id))
+			q3_saved = questions_of(saved_cli)[2]
+			assert not q3_saved.get("decisionId"), q3_saved
+			assert page.locator('[data-testid="studio-task-panel"]').count() == 1
+			decisions_after_failure = sorted(p.name for p in decisions_dir.glob("*.md")) if decisions_dir.is_dir() else []
+			assert decisions_after_failure == before_decisions, (before_decisions, decisions_after_failure)
+			panel_text_after_failure = page.locator('[data-testid="studio-task-panel"]').inner_text()
+			answer_textarea_value = ""
+			if page.locator('[data-testid="studio-answer-3"]').count() == 1:
+				answer_textarea_value = page.locator('[data-testid="studio-answer-3"]').input_value()
+			promote_checked_after_failure = page.locator('[data-testid="studio-promote-3"]').is_checked() if page.locator('[data-testid="studio-promote-3"]').count() == 1 else None
+			no_rewrite_needed = answer_textarea_value == PROMO_FAIL_ANSWER or PROMO_FAIL_ANSWER in panel_text_after_failure
+			assert no_rewrite_needed, panel_text_after_failure[:600]
+			fail_flags["abort"] = False
+			page.locator('[data-testid="studio-task-save"]').click(timeout=10000)
+			close_panel()
+		finally:
+			fail_flags["abort"] = False
+			try:
+				page.unroute("**/promote-answer", _promote_gate)
+			except Exception:
+				pass
+		after_cli = cli_view(task_id)
+		qs = questions_of(after_cli)
+		q3 = qs[2]
+		assert (q3.get("answer") or {}).get("body") == PROMO_FAIL_ANSWER, qs
+		decision_id = q3.get("decisionId")
+		assert isinstance(decision_id, str) and decision_id, qs
+		decision = _cli_decision_view(binary, project_dir, decision_id)
+		assert decision.get("title") == PROMO_FAIL_QUESTION, decision.get("title")
+		assert PROMO_FAIL_ANSWER in str(decision.get("decision") or decision.get("content") or ""), str(decision)[:400]
+		decisions_after = sorted(p.name for p in decisions_dir.glob("*.md")) if decisions_dir.is_dir() else []
+		assert len(decisions_after) == len(before_decisions) + 1, (before_decisions, decisions_after)
+		open_conversacion("HOD-101")
+		panel_text = page.locator('[data-testid="studio-task-panel"]').inner_text()
+		assert f"Decisión vinculada · {decision_id}" in panel_text, panel_text[:600]
+		page.keyboard.press("Escape")
+		close_panel()
+		return {"task_id": task_id, "question_index": 3,
+		        "first_attempt": {"answer_saved": True, "decision_created": False,
+		                          "decisions_unchanged": decisions_after_failure == before_decisions,
+		                          "panel_stayed_open": True,
+		                          "promote_checked_after_failure": promote_checked_after_failure,
+		                          "answer_textarea_retained": answer_textarea_value == PROMO_FAIL_ANSWER,
+		                          "no_rewrite_needed": no_rewrite_needed},
+		        "decision_id": decision_id,
+		        "decision_files_before": before_decisions,
+		        "decision_files_after": decisions_after}
+
 	# Expediente remains the named reserved slot (R9-11); Conversación is
 	# delivered and never renders the old slot text.
 	def journey_reservada() -> dict[str, Any]:
@@ -1093,6 +1188,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, project_dir: Path
 	record("responder_y_promover_desde_cola", journey_responder_promover)
 	record("negativo_concurrencia_409", journey_concurrencia)
 	record("ultima_pregunta_contador_cero", journey_ultima)
+	record("negativo_promocion_fallida_reintento", journey_promocion_fallida)
 	record("pestana_expediente_reservada", journey_reservada)
 	record("fallback_clasico", journey_classic_fallback)
 	results["_page_errors"] = page_errors[:10]
@@ -1213,8 +1309,8 @@ def _repo_status_excluding_evidence() -> str:
 
 EXCEPTIONS = [
 	"Regiones entregadas = la hoja con Conversacion activa (conversacion/responder, R9-10) y el workspace de Preguntas (feedback, R9-10 cola). El rail es R9-02 y queda fuera; la barra superior entra en la region feedback y su coste se mide en el slice barra (excepcion 3). La pestana Expediente (R9-11) sigue siendo slot nombrado y «Proponer cambio» queda reservado a R9-20 como en HDB-314.",
-	"Pildora de revision (misma excepcion que HDB-314/317): el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero frente al «Revision 1» del prototipo. Coste medido en el slice meta de conversacion/responder.",
-	"Pildora de ambito de la barra superior: «Modo local» (candidato, HDB-310) frente a «Demo local» (prototipo) dentro de la region feedback. Coste medido en el slice barra; el resto de la barra coincide.",
+	"Pildora de revision (misma excepcion que HDB-314/317): el producto no almacena un contador de revisiones; la hoja muestra «Revision <sha256[:8]>» con la huella real del fichero frente al «Revision 1» del prototipo. Coste medido en el slice meta de conversacion/responder: dentro del rect de la pildora del prototipo solo difieren unas decenas de px de glifo; el resto del slice (mas de 1300 px) es la franja de ensanchamiento de la pildora mas ancha del candidato y el texto «Esc conserva…» desplazado, con la misma causa raiz heredada. El rect meta_pill no forma parte de edge_deltas (la afirmacion de bordes 0,0 cubre solo los rects de SHEET_LANDMARK_KEYS).",
+	"Pildora de ambito de la barra superior: «Modo local» (candidato, HDB-310) frente a «Demo local» (prototipo) dentro de la region feedback, mas los iconos fantasma de la derecha (x=1200-1299 a 1440; x=200-299 a 390) donde el candidato pinta botones con borde. Coste medido en el slice barra: 148 px = 118 de la pildora + 30 de los iconos, en los tres tamanos; el resto de la barra coincide.",
 	"«Decision vinculada» muestra el ID de la decision (decision-N) en vez de su titulo: el payload de la tarea no trae el titulo y el estado ya-asistido-promovido no tiene fila en Visual.csv; el enlace verificable por CLI es el ID. Sin coste en las regiones entregadas.",
 	"Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos).",
 	"Pintura del anillo de foco: NOT_RUN como afirmacion pixel; la regla :focus-visible heredada no se aserta en raster.",
@@ -1230,7 +1326,7 @@ NOT_RUN = [
 ]
 
 RISKS = [
-	"El guardado de Conversacion es secuencial por pieza (respuesta, promocion, pregunta, comentario) con revision comprobada en cada escritura: si un paso falla tras guardar otros, los guardados quedan y los borradores restantes se conservan en el panel; reintentar no duplica (la respuesta guardada no se reenvia y la promocion repetida devuelve la misma decision, medido en negativos API).",
+	"El guardado de Conversacion es secuencial por pieza (respuesta, promocion, pregunta, comentario) con revision comprobada en cada escritura: si un paso falla tras guardar otros, los guardados quedan y los borradores restantes se conservan en el panel. La no-duplicacion al reintentar esta probada solo para la respuesta (el servidor la rechaza con 400 si ya existe; el parche 0071 conserva el borrador y el cuerpo guardado hasta que la promocion aterriza, medido en el recorrido negativo_promocion_fallida_reintento) y para la promocion (idempotente, devuelve la misma decision). La pregunta y el comentario NO tienen clave de idempotencia: si el servidor confirma pero la respuesta se pierde, el reintento duplica (riesgo declarado).",
 	"El autor de preguntas, respuestas y comentarios es el actor local almacenado (hodei-local-actor, «local» por defecto): la etiqueta «Anadir comentario como <actor>» lo declara antes de guardar.",
 	"El borrador por Escape vive en la pestana (mapa en memoria, como el buffer de la ficha de HDB-314): recargar la pagina lo pierde.",
 	"El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento (grupos + resto reconciliado) y las excepciones acotan su causa medida. La revision independiente debe aceptar o rechazar cada excepcion.",
@@ -1263,7 +1359,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"regions": "sheet crop x=[W-980,W) desktop, x=[0,W) mobile, y=[0,H) with the Conversacion tab active (conversacion/responder); feedback workspace x=[234,W) desktop, x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
 			"bands": "cabecera/titulo/pestanas/preguntas/nueva/comentarios/pie (sheet) and barra/titulo/tarjeta (feedback), cut at DOM landmarks measured on the locally rendered prototype",
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
-			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile",
+			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is SHEET_LANDMARK_KEYS / FEEDBACK_LANDMARK_KEYS only: the meta_pill rect is measured in the element slices, not in edge_deltas, so the 0.0 edge claim does not cover the wider candidate pill",
 			"flats": "median RGB patches within +/-5 per channel at landmark-derived points",
 			"journeys": "real mouse/keyboard travel in Playwright; every write re-read on disk (task file sha256 + raw text, decision file, whole-backlog tree diff for the promotion), by CLI (task view --json / decision view --json field by field) and MCP (task_view over stdio); cancel negative proves the question stays open and unwritten; concurrent CLI answer while the panel is open meets the 409 conflict with the typed text preserved; direct API negatives prove the second answer is rejected and the repeated promotion returns the same decision with no duplicate file",
 		},

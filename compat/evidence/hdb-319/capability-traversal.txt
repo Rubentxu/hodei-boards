@@ -1,11 +1,3 @@
-   Compiling hodei-boards-core v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards-core)
-   Compiling fallible-iterator v0.3.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/vendor/fallible-iterator)
-   Compiling fallible-streaming-iterator v0.1.9 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/vendor/fallible-streaming-iterator)
-   Compiling rusqlite v0.41.1
-   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards)
-   Compiling hodei-boards-fs v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards-fs)
-   Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards-store)
-   Compiling hodei-boards-backlog v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards-backlog)
 warning: unnecessary parentheses around pattern
    --> crates/hodei-boards-backlog/src/extension/planning_patch.rs:630:13
     |
@@ -98,6 +90,7 @@ warning: field `start` is never read
    = note: `SentinelPair` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
 
 warning: `hodei-boards-backlog` (lib) generated 8 warnings (run `cargo fix --lib -p hodei-boards-backlog` to apply 4 suggestions)
+   Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-319/crates/hodei-boards)
 warning: unused imports: `format_decision_plain_text` and `render_decision_view_json`
   --> crates/hodei-boards/src/cli.rs:37:5
    |
@@ -315,11 +308,11 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 20s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.80s
      Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 1 test
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.92s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.85s
 
