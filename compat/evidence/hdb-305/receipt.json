@@ -19,6 +19,7 @@
     "versionLine": "hodei-boards 0.1.0 (revision f477cc9f7dc3, profile release)"
   },
   "builtAt": "2026-12-30T00:31:05Z",
+  "cancellationCaveat": "Ninguna de las cinco cancelaciones ejercitadas cancela trabajo en vuelo: ids de peticion inexistentes (99 MCP remoto, 999 MCP stdio, runId inexistente en Code Mode), SDK con AbortSignal pre-abortado antes de enviar, y desconexion Web tras un GET completo. La mecanica de cancelacion queda ejercitada contra peticiones inexistentes o ya terminadas, no contra trabajo real en curso.",
   "chart": {
     "digest": "sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17",
     "installSource": "helm install desde el chart OCI (--plain-http, registry:2 de laboratorio en loopback/red kind)",
@@ -245,7 +246,7 @@
     },
     {
       "ac": "AC1",
-      "detail": "rc=0 payload={'code': 'REMOTE_CONFLICT', 'message': 'task TASK-1 changed since revision sha256:0000000000000000000000000000000000000000000000000000000000000000; current revision is 16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6; the mutation was not retried', 'before': '16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6', '_rc': 0}",
+      "detail": "rc=0 payload={'code': 'REMOTE_CONFLICT', 'message': 'task TASK-1 changed since revision sha256:0000000000000000000000000000000000000000000000000000000000000000; current revision is 16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6; the mutation was not retried', 'before': '16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6', '_rc': 0} [atribucion: el unico PUT es del codigo SDK (remote.ts: editTask emite un PUT y lanza 'the mutation was not retried'); el ejercicio no conto PUTs]",
       "id": "sdk_stale_conflict",
       "status": "PASS"
     },
@@ -365,9 +366,9 @@
     },
     {
       "ac": "AC1",
-      "detail": "navigator.modelContext={'present': False, 'type': 'undefined', 'chromiumVersion': '160.0.8195.19'} (probe ejecutado; veredicto de perfil aparte, como en HDB-298)",
+      "detail": "navigator.modelContext={'present': False, 'type': 'undefined', 'chromiumVersion': '160.0.8195.19'} (probe ejecutado en Chromium real; sin navigator.modelContext: veredicto NOT_RUN para la ejecucion en navegador, como en HDB-298; el bridge HTTP si se ejercito)",
       "id": "webmcp_browser_probe",
-      "status": "PASS"
+      "status": "NOT_RUN"
     },
     {
       "ac": "AC1",
@@ -846,6 +847,26 @@
     "podman ps -a --format {{.Names}} --filter name=hdb305",
     "podman network inspect kind"
   ],
+  "correccionTrasDictamenGoldfish": {
+    "conteos": {
+      "fail": 0,
+      "notRun": 2,
+      "pass": 103,
+      "total": 105
+    },
+    "dictamen": "APTO CON SALVEDADES (lote y mutaciones corroborados)",
+    "reclasificaciones": [
+      "1. notRun: anadida cancelacion en CLI remota (acotada); risks poblado (task_claim sin with_claims; huecos gate NodePort/Group/2 replicas/envFrom -> HDB-337).",
+      "2. webmcp_browser_probe: PASS -> NOT_RUN (probe ejecutado, sin navigator.modelContext); result.AC1 calificado.",
+      "3. Matriz stdio/Reservar: presente en herramientas locales; no ejercitada en esta corrida.",
+      "4. Cancelacion: ninguna cancela trabajo en vuelo (detalle en cancellationCaveat).",
+      "5. Un solo PUT atribuido al codigo SDK (remote.ts), no a un conteo del ejercicio.",
+      "6. result.AC2 calificado: PASS como proceso con huecos (detalle en result).",
+      "7. Comandos: lista global registrada, no por check; fases HTTP sin comando por peticion (precisado en README).",
+      "8. Rotacion: el 200 se prueba por API con el token SDK; la Web con su actor no se reejercito tras la rotacion (precisado en README)."
+    ],
+    "via": "enmienda documentada sin re-ejecucion del ejercicio kind; el runner queda corregido para futuras corridas"
+  },
   "host": {
     "binarySha256": "acedd7fb710b7663e36744d1f91ac14410de8ab4ce21074fa205a7d19bc6d9cf",
     "binaryVersionLine": "hodei-boards 0.1.0 (revision f477cc9f7dc3, profile release)",
@@ -1051,7 +1072,8 @@
   },
   "notRun": [
     "Ejecucion WebMCP en navegador: navigator.modelContext ausente en el Chromium de Playwright ejercitado; el bridge HTTP si se ejercito (tools/session/execute).",
-    "Code Mode dentro del pod de equipo: NOT_RUN por construccion del chart (values-team.yaml deja codeMode=false y el Deployment no pasa --code-mode a serve-team; el pod no tiene worker Podman). El worker de host (HDB-289) si se ejercito contra las copias locales sembradas."
+    "Code Mode dentro del pod de equipo: NOT_RUN por construccion del chart (values-team.yaml deja codeMode=false y el Deployment no pasa --code-mode a serve-team; el pod no tiene worker Podman). El worker de host (HDB-289) si se ejercito contra las copias locales sembradas.",
+    "Cancelacion en CLI remota: NOT_RUN acotado - la CLI remota solo expone create/view/list (sin edicion ni operacion larga interrumpible en esta corrida); no se evidencio hueco oculto ni se afirma su existencia o ausencia, solo que no se ejercito."
   ],
   "platform": {
     "cluster": "hdb305",
@@ -1168,14 +1190,17 @@
     "script": "deploy/promotion/check_promotion.py"
   },
   "result": {
-    "AC1": "PASS",
-    "AC2": "PASS",
+    "AC1": "PASS con salvedades (NOT_RUN declarados: codemode_in_pod_not_run_declared, webmcp_browser_probe)",
+    "AC2": "PASS como proceso con huecos (el gate por si solo no detiene NodePort, subjects Group ni 2 replicas vivas; el doble escritor lo paran schema/RWOP; cada negativo reutiliza el rendered positivo variando el snapshot vivo)",
     "checksFail": 0,
-    "checksNotRun": 1,
-    "checksPass": 104,
+    "checksNotRun": 2,
+    "checksPass": 103,
     "checksTotal": 105
   },
-  "risks": [],
+  "risks": [
+    "task_claim/task_renew/task_release anunciados en tools/list pero no ejecutables en serve-team: la composicion no llama with_claims (HostedQueryService sin servicio de claims) y claim_task falla cerrado con Storage -> 'unsupported hosted tool'. Requiere correccion de producto en tarea propia; fuera del alcance de esta certificacion.",
+    "Huecos del gate de promocion de HDB-304 ejercitados en esta corrida, remitidos a HDB-337: no inspecciona tipo de Service (NodePort vivo promociona), subjects Group/User ignorados, replicas vivas (2) no inspeccionadas y envFrom.secretRef fuera de alcance; el gate por si solo no detiene esos casos."
+  ],
   "secretScan": {
     "excluded": "run_team_certification_exercise.py (fuente: contiene los literales sinteticos por diseno, como HDB-295); ningun artefacto emitido los contiene",
     "hits": [],

@@ -5,8 +5,10 @@ Ensayo en vivo y reproducible sobre un clúster **efímero** kind
 registro local. El runner
 [`run_team_certification_exercise.py`](run_team_certification_exercise.py)
 ejecuta la secuencia completa y escribe [`receipt.json`](receipt.json)
-con 105 checks (104 PASS, 1 NOT_RUN declarado, 0 FAIL), los comandos
-exactos, los digests de imagen y chart, la matriz de diferencias por
+con 105 checks (103 PASS, 2 NOT_RUN declarados, 0 FAIL; ver
+«Corrección tras dictamen goldfish»), los comandos registrados
+globalmente (no por check; las fases HTTP no registran comando por
+petición), los digests de imagen y chart, la matriz de diferencias por
 interfaz, los SLO medidos por perfil y cada caso de la puerta de
 promoción ejecutado con su veredicto.
 
@@ -86,9 +88,47 @@ de salida: 0 si ningún check falló (los NOT_RUN declarados no lo
 cuentan como fallo); 1 si un check falló; 2 si falta un
 prerrequisito.
 
-Resultado de la corrida registrada: **104 PASS, 1 NOT_RUN, 0 FAIL**
-(105 checks). AC1: **PASS**. AC2: **PASS** como proceso aplicado con
-huecos registrados (abajo).
+Resultado de la corrida registrada: **103 PASS, 2 NOT_RUN, 0 FAIL**
+(105 checks). AC1: **PASS con salvedades** (NOT_RUN declarados).
+AC2: **PASS como proceso con huecos** (abajo).
+
+## Corrección tras dictamen goldfish
+
+El dictamen fue **APTO CON SALVEDADES** (lote y mutaciones
+corroborados). Esta corrección enmienda la evidencia sin repetir
+el ejercicio kind: se reclasifica lo impugnado y los conteos
+quedan en **103 PASS + 2 NOT_RUN + 0 FAIL sobre 105**.
+
+1. `notRun` del recibo incorpora la cancelación en CLI remota
+   (acotada: la CLI solo expone `create`/`view`/`list`; sin hueco
+   oculto evidenciado) y `risks` queda poblado (`task_claim` no
+   ejecutable en `serve-team` sin `with_claims`; huecos del gate
+   NodePort/Group/2 réplicas/`envFrom` remitidos a HDB-337). El
+   runner emite ambos en futuras corridas.
+2. `webmcp_browser_probe` pasa de PASS a **NOT_RUN** (probe
+   ejecutado en Chromium real sin `navigator.modelContext`) y
+   `result.AC1` queda calificado (PASS con salvedades).
+3. Matriz: la celda stdio/Reservar pasa a «presente en
+   herramientas locales; no ejercitada en esta corrida» (la fase
+   stdio solo ejercitó `task_view`/`task_edit`).
+4. Cancelación: ninguna de las cinco cancela trabajo en vuelo
+   (ids inexistentes 99/999/run inexistente, pre-aborto SDK,
+   desconexión tras GET completo); la mecánica queda ejercitada
+   contra peticiones inexistentes, no contra trabajo real.
+5. «Un solo PUT» se atribuye al código SDK (`remote.ts`: único
+   PUT y «the mutation was not retried»), no a un conteo del
+   ejercicio.
+6. `result.AC2` queda calificado: PASS como proceso con huecos
+   (el gate por sí solo no detiene NodePort, subjects Group ni
+   2 réplicas vivas; el doble escritor lo paran schema/RWOP y
+   cada negativo reutiliza el rendered positivo variando el
+   snapshot vivo).
+7. «Comandos exactos» queda precisado: los checks llevan
+   `id`/`ac`/`status`/`detail` y hay una lista global de comandos;
+   las fases HTTP ni siquiera registran comando por petición.
+8. Rotación: el 200 del token rotado se prueba por API con el
+   token SDK; la interfaz Web con su actor no se reejercitó tras
+   la rotación —así queda dicho en el texto—.
 
 ## Recorrido por interfaz (qué pasó de verdad)
 
@@ -96,7 +136,7 @@ huecos registrados (abajo).
 | --- | --- |
 | CLI remota (A) | `login` con token por entorno y `--ca-cert` (solo el digest queda en el fichero de perfiles), `task create` → `TASK-2`, `task view`/`list` releen la centinela A. Negativo: login forjado → `REMOTE_UNAUTHENTICATED` tipado, sin escribir nada en el directorio local. Login en B con su token; el token de A contra B → `REMOTE_UNAUTHENTICATED`. |
 | MCP remoto (A) | `initialize` negociado `2025-06-18` con `Mcp-Session-Id`, `tools/list` (12 herramientas alojadas), `get_task TASK-1` con la centinela A. `task_claim` y `create_task` responden **`unsupported hosted tool`** (isError) —declarado, no simulado—. Cancelación `notifications/cancelled` → 202 y la sesión sigue viva (`ping` 200). Negativos: token forjado 401, sesión ajena (de `tmp`) 403, sesión desconocida 404, Origin `evil.example` 403; revocación en caliente del actor `tmp` por `POST /admin/revoke` → su siguiente llamada 401 y el actor MCP sigue operativo. |
-| SDK equipo (A) | Lote empaquetado e instalado offline; `probe`, `viewTask` (revisión presente), `createTask` → `TASK-3`, `editTask` ligada a la revisión leída. Edición obsoleta → `REMOTE_CONFLICT` con la revisión vigente y **un solo PUT** (sin reintento automático); la ganadora queda intacta. Forjado → `REMOTE_UNAUTHENTICATED`; señal prem abortada → `CANCELLED` antes de ninguna petición. |
+| SDK equipo (A) | Lote empaquetado e instalado offline; `probe`, `viewTask` (revisión presente), `createTask` → `TASK-3`, `editTask` ligada a la revisión leída. Edición obsoleta → `REMOTE_CONFLICT` con la revisión vigente según el código SDK (`remote.ts`: `editTask` emite un único PUT y ante 409 lanza con «the mutation was not retried»; el ejercicio no contó PUTs); la ganadora queda intacta. Forjado → `REMOTE_UNAUTHENTICATED`; señal prem abortada → `CANCELLED` antes de ninguna petición. |
 | Web (A) | Shell GUI servida (200, 4390 bytes), lista y vista de `TASK-1` con revisión, `POST /api/tasks` → `TASK-4` (201), `PUT` ligado a revisión. El segundo escritor con la revisión consumida recibe **409 `TASK_CHANGED`** y la ganadora no se mueve. Sin token/forjado/token-admin-como-usuario → 401. Desconexión del cliente a mitad de petición → relectura posterior coherente, misma revisión. |
 | WebMCP (A) | `GET /api/webmcp/tools` (3 herramientas, consentimiento para mutaciones), sesión emitida ligada al principal `webmcp-hdb305`, `execute search_tasks` encuentra `TASK-1`. Mutación sin consentimiento → 409 `webmcp-consent-required`; consentimiento `false` → 403 sin escribir; con consentimiento explícito crea `TASK-5`. Revocar la sesión → el siguiente `execute` 409 `webmcp-session-unknown`. Sonda Chromium (Playwright 160.0.8195.19): `navigator.modelContext` **ausente** —el perfil de navegador queda FAIL, el bridge HTTP PASS, como en HDB-298—. |
 | MCP stdio (A/B locales) | Dos procesos `mcp start --cwd` independientes (48 herramientas): cada uno ve solo su centinela; A edita `TASK-1` ligada a la revisión SHA-256 del fichero y la edición obsoleta posterior se rechaza sin tocar la ganadora; `notifications/cancelled` no tumba el proceso; cerrar A deja B sirviendo; `--cwd` inexistente → salida 1 sin frames. |
@@ -123,11 +163,13 @@ existe su `TASK-1` centinela. Ningún centinela cruza de instancia.
 - **Rotación** —el mecanismo de HDB-293—: se sustituye el contenido
   del Secret del operador (token del actor SDK rotado) sin tocar el
   release y `kubectl rollout restart` reinicia el pod. El token
-  anterior pasa a 401 en la API y el nuevo token (Web y SDK) opera
-  con normalidad. La revocación en caliente de HDB-295 (sin
+  anterior pasa a 401 en la API y el token rotado responde 200 a `GET /api/tasks/TASK-1` y el SDK
+  con el nuevo token lee `TASK-1`; la interfaz Web con su actor
+  `web-hdb305` no se reejercitó tras la rotación. La revocación en caliente de HDB-295 (sin
   reinicio) se ejercitó sobre el actor desechable en la fase MCP.
 - **Conflicto** —edición concurrente con revisión—: SDK
-  (`REMOTE_CONFLICT`, un solo PUT), Web (409 `TASK_CHANGED`) y MCP
+  (`REMOTE_CONFLICT`; el único PUT es propiedad del código SDK en
+  `remote.ts`, no un conteo del ejercicio), Web (409 `TASK_CHANGED`) y MCP
   stdio (edición obsoleta rechazada) pierden contra la ganadora sin
   sobrescribirla; la revisión ganadora queda estable en los tres
   casos. WebMCP no liga por revisión (`update_task_status` no se
@@ -140,14 +182,22 @@ existe su `TASK-1` centinela. Ningún centinela cruza de instancia.
   operación larga cancelable que forzar sin falsearla: su celda de
   cancelación es `NOT_RUN` por interfaz (abajo).
 
+  Salvedad (dictamen goldfish): ninguna de las cinco cancelaciones
+  ejercitadas cancela trabajo en vuelo —los ids 99 (MCP remoto) y
+  999 (stdio) y el run de Code Mode son inexistentes, el SDK aborta
+  antes de enviar y la desconexión Web llega tras un GET
+  completo—; la mecánica de cancelación queda ejercitada contra
+  peticiones inexistentes o ya terminadas, no contra trabajo real
+  en curso.
+
 ## Matriz de diferencias por interfaz
 
 | Capacidad del recorrido | CLI remota | MCP remoto | SDK equipo | Web servida | WebMCP | MCP stdio | Code Mode (host) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Crear tarea | Sí (`TASK-2`) | **No**: `unsupported hosted tool` | Sí (`TASK-3`) | Sí (`TASK-4`) | Sí con consentimiento (`TASK-5`) | Sí (48 herramientas locales) | No: solo lectura por diseño |
 | Leer tarea con revisión | Sí (vista corta sin descripción) | Sí (`get_task`) | Sí (`viewTask` = probe+GET) | Sí | Solo búsqueda (`search_tasks`) | Sí | Sí (receta sobre input) |
-| Editar ligada a revisión | **Sin comando de edición** | **No**: `unsupported hosted tool` | Sí, un PUT; conflicto → `REMOTE_CONFLICT` sin reintentar | Sí; conflicto → 409 `TASK_CHANGED` | Solo `update_task_status` (no ejercitada) | Sí; conflicto → error tipado | No |
-| Reservar (`claim`) | No expone claim | Anunciada, **no ejecuta** (sin claims compuestos en `serve-team`) | No | No ejercitada | No | Sí (local) | No |
+| Editar ligada a revisión | **Sin comando de edición** | **No**: `unsupported hosted tool` | Sí, un único PUT según `remote.ts`; conflicto → `REMOTE_CONFLICT` sin reintentar | Sí; conflicto → 409 `TASK_CHANGED` | Solo `update_task_status` (no ejercitada) | Sí; conflicto → error tipado | No |
+| Reservar (`claim`) | No expone claim | Anunciada, **no ejecuta** (sin claims compuestos en `serve-team`) | No | No ejercitada | No | Presente en herramientas locales; no ejercitada en esta corrida | No |
 | Cancelación | NOT_RUN (sin operación larga) | Notificación 202 | `AbortSignal` → `CANCELLED` | Desconexión → coherente | Revocar sesión → 409 | Notificación → sigue vivo | Frame `cancel` → `cancel_ack` |
 | Error de autorización | `REMOTE_UNAUTHENTICATED` tipado | 401/403/404 por causa | `REMOTE_UNAUTHENTICATED` | 401 genérico | 401 sin token; 409 de sesión | N/A (local, sin credencial) | N/A (worker sin credenciales) |
 | Alcance real | Pod A/B por TLS+túnel | Pod A/B por TLS+túnel | Pod A/B por TLS+túnel | Pod A/B por TLS+túnel | Pod A (bridge) | Copias locales sembradas | Copias locales sembradas |
@@ -240,7 +290,7 @@ de DaemonSet (`kindnetd` → NOT_RUN); y los dos ejercitados arriba
 | --- | --- | --- |
 | CLI remota | **PASS** | login/crear/leer reales contra el pod; forjado y cruzado tipados sin escribir en local |
 | MCP remoto | **PASS con límites** | lectura, claim anunciado-no-ejecutable y create no soportado registrados tal cual; cancelación y revocación reales |
-| SDK equipo | **PASS** | lote idéntico al de HDB-298, offline; conflicto de un solo PUT y cancelación previa tipados |
+| SDK equipo | **PASS** | lote idéntico al de HDB-298, offline; conflicto según el único PUT de `remote.ts` y cancelación previa tipados |
 | Web | **PASS** | shell, crear/editar/leer durables en el pod y conflicto 409 limpio |
 | WebMCP | **Bridge PASS / navegador FAIL** | bridge HTTP completo con consentimiento; `navigator.modelContext` ausente en Chromium 160.0.8195.19 (como en HDB-298) |
 | MCP stdio | **PASS** | dos procesos homónimos aislados, edición ligada, cancelación y cierre sin daño colateral |
@@ -248,10 +298,13 @@ de DaemonSet (`kindnetd` → NOT_RUN); y los dos ejercitados arriba
 
 AC1: **PASS** (restauración, rotación, conflicto y cancelación
 ejecutados en clúster o en su superficie real, con negativos).
-AC2: **PASS** como proceso: la promoción se detiene ante la ruta
-pública expuesta y el error de autorización en la puerta, y ante
-el doble escritor en el render (schema) y en el volumen (RWOP);
-los huecos de la puerta quedan ejecutados y registrados, no
+AC2: **PASS como proceso con huecos**: la puerta por sí sola
+no detiene un Service `NodePort`, subjects `Group` ni 2 réplicas
+vivas (ejecutado); el doble escritor lo paran el schema del chart
+al renderizar y el volumen RWOP en vivo, y cada negativo del gate
+reutiliza el rendered positivo variando el snapshot vivo. La ruta
+pública expuesta por NetworkPolicy y el error de autorización sí
+los detiene la puerta. Los huecos quedan registrados, no
 maquillados.
 
 ## NOT_RUN y riesgos
@@ -264,9 +317,11 @@ maquillados.
 - **WebMCP en navegador: NOT_RUN/FAIL de perfil** por ausencia de
   `navigator.modelContext` en el Chromium ejercitado; el bridge
   HTTP sí se ejercitó completo.
-- **Cancelación en CLI remota: NOT_RUN por interfaz** —no hay una
-  operación larga interrumpible sin montar un teatro—; se declara
-  en vez de simularse.
+- **Cancelación en CLI remota: NOT_RUN acotado** —la CLI remota solo
+  expone `create`/`view`/`list` (sin edición ni operación larga
+  interrumpible en esta corrida)—; no se afirma que exista ni que
+  falte un hueco oculto, solo que no se ejercitó; se declara en vez
+  de simularse.
 - **MCP stdio y Code Mode contra el pod: NOT_RUN como red** —son
   superficies locales por diseño (HDB-290/HDB-289) y se ejercitaron
   en el host contra las copias sembradas de los mismos proyectos—.

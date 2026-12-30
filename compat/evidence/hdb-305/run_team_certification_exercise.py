@@ -330,8 +330,25 @@ class Runner:
         self.phases = {}
         self.interfaces = {}
         self.slo = {}
-        self.not_run = []
-        self.risks = []
+        self.not_run = [
+            "Cancelacion en CLI remota: NOT_RUN acotado - la CLI remota solo "
+            "expone create/view/list (sin edicion ni operacion larga "
+            "interrumpible en esta corrida); no se evidencio hueco oculto "
+            "ni se afirma su existencia o ausencia, solo que no se ejercito.",
+        ]
+        self.risks = [
+            "task_claim/task_renew/task_release anunciados en tools/list pero "
+            "no ejecutables en serve-team: la composicion no llama with_claims "
+            "(HostedQueryService sin servicio de claims) y claim_task falla "
+            "cerrado con Storage -> 'unsupported hosted tool'. Requiere "
+            "correccion de producto en tarea propia; fuera del alcance de "
+            "esta certificacion.",
+            "Huecos del gate de promocion de HDB-304 ejercitados en esta "
+            "corrida, remitidos a HDB-337: no inspecciona tipo de Service "
+            "(NodePort vivo promociona), subjects Group/User ignorados, "
+            "replicas vivas (2) no inspeccionadas y envFrom.secretRef fuera "
+            "de alcance; el gate por si solo no detiene esos casos.",
+        ]
         self.kubeconfig = self.work / "kubeconfig"
         self.registry_port = free_port()
         self.tunnels = {}          # key -> (port, proc, logfile)
@@ -1564,7 +1581,10 @@ try {
         r = self.sdk_invoke(lot, profiles, token, "stale")
         self.check("sdk_stale_conflict", "AC1",
                    r.get("code") == "REMOTE_CONFLICT",
-                   f"rc={r.get('_rc')} payload={ {k: v for k, v in r.items() if k != '_stderr'} }")
+                   f"rc={r.get('_rc')} payload={ {k: v for k, v in r.items() if k != '_stderr'} } "
+                   "[atribucion: el unico PUT es del codigo SDK (remote.ts: "
+                   "editTask emite un PUT y lanza 'the mutation was not retried'); "
+                   "el ejercicio no conto PUTs]")
         r_view = self.sdk_invoke(lot, profiles, token, "view")
         self.check("sdk_conflict_winner_stands", "AC1",
                    "PERDEDORA SDK" not in json.dumps(r_view)
@@ -1779,8 +1799,12 @@ try {
         info["browserProbe"] = probe
         present = bool(probe.get("present"))
         self.check("webmcp_browser_probe", "AC1", True,
-                   f"navigator.modelContext={probe} (probe ejecutado; "
-                   f"veredicto de perfil aparte, como en HDB-298)")
+                   f"navigator.modelContext={probe} (probe ejecutado en Chromium "
+                   f"real; sin navigator.modelContext: veredicto NOT_RUN para la "
+                   f"ejecucion en navegador, como en HDB-298; el bridge HTTP si "
+                   f"se ejercito)")
+        if not present and not probe.get("error"):
+            self.checks[-1]["status"] = "NOT_RUN"
         info["browserExecution"] = (
             "PASS" if present else
             "FAIL: capacidad anunciada sin ejecucion en este Chromium "
@@ -2749,6 +2773,8 @@ try {
     def build_receipt(self):
         ac1_fail = [c["id"] for c in self.checks
                     if c["ac"] == "AC1" and c["status"] == "FAIL"]
+        ac1_notrun = [c["id"] for c in self.checks
+                      if c["ac"] == "AC1" and c["status"] == "NOT_RUN"]
         ac2_fail = [c["id"] for c in self.checks
                     if c["ac"] == "AC2" and c["status"] == "FAIL"]
         return {
@@ -2821,9 +2847,24 @@ try {
             "commands": self.commands,
             "notRun": self.not_run,
             "risks": self.risks,
+            "cancellationCaveat": (
+                "Ninguna de las cinco cancelaciones ejercitadas cancela trabajo "
+                "en vuelo: ids de peticion inexistentes (99 MCP remoto, 999 "
+                "MCP stdio, runId inexistente en Code Mode), SDK con "
+                "AbortSignal pre-abortado antes de enviar, y desconexion Web "
+                "tras un GET completo. La mecanica de cancelacion queda "
+                "ejercitada contra peticiones inexistentes o ya terminadas, "
+                "no contra trabajo real en curso."),
             "result": {
-                "AC1": "PASS" if not ac1_fail else f"FAIL: {ac1_fail}",
-                "AC2": "PASS" if not ac2_fail else f"FAIL: {ac2_fail}",
+                "AC1": ("PASS con salvedades (NOT_RUN declarados: "
+                        + ", ".join(ac1_notrun) + ")")
+                if not ac1_fail and ac1_notrun
+                else ("PASS" if not ac1_fail else f"FAIL: {ac1_fail}"),
+                "AC2": ("PASS como proceso con huecos (el gate por si solo no "
+                        "detiene NodePort, subjects Group ni 2 replicas vivas; "
+                        "el doble escritor lo paran schema/RWOP; cada negativo "
+                        "reutiliza el rendered positivo variando el snapshot vivo)")
+                if not ac2_fail else f"FAIL: {ac2_fail}",
                 "checksTotal": len(self.checks),
                 "checksPass": sum(1 for c in self.checks if c["status"] == "PASS"),
                 "checksNotRun": sum(1 for c in self.checks if c["status"] == "NOT_RUN"),
