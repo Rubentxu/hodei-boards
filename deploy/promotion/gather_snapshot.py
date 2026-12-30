@@ -127,7 +127,8 @@ def main(argv=None):
             "storageclasses": strip_all(get_items(
                 prefix, ["get", "storageclasses"])),
             "csidrivers": strip_all(get_items(prefix, ["get", "csidrivers"])),
-            "pvcs": strip_all(get_items(prefix, ["get", "pvcs", "-n", ns])),
+            "pvcs": strip_all(get_items(
+                prefix, ["get", "persistentvolumeclaims", "-n", ns])),
             # Names and types only: Secret values are never requested.
             "secrets": [
                 {"metadata": {"name": (s.get("metadata") or {}).get("name"),

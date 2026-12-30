@@ -168,7 +168,7 @@ class Runner:
         self.rendered_path = None
         self.push_refs = []
         self.gate_negatives = []
-        self.gate_positive = None
+        self.gate_positive_entry = None
         self.flux_info = {}
         self.task_id = None
         self.task2_id = None
@@ -839,6 +839,25 @@ class Runner:
         finally:
             self.tunnel_down()
         self.host["confirmedWrites"] = confirmed
+        if ok and self.task_id:
+            pod = self.app_pod_name()
+            demo_cmd = (
+                "cd /var/lib/hodei-boards && hodei-boards task execution demo "
+                f"{self.task_id} --criterion 1 --actor hdb304-exercise"
+            )
+            rc_demo, out_demo, err_demo = self.kubectl(
+                "exec", f"pod/{pod}", "-n", APP_NS, "--",
+                "sh", "-c", demo_cmd, timeout=300)
+            demo_ok = rc_demo == 0 and '"ok": true' in out_demo
+            ok = ok and demo_ok
+            confirmed.append({
+                "op": "execution_demo_journal_seed", "id": self.task_id,
+                "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "status": 0})
+            self.host["confirmedWrites"] = confirmed
+            details.append(
+                f"exec demo rc={rc_demo} ok-json={demo_ok} "
+                f"out={tail(out_demo, 200)} err={tail(err_demo, 200)}")
         return self.check("seed_task_and_evidence", "AC1", ok,
                           "; ".join(details))
 
@@ -909,7 +928,7 @@ class Runner:
             return self.check("promotion_gate_positive_live", "AC2", False,
                               f"gather failed: {gdetail}")
         entry = self.run_gate("positive", snapshot, evidence, recorded=False)
-        self.gate_positive = entry
+        self.gate_positive_entry = entry
         codes_failed = entry["failedCodes"]
         ok = (entry["rc"] == 0 and entry["verdict"] == "PROMOTE"
               and not codes_failed
@@ -1719,6 +1738,15 @@ class Runner:
                 ["kind", "delete", "cluster", "--name", CLUSTER,
                  "--kubeconfig", str(self.kubeconfig)], timeout=600)
             detail += f"kind delete rc={rc} err={tail(err)}; "
+            if rc != 0:
+                # A node container that ignores SIGTERM can fail the
+                # first delete after a SIGKILL; a second delete then
+                # removes the exited node and the kubeconfig entry.
+                time.sleep(5)
+                rc2, _o2, err2 = self.run(
+                    ["kind", "delete", "cluster", "--name", CLUSTER,
+                     "--kubeconfig", str(self.kubeconfig)], timeout=600)
+                detail += f"kind delete retry rc={rc2} err={tail(err2)}; "
         rc, out, err = self.run(["kind", "get", "clusters"], timeout=120)
         cluster_gone = CLUSTER not in (out or "").split()
         self.check("cleanup_cluster_deleted", "AC1", cluster_gone,
@@ -1818,7 +1846,7 @@ class Runner:
             "promotionGate": {
                 "script": "deploy/promotion/check_promotion.py",
                 "gather": "deploy/promotion/gather_snapshot.py",
-                "positive": self.gate_positive,
+                "positive": self.gate_positive_entry,
                 "negatives": [{
                     "case": e["case"], "rc": e["rc"],
                     "verdict": e["verdict"],
