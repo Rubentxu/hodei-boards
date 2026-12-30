@@ -157,6 +157,11 @@ pub struct WorkFilter {
     /// Only tasks without a planning iteration (UX-02), when true.
     #[serde(default, skip_serializing_if = "is_false")]
     pub unassigned_iteration_only: bool,
+    /// Only tasks without any assignee (HDB-312), when true. Distinct
+    /// from `unassigned_iteration_only`: board «Sin asignar» matches
+    /// tasks with no assignee, whatever their iteration.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub without_assignee_only: bool,
 }
 
 /// Normalizes a principal or assignee spelling for comparison:
@@ -231,6 +236,14 @@ impl WorkFilter {
             }
         }
         if self.unassigned_iteration_only && task.iteration.is_some() {
+            return false;
+        }
+        if self.without_assignee_only
+            && task
+                .assignees
+                .iter()
+                .any(|candidate| !candidate.trim().is_empty())
+        {
             return false;
         }
         true
