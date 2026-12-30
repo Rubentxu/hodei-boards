@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7550270,
-      "built_name": "chunk-tgc6dr0h.js",
-      "built_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
+      "built_bytes": 7564509,
+      "built_name": "chunk-gkkrf6zp.js",
+      "built_sha256": "75fb2ce77f184516a549fc0c96e1fbc28c911927cd41a7e5ad72c16a4783b911",
       "byte_identical": true,
-      "embedded_bytes": 7550270,
-      "embedded_sha256": "88c2f395509b37c017e24737a1b8d7cb4d28b09db56bc8b89df93e6a49e12bdb",
+      "embedded_bytes": 7564509,
+      "embedded_sha256": "75fb2ce77f184516a549fc0c96e1fbc28c911927cd41a7e5ad72c16a4783b911",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 174015,
+      "oracle_ref_delta_bytes": 188254,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 451954,
-      "built_name": "chunk-1be4wh0z.css",
-      "built_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
+      "built_bytes": 454062,
+      "built_name": "chunk-davzz20s.css",
+      "built_sha256": "2005090f9994d248f0b78a46768982a0522f9b7ed22666e6645b8af27f0a8e3c",
       "byte_identical": true,
-      "embedded_bytes": 451954,
-      "embedded_sha256": "a56bce6cb19e20cbbe0ae25666632b2f07e50762e4ea26e24b8eb9245c858fee",
+      "embedded_bytes": 454062,
+      "embedded_sha256": "2005090f9994d248f0b78a46768982a0522f9b7ed22666e6645b8af27f0a8e3c",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1243,9 +1243,14 @@
       "bytes": 38707,
       "file": "0045-feat-web-cartera-studio-tablero-conjunto-y-alta-HDB-313.patch",
       "sha256": "2dd6b4dcc8b9b845e77bb683f9da771864e3deeb331be341422930214460b0a4"
+    },
+    {
+      "bytes": 31481,
+      "file": "0046-feat-web-ajustes-studio-con-copia-diagnostico-y-avisos-HDB-315.patch",
+      "sha256": "6cae5ec305a8ec1130f76f699fb20244116c362c8ab80e9c12348868d1bc90a8"
     }
   ],
-  "patches_count": 45,
+  "patches_count": 46,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
