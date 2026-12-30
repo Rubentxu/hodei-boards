@@ -25,11 +25,11 @@
     },
     "chunk-t03whq8k.css": {
       "built_bytes": 483202,
-      "built_name": "chunk-y5vt9gmj.css",
-      "built_sha256": "30eb0ef8b6070096569dd094f2d35656adcb01e0c05df91365c90405d0b47f31",
+      "built_name": "chunk-77h5vxsy.css",
+      "built_sha256": "6e0ec1b46ad094f590bc1c54ed9ac304d1a63443d00d1e929bf591afd267f39c",
       "byte_identical": true,
       "embedded_bytes": 483202,
-      "embedded_sha256": "30eb0ef8b6070096569dd094f2d35656adcb01e0c05df91365c90405d0b47f31",
+      "embedded_sha256": "6e0ec1b46ad094f590bc1c54ed9ac304d1a63443d00d1e929bf591afd267f39c",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1622,9 +1622,14 @@
       "bytes": 1083,
       "file": "0119-fix-web-ritmo-de-secciones-del-cuerpo-por-el-contenedor-flex-HDB-326.patch",
       "sha256": "bf84848026c6dbf121bd9ac7d0cc90fce358aa02ebbf3d77fc1b4f9dc58b9618"
+    },
+    {
+      "bytes": 661,
+      "file": "0120-fix-web-margen-de-Relaciones-tras-el-cuerpo-por-secciones-HDB-326.patch",
+      "sha256": "d2027adcb6ad7c30ce84c8d2672a0372c5a22c5a2e6390e6ffb6a4c90642fa05"
     }
   ],
-  "patches_count": 119,
+  "patches_count": 120,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
