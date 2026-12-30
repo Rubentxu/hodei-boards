@@ -1,0 +1,5657 @@
+{
+  "tarea": "HDB-330",
+  "alcance": "R9-16 borradores y archivo: paginas Studio Borradores y Archivo servidas por Rust sobre el ciclo de vida local existente (HDB-239: /api/drafts con promocion, /api/tasks/archived, /api/docs/archived, /api/decisions/archived y /api/milestones/archived con restauracion por tipo, y la limpieza de tareas terminadas con vista previa y confirmacion explicita), sin ruta nueva ni tienda paralela; promover y degradar se ejercitan desde la ficha (HDB-314/HDB-322) comparando IDs y vinculos en disco antes y despues, cancelar la limpieza no archiva nada y una colision de ID al restaurar se rechaza con salida en la pagina sin restaurar en otro proyecto",
+  "metodo": {
+    "regions": "drafts/archive content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
+    "bands": "drafts: borradores/resto cut at the first box bottom; archive: limpieza/archivo/resto cut at the cleanup button and first box bottoms, at DOM landmarks measured on the locally rendered prototype",
+    "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is DRAFTS_EDGE_KEYS / ARCHIVE_EDGE_KEYS only",
+    "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
+    "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: create a draft from Nuevo borrador and promote it from its sheet (fresh task id on the board); demote HOD-103 via Pasar a borrador plus confirmation (fresh draft id, original task released) and promote it back, comparing dependencies/documentation/references from on-disk frontmatter before and after each move; archive HOD-105 from its task sheet and restore it from Archivo (same id and links); archive doc-2 from Documentacion and decision-1 from Decisiones and restore both from Archivo (same ids, task links kept); create a journey milestone by CLI, archive it from Planificacion with confirmation and restore it from Archivo (badge Hito, same id); open the cleanup preview (age 0) and cancel it proving candidates byte-identical and the archived list unchanged, then confirm it proving exactly the previewed tasks archived and restore one; plant an ID collision for archived HOD-115 (same file name on the board) and prove Restaurar is refused with the server message and a Cerrar exit, the archived and planted files stay intact, nothing lands in the PK copy, and restoring succeeds once the collision is cleared; API negatives for promote/restore/archive/cleanup; the tree diff proves every write stays inside the HOD lab copy"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "cad45ef2bda7767374749e1890fa1d2608df042b599b5926c34135705829fc95"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "44ac695c19cdd1574a9a6fbc0de5ec4a780e0e24fca85d8375e864402ead4ce9",
+    "size_bytes": 38260696,
+    "version_line": "hodei-boards 0.1.0 (revision f49693619e36-dirty, profile release)",
+    "build_once_receipt": "NOT_FOUND"
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "2a38d386119be90d33fbc7707493a080a4437ba50e856d0c638a44fa71f69dbe",
+      "chunk-sv6qq5ky.js": "9a14e69341ac329b5b69125634d86486324ffe0d9644c4ebc688a0d0411922ad",
+      "chunk-t03whq8k.css": "352eac2c328df937992c95e52fbe4e54d712f3e52111dfc25b73510d029d56b2",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "f6f8598af4369365de9d33b8272b20dbb0d193430f92883cf873e1553005e7a1",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "placeholder_alignment": {
+      "run1": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      },
+      "run2": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      }
+    }
+  },
+  "visual": {
+    "landmarks_prototype": {
+      "drafts-1440": {
+        "title": {
+          "x": 262.796875,
+          "y": 83,
+          "w": 135.515625,
+          "h": 38.46875
+        },
+        "new_btn": {
+          "x": 1263.203125,
+          "y": 83.8125,
+          "w": 148,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 262.796875,
+          "y": 141.46875,
+          "w": 1148.40625,
+          "h": 70.84375
+        },
+        "edit_btn": {
+          "x": 1252.203125,
+          "y": 158.46875,
+          "w": 142,
+          "h": 36.84375
+        }
+      },
+      "archive-1440": {
+        "title": {
+          "x": 262.796875,
+          "y": 83,
+          "w": 94.453125,
+          "h": 38.46875
+        },
+        "cleanup_btn": {
+          "x": 262.796875,
+          "y": 141.46875,
+          "w": 1148.40625,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 262.796875,
+          "y": 190.3125,
+          "w": 1148.40625,
+          "h": 70.84375
+        },
+        "badge": {
+          "x": 279.796875,
+          "y": 214.21875,
+          "w": 62,
+          "h": 23.015625
+        },
+        "restore_btn": {
+          "x": 1285.203125,
+          "y": 207.3125,
+          "w": 109,
+          "h": 36.84375
+        }
+      },
+      "drafts-1280": {
+        "title": {
+          "x": 259.59375,
+          "y": 83,
+          "w": 135.515625,
+          "h": 38.46875
+        },
+        "new_btn": {
+          "x": 1106.40625,
+          "y": 83.8125,
+          "w": 148,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 259.59375,
+          "y": 141.46875,
+          "w": 994.8125,
+          "h": 70.84375
+        },
+        "edit_btn": {
+          "x": 1095.40625,
+          "y": 158.46875,
+          "w": 142,
+          "h": 36.84375
+        }
+      },
+      "archive-1280": {
+        "title": {
+          "x": 259.59375,
+          "y": 83,
+          "w": 94.453125,
+          "h": 38.46875
+        },
+        "cleanup_btn": {
+          "x": 259.59375,
+          "y": 141.46875,
+          "w": 994.8125,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 259.59375,
+          "y": 190.3125,
+          "w": 994.8125,
+          "h": 70.84375
+        },
+        "badge": {
+          "x": 276.59375,
+          "y": 214.21875,
+          "w": 62,
+          "h": 23.015625
+        },
+        "restore_btn": {
+          "x": 1128.40625,
+          "y": 207.3125,
+          "w": 109,
+          "h": 36.84375
+        }
+      },
+      "drafts-390": {
+        "title": {
+          "x": 14,
+          "y": 114.828125,
+          "w": 115.515625,
+          "h": 32.546875
+        },
+        "new_btn": {
+          "x": 228,
+          "y": 112.6875,
+          "w": 148,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 14,
+          "y": 161.53125,
+          "w": 362,
+          "h": 99.5625
+        },
+        "edit_btn": {
+          "x": 217,
+          "y": 207.25,
+          "w": 142,
+          "h": 36.84375
+        }
+      },
+      "archive-390": {
+        "title": {
+          "x": 14,
+          "y": 112.6875,
+          "w": 80.15625,
+          "h": 32.546875
+        },
+        "cleanup_btn": {
+          "x": 14,
+          "y": 157.234375,
+          "w": 362,
+          "h": 36.84375
+        },
+        "box": {
+          "x": 14,
+          "y": 206.078125,
+          "w": 362,
+          "h": 101.859375
+        },
+        "badge": {
+          "x": 31,
+          "y": 223.078125,
+          "w": 62,
+          "h": 23.015625
+        },
+        "restore_btn": {
+          "x": 250,
+          "y": 254.09375,
+          "w": 109,
+          "h": 36.84375
+        }
+      }
+    },
+    "same_rasterizer_kit_vs_local": {
+      "drafts-1440": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 1085400
+      },
+      "archive-1440": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 1085400
+      },
+      "drafts-1280": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 753120
+      },
+      "archive-1280": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 753120
+      },
+      "drafts-390": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 329160
+      },
+      "archive-390": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 329160
+      }
+    },
+    "font_isolation": {
+      "prototype_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084
+      },
+      "served_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084,
+        "css_asset": "chunk-t03whq8k.css",
+        "css_sha256": "352eac2c328df937992c95e52fbe4e54d712f3e52111dfc25b73510d029d56b2"
+      }
+    },
+    "run1": [
+      {
+        "state": "drafts",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/drafts-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/drafts-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.137,
+        "pixels_over": 1485,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 212,
+            "pct_over_threshold": 0.581,
+            "pixels_over": 1485
+          },
+          "resto": {
+            "y0": 212,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 135.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    398,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 1263.203125,
+                    "y": 83.8125,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1263,
+                    84,
+                    1411,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1263.203125,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 1252.203125,
+                    "y": 158.46875,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1252,
+                    158,
+                    1394,
+                    195
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1252.203125,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    212
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1337,
+          "region_pixels_over": 1485,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            184
+          ],
+          "pixels": 1485
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "new_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "edit_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              153.46875
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1271.203125,
+              91.8125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 135.515625,
+            "h": 38.46875
+          },
+          "new_btn": {
+            "x": 1263.203125,
+            "y": 83.8125,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "edit_btn": {
+            "x": 1252.203125,
+            "y": 158.46875,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/archive-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/archive-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.014,
+        "pixels_over": 148,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 178,
+            "pct_over_threshold": 0.069,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 178,
+            "y1": 261,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 94.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    357,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    178
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 214.21875,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    280,
+                    214,
+                    342,
+                    237
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 1285.203125,
+                    "y": 207.3125,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1285,
+                    207,
+                    1394,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1285.203125,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 190.3125,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    190,
+                    1411,
+                    261
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 190.3125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            35
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "cleanup_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "badge": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "restore_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              202.3125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              282.796875,
+              217.21875
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              286.796875,
+              170.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 94.453125,
+            "h": 38.46875
+          },
+          "cleanup_btn": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 190.3125,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "badge": {
+            "x": 279.796875,
+            "y": 214.21875,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 1285.203125,
+            "y": 207.3125,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "drafts",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/drafts-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/drafts-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.197,
+        "pixels_over": 1486,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 212,
+            "pct_over_threshold": 0.67,
+            "pixels_over": 1486
+          },
+          "resto": {
+            "y0": 212,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 135.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    395,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 1106.40625,
+                    "y": 83.8125,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1106,
+                    84,
+                    1254,
+                    121
+                  ],
+                  "pixels_over": 1,
+                  "pixels_over_raw": 1
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1106.40625,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1,
+              "pixels_over_raw": 1
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 1095.40625,
+                    "y": 158.46875,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1095,
+                    158,
+                    1237,
+                    195
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1095.40625,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    212
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1338,
+          "region_pixels_over": 1486,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            184
+          ],
+          "pixels": 1486
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "new_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "edit_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              153.46875
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1114.40625,
+              91.8125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 135.515625,
+            "h": 38.46875
+          },
+          "new_btn": {
+            "x": 1106.40625,
+            "y": 83.8125,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "edit_btn": {
+            "x": 1095.40625,
+            "y": 158.46875,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/archive-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/archive-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.02,
+        "pixels_over": 148,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 178,
+            "pct_over_threshold": 0.079,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 178,
+            "y1": 261,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 94.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    354,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    178
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 214.21875,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    277,
+                    214,
+                    339,
+                    237
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 1128.40625,
+                    "y": 207.3125,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1128,
+                    207,
+                    1237,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1128.40625,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 190.3125,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    190,
+                    1254,
+                    261
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 190.3125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            35
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "cleanup_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "badge": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "restore_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              202.3125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              279.59375,
+              217.21875
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              283.59375,
+              170.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 94.453125,
+            "h": 38.46875
+          },
+          "cleanup_btn": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 190.3125,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "badge": {
+            "x": 276.59375,
+            "y": 214.21875,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 1128.40625,
+            "y": 207.3125,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "drafts",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/drafts-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/drafts-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.451,
+        "pixels_over": 1485,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 261,
+            "pct_over_threshold": 1.459,
+            "pixels_over": 1485
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 114.828125,
+                    "w": 115.515625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    115,
+                    130,
+                    147
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 114.828125,
+                  "w": 115.515625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 228,
+                    "y": 112.6875,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    228,
+                    113,
+                    376,
+                    150
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 228,
+                  "y": 112.6875,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 217,
+                    "y": 207.25,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    217,
+                    207,
+                    359,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 217,
+                  "y": 207.25,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 161.53125,
+                    "w": 362,
+                    "h": 99.5625
+                  },
+                  "pixel_box": [
+                    14,
+                    162,
+                    376,
+                    261
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 161.53125,
+                  "w": 362,
+                  "h": 99.5625
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1337,
+          "region_pixels_over": 1485,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            33,
+            23,
+            288,
+            196
+          ],
+          "pixels": 1485
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "new_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "box": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "edit_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              173.53125
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              236.0,
+              120.6875
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 114.828125,
+            "w": 115.515625,
+            "h": 32.546875
+          },
+          "new_btn": {
+            "x": 228,
+            "y": 112.6875,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 14,
+            "y": 161.53125,
+            "w": 362,
+            "h": 99.5625
+          },
+          "edit_btn": {
+            "x": 217,
+            "y": 207.25,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/archive-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run1/archive-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.045,
+        "pixels_over": 148,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 194,
+            "pct_over_threshold": 0.196,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 194,
+            "y1": 308,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 308,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 80.15625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    94,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 80.15625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    194
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 223.078125,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    31,
+                    223,
+                    93,
+                    246
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 223.078125,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 250,
+                    "y": 254.09375,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    250,
+                    254,
+                    359,
+                    291
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 250,
+                  "y": 254.09375,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 206.078125,
+                    "w": 362,
+                    "h": 101.859375
+                  },
+                  "pixel_box": [
+                    14,
+                    206,
+                    376,
+                    308
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 206.078125,
+                  "w": 362,
+                  "h": 101.859375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            106,
+            23,
+            261,
+            75
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "cleanup_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "box": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "badge": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "restore_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              218.078125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              34.0,
+              226.078125
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              38.0,
+              186.078125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 80.15625,
+            "h": 32.546875
+          },
+          "cleanup_btn": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 14,
+            "y": 206.078125,
+            "w": 362,
+            "h": 101.859375
+          },
+          "badge": {
+            "x": 31,
+            "y": 223.078125,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 250,
+            "y": 254.09375,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      }
+    ],
+    "run2": [
+      {
+        "state": "drafts",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/drafts-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/drafts-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.137,
+        "pixels_over": 1485,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 212,
+            "pct_over_threshold": 0.581,
+            "pixels_over": 1485
+          },
+          "resto": {
+            "y0": 212,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 135.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    398,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 1263.203125,
+                    "y": 83.8125,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1263,
+                    84,
+                    1411,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1263.203125,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 1252.203125,
+                    "y": 158.46875,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1252,
+                    158,
+                    1394,
+                    195
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1252.203125,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    212
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1337,
+          "region_pixels_over": 1485,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            184
+          ],
+          "pixels": 1485
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "new_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "edit_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              153.46875
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1271.203125,
+              91.8125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 135.515625,
+            "h": 38.46875
+          },
+          "new_btn": {
+            "x": 1263.203125,
+            "y": 83.8125,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "edit_btn": {
+            "x": 1252.203125,
+            "y": 158.46875,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/archive-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/archive-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.014,
+        "pixels_over": 148,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 178,
+            "pct_over_threshold": 0.069,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 178,
+            "y1": 261,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 94.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    357,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    178
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 214.21875,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    280,
+                    214,
+                    342,
+                    237
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 1285.203125,
+                    "y": 207.3125,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1285,
+                    207,
+                    1394,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1285.203125,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 190.3125,
+                    "w": 1148.40625,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    263,
+                    190,
+                    1411,
+                    261
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 190.3125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            35
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "cleanup_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "badge": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "restore_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              202.3125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              282.796875,
+              217.21875
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              286.796875,
+              170.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 94.453125,
+            "h": 38.46875
+          },
+          "cleanup_btn": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 190.3125,
+            "w": 1148.40625,
+            "h": 70.84375
+          },
+          "badge": {
+            "x": 279.796875,
+            "y": 214.21875,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 1285.203125,
+            "y": 207.3125,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "drafts",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/drafts-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/drafts-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.197,
+        "pixels_over": 1486,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 212,
+            "pct_over_threshold": 0.67,
+            "pixels_over": 1486
+          },
+          "resto": {
+            "y0": 212,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 135.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    395,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 1106.40625,
+                    "y": 83.8125,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1106,
+                    84,
+                    1254,
+                    121
+                  ],
+                  "pixels_over": 1,
+                  "pixels_over_raw": 1
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1106.40625,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 1,
+              "pixels_over_raw": 1
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 1095.40625,
+                    "y": 158.46875,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1095,
+                    158,
+                    1237,
+                    195
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1095.40625,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    212
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1338,
+          "region_pixels_over": 1486,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            184
+          ],
+          "pixels": 1486
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "new_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "edit_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              153.46875
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              1114.40625,
+              91.8125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 135.515625,
+            "h": 38.46875
+          },
+          "new_btn": {
+            "x": 1106.40625,
+            "y": 83.8125,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "edit_btn": {
+            "x": 1095.40625,
+            "y": 158.46875,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/archive-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/archive-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.02,
+        "pixels_over": 148,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 178,
+            "pct_over_threshold": 0.079,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 178,
+            "y1": 261,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 94.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    354,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    178
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 214.21875,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    277,
+                    214,
+                    339,
+                    237
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 1128.40625,
+                    "y": 207.3125,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    1128,
+                    207,
+                    1237,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1128.40625,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 190.3125,
+                    "w": 994.8125,
+                    "h": 70.84375
+                  },
+                  "pixel_box": [
+                    260,
+                    190,
+                    1254,
+                    261
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 190.3125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            35
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "cleanup_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "box": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "badge": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "restore_btn": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              202.3125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              279.59375,
+              217.21875
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              283.59375,
+              170.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 94.453125,
+            "h": 38.46875
+          },
+          "cleanup_btn": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 190.3125,
+            "w": 994.8125,
+            "h": 70.84375
+          },
+          "badge": {
+            "x": 276.59375,
+            "y": 214.21875,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 1128.40625,
+            "y": 207.3125,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "drafts",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/drafts-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/drafts-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.451,
+        "pixels_over": 1485,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "borradores": {
+            "y0": 0,
+            "y1": 261,
+            "pct_over_threshold": 1.459,
+            "pixels_over": 1485
+          },
+          "resto": {
+            "y0": 261,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 114.828125,
+                    "w": 115.515625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    115,
+                    130,
+                    147
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 114.828125,
+                  "w": 115.515625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "nuevo": {
+              "rects": [
+                {
+                  "key": "new_btn",
+                  "prototype_rect": {
+                    "x": 228,
+                    "y": 112.6875,
+                    "w": 148,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    228,
+                    113,
+                    376,
+                    150
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 228,
+                  "y": 112.6875,
+                  "w": 148,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "editar": {
+              "rects": [
+                {
+                  "key": "edit_btn",
+                  "prototype_rect": {
+                    "x": 217,
+                    "y": 207.25,
+                    "w": 142,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    217,
+                    207,
+                    359,
+                    244
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 217,
+                  "y": 207.25,
+                  "w": 142,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 161.53125,
+                    "w": 362,
+                    "h": 99.5625
+                  },
+                  "pixel_box": [
+                    14,
+                    162,
+                    376,
+                    261
+                  ],
+                  "pixels_over": 1337,
+                  "pixels_over_raw": 1337
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 161.53125,
+                  "w": 362,
+                  "h": 99.5625
+                }
+              ],
+              "pixels_over": 1337,
+              "pixels_over_raw": 1337
+            }
+          },
+          "sum_pixels_over": 1337,
+          "region_pixels_over": 1485,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            33,
+            23,
+            288,
+            196
+          ],
+          "pixels": 1485
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "new_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "box": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "edit_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              173.53125
+            ]
+          },
+          "new_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              236.0,
+              120.6875
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 114.828125,
+            "w": 115.515625,
+            "h": 32.546875
+          },
+          "new_btn": {
+            "x": 228,
+            "y": 112.6875,
+            "w": 148,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 14,
+            "y": 161.53125,
+            "w": 362,
+            "h": 99.5625
+          },
+          "edit_btn": {
+            "x": 217,
+            "y": 207.25,
+            "w": 142,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "archive",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/archive-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/runs/run2/archive-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.045,
+        "pixels_over": 148,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "limpieza": {
+            "y0": 0,
+            "y1": 194,
+            "pct_over_threshold": 0.196,
+            "pixels_over": 148
+          },
+          "archivo": {
+            "y0": 194,
+            "y1": 308,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 308,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 80.15625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    94,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 80.15625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "limpieza": {
+              "rects": [
+                {
+                  "key": "cleanup_btn",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    194
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "insignia": {
+              "rects": [
+                {
+                  "key": "badge",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 223.078125,
+                    "w": 62,
+                    "h": 23.015625
+                  },
+                  "pixel_box": [
+                    31,
+                    223,
+                    93,
+                    246
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 223.078125,
+                  "w": 62,
+                  "h": 23.015625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "restaurar": {
+              "rects": [
+                {
+                  "key": "restore_btn",
+                  "prototype_rect": {
+                    "x": 250,
+                    "y": 254.09375,
+                    "w": 109,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    250,
+                    254,
+                    359,
+                    291
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 250,
+                  "y": 254.09375,
+                  "w": 109,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta": {
+              "rects": [
+                {
+                  "key": "box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 206.078125,
+                    "w": 362,
+                    "h": 101.859375
+                  },
+                  "pixel_box": [
+                    14,
+                    206,
+                    376,
+                    308
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 206.078125,
+                  "w": 362,
+                  "h": 101.859375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            106,
+            23,
+            261,
+            75
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "cleanup_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "box": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "badge": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "restore_btn": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              218.078125
+            ]
+          },
+          "badge_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              34.0,
+              226.078125
+            ]
+          },
+          "cleanup_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              38.0,
+              186.078125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 80.15625,
+            "h": 32.546875
+          },
+          "cleanup_btn": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 36.84375
+          },
+          "box": {
+            "x": 14,
+            "y": 206.078125,
+            "w": 362,
+            "h": 101.859375
+          },
+          "badge": {
+            "x": 31,
+            "y": 223.078125,
+            "w": 62,
+            "h": 23.015625
+          },
+          "restore_btn": {
+            "x": 250,
+            "y": 254.09375,
+            "w": 109,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "case": "drafts-1440",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "archive-1440",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "drafts-1280",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "archive-1280",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "drafts-390",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "archive-390",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      }
+    ],
+    "element_slices_run1": {
+      "drafts-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  263,
+                  83,
+                  398,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 83,
+                "w": 135.515625,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "nuevo": {
+            "rects": [
+              {
+                "key": "new_btn",
+                "prototype_rect": {
+                  "x": 1263.203125,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1263,
+                  84,
+                  1411,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1263.203125,
+                "y": 83.8125,
+                "w": 148,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "editar": {
+            "rects": [
+              {
+                "key": "edit_btn",
+                "prototype_rect": {
+                  "x": 1252.203125,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1252,
+                  158,
+                  1394,
+                  195
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1252.203125,
+                "y": 158.46875,
+                "w": 142,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  263,
+                  141,
+                  1411,
+                  212
+                ],
+                "pixels_over": 1337,
+                "pixels_over_raw": 1337
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 141.46875,
+                "w": 1148.40625,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 1337,
+            "pixels_over_raw": 1337
+          }
+        },
+        "sum_pixels_over": 1337,
+        "region_pixels_over": 1485,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "archive-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  263,
+                  83,
+                  357,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 83,
+                "w": 94.453125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "limpieza": {
+            "rects": [
+              {
+                "key": "cleanup_btn",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  263,
+                  141,
+                  1411,
+                  178
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 141.46875,
+                "w": 1148.40625,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "insignia": {
+            "rects": [
+              {
+                "key": "badge",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  280,
+                  214,
+                  342,
+                  237
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 214.21875,
+                "w": 62,
+                "h": 23.015625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "restaurar": {
+            "rects": [
+              {
+                "key": "restore_btn",
+                "prototype_rect": {
+                  "x": 1285.203125,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1285,
+                  207,
+                  1394,
+                  244
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1285.203125,
+                "y": 207.3125,
+                "w": 109,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 190.3125,
+                  "w": 1148.40625,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  263,
+                  190,
+                  1411,
+                  261
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 190.3125,
+                "w": 1148.40625,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 148,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "drafts-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 135.515625,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  260,
+                  83,
+                  395,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 83,
+                "w": 135.515625,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "nuevo": {
+            "rects": [
+              {
+                "key": "new_btn",
+                "prototype_rect": {
+                  "x": 1106.40625,
+                  "y": 83.8125,
+                  "w": 148,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1106,
+                  84,
+                  1254,
+                  121
+                ],
+                "pixels_over": 1,
+                "pixels_over_raw": 1
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1106.40625,
+                "y": 83.8125,
+                "w": 148,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 1,
+            "pixels_over_raw": 1
+          },
+          "editar": {
+            "rects": [
+              {
+                "key": "edit_btn",
+                "prototype_rect": {
+                  "x": 1095.40625,
+                  "y": 158.46875,
+                  "w": 142,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1095,
+                  158,
+                  1237,
+                  195
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1095.40625,
+                "y": 158.46875,
+                "w": 142,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  260,
+                  141,
+                  1254,
+                  212
+                ],
+                "pixels_over": 1337,
+                "pixels_over_raw": 1337
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 141.46875,
+                "w": 994.8125,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 1337,
+            "pixels_over_raw": 1337
+          }
+        },
+        "sum_pixels_over": 1338,
+        "region_pixels_over": 1486,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "archive-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 94.453125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  260,
+                  83,
+                  354,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 83,
+                "w": 94.453125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "limpieza": {
+            "rects": [
+              {
+                "key": "cleanup_btn",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  260,
+                  141,
+                  1254,
+                  178
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 141.46875,
+                "w": 994.8125,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "insignia": {
+            "rects": [
+              {
+                "key": "badge",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 214.21875,
+                  "w": 62,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  277,
+                  214,
+                  339,
+                  237
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 214.21875,
+                "w": 62,
+                "h": 23.015625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "restaurar": {
+            "rects": [
+              {
+                "key": "restore_btn",
+                "prototype_rect": {
+                  "x": 1128.40625,
+                  "y": 207.3125,
+                  "w": 109,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  1128,
+                  207,
+                  1237,
+                  244
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1128.40625,
+                "y": 207.3125,
+                "w": 109,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 190.3125,
+                  "w": 994.8125,
+                  "h": 70.84375
+                },
+                "pixel_box": [
+                  260,
+                  190,
+                  1254,
+                  261
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 190.3125,
+                "w": 994.8125,
+                "h": 70.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 148,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "drafts-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 114.828125,
+                  "w": 115.515625,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  14,
+                  115,
+                  130,
+                  147
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 114.828125,
+                "w": 115.515625,
+                "h": 32.546875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "nuevo": {
+            "rects": [
+              {
+                "key": "new_btn",
+                "prototype_rect": {
+                  "x": 228,
+                  "y": 112.6875,
+                  "w": 148,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  228,
+                  113,
+                  376,
+                  150
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 228,
+                "y": 112.6875,
+                "w": 148,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "editar": {
+            "rects": [
+              {
+                "key": "edit_btn",
+                "prototype_rect": {
+                  "x": 217,
+                  "y": 207.25,
+                  "w": 142,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  217,
+                  207,
+                  359,
+                  244
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 217,
+                "y": 207.25,
+                "w": 142,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 161.53125,
+                  "w": 362,
+                  "h": 99.5625
+                },
+                "pixel_box": [
+                  14,
+                  162,
+                  376,
+                  261
+                ],
+                "pixels_over": 1337,
+                "pixels_over_raw": 1337
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 161.53125,
+                "w": 362,
+                "h": 99.5625
+              }
+            ],
+            "pixels_over": 1337,
+            "pixels_over_raw": 1337
+          }
+        },
+        "sum_pixels_over": 1337,
+        "region_pixels_over": 1485,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "archive-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 80.15625,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  14,
+                  113,
+                  94,
+                  145
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 112.6875,
+                "w": 80.15625,
+                "h": 32.546875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "limpieza": {
+            "rects": [
+              {
+                "key": "cleanup_btn",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  14,
+                  157,
+                  376,
+                  194
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 157.234375,
+                "w": 362,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "insignia": {
+            "rects": [
+              {
+                "key": "badge",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 223.078125,
+                  "w": 62,
+                  "h": 23.015625
+                },
+                "pixel_box": [
+                  31,
+                  223,
+                  93,
+                  246
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 223.078125,
+                "w": 62,
+                "h": 23.015625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "restaurar": {
+            "rects": [
+              {
+                "key": "restore_btn",
+                "prototype_rect": {
+                  "x": 250,
+                  "y": 254.09375,
+                  "w": 109,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  250,
+                  254,
+                  359,
+                  291
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 250,
+                "y": 254.09375,
+                "w": 109,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta": {
+            "rects": [
+              {
+                "key": "box",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 206.078125,
+                  "w": 362,
+                  "h": 101.859375
+                },
+                "pixel_box": [
+                  14,
+                  206,
+                  376,
+                  308
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 206.078125,
+                "w": 362,
+                "h": 101.859375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 148,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      }
+    }
+  },
+  "journeys": {
+    "nuevo_borrador_y_promover": {
+      "result": "PASS",
+      "checks": {
+        "baseline_only_seed_draft": true,
+        "created_visible": true,
+        "sheet_offer_promote": true,
+        "promoted_gone_from_drafts": true,
+        "promoted_task_on_board": true,
+        "promoted_status_not_draft": true
+      },
+      "draft_id": "DRAFT-2",
+      "promoted": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-116 - Borrador-temporal-HDB-330.md",
+        "id": "HOD-116",
+        "title": "Borrador temporal HDB-330",
+        "status": "Pendiente",
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "60c15901426f448062205265e774f61cbab993a643b81a4c01cabc4909af8a04"
+      }
+    },
+    "degradar_y_promover_hod103": {
+      "result": "PASS",
+      "checks": {
+        "sheet_offer_demote": true,
+        "draft_appears": true,
+        "draft_fresh_id": true,
+        "draft_title_same": true,
+        "draft_deps_same": true,
+        "draft_docs_same": true,
+        "original_gone_from_tasks": true,
+        "promoted_back_on_board": true,
+        "promoted_fresh_id": true,
+        "promoted_deps_same": true,
+        "promoted_docs_same": true,
+        "promoted_title_same": true,
+        "draft_gone_after_promote": true
+      },
+      "before": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-103 - Ajustar-la-navegación-con-teclado.md",
+        "id": "HOD-103",
+        "title": "Ajustar la navegación con teclado",
+        "status": "Pendiente",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": null,
+        "sha256": "ada9afedac56112f516c10243baf0616ffdcd62efef8b2357ee2a9ff37817d0e"
+      },
+      "after_demote": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/drafts/draft-2 - Ajustar-la-navegación-con-teclado.md",
+        "id": "DRAFT-2",
+        "title": "Ajustar la navegación con teclado",
+        "status": "Pendiente",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": null,
+        "sha256": "108a6e9ee1e5d1d1413326d358ff51e9cfe8cfc5b9387d18f9bb328c752f442e"
+      },
+      "draft_id": "DRAFT-2",
+      "promoted": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-117 - Ajustar-la-navegación-con-teclado.md",
+        "id": "HOD-117",
+        "title": "Ajustar la navegación con teclado",
+        "status": "Pendiente",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": null,
+        "sha256": "89aee8eee385530a37463ba3e71978c060928ecec5499226bfe0f67aa6d0b95b"
+      },
+      "promoted_id": "HOD-117"
+    },
+    "archivar_restaurar_tarea_hod105": {
+      "result": "PASS",
+      "checks": {
+        "badge_is_task_id": true,
+        "archived_on_disk": true,
+        "restore_notice": true,
+        "back_on_board_same_id": true,
+        "title_same": true,
+        "deps_same": true,
+        "docs_same": true,
+        "refs_same": true
+      },
+      "before": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-105 - Recuperar-el-borrador-al-volver.md",
+        "id": "HOD-105",
+        "title": "Recuperar el borrador al volver",
+        "status": "En curso",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": "m-0",
+        "sha256": "6e363687b23577dea3e92988a63fd5c55eb5d3d79887774c89ebb293718a6177"
+      },
+      "after": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-105 - Recuperar-el-borrador-al-volver.md",
+        "id": "HOD-105",
+        "title": "Recuperar el borrador al volver",
+        "status": "En curso",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": "m-0",
+        "sha256": "6e363687b23577dea3e92988a63fd5c55eb5d3d79887774c89ebb293718a6177"
+      },
+      "notice": "Registro restaurado: Recuperar el borrador al volver"
+    },
+    "archivar_restaurar_documento": {
+      "result": "PASS",
+      "checks": {
+        "badge_is_doc_id": true,
+        "archived_on_disk": true,
+        "back_same_id": true,
+        "title_same": true,
+        "task_link_kept": true
+      },
+      "before": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/docs/doc-2 - Protocolo-de-relevo-entre-agentes.md",
+        "id": "doc-2",
+        "title": "Protocolo de relevo entre agentes",
+        "status": null,
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "37bf7bf30b70e9c57891d9dfedf881199f43c6ed494ce1390333ff0fb515208b"
+      },
+      "after": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/docs/doc-2 - Protocolo-de-relevo-entre-agentes.md",
+        "id": "doc-2",
+        "title": "Protocolo de relevo entre agentes",
+        "status": null,
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "37bf7bf30b70e9c57891d9dfedf881199f43c6ed494ce1390333ff0fb515208b"
+      },
+      "doc_id": "doc-2"
+    },
+    "archivar_restaurar_decision": {
+      "result": "PASS",
+      "checks": {
+        "badge_is_decision_id": true,
+        "archived_on_disk": true,
+        "back_same_id": true,
+        "title_same": true,
+        "task_link_kept": true
+      },
+      "before": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/decisions/decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
+        "id": "decision-1",
+        "title": "Conservar Markdown como fuente de verdad",
+        "status": "accepted",
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "a3aede9f33d466ea05efec2f7a89a3a63c6563cb70f5786355bf6ccd346bcde1"
+      },
+      "after": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/decisions/decision-1 - Conservar-Markdown-como-fuente-de-verdad.md",
+        "id": "decision-1",
+        "title": "Conservar Markdown como fuente de verdad",
+        "status": "accepted",
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "a3aede9f33d466ea05efec2f7a89a3a63c6563cb70f5786355bf6ccd346bcde1"
+      },
+      "decision_id": "decision-1"
+    },
+    "archivar_restaurar_hito": {
+      "result": "PASS",
+      "checks": {
+        "cli_create_ok": true,
+        "badge_is_hito": true,
+        "archived_on_disk": true,
+        "back_same_id": true,
+        "title_same": true
+      },
+      "before": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/milestones/m-1 - hito-temporal-hdb-330.md",
+        "id": "m-1",
+        "title": "Hito temporal HDB-330",
+        "status": null,
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "8728c591838990216ff0165d63203034a05901083d239347740ca0758c8c1913"
+      },
+      "after": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/milestones/m-1 - hito-temporal-hdb-330.md",
+        "id": "m-1",
+        "title": "Hito temporal HDB-330",
+        "status": null,
+        "dependencies": [],
+        "documentation": [],
+        "references": [],
+        "milestone": null,
+        "sha256": "8728c591838990216ff0165d63203034a05901083d239347740ca0758c8c1913"
+      },
+      "milestone_id": "m-1",
+      "cli_out": "Created milestone \"Hito temporal HDB-330\" (m-1)."
+    },
+    "limpieza_cancelada_no_borra": {
+      "result": "PASS",
+      "checks": {
+        "preview_nonempty": true,
+        "panel_lists_candidates": true,
+        "panel_closed_on_cancel": true,
+        "archived_unchanged": true,
+        "candidates_untouched": true
+      },
+      "candidate_ids": [
+        "HOD-107",
+        "HOD-108",
+        "HOD-109"
+      ],
+      "archived_before": [
+        "HOD-115"
+      ],
+      "archived_after": [
+        "HOD-115"
+      ]
+    },
+    "limpieza_confirmada_archiva": {
+      "result": "PASS",
+      "checks": {
+        "panel_listed_candidates": true,
+        "all_candidates_archived": true,
+        "notice_visible": true,
+        "one_restored_from_archive": true
+      },
+      "candidate_ids": [
+        "HOD-107",
+        "HOD-108",
+        "HOD-109"
+      ],
+      "archived_now": [
+        "HOD-107",
+        "HOD-108",
+        "HOD-109",
+        "HOD-115"
+      ],
+      "notice": "Successfully archived 3 of 3 tasks.",
+      "restored_id": "HOD-107"
+    },
+    "colision_id_no_restaura": {
+      "result": "PASS",
+      "checks": {
+        "planted_collision": true,
+        "refusal_notice_shown": true,
+        "exit_dismisses_notice": true,
+        "row_stays_in_archive": true,
+        "archived_file_intact": true,
+        "planted_file_intact": true,
+        "nothing_in_other_project": true,
+        "restores_once_collision_cleared": true
+      },
+      "notice": "Task ID HOD-115 is ambiguous; 2 files match: - /tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/archive/tasks/hod-115 - Importar-la-versión-antigua.md - /tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-115 - Importar-la-versión-antigua.md Run 'backlog doctor' to preview a",
+      "task_id": "HOD-115",
+      "restored": {
+        "found": true,
+        "path": "/tmp/muse-811dc235fc1b/hdb330-9m7hcrq6/run-seed/project-hod/backlog/tasks/hod-115 - Importar-la-versión-antigua.md",
+        "id": "HOD-115",
+        "title": "Importar la versión antigua",
+        "status": "Terminada",
+        "dependencies": [],
+        "documentation": [
+          "doc-1"
+        ],
+        "references": [],
+        "milestone": "m-0",
+        "sha256": "8507a7772201beaea67b6cdabbb2e3997d33fe603eae2ee835552d66241459bd"
+      }
+    },
+    "_tree_diff": {
+      "changed": [
+        "project-hod/backlog/archive/tasks/hod-108 - Documentar-el-traspaso-entre-agentes.md",
+        "project-hod/backlog/archive/tasks/hod-109 - Mostrar-el-historial-por-revisión.md",
+        "project-hod/backlog/archive/tasks/hod-115 - Importar-la-versión-antigua.md",
+        "project-hod/backlog/milestones/m-1 - hito-temporal-hdb-330.md",
+        "project-hod/backlog/tasks/hod-103 - Ajustar-la-navegación-con-teclado.md",
+        "project-hod/backlog/tasks/hod-108 - Documentar-el-traspaso-entre-agentes.md",
+        "project-hod/backlog/tasks/hod-109 - Mostrar-el-historial-por-revisión.md",
+        "project-hod/backlog/tasks/hod-115 - Importar-la-versión-antigua.md",
+        "project-hod/backlog/tasks/hod-116 - Borrador-temporal-HDB-330.md",
+        "project-hod/backlog/tasks/hod-117 - Ajustar-la-navegación-con-teclado.md"
+      ],
+      "unexpected": [],
+      "ok": true,
+      "note": "every journey write stays inside the HOD lab copy (moves between its backlog folders and its operational state); PK and ND copies are byte-identical"
+    },
+    "_page_errors": []
+  },
+  "negatives_api": {
+    "checks": {
+      "promote_missing_draft_404": true,
+      "restore_active_task_400": true,
+      "archive_missing_task_404": true,
+      "cleanup_execute_empty_400": true,
+      "cleanup_preview_no_age_400": true,
+      "restore_missing_doc_404": true,
+      "task_file_untouched": true
+    },
+    "evidence": {
+      "promote_missing_draft": {
+        "status": 404,
+        "body": "{'error': 'Draft not found'}"
+      },
+      "restore_active_task": {
+        "status": 400,
+        "body": "{'error': 'Task HOD-105 is not archived. It is already on the board.'}"
+      },
+      "archive_missing_task": {
+        "status": 404,
+        "body": "{'error': 'Task HOD-999 not found.'}"
+      },
+      "cleanup_execute_empty": {
+        "status": 400,
+        "body": "{'error': 'taskIds must be a non-empty list of task IDs'}"
+      },
+      "cleanup_preview_no_age": {
+        "status": 400,
+        "body": "{'error': 'Missing age parameter'}"
+      },
+      "restore_missing_doc": {
+        "status": 404,
+        "body": "{'error': 'Document not found: doc-999'}"
+      }
+    }
+  },
+  "tree_diff": {
+    "changed": [
+      "project-hod/backlog/archive/tasks/hod-108 - Documentar-el-traspaso-entre-agentes.md",
+      "project-hod/backlog/archive/tasks/hod-109 - Mostrar-el-historial-por-revisión.md",
+      "project-hod/backlog/archive/tasks/hod-115 - Importar-la-versión-antigua.md",
+      "project-hod/backlog/milestones/m-1 - hito-temporal-hdb-330.md",
+      "project-hod/backlog/tasks/hod-103 - Ajustar-la-navegación-con-teclado.md",
+      "project-hod/backlog/tasks/hod-108 - Documentar-el-traspaso-entre-agentes.md",
+      "project-hod/backlog/tasks/hod-109 - Mostrar-el-historial-por-revisión.md",
+      "project-hod/backlog/tasks/hod-115 - Importar-la-versión-antigua.md",
+      "project-hod/backlog/tasks/hod-116 - Borrador-temporal-HDB-330.md",
+      "project-hod/backlog/tasks/hod-117 - Ajustar-la-navegación-con-teclado.md"
+    ],
+    "unexpected": [],
+    "ok": true,
+    "note": "every journey write stays inside the HOD lab copy (moves between its backlog folders and its operational state); PK and ND copies are byte-identical"
+  },
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "exceptions": [
+    "Regiones entregadas (AC5): borradores y archivo en recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H), para las seis filas R9-16 (Visual.csv y Recorridos.csv); el rail (R9-02) queda fuera y el topbar compartido entra en el recorte, con su residuo en el resto medido (148 px en borradores movil, 148 px en archivo a 1440). Bordes en tolerancia (max 0,0 px escritorio / 0,0 px movil, tolerancia 4/6) y planos a 0 (el suelo del rasterizador del kit sin candidato es 0,0-0,0 %, asi que el exceso numerico restante no es suelo de rasterizacion). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto se lee de los casos, con el exceso descompuesto por bandas y por elemento.",
+    "Borradores (descomposicion de run1): 0.137 % a 1440 (1485 px), 0.197 % a 1280 (1486 px) y 0.451 % a 390 (1485 px), con tarjeta enmascarada de 1337 px a 1440 (cruda 1337 px), titulo 0 px, nuevo 0 px y editar 0 px (crudo 0 px); bandas: cabecera 1485 px y resto 0 px a 1440. La pagina solo lee /api/drafts y abre la ficha en modo borrador; sin tienda paralela ni texto de demostracion. La ID servida del borrador de la semilla es la asignada por el almacen de borradores (DRAFT-n), no la clave de semilla HOD-114 del prototipo (que nombra el registro sin asignarle una tarea): la diferencia de glifos de esa ID y el desplazamiento del texto que sigue viven en el slice tarjeta medido arriba, y Rust conserva la autoridad de la ID asignada.",
+    "Archivo (descomposicion de run1): 0.014 % a 1440 (148 px), 0.02 % a 1280 (148 px) y 0.045 % a 390 (148 px), con tarjeta enmascarada de 0 px a 1440 (cruda 0 px), limpieza 0 px, insignia 0 px y restaurar 0 px (crudo 0 px); bandas a 1440: limpieza 148 px, archivo 0 px y resto 0 px. El listado es por tipo (tareas, documentos, decisiones e hitos) con la accion Restaurar visible en cada fila; la limpieza solo archiva tras la confirmacion de la vista previa.",
+    "Ciclo de vida (mecanica, no superficie): promover asigna un ID de tarea nuevo y degradar libera el ID de tarea a cambio de un ID de borrador nuevo (politica de HDB-239 medida en los recorridos); los vinculos salientes del registro movido (dependencias, documentacion y referencias) se comparan antes y despues desde el frontmatter en disco, y los entrantes hacia la ID liberada se limpian en los registros que la nombran. Restaurar con el destino ocupado (colision de ID/nombre) es rechazado por el servidor: la pagina muestra el mensaje con salida (Cerrar) y el registro permanece archivado, sin restaurarlo en otro proyecto."
+  ],
+  "not_run": [
+    {
+      "item": "Lector de pantalla real",
+      "cause": "Sin lector de pantalla en el arnes; roles status/alert, aria-label de restaurar/editar y foco se ejercitan por DOM en los recorridos."
+    },
+    {
+      "item": "Pintura del anillo de foco en pixeles",
+      "cause": "El foco se aserta por DOM; el anillo :focus-visible no se aserta en pixeles en ninguna region."
+    },
+    {
+      "item": "Navegador real de usuario fuera de Chromium",
+      "cause": "Los recorridos y capturas corren en Chromium headless de Playwright (el mismo rasterizador con el que el suelo kit-vs-local mide 0 en las referencias); no se afirma Safari ni Firefox ni el navegador instalado de la persona."
+    },
+    {
+      "item": "Recorridos en perfil hospedado",
+      "cause": "Las paginas son del perfil local sobre la API local existente; con HODEI_BOARDS_HOSTED_MODE=1 el binario local ni arranca (fail-closed en el arranque), asi que no hay recorrido de navegador hospedado ejecutable sobre el binario y no se afirma cobertura hospedada de esta superficie."
+    },
+    {
+      "item": "Correccion independiente del cotejo",
+      "cause": "Esta es la primera evidencia de R9-16."
+    }
+  ],
+  "risks": [
+    "Promover asigna un ID de tarea nuevo al borrador y degradar libera el ID de tarea asignando un ID de borrador nuevo (politica HDB-239): los enlaces entrantes a la ID liberada se limpian en los registros que la nombran, asi que la comparacion antes/despues cubre los vinculos del registro movido y declara la liberacion en lugar de fingir identidad continua.",
+    "El boton «Limpiar tareas terminadas» de la pagina Studio usa la vista previa de edad 0 (todas las tareas en estado terminal activas): la confirmacion lista exactamente esas y solo archiva tras confirmar; cancelar no archiva nada (medido por SHA y por el listado de archivados). El selector de edad por antiguedad sigue existiendo en la limpieza de la navegacion clasica.",
+    "Restaurar es rechazado cuando el destino ya existe (colision de ID/nombre de fichero): la pagina muestra el mensaje del servidor con salida por «Cerrar» y el registro permanece archivado; nunca se restaura en otro proyecto ni con otro ID (medido en el recorrido de colision).",
+    "El archivo lista por tipo en el orden tareas, documentos, decisiones e hitos; los hitos muestran la insignia «Hito» (la lista servida no expone un ID numerico de hito comparable al de tareas/docs/decisiones) y restaurar un hito no reasigna por si solo las tareas que lo referenciaban si fueron movidas mientras tanto, comportamiento medido en el ciclo de vida existente.",
+    "El actor de las acciones es el actor local autodeclarado del perfil local (clave hodei-local-actor), el mismo de la ficha y de las demas paginas Studio locales."
+  ],
+  "verdict": "PASS",
+  "verdict_detail": "drafts/archive regions within R9-16 tolerances and journeys pass",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "?? compat/runner/hdb330_receipt.py",
+      "repo_status_after_excluding_evidence": "?? compat/runner/hdb330_receipt.py",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "2ebefd611ced3c88724574d380b33b720ff1d9740bc003b65e146afe1852f19c"
+}
