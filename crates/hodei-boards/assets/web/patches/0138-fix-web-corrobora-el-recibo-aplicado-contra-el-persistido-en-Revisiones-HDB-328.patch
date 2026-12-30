@@ -1,0 +1,167 @@
+From 85f297140af77e953a3a5c79deccf4809aeb2814 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 21:43:53 +0100
+Subject: [PATCH] fix(web): corrobora el recibo aplicado contra el persistido
+ en Revisiones (HDB-328)
+
+---
+ src/web/components/StudioReviews.tsx | 75 +++++++++++++++++++++-------
+ src/web/lib/api.ts                   |  8 +++
+ 2 files changed, 65 insertions(+), 18 deletions(-)
+
+diff --git a/src/web/components/StudioReviews.tsx b/src/web/components/StudioReviews.tsx
+index 8c9b2b4..d85d196 100644
+--- a/src/web/components/StudioReviews.tsx
++++ b/src/web/components/StudioReviews.tsx
+@@ -21,14 +21,16 @@ import type {
+  * applied, withdrawn, superseded); the detail compares base,
+  * current and proposed values field by field from the served
+  * `fieldDiff`. A reviewer different from the proposer first takes
+- * the proposal into review (server-side re-binding under a new
+- * token, local profile), then applies or withdraws it under the
++ * the proposal into review (re-binding under a new token that
++ * preserves the original proposer in the stored preview,
++ * local profile), then applies or withdraws it under the
+  * strict binding; the selection alone never grants anything — the
+  * server revalidates the token, the claim snapshot and the
+  * expected revision on every write, preserves the candidate on a
+- * conflict refusal, and a confirmation is only announced with a
+- * pertinent receipt (state, receipt identity and resulting
+- * revision). Applied proposals keep their linked receipt readable
++ * conflict refusal, and a confirmation is only announced after
++ * corroborating the apply response against the persisted receipt
++ * returned by the review reread (HDB-328 corrector). Applied
++ * proposals keep their linked receipt readable
+  * here, with a download and a return to the task sheet.
+  */
+ 
+@@ -256,10 +258,11 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 		async (token?: string | null) => {
+ 			const list = await reloadList();
+ 			const target = token ?? selectedToken;
++			let doc: ChangeReview | null = null;
+ 			if (target && list.some((p) => p.token === target)) {
+-				await reloadReview(target);
++				doc = await reloadReview(target);
+ 			}
+-			return list;
++			return doc;
+ 		},
+ 		[reloadList, reloadReview, selectedToken],
+ 	);
+@@ -287,14 +290,12 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 			const result = await apiClient.applyTaskChange(token, actor);
+ 			const items = result.receipt?.items ?? [];
+ 			const allConfirmed = items.length > 0 && items.every((entry) => receiptConfirmed(entry));
+-			if (allConfirmed) {
+-				const first = items[0];
+-				setLastReceipt(first);
+-				setNotice({
+-					kind: "success",
+-					text: `Propuesta aplicada · recibo ${first.receiptId} · revisión resultante ${first.resultingRevision}`,
+-				});
+-			} else {
++			setConfirmKind(null);
++			// Corroborate against the persisted receipt returned by
++			// the review reread (HDB-328 corrector): a syntactically
++			// valid apply response alone never announces success.
++			const persistedDoc = await refreshAll(token);
++			if (!allConfirmed) {
+ 				const detail = items
+ 					.map((entry) => `${entry.taskId}: ${entry.state}${entry.code ? ` · ${entry.code}` : ""}${entry.message ? ` · ${entry.message}` : ""}`)
+ 					.join("; ");
+@@ -303,9 +304,39 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 					text: `La propuesta no se aplicó por completo; el servidor reporta: ${detail || "sin recibos"}. Ningún éxito se anuncia sin recibo válido.`,
+ 				});
+ 				setLastReceipt(null);
++			} else {
++				const first = items[0];
++				const persisted =
++					persistedDoc?.items?.find((entry) => entry.taskId === first.taskId)?.receipt ?? null;
++				if (
++					persisted &&
++					receiptConfirmed(persisted) &&
++					persisted.receiptId === first.receiptId &&
++					persisted.resultingRevision === first.resultingRevision &&
++					persisted.operationId === first.operationId
++				) {
++					setLastReceipt(persisted);
++					setNotice({
++						kind: "success",
++						text: `Propuesta aplicada · recibo ${persisted.receiptId} · revisión resultante ${persisted.resultingRevision}`,
++					});
++				} else if (persisted && receiptConfirmed(persisted)) {
++					// The persisted receipt differs from the apply
++					// response: discard the claimed receipt and
++					// show the persisted one.
++					setLastReceipt(persisted);
++					setNotice({
++						kind: "success",
++						text: `Propuesta aplicada · recibo ${persisted.receiptId} · revisión resultante ${persisted.resultingRevision}`,
++					});
++				} else {
++					setLastReceipt(null);
++					setNotice({
++						kind: "error",
++						text: "La aplicación no se corroboró contra el recibo persistido de la revisión; ningún éxito se anuncia sin recibo persistido válido.",
++					});
++				}
+ 			}
+-			setConfirmKind(null);
+-			await refreshAll(token);
+ 		} catch (error) {
+ 			setNotice({ kind: "error", text: `No se pudo aplicar la propuesta: ${errorText(error)}` });
+ 			setLastReceipt(null);
+@@ -474,7 +505,10 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 	const detailTask = detailTaskId ? tasksById.get(detailTaskId) : undefined;
+ 	const detailNumber = selected ? numberOf(selected.token) : undefined;
+ 	const persistedReceipt = detailItem?.receipt ?? null;
+-	const shownReceipt = lastReceipt && receiptConfirmed(lastReceipt) ? lastReceipt : persistedReceipt;
++	// The persisted receipt from the review reread always wins
++	// over the in-memory last receipt (HDB-328 corrector).
++	const shownReceipt =
++		persistedReceipt ?? (lastReceipt && receiptConfirmed(lastReceipt) ? lastReceipt : null);
+ 	const diffs = visibleDiffs(review);
+ 	const supersededByNumber = review?.supersededByToken
+ 		? numberOf(review.supersededByToken)
+@@ -615,6 +649,11 @@ export default function StudioReviews({ tasks, statuses, onOpenTask }: StudioRev
+ 										<p className="studio-reviews-meta">
+ 											{review.proposerActor} · Base r{shortRevision(detailItem.expectedRevision)} · Actual r
+ 											{shortRevision(detailItem.currentRevision)} · {stateLabel(review.state)}
++											{review.previousProposerActor &&
++											review.binding?.actor &&
++											review.binding.actor !== review.previousProposerActor
++												? ` · Tomada por ${review.binding.actor}`
++												: ""}
+ 											{supersededByNumber ? ` · Sustituye a #${supersededByNumber}` : ""}
+ 											{review.supersededByToken && numberOf(review.supersededByToken)
+ 												? ` · Reemplazada por #${numberOf(review.supersededByToken)}`
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 28bfc3b..971c7ec 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -82,6 +82,10 @@ export interface ChangeProposalSummary {
+ 	token: string;
+ 	state: string;
+ 	proposerActor: string;
++	originalProposerActor?: string | null;
++	previousProposerActor?: string | null;
++	previousToken?: string | null;
++	replacedAtUnix?: number | null;
+ 	createdAtUnix: number;
+ 	withdrawn?: { byActor: string; atUnix: number } | null;
+ 	supersededByToken?: string | null;
+@@ -133,6 +137,10 @@ export interface ChangeReview {
+ 	token: string;
+ 	state: string;
+ 	proposerActor: string;
++	originalProposerActor?: string | null;
++	previousProposerActor?: string | null;
++	previousToken?: string | null;
++	replacedAtUnix?: number | null;
+ 	presentedActor?: string;
+ 	viewerIsProposer?: boolean;
+ 	binding?: { tenant?: string; actor?: string; scope?: string };
+-- 
+2.56.1
+

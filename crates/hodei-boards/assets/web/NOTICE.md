@@ -1396,11 +1396,15 @@ descarga y retorno a la ficha. Desde la ficha, el botón
 «Proponer cambio» (reservado en HDB-314) abre el panel de
 propuesta: se guarda para revisión sin modificar la tarea, y otro
 actor la revisa tomando la propuesta en revisión (el servidor la
-re-liga a ese actor con un token nuevo en el perfil local),
+re-liga a ese actor con un token nuevo en el perfil local,
+conservando al proponente original en la preview guardada),
 aplicándola o retirándola bajo la cerca de revisión y la reserva
 vigentes; un conflicto conserva el candidato y ningún éxito se
-anuncia sin el recibo real del servidor. Con la serie de HDB-328
-el conteo de parches pasa a 137 con los ajustes de
+anuncia sin corroborar la respuesta contra el recibo persistido
+que devuelve la relectura de la revisión (corrector de HDB-328,
+parche `0138`: si el persistido difiere del anunciado, se descarta
+el anunciado y se muestra el persistido o el error). Con la serie
+de HDB-328 el conteo de parches pasa a 138 con los ajustes de
 retícula, navegación y alineación medidos en la evidencia.
 
 ## Avisos transitivos del grafo JS (HDB-277)
