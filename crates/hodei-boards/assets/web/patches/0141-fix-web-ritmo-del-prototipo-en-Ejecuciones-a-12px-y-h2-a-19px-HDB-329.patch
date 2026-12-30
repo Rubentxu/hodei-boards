@@ -1,0 +1,86 @@
+From ecd5ddb7c833bbeac029d25f422dea53934e2d17 Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:32:16 +0100
+Subject: [PATCH] fix(web): ritmo del prototipo en Ejecuciones a 12px y h2 a
+ 19px (HDB-329)
+
+---
+ src/web/styles/studio-executions.css | 25 +++++++++++--------------
+ 1 file changed, 11 insertions(+), 14 deletions(-)
+
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index d6a0dbf..5d0cb68 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -6,7 +6,7 @@
+ 
+ .studio-executions-stack {
+ 	display: grid;
+-	gap: 18px;
++	gap: 12px;
+ 	align-content: start;
+ }
+ 
+@@ -21,9 +21,8 @@
+ 
+ .studio-executions-compose {
+ 	display: grid;
+-	gap: 14px;
++	gap: 12px;
+ 	align-content: start;
+-	padding: 20px;
+ }
+ 
+ .studio-executions-compose-head {
+@@ -31,15 +30,17 @@
+ }
+ 
+ .studio-executions-compose-head h2 {
+-	font-size: 17px;
++	font-size: 19px;
+ 	font-weight: 700;
+-	line-height: 1.45;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+ }
+ 
+ .studio-executions-intro {
+ 	font-size: 14px;
+-	line-height: 1.45;
++	line-height: 1.48;
++	margin: 6px 0 12px;
+ 	color: var(--studio-ink-2, var(--studio-ink));
+ }
+ 
+@@ -51,7 +52,7 @@
+ 
+ .studio-executions-field {
+ 	display: grid;
+-	gap: 6px;
++	gap: 5px;
+ 	font-size: 13px;
+ 	font-weight: 600;
+ 	line-height: 1.45;
+@@ -71,15 +72,11 @@
+ 	padding: 0 10px;
+ }
+ 
+-.studio-executions-compose-actions {
+-	margin-top: 2px;
+-}
+-
+ .studio-executions-register {
+-	font-size: 20px;
++	font-size: 19px;
+ 	font-weight: 700;
+-	letter-spacing: -0.4px;
+-	line-height: 1.45;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+ 	margin-top: 2px;
+ }
+-- 
+2.56.1
+

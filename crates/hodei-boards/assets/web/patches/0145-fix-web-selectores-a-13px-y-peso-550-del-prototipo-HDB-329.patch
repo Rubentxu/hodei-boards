@@ -1,0 +1,28 @@
+From 04c467114e39dc9c93d97e0136da69d1633a0724 Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:47:32 +0100
+Subject: [PATCH] fix(web): selectores a 13px y peso 550 del prototipo
+ (HDB-329)
+
+---
+ src/web/styles/studio-executions.css | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index 90e73a4..7045e65 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -67,8 +67,8 @@
+ 	border-radius: 8px;
+ 	background: var(--studio-paper);
+ 	color: var(--studio-ink);
+-	font-size: 14px;
+-	font-weight: 420;
++	font-size: 13px;
++	font-weight: 550;
+ 	line-height: 1.45;
+ 	padding: 8px 11px;
+ }
+-- 
+2.56.1
+

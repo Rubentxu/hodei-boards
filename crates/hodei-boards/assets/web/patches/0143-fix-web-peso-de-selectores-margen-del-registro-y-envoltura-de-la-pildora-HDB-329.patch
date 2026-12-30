@@ -1,0 +1,73 @@
+From 67cc2c2636ecda6d0d64514e7fde019b6e8f558c Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:40:22 +0100
+Subject: [PATCH] fix(web): peso de selectores, margen del registro y envoltura
+ de la pildora (HDB-329)
+
+---
+ src/web/components/StudioExecutions.tsx |  4 +++-
+ src/web/styles/studio-executions.css    | 12 ++++++++----
+ 2 files changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/src/web/components/StudioExecutions.tsx b/src/web/components/StudioExecutions.tsx
+index 4b22f92..e932d01 100644
+--- a/src/web/components/StudioExecutions.tsx
++++ b/src/web/components/StudioExecutions.tsx
+@@ -491,7 +491,9 @@ export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
+ 					<div className="studio-row studio-wrap studio-executions-compose-head">
+ 						<h2>Solicitudes por criterio</h2>
+ 						<span className="studio-pill studio-pill-warm studio-push" data-testid="studio-executions-fabric-pill">
+-							{fabricEnabled ? "Fabric configurado" : "Ejecutor de referencia (simulación)"}
++							<span className="studio-executions-fabric-pill-text">
++								{fabricEnabled ? "Fabric configurado" : "Ejecutor de referencia (simulación)"}
++							</span>
+ 						</span>
+ 					</div>
+ 					<p className="studio-executions-intro">
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index 9dee9d0..ca9ba83 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -71,6 +71,7 @@
+ 	background: var(--studio-paper);
+ 	color: var(--studio-ink);
+ 	font-size: 14px;
++	font-weight: 420;
+ 	line-height: 1.45;
+ 	padding: 0 10px;
+ }
+@@ -81,7 +82,6 @@
+ 	letter-spacing: -0.6px;
+ 	line-height: 1.48;
+ 	color: var(--studio-ink);
+-	margin-top: 2px;
+ }
+ 
+ .studio-executions-empty {
+@@ -157,6 +157,10 @@
+ 	margin-top: 2px;
+ }
+ 
++.studio-executions-fabric-pill-text {
++	display: block;
++}
++
+ .studio-executions-muted {
+ 	font-size: 13px;
+ 	line-height: 1.45;
+@@ -202,9 +206,9 @@
+ 	/* The honest provider label is longer than the prototype
+ 	   demo pill; on mobile it wraps inside its own pill instead
+ 	   of pushing the intro down a full row. */
+-	.studio-executions-fabric-pill {
+-		max-width: 132px;
+-		white-space: normal;
++	.studio-executions-fabric-pill-text {
++		display: block;
++		max-width: 118px;
+ 		text-align: center;
+ 		line-height: 1.35;
+ 	}
+-- 
+2.56.1
+

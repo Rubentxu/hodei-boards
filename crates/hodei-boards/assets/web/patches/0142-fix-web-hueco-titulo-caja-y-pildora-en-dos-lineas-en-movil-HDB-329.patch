@@ -1,0 +1,42 @@
+From 34d94f69054139baf54690152f6f02c44a2bb6b9 Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:36:53 +0100
+Subject: [PATCH] fix(web): hueco titulo-caja y pildora en dos lineas en movil
+ (HDB-329)
+
+---
+ src/web/styles/studio-executions.css | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/src/web/styles/studio-executions.css b/src/web/styles/studio-executions.css
+index 5d0cb68..9dee9d0 100644
+--- a/src/web/styles/studio-executions.css
++++ b/src/web/styles/studio-executions.css
+@@ -20,6 +20,9 @@
+ }
+ 
+ .studio-executions-compose {
++	/* Measured against the prototype: the title-to-box gap is
++	   20px (stack gap 12 + these 8), not the bare stack gap. */
++	margin-top: 8px;
+ 	display: grid;
+ 	gap: 12px;
+ 	align-content: start;
+@@ -195,4 +198,14 @@
+ 	.studio-executions-cols {
+ 		grid-template-columns: minmax(0, 1fr);
+ 	}
++
++	/* The honest provider label is longer than the prototype
++	   demo pill; on mobile it wraps inside its own pill instead
++	   of pushing the intro down a full row. */
++	.studio-executions-fabric-pill {
++		max-width: 132px;
++		white-space: normal;
++		text-align: center;
++		line-height: 1.35;
++	}
+ }
+-- 
+2.56.1
+

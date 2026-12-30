@@ -1,0 +1,32 @@
+From af2172eb4c55d29de18b066097ea8d9198b549d6 Mon Sep 17 00:00:00 2001
+From: HDB-329 <hdb329@local>
+Date: Wed, 30 Dec 2026 22:24:21 +0100
+Subject: [PATCH] fix(web): padding del workspace en Ejecuciones (HDB-329)
+
+---
+ src/web/components/StudioExecutions.tsx | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/web/components/StudioExecutions.tsx b/src/web/components/StudioExecutions.tsx
+index fdc54fb..4b22f92 100644
+--- a/src/web/components/StudioExecutions.tsx
++++ b/src/web/components/StudioExecutions.tsx
+@@ -484,6 +484,7 @@ export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
+ 
+ 	return (
+ 		<div className="studio-board-root studio-executions-root" data-testid="studio-executions">
++			<div className="studio-board-workspace studio-executions-workspace">
+ 			<div className="studio-executions-stack">
+ 				<h1 className="studio-executions-title">Ejecuciones</h1>
+ 				<section className="studio-box studio-executions-compose" data-testid="studio-executions-compose">
+@@ -585,6 +586,7 @@ export default function StudioExecutions({ tasks }: StudioExecutionsProps) {
+ 				)}
+ 				{executions.map(renderEntry)}
+ 			</div>
++			</div>
+ 		</div>
+ 	);
+ }
+-- 
+2.56.1
+

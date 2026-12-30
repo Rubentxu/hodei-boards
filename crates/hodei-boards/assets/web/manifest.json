@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 106337,
+      "built_bytes": 106732,
       "built_name": "NOTICE.md",
-      "built_sha256": "eb911a03bb4bef3769481fdaf0aecf6fadc8edb9b03b39926455fc00a4c14c6a",
+      "built_sha256": "f9b274b852a8f4e1b9290e6e0e90ce377929706d64e0a4d53231b9da029db252",
       "byte_identical": true,
-      "embedded_bytes": 106337,
-      "embedded_sha256": "eb911a03bb4bef3769481fdaf0aecf6fadc8edb9b03b39926455fc00a4c14c6a",
+      "embedded_bytes": 106732,
+      "embedded_sha256": "f9b274b852a8f4e1b9290e6e0e90ce377929706d64e0a4d53231b9da029db252",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7781925,
-      "built_name": "chunk-ynf1xgqm.js",
-      "built_sha256": "6825c1540fe6430325e1a3032c91c8c7ec07a08fa99f81bc22f5e2cb7bcd2562",
+      "built_bytes": 7782388,
+      "built_name": "chunk-3v1qe28e.js",
+      "built_sha256": "e5fa332fcb78b275e03d24fdf647e65204b1fadb98ed58164f7808493810f681",
       "byte_identical": true,
-      "embedded_bytes": 7781925,
-      "embedded_sha256": "6825c1540fe6430325e1a3032c91c8c7ec07a08fa99f81bc22f5e2cb7bcd2562",
+      "embedded_bytes": 7782388,
+      "embedded_sha256": "e5fa332fcb78b275e03d24fdf647e65204b1fadb98ed58164f7808493810f681",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 405670,
+      "oracle_ref_delta_bytes": 406133,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 494473,
-      "built_name": "chunk-kjvjdnk0.css",
-      "built_sha256": "ee96ad4706ee56bbcd839c5bc1a1600276a933e06a5acdcd279933c3189b0653",
+      "built_bytes": 494717,
+      "built_name": "chunk-6h61x5xr.css",
+      "built_sha256": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef",
       "byte_identical": true,
-      "embedded_bytes": 494473,
-      "embedded_sha256": "ee96ad4706ee56bbcd839c5bc1a1600276a933e06a5acdcd279933c3189b0653",
+      "embedded_bytes": 494717,
+      "embedded_sha256": "60158bf494345ccafe4e63f3b1ab5ba0ba501f852e86af0f6825b7426ce11cef",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1722,9 +1722,39 @@
       "bytes": 38001,
       "file": "0139-feat-web-pagina-Ejecuciones-Studio-con-centro-de-ejecuciones-HDB-329.patch",
       "sha256": "1336957e3afd98d877f12303005f951c1485ba9e4cbf6672026c280f600c72d8"
+    },
+    {
+      "bytes": 1197,
+      "file": "0140-fix-web-padding-del-workspace-en-Ejecuciones-HDB-329.patch",
+      "sha256": "5112645f22940360a9d6cf197d652785f4ca08cff15080e6d51bc29ab46510fe"
+    },
+    {
+      "bytes": 1740,
+      "file": "0141-fix-web-ritmo-del-prototipo-en-Ejecuciones-a-12px-y-h2-a-19px-HDB-329.patch",
+      "sha256": "f76b98731559da2029ab1b59e7b7a92b46b6d010eafce7e61bcca3fb45725534"
+    },
+    {
+      "bytes": 1189,
+      "file": "0142-fix-web-hueco-titulo-caja-y-pildora-en-dos-lineas-en-movil-HDB-329.patch",
+      "sha256": "00ef704a84232d5ddc3709d4572927727feb79c0ffb22dcdeef956ec9dda080a"
+    },
+    {
+      "bytes": 2380,
+      "file": "0143-fix-web-peso-de-selectores-margen-del-registro-y-envoltura-de-la-pildora-HDB-329.patch",
+      "sha256": "29a79afcb99c01a3294d2ea6f8469afaf8b234b95efa25cf1da2250bf3659656"
+    },
+    {
+      "bytes": 4150,
+      "file": "0144-fix-web-iconos-del-prototipo-pildora-corta-en-movil-y-padding-de-selectores-HDB-329.patch",
+      "sha256": "1c855ff76b9b4741f854bd0de926211fc74046a55cadce6787340deec7d10fcc"
+    },
+    {
+      "bytes": 764,
+      "file": "0145-fix-web-selectores-a-13px-y-peso-550-del-prototipo-HDB-329.patch",
+      "sha256": "a7496878a9a97e99e652abc9322e8a962d5c9cfd43efe4060be02a6fe78398f4"
     }
   ],
-  "patches_count": 139,
+  "patches_count": 145,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
