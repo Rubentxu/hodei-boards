@@ -1526,8 +1526,9 @@ async fn ac2_gitmode_create_lock_escape_denied_hosted() {
 
 // ---- HDB-326: a hosted principal with read-only access to a
 // decision keeps reading it but every review write (accept,
-// reject, substitute) is denied with the uniform 404 before the
-// store is touched, so the record on disk never changes. ----
+// reject, substitute) is denied with 403 Forbidden by the
+// route-level WriteDecision gate before the store is touched,
+// so the record on disk never changes. ----
 
 #[tokio::test]
 async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
@@ -1562,7 +1563,9 @@ async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("Fuse"), "{body}");
-    // Accept, reject and substitute all answer the uniform 404.
+    // Accept, reject and substitute answer the real denial for a
+    // principal who can read the record but cannot write it: 403
+    // Forbidden from the hosted guard, before the store is touched.
     for payload in [
         r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#,
         r#"{"status":"rejected","resolutionReason":"Sin permiso HDB-326"}"#,
@@ -1576,8 +1579,20 @@ async fn ac2_readonly_decision_review_denied_hosted_hdb326() {
             Some(payload),
         )
         .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     }
+    // A principal without decision write access at all (bob has no
+    // ReadDecision either) is denied by the same route-level write
+    // gate with the same 403; neither response touches the store.
+    let (status, _, body) = call(
+        app.clone(),
+        "PUT",
+        Some("tok-bob-SECRET"),
+        "/api/decisions/decision-1",
+        Some(r#"{"status":"accepted","resolutionReason":"Sin permiso HDB-326"}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     let bytes_after = std::fs::read(&decision_file).expect("decision bytes after");
     assert_eq!(bytes_before, bytes_after);
     let _ = std::fs::remove_dir_all(&root);
