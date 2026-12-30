@@ -925,6 +925,72 @@ Con la serie `0001..0071`, el manifiesto registra (Bun `1.3.13`):
 El JS crece 5 881 bytes y el CSS 849 sobre la serie de HDB-318
 por los parches `0066` a `0071`.
 
+## Expediente de la ficha (HDB-320 / R9-11)
+
+Los parches `0072` a `0074` completan la pestaña Expediente de la
+ficha Studio, que hasta HDB-319 era el slot reservado nombrado:
+versión guardada con su exportación JSON, caja de resumen (título,
+estado y responsable guardados, impedimento, reserva y acceso a la
+gestión), pendientes por verificar, preguntas abiertas, evidencias
+por revisión, documentos y decisiones y ejecuciones; bajo «Gestionar
+reserva y evidencias» se despliega la gestión completa —evidencias
+por criterio con su estado derivado y su aceptación, formulario para
+vincular una evidencia declarada a un criterio y a un archivo
+autorizado (solo localizadores clasificados por Rust como permitidos
+y existentes: referencias del proyecto o adjuntos en custodia),
+archivos y referencias con apertura por las rutas confinadas
+existentes, actividad cronológica y recuperación del archivo ausente
+(«Volver a comprobar» o revinculación) sin mostrar rutas absolutas
+del servidor—. Todo reutiliza los contratos Rust de evidencia ya
+existentes (`GET`/`POST /api/tasks/{id}/evidence`,
+`POST /api/tasks/{id}/evidence/accept` y la exportación portable,
+para la que HDB-320 añade la lectura simétrica
+`GET /api/tasks/{id}/evidence/export` sobre el mismo
+`task_evidence::export` que escribe la CLI, con el mismo
+confinamiento que la lectura); no se crea un segundo sistema de
+evidencias. La lectura de la pestaña exige frescura
+(`requireFreshness=true`): una aceptación de una revisión anterior
+de la tarea se presenta como obsoleta y no cuenta como aceptada.
+El parche `0073` deriva el impedimento de la caja desde las
+dependencias guardadas contra el corpus del workspace ya cargado
+para Relaciones (la puerta de readiness de Detalle, entregada en
+HDB-314, sigue sin mostrar dependencias de otro proyecto) y el
+`0074` fija la precedencia de esa espera sobre el texto heredado de
+readiness. Sin paquetes nuevos. Nuevos `data-testid`:
+`studio-expediente-version`, `studio-expediente-export`,
+`studio-expediente-box`, `studio-expediente-reserva`,
+`studio-expediente-manage`, `studio-expediente-pending-title`,
+`studio-expediente-pending-*`, `studio-expediente-questions-title`,
+`studio-expediente-evidence-title`, `studio-expediente-evidence-*`,
+`studio-expediente-docs-title`, `studio-expediente-doc-*`,
+`studio-expediente-executions-title`, `studio-expediente-exec-*`,
+`studio-expediente-manage-area`, `studio-expediente-loading`,
+`studio-expediente-error`, `studio-expediente-retry`,
+`studio-expediente-notice`, `studio-expediente-support-*`,
+`studio-expediente-missing-*`, `studio-expediente-recheck-*`,
+`studio-expediente-acceptance-*`, `studio-expediente-accept-*`,
+`studio-expediente-criterion`, `studio-expediente-method`,
+`studio-expediente-result`, `studio-expediente-knowledge`,
+`studio-expediente-note`, `studio-expediente-artifact`,
+`studio-expediente-add`, `studio-expediente-ref-*`,
+`studio-expediente-ref-open-*`, `studio-expediente-att-*`,
+`studio-expediente-att-open-*` y `studio-expediente-activity-*`.
+La vista clásica conserva su sección Coordination intacta; en modo
+creación la pestaña muestra la guarda «Guarda la tarea para generar
+su expediente.».
+
+Con la serie `0001..0074`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 624 208 | `f0ed7e75fe4003ac7474b75ffbda7b07dffac3a8cd2c786d5bdfecb06deb88eb` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 461 539 | `0c340ad03ed42f3da1fab8df8c40807861ea4c052dbe9e809f2dc9d465b15dbc` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 17 803 bytes y el CSS 154 sobre la serie de HDB-319
+por los parches `0072` a `0074`.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

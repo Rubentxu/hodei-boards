@@ -1,0 +1,898 @@
+From 0000000000000000000000000000000000000001 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 30 Dec 2026 12:00:00 +0100
+Subject: [PATCH] feat(web): pestana Expediente de la ficha (HDB-320)
+
+---
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index dbe40a1..b3d2fd7 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -106,6 +106,7 @@ export interface EvidenceRecordView {
+ 	id: string;
+ 	kind: string;
+ 	taskId: string;
++	taskRevision?: string;
+ 	criterionHash: string;
+ 	criterionText: string;
+ 	criterionIndex?: number;
+@@ -115,6 +116,8 @@ export interface EvidenceRecordView {
+ 	result?: string;
+ 	note?: string;
+ 	artifacts?: string[];
++	references?: string[];
++	acceptor?: { subject?: string };
+ 	recordedAt: number;
+ }
+ 
+@@ -123,7 +126,7 @@ export interface CriterionEvidenceGroup {
+ 	criterionHash: string;
+ 	criterionText: string;
+ 	currentIndex?: number;
+-	supports?: Array<{ record: EvidenceRecordView; derivedState: string }>;
++	supports?: Array<{ record: EvidenceRecordView; derivedState: string; freshness?: string }>;
+ 	claims?: EvidenceRecordView[];
+ 	evaluations?: EvidenceRecordView[];
+ 	acceptances?: Array<{ record: EvidenceRecordView; confirmation: string }>;
+@@ -133,6 +136,7 @@ export interface CriterionEvidenceGroup {
+ /** Evidence report of GET /api/tasks/{id}/evidence (HDB-61). */
+ export interface TaskEvidenceReport {
+ 	taskId: string;
++	taskRevision?: string;
+ 	taskStatus: string;
+ 	criteria: CriterionEvidenceGroup[];
+ 	historical?: CriterionEvidenceGroup[];
+@@ -140,13 +144,77 @@ export interface TaskEvidenceReport {
+ 
+ /** Body of POST /api/tasks/{id}/evidence: declared support only (HDB-61). */
+ export interface AddEvidenceInput {
+-	criterionIndex: number;
++	criterionIndex?: number;
++	criterionHash?: string;
+ 	producer: string;
+ 	method: string;
+ 	knowledgeClass: string;
+ 	result: string;
+ 	note?: string;
+ 	artifacts?: string[];
++	expectedTaskRevision?: string;
++}
++
++/** Body of POST /api/tasks/{id}/evidence/accept (HDB-256/HDB-320). */
++export interface AcceptEvidenceInput {
++	criterionIndex?: number;
++	criterionHash?: string;
++	acceptBy: string;
++	method?: string;
++	supports?: string[];
++	expectedTaskRevision?: string;
++}
++
++/** Classified task reference metadata (HDB-257/HDB-320): never file bytes. */
++export interface TaskReferenceView {
++	value: string;
++	kind: string;
++	allowed: boolean;
++	rejectedReason?: string;
++	exists?: boolean;
++	sizeBytes?: number;
++	openUrl?: string;
++}
++
++/** Custody attachment metadata under backlog/attachments/<task-id>/ (HDB-320). */
++export interface TaskAttachmentView {
++	name: string;
++	kind: string;
++	allowed: boolean;
++	rejectedReason?: string;
++	sizeBytes?: number;
++	openUrl?: string;
++}
++
++/** Response of GET /api/work/tasks/{id}/references (HDB-257/HDB-320). */
++export interface TaskReferencesReport {
++	schemaVersion?: number;
++	taskId: string;
++	references: TaskReferenceView[];
++	attachments: TaskAttachmentView[];
++}
++
++/** Observed claim reference of the dossier (HDB-320): holder and lease only. */
++export interface DossierClaimView {
++	holderSubject?: string;
++	status: string;
++	leaseState: string;
++	leaseExpiresAtUnix: number;
++}
++
++/** One observed execution of the dossier (HDB-320). */
++export interface DossierExecutionView {
++	requestId: string;
++	phase: string;
++	deliveryState: string;
++}
++
++/** The observed plane slice the Expediente tab reads (HDB-320). */
++export interface DossierObservedSummary {
++	observed?: {
++		claim?: DossierClaimView | null;
++		executions?: DossierExecutionView[];
++	};
+ }
+ 
+ /** The slice of the context capsule the detail summarizes (HDB-61). */
+@@ -827,6 +895,49 @@ export class ApiClient {
+ 		).json();
+ 	}
+ 
++	/** Freshness-demanding evidence view (HDB-320): a verified support whose
++	 * recorded provenance differs from the current task revision derives
++	 * stale-revision instead of accrediting anything in current. */
++	async fetchTaskEvidenceFresh(id: string): Promise<TaskEvidenceReport> {
++		return this.fetchJson<TaskEvidenceReport>(
++			`${API_BASE}/tasks/${encodeURIComponent(id)}/evidence?requireFreshness=true`,
++		);
++	}
++
++	/** Records an acceptance decision bound to the criterion identity
++	 * observed now (HDB-256/HDB-320), by the explicit local actor. */
++	async acceptTaskEvidence(id: string, input: AcceptEvidenceInput): Promise<EvidenceRecordView> {
++		return (
++			await this.fetchWithoutRetry(`${API_BASE}/tasks/${encodeURIComponent(id)}/evidence/accept`, {
++				method: "POST",
++				body: JSON.stringify(input),
++			})
++		).json();
++	}
++
++	/** Portable evidence export document as JSON text (HDB-320): the same
++	 * EvidenceExport contract the CLI `task evidence export` writes. */
++	async fetchTaskEvidenceExport(id: string): Promise<string> {
++		const response = await this.fetchWithoutRetry(
++			`${API_BASE}/tasks/${encodeURIComponent(id)}/evidence/export`,
++		);
++		return response.text();
++	}
++
++	/** Classified references and custody attachments of one task (HDB-257). */
++	async fetchTaskReferences(id: string): Promise<TaskReferencesReport> {
++		return this.fetchJson<TaskReferencesReport>(
++			`${API_BASE}/work/tasks/${encodeURIComponent(id)}/references`,
++		);
++	}
++
++	/** The observed dossier plane slice (claim + executions) of one task. */
++	async fetchTaskDossierObserved(id: string): Promise<DossierObservedSummary> {
++		return this.fetchJson<DossierObservedSummary>(
++			`${API_BASE}/work/tasks/${encodeURIComponent(id)}/dossier`,
++		);
++	}
++
+ 	/** The same deterministic capsule the CLI `context` surface serves (HDB-61). */
+ 	async fetchTaskContext(id: string): Promise<ContextCapsuleView> {
+ 		return this.fetchJson<ContextCapsuleView>(`${API_BASE}/tasks/${encodeURIComponent(id)}/context`);
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 62da341..d8ed84b 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -4,7 +4,17 @@ import { isReadOnlyTask, isWorkingCopyTask, type AcceptanceCriterion, type Miles
+ import { type TaskDetail, taskDependencyGraph, taskReadiness } from "../../core/task-detail";
+ import Modal, { isExpandedCombobox } from "./Modal";
+ import ConfirmDialog from "./ConfirmDialog";
+-import { ApiError, type TaskUpdateRequest, NetworkError, readDemotionFailureCause, readMovedFailureState } from "../lib/api";
++import {
++  ApiError,
++  type DossierClaimView,
++  type DossierExecutionView,
++  type TaskEvidenceReport,
++  type TaskReferencesReport,
++  type TaskUpdateRequest,
++  NetworkError,
++  readDemotionFailureCause,
++  readMovedFailureState,
++} from "../lib/api";
+ import { useTheme } from "../contexts/ThemeContext";
+ import { useBrowserAccess, useTaskProjectLabel } from "../contexts/BrowserAccessContext";
+ import { usePageOwner } from "../contexts/ProjectContext";
+@@ -24,7 +34,7 @@ import StoredDate from "./StoredDate";
+ import TaskBranch from "./TaskBranch";
+ import TaskCoordination from "./TaskCoordination";
+ import StudioTaskPanel from "./StudioTaskPanel";
+-import { fetchRelationCorpus, type RelationTask } from "../lib/workspace";
++import { fetchRelationCorpus, projectPageBase, type RelationTask } from "../lib/workspace";
+ import TaskQuestions from "./TaskQuestions";
+ import TaskFileList from "./TaskFileList";
+ import TaskFileViewer from "./TaskFileViewer";
+@@ -298,6 +308,27 @@ export default function TaskDetails({
+   // promote with the saved body without asking the user to type it again.
+   const studioSavedAnswersRef = useRef<Record<string, string>>({});
+   const [studioCommentDraft, setStudioCommentDraft] = useState("");
++  // Expediente (HDB-320): evidence report with freshness, classified
++  // references/files, the observed claim and executions, loaded only
++  // when the tab opens; writes go through the existing evidence
++  // contracts and never touch the task form state.
++  const [studioExpedienteManage, setStudioExpedienteManage] = useState(false);
++  const [expedienteReport, setExpedienteReport] = useState<TaskEvidenceReport | null>(null);
++  const [expedienteReferences, setExpedienteReferences] = useState<TaskReferencesReport | null>(null);
++  const [expedienteClaim, setExpedienteClaim] = useState<DossierClaimView | null>(null);
++  const [expedienteExecutions, setExpedienteExecutions] = useState<DossierExecutionView[]>([]);
++  const [expedienteLoading, setExpedienteLoading] = useState(false);
++  const [expedienteError, setExpedienteError] = useState<string | null>(null);
++  const [expedienteBusy, setExpedienteBusy] = useState<string | null>(null);
++  const [expedienteNotice, setExpedienteNotice] = useState<string | null>(null);
++  const [expedienteCriterion, setExpedienteCriterion] = useState<number>(1);
++  const [expedienteMethod, setExpedienteMethod] = useState("");
++  const [expedienteResult, setExpedienteResult] = useState("pass");
++  const [expedienteKnowledge, setExpedienteKnowledge] = useState("declared");
++  const [expedienteNote, setExpedienteNote] = useState("");
++  const [expedienteArtifact, setExpedienteArtifact] = useState("");
++  const expedienteDecisionIdsRef = useRef<Set<string>>(new Set());
++  const expedienteLoadSeqRef = useRef(0);
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+   const [studioModifiedFilesText, setStudioModifiedFilesText] = useState(() => (task?.modifiedFiles || []).join("\n"));
+@@ -637,6 +668,13 @@ export default function TaskDetails({
+     setStudioPromoteDrafts({});
+     studioSavedAnswersRef.current = {};
+     setStudioCommentDraft("");
++    setStudioExpedienteManage(false);
++    setExpedienteNotice(null);
++    setExpedienteError(null);
++    setExpedienteMethod("");
++    setExpedienteNote("");
++    setExpedienteArtifact("");
++    setExpedienteCriterion(1);
+     formBaselineRef.current = next;
+     formRevisionRef.current = revision;
+     setNewVersionAvailable(false);
+@@ -676,6 +714,122 @@ export default function TaskDetails({
+     }
+   };
+ 
++  // Expediente (HDB-320): deferred load while the tab is open, writes
++  // through the existing evidence contracts, export as a downloaded
++  // JSON document. Server store errors on load stay generic here: they
++  // can embed absolute server paths and the sheet never shows them.
++  const loadExpediente = useCallback(async () => {
++    const taskId = task?.id;
++    if (!taskId) return;
++    const seq = ++expedienteLoadSeqRef.current;
++    setExpedienteLoading(true);
++    setExpedienteError(null);
++    try {
++      const [report, references, dossier] = await Promise.all([
++        apiClient.fetchTaskEvidenceFresh(taskId),
++        apiClient.fetchTaskReferences(taskId),
++        apiClient.fetchTaskDossierObserved(taskId),
++      ]);
++      if (expedienteLoadSeqRef.current !== seq) return;
++      setExpedienteReport(report);
++      setExpedienteReferences(references);
++      setExpedienteClaim(dossier.observed?.claim ?? null);
++      setExpedienteExecutions(dossier.observed?.executions ?? []);
++      void apiClient.fetchDecisions().then((decisions) => {
++        if (expedienteLoadSeqRef.current === seq) {
++          expedienteDecisionIdsRef.current = new Set(decisions.map((decision) => decision.id));
++        }
++      }).catch(() => {});
++    } catch {
++      if (expedienteLoadSeqRef.current === seq) {
++        setExpedienteError("No se pudo cargar el expediente. Reinténtalo con «Volver a comprobar».");
++      }
++    } finally {
++      if (expedienteLoadSeqRef.current === seq) setExpedienteLoading(false);
++    }
++  }, [task?.id]);
++
++  useEffect(() => {
++    if (studio && studioTab === 4 && task && !isCreateMode) void loadExpediente();
++  }, [studio, studioTab, task, isCreateMode, loadExpediente]);
++
++  const handleExpedienteAdd = async () => {
++    if (!task) return;
++    setExpedienteBusy("add");
++    setExpedienteError(null);
++    try {
++      const record = await apiClient.addTaskEvidence(task.id, {
++        criterionIndex: expedienteCriterion,
++        producer: loadLocalActor(),
++        method: expedienteMethod.trim(),
++        knowledgeClass: expedienteKnowledge,
++        result: expedienteResult,
++        note: expedienteNote.trim() || undefined,
++        artifacts: expedienteArtifact ? [expedienteArtifact] : [],
++        expectedTaskRevision: expedienteReport?.taskRevision,
++      });
++      setExpedienteNotice(`Evidencia añadida: ${record.id}`);
++      setExpedienteMethod("");
++      setExpedienteNote("");
++      await loadExpediente();
++    } catch (addError) {
++      setExpedienteError(addError instanceof Error ? addError.message : "No se pudo añadir la evidencia.");
++    } finally {
++      setExpedienteBusy(null);
++    }
++  };
++
++  const handleExpedienteAccept = async (criterionIndex: number) => {
++    if (!task) return;
++    setExpedienteBusy(`accept-${criterionIndex}`);
++    setExpedienteError(null);
++    try {
++      const group = (expedienteReport?.criteria ?? []).find((entry) => entry.currentIndex === criterionIndex);
++      const record = await apiClient.acceptTaskEvidence(task.id, {
++        criterionIndex,
++        acceptBy: loadLocalActor(),
++        method: "Aceptación desde Expediente",
++        supports: (group?.supports ?? []).map((support) => support.record.id),
++        expectedTaskRevision: expedienteReport?.taskRevision,
++      });
++      setExpedienteNotice(`Criterio ${criterionIndex} aceptado: ${record.id}`);
++      await loadExpediente();
++    } catch (acceptError) {
++      setExpedienteError(acceptError instanceof Error ? acceptError.message : "No se pudo aceptar el criterio.");
++    } finally {
++      setExpedienteBusy(null);
++    }
++  };
++
++  const handleExpedienteExport = async () => {
++    if (!task) return;
++    setExpedienteBusy("export");
++    setExpedienteError(null);
++    try {
++      const text = await apiClient.fetchTaskEvidenceExport(task.id);
++      const blob = new Blob([text], { type: "application/json" });
++      const url = URL.createObjectURL(blob);
++      const anchor = document.createElement("a");
++      anchor.href = url;
++      anchor.download = `${task.id}-expediente.json`;
++      document.body.appendChild(anchor);
++      anchor.click();
++      anchor.remove();
++      URL.revokeObjectURL(url);
++    } catch (exportError) {
++      setExpedienteError(exportError instanceof Error ? exportError.message : "No se pudo exportar el expediente.");
++    } finally {
++      setExpedienteBusy(null);
++    }
++  };
++
++  const handleOpenExpedienteFile = (openUrl: string) => {
++    const ownerId = studioRelationOwnProjectId;
++    const prefix = ownerId ? projectPageBase(ownerId) : "";
++    const target = /^https?:\/\//i.test(openUrl) ? openUrl : `${prefix}${openUrl}`;
++    window.open(target, "_blank", "noopener");
++  };
++
+   const baseline = formBaselineRef.current;
+ 
+   const isDirty = useMemo(() => {
+@@ -2476,6 +2630,42 @@ export default function TaskDetails({
+           onNewQuestionChange={(value) => { studioTouchedRef.current = true; setStudioQuestionDraft(value); }}
+           newComment={studioCommentDraft}
+           onNewCommentChange={(value) => { studioTouchedRef.current = true; setStudioCommentDraft(value); }}
++          expedienteAvailable={Boolean(task) && !isCreateMode}
++          expedienteTaskId={task?.id ?? ""}
++          expedienteSavedTitle={task?.title ?? title}
++          expedienteSavedStatus={task?.status ?? status}
++          expedienteSavedAssignee={task?.assignee?.[0] ?? ""}
++          expedienteVersionLabel={(expedienteReport?.taskRevision ?? formRevisionRef.current ?? "").slice(0, 8) || "…"}
++          expedienteReport={expedienteReport}
++          expedienteReferences={expedienteReferences}
++          expedienteClaim={expedienteClaim}
++          expedienteExecutions={expedienteExecutions}
++          expedienteLoading={expedienteLoading}
++          expedienteError={expedienteError}
++          expedienteBusy={expedienteBusy}
++          expedienteNotice={expedienteNotice}
++          expedienteManageOpen={studioExpedienteManage}
++          expedienteManageVisible={!isReadOnly && !isCreateMode && !isOpenDraft}
++          onExpedienteManageToggle={() => setStudioExpedienteManage((open) => !open)}
++          onExpedienteRetry={() => void loadExpediente()}
++          onExpedienteExport={() => void handleExpedienteExport()}
++          expedienteCriterion={expedienteCriterion}
++          onExpedienteCriterionChange={setExpedienteCriterion}
++          expedienteMethod={expedienteMethod}
++          onExpedienteMethodChange={setExpedienteMethod}
++          expedienteResult={expedienteResult}
++          onExpedienteResultChange={setExpedienteResult}
++          expedienteKnowledge={expedienteKnowledge}
++          onExpedienteKnowledgeChange={setExpedienteKnowledge}
++          expedienteNote={expedienteNote}
++          onExpedienteNoteChange={setExpedienteNote}
++          expedienteArtifact={expedienteArtifact}
++          onExpedienteArtifactChange={setExpedienteArtifact}
++          onExpedienteAdd={() => void handleExpedienteAdd()}
++          onExpedienteAccept={(index) => void handleExpedienteAccept(index)}
++          onOpenExpedienteDocument={(id) => navigate(expedienteDecisionIdsRef.current.has(id) ? `../decisions/${encodeURIComponent(id)}` : `../documentation/${encodeURIComponent(id)}`)}
++          onOpenExpedienteExecutions={() => navigate("../execution")}
++          onOpenExpedienteFile={handleOpenExpedienteFile}
+           onOpenSubtask={(id) => {
+             const target = availableTasks.find((candidate) => candidate.id === id);
+             if (!target) return;
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index e106d2c..8e06c59 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -1,5 +1,12 @@
+ import React, { useEffect, useRef } from "react";
+ import type { AcceptanceCriterion, TaskComment, TaskQuestion } from "../../types";
++import type {
++	DossierClaimView,
++	DossierExecutionView,
++	EvidenceRecordView,
++	TaskEvidenceReport,
++	TaskReferencesReport,
++} from "../lib/api";
+ 
+ /**
+  * Studio task sheet (HDB-314 / R9-07): the wide right panel over the
+@@ -9,8 +16,10 @@ import type { AcceptanceCriterion, TaskComment, TaskQuestion } from "../../types
+  * execution notes, the final summary and the modified files over the
+  * same form state, Conversación lists the questions and decisions and
+  * drafts answers, promotions, a new question and a comment over the
+- * same save (HDB-319), and Expediente is a reserved slot naming the
+- * task that builds it. Relaciones edits the parent display, subtasks,
++ * same save (HDB-319), and Expediente gathers the saved version, the
++ * per-criterion evidence and its acceptance, the classified files and
++ * references, the activity and the evidence export over the existing
++ * Rust evidence contracts (HDB-320). Relaciones edits the parent display, subtasks,
+  * dependencies over every workspace project, linked documents and
+  * references over the same form state (HDB-318); the server owns
+  * dependency existence, ambiguity and cycle validation.
+@@ -92,6 +101,42 @@ export interface StudioTaskPanelProps {
+ 	onNewQuestionChange: (value: string) => void;
+ 	newComment: string;
+ 	onNewCommentChange: (value: string) => void;
++	expedienteAvailable: boolean;
++	expedienteTaskId: string;
++	expedienteSavedTitle: string;
++	expedienteSavedStatus: string;
++	expedienteSavedAssignee: string;
++	expedienteVersionLabel: string;
++	expedienteReport: TaskEvidenceReport | null;
++	expedienteReferences: TaskReferencesReport | null;
++	expedienteClaim: DossierClaimView | null;
++	expedienteExecutions: DossierExecutionView[];
++	expedienteLoading: boolean;
++	expedienteError: string | null;
++	expedienteBusy: string | null;
++	expedienteNotice: string | null;
++	expedienteManageOpen: boolean;
++	expedienteManageVisible: boolean;
++	onExpedienteManageToggle: () => void;
++	onExpedienteRetry: () => void;
++	onExpedienteExport: () => void;
++	expedienteCriterion: number;
++	onExpedienteCriterionChange: (value: number) => void;
++	expedienteMethod: string;
++	onExpedienteMethodChange: (value: string) => void;
++	expedienteResult: string;
++	onExpedienteResultChange: (value: string) => void;
++	expedienteKnowledge: string;
++	onExpedienteKnowledgeChange: (value: string) => void;
++	expedienteNote: string;
++	onExpedienteNoteChange: (value: string) => void;
++	expedienteArtifact: string;
++	onExpedienteArtifactChange: (value: string) => void;
++	onExpedienteAdd: () => void;
++	onExpedienteAccept: (criterionIndex: number) => void;
++	onOpenExpedienteDocument: (id: string) => void;
++	onOpenExpedienteExecutions: () => void;
++	onOpenExpedienteFile: (openUrl: string) => void;
+ 	readOnly: boolean;
+ 	error: string | null;
+ 	conflict: boolean;
+@@ -166,6 +211,18 @@ function PullRequestIcon() {
+ 	);
+ }
+ 
++function SparklesIcon() {
++	return (
++		<Icon>
++			<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
++			<path d="M20 3v4" />
++			<path d="M22 5h-4" />
++			<path d="M4 17v2" />
++			<path d="M5 18H3" />
++		</Icon>
++	);
++}
++
+ function DownloadIcon() {
+ 	return (
+ 		<Icon>
+@@ -668,6 +725,356 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		</div>
+ 	);
+ 
++	// Expediente (HDB-320): the saved-version summary mirrors the
++	// prototype's dossier() layout; the management area below it carries
++	// the per-criterion evidence, its acceptance, the classified files,
++	// the activity and the recovery actions over the Rust contracts.
++	const expReport = props.expedienteReport;
++	const expCurrentRev = expReport?.taskRevision;
++	const expGroups = expReport?.criteria ?? [];
++	const expHistorical = expReport?.historical ?? [];
++	const expRev8 = (rev?: string) => (rev ? rev.slice(0, 8) : "········");
++	const expStale = (rev?: string) => Boolean(expCurrentRev && rev && rev !== expCurrentRev);
++	const expAcceptedNow = (group: (typeof expGroups)[number]) =>
++		group.acceptances?.some(
++			(a) => a.confirmation !== "historical" && Boolean(expCurrentRev) && a.record.taskRevision === expCurrentRev,
++		) ?? false;
++	const expSupportBadge = (derivedState: string) => {
++		switch (derivedState) {
++			case "verified": return "Verificada";
++			case "available": return "Disponible";
++			case "declared": return "Declarada";
++			case "not-available": return "Archivo no encontrado";
++			case "failed": return "Fallida";
++			case "blocked": return "Bloqueada";
++			case "not-run": return "Sin ejecutar";
++			default: return "Revisar vigencia";
++		}
++	};
++	const expSupportRowState = (support: { record: EvidenceRecordView; derivedState: string }, group: (typeof expGroups)[number]) => {
++		if (support.derivedState === "not-available") return "Archivo no encontrado";
++		if (["stale", "stale-revision", "needs-revalidation"].includes(support.derivedState)) return "Revisar vigencia";
++		if (expStale(support.record.taskRevision)) return "Revisar vigencia";
++		if (expAcceptedNow(group)) return "Aceptada";
++		return "Pendiente";
++	};
++	const expSanitizeLocator = (locator: string) => {
++		if (locator.startsWith("/") || /^[A-Za-z]:[\\/]/.test(locator)) {
++			const parts = locator.split(/[\\/]/).filter(Boolean);
++			return `…/${parts[parts.length - 1] ?? locator}`;
++		}
++		return locator;
++	};
++	const expEvidenceRows = [
++		...expGroups.flatMap((group) => (group.supports ?? []).map((support) => ({ group, support }))),
++		...expHistorical.flatMap((group) => (group.supports ?? []).map((support) => ({ group, support }))),
++	];
++	const expPending = [...props.criteria, ...props.definitionOfDone].filter((item) => !item.checked);
++	const expOpenQuestions = props.questions.filter((question) => !question.answer);
++	const expDocs = props.documentation.map((id) => ({
++		id,
++		label: props.documentationOptions.find((option) => option.id === id)?.label ?? id,
++	}));
++	const expClaim = props.expedienteClaim;
++	const expReserva = !expClaim || expClaim.status === "released"
++		? "Libre"
++		: `${expClaim.holderSubject ?? "—"} · ${expClaim.leaseState === "expired" ? "caducada" : "hasta"} ${new Date(expClaim.leaseExpiresAtUnix * 1000).toLocaleString("es-ES")}`;
++	const expAuthorizedFiles = (() => {
++		const seen = new Set<string>();
++		const files: Array<{ value: string; label: string }> = [];
++		for (const ref of props.expedienteReferences?.references ?? []) {
++			if (ref.allowed && ref.exists === true && ref.kind !== "reference" && !seen.has(ref.value)) {
++				seen.add(ref.value);
++				files.push({ value: ref.value, label: ref.value });
++			}
++		}
++		for (const att of props.expedienteReferences?.attachments ?? []) {
++			const value = `backlog/attachments/${props.expedienteTaskId}/${att.name}`;
++			if (att.allowed && !seen.has(value)) {
++				seen.add(value);
++				files.push({ value, label: att.name });
++			}
++		}
++		return files;
++	})();
++
++	const expConfirmationES = (confirmation: string) => {
++		switch (confirmation) {
++			case "confirmed-by-receipt": return "Confirmada con recibo canónico";
++			case "observed-external": return "Observada en el estado actual";
++			case "historical": return "Histórica";
++			default: return "Registrada, pendiente de confirmación canónica";
++		}
++	};
++	const expKindES = (kind: string) => {
++		switch (kind) {
++			case "acceptance": return "Aceptación";
++			case "claim": return "Afirmación";
++			case "evaluation": return "Evaluación";
++			default: return "Soporte";
++		}
++	};
++	const expAllRecords = [
++		...expGroups.flatMap((g) => [
++			...(g.supports ?? []).map((s) => s.record),
++			...(g.claims ?? []),
++			...(g.evaluations ?? []),
++			...(g.acceptances ?? []).map((a) => a.record),
++		]),
++		...expHistorical.flatMap((g) => [
++			...(g.supports ?? []).map((s) => s.record),
++			...(g.claims ?? []),
++			...(g.evaluations ?? []),
++			...(g.acceptances ?? []).map((a) => a.record),
++		]),
++	].sort((a, b) => b.recordedAt - a.recordedAt || b.id.localeCompare(a.id));
++	const renderExpGroup = (group: (typeof expGroups)[number], historical: boolean) => (
++		<div className="studio-task-qcard" key={group.criterionHash}>
++			<strong>{group.currentIndex ?? "—"}. {group.criterionText}</strong>
++			{(group.supports ?? []).map((support) => (
++				<div className="studio-task-qanswer" key={support.record.id} data-testid={`studio-expediente-support-${support.record.id}`}>
++					<div>
++						<b>{expSupportBadge(support.derivedState)}</b> · {support.record.id} · {support.record.producer} · {support.record.method}
++						{support.record.note ? ` · ${support.record.note}` : ""}
++					</div>
++					{(support.record.artifacts ?? []).map((locator) => (
++						<div key={locator}>
++							Archivo: {expSanitizeLocator(locator)}
++							{support.derivedState === "not-available" ? " (no encontrado)" : ""}
++						</div>
++					))}
++					{support.derivedState === "not-available" && (
++						<div className="studio-task-exp-missing" data-testid={`studio-expediente-missing-${support.record.id}`}>
++							<span>Archivo no encontrado: {(support.record.artifacts ?? []).map(expSanitizeLocator).join(", ") || "sin localizador"}</span>
++							<button type="button" data-testid={`studio-expediente-recheck-${support.record.id}`} onClick={props.onExpedienteRetry}>
++								Volver a comprobar
++							</button>
++							<small className="studio-task-conv-empty">Restaura el archivo y vuelve a comprobar, o vincula uno nuevo con el formulario de abajo.</small>
++						</div>
++					)}
++				</div>
++			))}
++			{(group.supports ?? []).length === 0 && <small className="studio-task-conv-empty">Sin evidencias todavía.</small>}
++			{(group.acceptances ?? []).map((acceptance) => (
++				<div key={acceptance.record.id} data-testid={`studio-expediente-acceptance-${acceptance.record.id}`}>
++					{acceptance.record.acceptor?.subject ?? acceptance.record.producer} · {expConfirmationES(acceptance.confirmation)} · revisión {expRev8(acceptance.record.taskRevision)}
++					{expStale(acceptance.record.taskRevision) && <span> · Revisión anterior: no cuenta como aceptada</span>}
++				</div>
++			))}
++			{!historical && (group.supports ?? []).length > 0 && !expAcceptedNow(group) && props.expedienteManageVisible && group.currentIndex && (
++				<button type="button" data-testid={`studio-expediente-accept-${group.currentIndex}`} disabled={Boolean(props.expedienteBusy)} onClick={() => props.onExpedienteAccept(group.currentIndex as number)}>
++					Aceptar criterio {group.currentIndex}
++				</button>
++			)}
++			{!historical && expAcceptedNow(group) && <small className="studio-task-conv-empty">Criterio aceptado en la revisión actual.</small>}
++		</div>
++	);
++
++	const expedienteSummary = !props.expedienteAvailable ? (
++		<p style={{ margin: 0 }}>Guarda la tarea para generar su expediente.</p>
++	) : (
++		<div className="studio-task-stack">
++			<div className="studio-task-row">
++				<strong data-testid="studio-expediente-version">Versión guardada · {props.expedienteVersionLabel}</strong>
++				<span className="studio-task-push">
++					<button type="button" data-testid="studio-expediente-export" disabled={props.expedienteBusy === "export"} onClick={props.onExpedienteExport}>
++						<DownloadIcon />
++						Exportar JSON
++					</button>
++				</span>
++			</div>
++			<div className="studio-task-qcard" data-testid="studio-expediente-box">
++				<b>{props.expedienteSavedTitle}</b>
++				<span>{props.expedienteSavedStatus} · {props.expedienteSavedAssignee || "Sin asignar"}</span>
++				{props.blockerNote && <div className="studio-task-note">{props.blockerNote}</div>}
++				<span data-testid="studio-expediente-reserva">Reserva · {expReserva}</span>
++				{props.expedienteManageVisible && (
++					<button type="button" data-testid="studio-expediente-manage" aria-expanded={props.expedienteManageOpen} onClick={props.onExpedienteManageToggle}>
++						<SparklesIcon />
++						Gestionar reserva y evidencias
++					</button>
++				)}
++			</div>
++			<strong data-testid="studio-expediente-pending-title">Por verificar · {expPending.length}</strong>
++			{expPending.map((item, i) => (
++				<span key={`${item.index}-${i}`} data-testid={`studio-expediente-pending-${i}`}>○ {item.text}</span>
++			))}
++			<strong data-testid="studio-expediente-questions-title">Preguntas abiertas · {expOpenQuestions.length}</strong>
++			{expOpenQuestions.map((question) => (
++				<span key={question.index}>{question.body}</span>
++			))}
++			<strong data-testid="studio-expediente-evidence-title">Evidencias · {expEvidenceRows.length}</strong>
++			{expEvidenceRows.map(({ group, support }) => (
++				<span key={support.record.id} data-testid={`studio-expediente-evidence-${support.record.id}`}>
++					r{expRev8(support.record.taskRevision)} · {expSupportRowState(support, group)} · {support.record.note?.trim() || support.record.method || group.criterionText}
++				</span>
++			))}
++			<strong data-testid="studio-expediente-docs-title">Documentos y decisiones · {expDocs.length}</strong>
++			{expDocs.map((doc) => (
++				<button type="button" key={doc.id} data-testid={`studio-expediente-doc-${doc.id}`} onClick={() => props.onOpenExpedienteDocument(doc.id)}>
++					<FileTextIcon />
++					{doc.label}
++				</button>
++			))}
++			<strong data-testid="studio-expediente-executions-title">Ejecuciones · {props.expedienteExecutions.length}</strong>
++			{props.expedienteExecutions.map((execution) => (
++				<button type="button" key={execution.requestId} data-testid={`studio-expediente-exec-${execution.requestId}`} onClick={props.onOpenExpedienteExecutions}>
++					{execution.requestId} · {execution.phase}
++				</button>
++			))}
++			{props.expedienteManageOpen && (
++				<div className="studio-task-stack" data-testid="studio-expediente-manage-area">
++					{props.expedienteLoading && (
++						<p role="status" data-testid="studio-expediente-loading" style={{ margin: 0 }}>Cargando expediente…</p>
++					)}
++					{props.expedienteError && (
++						<div role="alert" data-testid="studio-expediente-error">
++							<span>{props.expedienteError}</span>{" "}
++							<button type="button" data-testid="studio-expediente-retry" onClick={props.onExpedienteRetry}>Reintentar</button>
++						</div>
++					)}
++					{props.expedienteNotice && (
++						<div className="studio-task-qanswer" role="status" data-testid="studio-expediente-notice">{props.expedienteNotice}</div>
++					)}
++					<strong>Evidencias por criterio</strong>
++					{expGroups.map((group) => renderExpGroup(group, false))}
++					{expGroups.length === 0 && !props.expedienteLoading && (
++						<small className="studio-task-conv-empty">Sin criterios de aceptación.</small>
++					)}
++					{expHistorical.length > 0 && (
++						<>
++							<strong>Evidencias históricas</strong>
++							{expHistorical.map((group) => renderExpGroup(group, true))}
++						</>
++					)}
++					{props.expedienteManageVisible && (
++						<>
++							<strong>Añadir evidencia</strong>
++							<label className="studio-task-field">
++								Criterio
++								<select
++									data-testid="studio-expediente-criterion"
++									aria-label="Criterio"
++									value={props.expedienteCriterion}
++									onChange={(e) => props.onExpedienteCriterionChange(Number(e.target.value))}
++								>
++									{props.criteria.map((criterion) => (
++										<option key={criterion.index} value={criterion.index}>{criterion.index} · {criterion.text}</option>
++									))}
++								</select>
++							</label>
++							<label className="studio-task-field">
++								Método
++								<input
++									data-testid="studio-expediente-method"
++									aria-label="Método"
++									value={props.expedienteMethod}
++									placeholder="Cómo se obtuvo la evidencia"
++									onChange={(e) => props.onExpedienteMethodChange(e.target.value)}
++								/>
++							</label>
++							<label className="studio-task-field">
++								Resultado
++								<select
++									data-testid="studio-expediente-result"
++									aria-label="Resultado"
++									value={props.expedienteResult}
++									onChange={(e) => props.onExpedienteResultChange(e.target.value)}
++								>
++									<option value="pass">Superada</option>
++									<option value="fail">Fallida</option>
++									<option value="not-run">Sin ejecutar</option>
++									<option value="blocked">Bloqueada</option>
++								</select>
++							</label>
++							<label className="studio-task-field">
++								Conocimiento
++								<select
++									data-testid="studio-expediente-knowledge"
++									aria-label="Conocimiento"
++									value={props.expedienteKnowledge}
++									onChange={(e) => props.onExpedienteKnowledgeChange(e.target.value)}
++								>
++									<option value="declared">Declarado</option>
++									<option value="derived">Derivado</option>
++									<option value="proposed">Propuesto</option>
++								</select>
++							</label>
++							<label className="studio-task-field">
++								Nota
++								<input
++									data-testid="studio-expediente-note"
++									aria-label="Nota"
++									value={props.expedienteNote}
++									onChange={(e) => props.onExpedienteNoteChange(e.target.value)}
++								/>
++							</label>
++							<label className="studio-task-field">
++								Archivo autorizado
++								<select
++									data-testid="studio-expediente-artifact"
++									aria-label="Archivo autorizado"
++									value={props.expedienteArtifact}
++									onChange={(e) => props.onExpedienteArtifactChange(e.target.value)}
++								>
++									<option value="">Sin archivo</option>
++									{expAuthorizedFiles.map((file) => (
++										<option key={file.value} value={file.value}>{file.label}</option>
++									))}
++								</select>
++							</label>
++							{expAuthorizedFiles.length === 0 && (
++								<small className="studio-task-conv-empty">Sin archivos autorizados en referencias ni adjuntos: guarda la evidencia sin archivo o añade primero una referencia a un archivo del proyecto.</small>
++							)}
++							<button type="button" data-testid="studio-expediente-add" disabled={!props.expedienteMethod.trim() || Boolean(props.expedienteBusy)} onClick={props.onExpedienteAdd}>
++								{props.expedienteBusy === "add" ? "Añadiendo…" : "Añadir evidencia"}
++							</button>
++						</>
++					)}
++					<strong>Archivos y referencias</strong>
++					{(props.expedienteReferences?.references.length ?? 0) === 0 && (props.expedienteReferences?.attachments.length ?? 0) === 0 && (
++						<small className="studio-task-conv-empty">Sin referencias ni adjuntos.</small>
++					)}
++					{(props.expedienteReferences?.references ?? []).map((ref, i) => (
++						<div className="studio-task-qanswer" key={`${ref.value}-${i}`} data-testid={`studio-expediente-ref-${i}`}>
++							<span>{ref.value}</span>
++							{" · "}
++							<span>{ref.allowed ? (ref.exists === false ? "no encontrado" : "disponible") : `no disponible${ref.rejectedReason ? `: ${ref.rejectedReason}` : ""}`}</span>
++							{typeof ref.sizeBytes === "number" && <span>{` · ${ref.sizeBytes} B`}</span>}
++							{ref.allowed && ref.openUrl && ref.exists !== false && (
++								<>
++									{" · "}
++									<button type="button" className="studio-task-flat" data-testid={`studio-expediente-ref-open-${i}`} data-open-url={ref.openUrl} onClick={() => props.onOpenExpedienteFile(ref.openUrl as string)}>Abrir</button>
++								</>
++							)}
++						</div>
++					))}
++					{(props.expedienteReferences?.attachments ?? []).map((att, i) => (
++						<div className="studio-task-qanswer" key={`${att.name}-${i}`} data-testid={`studio-expediente-att-${i}`}>
++							<span>{att.name}</span>
++							{" · "}
++							<span>{att.allowed ? "disponible" : `no disponible${att.rejectedReason ? `: ${att.rejectedReason}` : ""}`}</span>
++							{typeof att.sizeBytes === "number" && <span>{` · ${att.sizeBytes} B`}</span>}
++							{att.allowed && att.openUrl && (
++								<>
++									{" · "}
++									<button type="button" className="studio-task-flat" data-testid={`studio-expediente-att-open-${i}`} data-open-url={att.openUrl} onClick={() => props.onOpenExpedienteFile(att.openUrl as string)}>Abrir</button>
++								</>
++							)}
++						</div>
++					))}
++					<strong>Actividad</strong>
++					{expAllRecords.length === 0 && <small className="studio-task-conv-empty">Sin actividad registrada.</small>}
++					{expAllRecords.map((record) => (
++						<span key={record.id} data-testid={`studio-expediente-activity-${record.id}`}>
++							{`${new Date(record.recordedAt * 1000).toLocaleString("es-ES")} · ${expKindES(record.kind)} · ${record.producer} · ${record.method}`}
++						</span>
++					))}
++				</div>
++			)}
++		</div>
++	);
++
+ 	const slot = (testid: string, text: string) => (
+ 		<p className="studio-task-slot" data-testid={testid} style={{ margin: 0 }}>
+ 			{text}
+@@ -679,7 +1086,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		ejecucion,
+ 		relaciones,
+ 		conversacion,
+-		slot("studio-slot-expediente", "Las pruebas, los archivos y las referencias reunidas llegan con R9-11. Este espacio queda reservado en el marco de la ficha."),
++		expedienteSummary,
+ 	];
+ 
+ 	return (
+diff --git a/src/web/styles/studio-task.css b/src/web/styles/studio-task.css
+index 045c120..b69d7ca 100644
+--- a/src/web/styles/studio-task.css
++++ b/src/web/styles/studio-task.css
+@@ -366,6 +366,22 @@
+ 	color: #58667b;
+ }
+ 
++/* Expediente (HDB-320): the saved-version row and the missing-file
++   recovery block inside the evidence cards. */
++.studio-task-row {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	flex-wrap: wrap;
++}
++
++.studio-task-exp-missing {
++	display: grid;
++	gap: 8px;
++	justify-items: start;
++	margin-top: 9px;
++}
++
+ .studio-task-slot {
+ 	padding: 12px;
+ 	border-radius: 9px;
