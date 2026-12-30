@@ -1311,6 +1311,31 @@ y el `0091` las fracciones de rejilla y la envoltura móvil; el
 enlazar, contraste del enlace releído tras el 200 y estado
 ocupado durante el toggle)).
 
+La página Decisiones Studio (HDB-326, R9-14; parches `0115` a
+`0126`) sustituye el registro clásico de decisiones en el marco
+Studio por el índice del prototipo sobre el contrato existente:
+índice con el estado destacado, cuerpo por secciones servidas
+(Contexto, Decisión, Consecuencias y Alternativas), tareas
+enlazadas y procedencia (origen registrado, sustituciones directas
+en ambos sentidos y razón vigente). Aceptar, rechazar, reabrir y
+sustituir reutilizan `PUT /api/decisions/{id}` con estado,
+`supersededBy` y `resolutionReason`: no hay contrato nuevo ni
+tienda paralela; el motor Rust rechaza los ciclos de sustitución
+(400 sin escribir) y la puerta hosted deniega la revisión sin
+permiso (403 de la puerta de ruta `WriteDecision`, ejercitado por
+el focal `escapes::ac2_readonly_decision_review_denied_hosted_hdb326`).
+Los candidatos a sustituir son todas las decisiones activas
+excepto la propia: el prototipo los limita a las aceptadas, pero
+con esa regla un ciclo sería inalcanzable desde la interfaz y la
+negativa del servidor no podría ejercitarse; el almacén admite
+cualquier sustituta activa y rechaza archivadas, auto-sustituciones
+y ciclos. Con la serie de HDB-326 el JS crecía 20 645 bytes y el
+CSS 1 860 (la página Decisiones con su panel de revisión y el
+editor por secciones, las métricas del cuerpo y del panel medidas
+en el prototipo local —márgenes de párrafo del contenedor flex,
+ritmo de secciones, sobres y paddings del panel y del lector—
+y la envoltura por botón de las acciones en móvil).
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye
