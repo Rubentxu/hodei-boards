@@ -1480,7 +1480,7 @@ el ejecutor aislado verifica su entorno (podman, versión mínima,
 modo rootless e imagen fijada por digest); en caso contrario
 declara los motivos estables y no ofrece control alguno de Code
 Mode. Ninguna ruta evalúa código en el navegador ni en el proceso
-local. Con la serie de HDB-331 el conteo de parches pasa a 151.
+local. Con la serie de HDB-331 el conteo de parches pasa a 151, y a 152 con el ajuste medido en la evidencia R9-19 (parche `0152`: el editor calculaba a 13px/21,45px en el prototipo, la salida lleva su margen superior medido, la ayuda declara la confirmación o revisión y las filas del contrato de la consola se recortan a una línea, quedando el texto completo servido en la pestaña Catálogo).
 
 ## Avisos transitivos del grafo JS (HDB-277)
 

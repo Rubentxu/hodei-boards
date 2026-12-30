@@ -1,0 +1,81 @@
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index f854ee3..42b3157 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -1246,15 +1246,6 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 				["WebMCP", describedConsoleCapability.handles.webmcp ?? "—"],
+ 				["SDK", consoleSdkName(consoleOp)],
+ 				["API", consoleApiRoute(consoleOp)],
+-				["Descripción", describedConsoleCapability.description],
+-				["Campos", describedConsoleCapability.input.properties.join(", ") || "—"],
+-				["Versión", `v${describedConsoleCapability.version}`],
+-				[
+-					"Disponibilidad",
+-					consoleDesc
+-						? `${consoleDesc.document.status} (${consoleDesc.document.reason}, HTTP ${consoleDesc.httpStatus})`
+-						: "—",
+-				],
+ 			]
+ 		: [];
+ 
+@@ -1638,7 +1629,7 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 									</label>
+ 									<span className="studio-agents-muted studio-agents-console-help">
+ 										JSON de la operación servida · IDs del proyecto activo · se ejecuta
+-										contra la API local de Rust. Las escrituras requieren confirmación.
++										contra la API local de Rust. Las escrituras requieren confirmación o revisión.
+ 									</span>
+ 									<textarea
+ 										className="studio-agents-console-input"
+@@ -1697,7 +1688,7 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 										)}
+ 									</div>
+ 									<pre
+-										className="studio-agents-pre"
++										className="studio-agents-pre studio-agents-console-output"
+ 										aria-live="polite"
+ 										data-testid="studio-console-output"
+ 									>
+@@ -1733,7 +1724,7 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 											{consoleContractRows.map(([label, value]) => (
+ 												<div className="studio-agents-diff" key={label}>
+ 													<span className="studio-agents-muted">{label}</span>
+-													<span>{value}</span>
++													<span className="studio-agents-console-contract-value">{value}</span>
+ 												</div>
+ 											))}
+ 										</div>
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index fc609f6..400927e 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -276,7 +276,7 @@
+ 	border-radius: 8px;
+ 	background: var(--studio-bg);
+ 	color: var(--studio-ink);
+-	font: 12px/1.65 ui-monospace, monospace;
++	font: 13px/1.65 ui-monospace, monospace;
+ 	white-space: pre-wrap;
+ 	max-height: 430px;
+ 	overflow: auto;
+@@ -284,6 +284,20 @@
+ 	box-sizing: border-box;
+ }
+ 
++/* Measured on the locally rendered prototype: #agInput computes
++   to 13px/21.45px (height 211px at rows=9) and #agOutput carries
++   a 12px top margin over the stack gap. */
++.studio-agents-root .studio-agents-console-output {
++	margin-top: 12px;
++}
++
++.studio-agents-root .studio-agents-console-contract-value {
++	display: -webkit-box;
++	-webkit-line-clamp: 1;
++	-webkit-box-orient: vertical;
++	overflow: hidden;
++}
++
+ .studio-agents-console-codemode-text {
+ 	margin: 0;
+ 	font-size: 13px;
