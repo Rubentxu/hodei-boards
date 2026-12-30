@@ -1,0 +1,263 @@
+{
+  "builtAt": "2026-12-30T02:03:19Z",
+  "chart": {
+    "digestPushed": "sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337",
+    "digestRegistryHeader": "sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337",
+    "manifestUrl": "http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1",
+    "version": "0.2.0-rc.1"
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=57452864 kB (threshold 20971520); versions={'kind': 'kind v0.33.0 go1.27.0 linux/amd64', 'helm': 'v4.3.3+gcd79a89', 'kubectl': 'Client Version: v1.38.0 Kustomize Version: v5.8.3', 'podman': '6.2.1'}; offline tests rc=0 passed=68 failed=0",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 err=ng control-plane \ud83d\udd79\ufe0f \u2022 Installing CNI \ud83d\udd0c ... \u2713 Installing CNI \ud83d\udd0c \u2022 Installing StorageClass \ud83d\udcbe ... \u2713 Installing StorageClass \ud83d\udcbe Set kubectl context to \"kind-hdb337\" You can now use your cluster with: kubectl cluster-info --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig Have a nice day! \ud83d\udc4b",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 host_port=127.0.0.1:46995 healthy=True node-dns-registry rc=0 fc00:f853:ccd:e793::48 registry.dns.podman",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1/AC3",
+      "detail": "image=registry:5000/hodei-boards/image@sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f source=localhost/hodei-boards:hdb36-full-21373a90e747; chart pushed=sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 header=sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 pullRc=0 renderRc=0",
+      "id": "artifacts_published_by_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC6",
+      "detail": "helm install rc=0 err=; rollout rc=0 out=Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out ",
+      "id": "install_from_oci",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1/AC3/AC6",
+      "detail": "rc=0 verdict=PROMOTE labMode=False chartSource=registry failed=[] notRun=['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run']",
+      "id": "gate_positive_normal_mode",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "expected service-nodeport-exposed; rc=1 failed=['service-nodeport-exposed']",
+      "id": "gate_denies_live_nodeport",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "expected broad-credentials-group-binding; rc=1 failed=['broad-credentials-group-binding']",
+      "id": "gate_denies_group_binding",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2/AC3",
+      "detail": "expected deployment-live-replicas-mismatch; rc=1 failed=['deployment-live-replicas-mismatch']",
+      "id": "gate_denies_two_live_replicas",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC4",
+      "detail": "probe=denied targetIP=10.244.0.7 (30 attempts, 3s timeout each) logs=t attempt 12 timed out attempt 13 timed out attempt 14 timed out attempt 15 timed out attempt 16 timed out attempt 17 timed out attempt 18 timed out attempt 19 timed out attempt 20 timed out attempt 21 timed out attempt 22 timed out attempt 23 timed out attempt 24 timed out attempt 25 timed out attempt 26 timed out attempt 27 timed out attempt 28 timed out attempt 29 timed out DENIED after retries",
+      "id": "networkpolicy_traffic_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC4",
+      "detail": "probe=denied; gate verdict=PROMOTE notRun=['csi-driver-not-run'] failed=[]",
+      "id": "gate_enforcement_after_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0; cluster gone=True",
+      "id": "cleanup_cluster",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm rc=0 gone=True",
+      "id": "cleanup_registry",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind create cluster --config /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/compat/evidence/hdb-337/kind-config.yaml --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig",
+    "podman run -d --name hdb337-registry --network kind --network-alias registry -p 127.0.0.1:46995:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb36-full-21373a90e747 127.0.0.1:46995/hodei-boards/image:hdb337",
+    "podman push --tls-verify=false 127.0.0.1:46995/hodei-boards/image:hdb337",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:46995/hodei-boards/probe:hdb337",
+    "podman push --tls-verify=false 127.0.0.1:46995/hodei-boards/probe:hdb337",
+    "helm package /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/helm/hodei-boards --destination /tmp/hdb337-jc15kwg5/charts",
+    "helm push /tmp/hdb337-jc15kwg5/charts/hodei-boards-0.2.0-rc.1.tgz oci://127.0.0.1:46995/charts --plain-http",
+    "helm pull oci://127.0.0.1:46995/charts/hodei-boards --version 0.2.0-rc.1 --plain-http --destination /tmp/hdb337-jc15kwg5/pulled",
+    "helm template boards /tmp/hdb337-jc15kwg5/pulled/hodei-boards-0.2.0-rc.1.tgz --namespace hdb337-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --set bootstrap=true",
+    "kubectl --context kind-hdb337 create namespace hdb337-priv",
+    "kubectl --context kind-hdb337 label namespace hdb337-priv pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm install boards oci://127.0.0.1:46995/charts/hodei-boards --version 0.2.0-rc.1 --plain-http --namespace hdb337-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --set bootstrap=true",
+    "kubectl --context kind-hdb337 -n hdb337-priv rollout status deployment/boards-hodei-boards --timeout=300s",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-positive.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-positive.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-positive.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-positive.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/check_promotion.py check --rendered /tmp/hdb337-jc15kwg5/rendered.yaml --cluster /tmp/hdb337-jc15kwg5/snapshot-positive.json --namespace hdb337-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --expected-chart-digest sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 --chart-manifest-url http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1 --csi-evidence /tmp/hdb337-jc15kwg5/csi-positive.json",
+    "kubectl --context kind-hdb337 -n hdb337-priv patch svc boards-hodei-boards -p {\"spec\":{\"type\":\"NodePort\"}}",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_live_nodeport.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_live_nodeport.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_live_nodeport.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_live_nodeport.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/check_promotion.py check --rendered /tmp/hdb337-jc15kwg5/rendered.yaml --cluster /tmp/hdb337-jc15kwg5/snapshot-gate_denies_live_nodeport.json --namespace hdb337-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --expected-chart-digest sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 --chart-manifest-url http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1 --csi-evidence /tmp/hdb337-jc15kwg5/csi-gate_denies_live_nodeport.json",
+    "kubectl --context kind-hdb337 -n hdb337-priv patch svc boards-hodei-boards -p {\"spec\":{\"type\":\"ClusterIP\"}}",
+    "kubectl --context kind-hdb337 apply -f /tmp/hdb337-jc15kwg5/group-binding.yaml",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_group_binding.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_group_binding.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_group_binding.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_group_binding.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/check_promotion.py check --rendered /tmp/hdb337-jc15kwg5/rendered.yaml --cluster /tmp/hdb337-jc15kwg5/snapshot-gate_denies_group_binding.json --namespace hdb337-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --expected-chart-digest sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 --chart-manifest-url http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1 --csi-evidence /tmp/hdb337-jc15kwg5/csi-gate_denies_group_binding.json",
+    "kubectl --context kind-hdb337 delete clusterrolebinding hdb337-neg-group --ignore-not-found=true",
+    "kubectl --context kind-hdb337 -n hdb337-priv scale deployment/boards-hodei-boards --replicas=2",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_two_live_replicas.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_two_live_replicas.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-gate_denies_two_live_replicas.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-gate_denies_two_live_replicas.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/check_promotion.py check --rendered /tmp/hdb337-jc15kwg5/rendered.yaml --cluster /tmp/hdb337-jc15kwg5/snapshot-gate_denies_two_live_replicas.json --namespace hdb337-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --expected-chart-digest sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 --chart-manifest-url http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1 --csi-evidence /tmp/hdb337-jc15kwg5/csi-gate_denies_two_live_replicas.json",
+    "kubectl --context kind-hdb337 -n hdb337-priv scale deployment/boards-hodei-boards --replicas=1",
+    "kubectl --context kind-hdb337 apply -f /tmp/hdb337-jc15kwg5/probe-pods.yaml",
+    "kubectl --context kind-hdb337 apply -f /tmp/hdb337-jc15kwg5/probe-pods.yaml",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-probe.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-probe.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/gather_snapshot.py --namespace hdb337-priv --claim boards-hodei-boards-data --context kind-hdb337 --kubeconfig /tmp/hdb337-jc15kwg5/kubeconfig --out /tmp/hdb337-jc15kwg5/snapshot-probe.json --csi-evidence-out /tmp/hdb337-jc15kwg5/csi-probe.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-337/deploy/promotion/check_promotion.py check --rendered /tmp/hdb337-jc15kwg5/rendered.yaml --cluster /tmp/hdb337-jc15kwg5/snapshot-probe.json --namespace hdb337-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f --expected-chart-digest sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337 --chart-manifest-url http://127.0.0.1:46995/v2/charts/hodei-boards/manifests/0.2.0-rc.1 --csi-evidence /tmp/hdb337-jc15kwg5/csi-probe.json --networkpolicy-enforcement-evidence /tmp/hdb337-jc15kwg5/enforcement-evidence.json",
+    "kubectl --context kind-hdb337 -n hdb337-priv delete pod hdb337-target hdb337-probe --ignore-not-found=true",
+    "kind delete cluster --name hdb337",
+    "podman rm -f hdb337-registry",
+    "podman rmi -f 127.0.0.1:46995/hodei-boards/image:hdb337",
+    "podman rmi -f 127.0.0.1:46995/hodei-boards/probe:hdb337"
+  ],
+  "enforcementProbe": {
+    "logsTail": "t attempt 12 timed out attempt 13 timed out attempt 14 timed out attempt 15 timed out attempt 16 timed out attempt 17 timed out attempt 18 timed out attempt 19 timed out attempt 20 timed out attempt 21 timed out attempt 22 timed out attempt 23 timed out attempt 24 timed out attempt 25 timed out attempt 26 timed out attempt 27 timed out attempt 28 timed out attempt 29 timed out DENIED after retries",
+    "result": "denied",
+    "targetPodIP": "10.244.0.7"
+  },
+  "error": null,
+  "gateNegatives": [
+    {
+      "chartDigestSource": "registry",
+      "failedChecks": [
+        {
+          "code": "service-nodeport-exposed",
+          "detail": "live Service 'boards-hodei-boards' exposes NodePort and the render declares no justified exception; the private profile is ClusterIP-only",
+          "id": "no-nodeport-service"
+        }
+      ],
+      "failedCodes": [
+        "service-nodeport-exposed"
+      ],
+      "labMode": false,
+      "notRunCodes": [
+        "networkpolicy-enforcement-not-evidenced",
+        "csi-driver-not-run"
+      ],
+      "rc": 1,
+      "tag": "gate_denies_live_nodeport",
+      "verdict": "DENY"
+    },
+    {
+      "chartDigestSource": "registry",
+      "failedChecks": [
+        {
+          "code": "broad-credentials-group-binding",
+          "detail": "ClusterRoleBinding hdb337-neg-group binds Group 'system:masters' to privileged role ClusterRole/cluster-admin (cluster-admin); a group binding is as broad as a ServiceAccount binding",
+          "id": "no-broad-credentials"
+        }
+      ],
+      "failedCodes": [
+        "broad-credentials-group-binding"
+      ],
+      "labMode": false,
+      "notRunCodes": [
+        "networkpolicy-enforcement-not-evidenced",
+        "csi-driver-not-run"
+      ],
+      "rc": 1,
+      "tag": "gate_denies_group_binding",
+      "verdict": "DENY"
+    },
+    {
+      "chartDigestSource": "registry",
+      "failedChecks": [
+        {
+          "code": "deployment-live-replicas-mismatch",
+          "detail": "live replicas=2 != rendered replicas=1 (expected 1)",
+          "id": "deployment-live-matches-render"
+        }
+      ],
+      "failedCodes": [
+        "deployment-live-replicas-mismatch"
+      ],
+      "labMode": false,
+      "notRunCodes": [
+        "networkpolicy-enforcement-not-evidenced",
+        "csi-driver-not-run"
+      ],
+      "rc": 1,
+      "tag": "gate_denies_two_live_replicas",
+      "verdict": "DENY"
+    }
+  ],
+  "gatePositive": {
+    "chartDigestSource": "registry",
+    "failedChecks": [],
+    "failedCodes": [],
+    "labMode": false,
+    "notRunCodes": [
+      "networkpolicy-enforcement-not-evidenced",
+      "csi-driver-not-run"
+    ],
+    "rc": 0,
+    "tag": "positive",
+    "verdict": "PROMOTE"
+  },
+  "host": {
+    "memAvailableKb": 57452864,
+    "offlineTests": "passed=68 failed=0",
+    "sourceImage": "localhost/hodei-boards:hdb36-full-21373a90e747",
+    "versions": {
+      "helm": "v4.3.3+gcd79a89",
+      "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+      "kubectl": "Client Version: v1.38.0 Kustomize Version: v5.8.3",
+      "podman": "6.2.1"
+    }
+  },
+  "image": {
+    "digest": "sha256:0f7ad2428a81d1138e31308dd11f220d26e9d632bd56264bbf5c2d211ac73c8f",
+    "repository": "registry:5000/hodei-boards/image",
+    "sourceImage": "localhost/hodei-boards:hdb36-full-21373a90e747"
+  },
+  "phases": {
+    "chart": {
+      "digestPushed": "sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337",
+      "digestRegistryHeader": "sha256:16b05d299e10de13d7a05b19c35a67224225b2f273793e56453741b50a14f337",
+      "pullErr": "",
+      "pullRc": 0,
+      "renderErr": "",
+      "renderRc": 0,
+      "version": "0.2.0-rc.1"
+    },
+    "gateWithProbe": {
+      "chartDigestSource": "registry",
+      "failedChecks": [],
+      "failedCodes": [],
+      "labMode": false,
+      "notRunCodes": [
+        "csi-driver-not-run"
+      ],
+      "rc": 0,
+      "tag": "probe",
+      "verdict": "PROMOTE"
+    },
+    "install": {
+      "rc": 0,
+      "rolloutRc": 0
+    },
+    "probeImageDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "registryPort": 46995
+  },
+  "task": "HDB-337"
+}
