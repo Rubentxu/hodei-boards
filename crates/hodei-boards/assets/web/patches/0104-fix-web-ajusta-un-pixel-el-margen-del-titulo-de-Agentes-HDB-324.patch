@@ -1,0 +1,39 @@
+From 79d15053d1012dca0b85a6cbf7f236a24058dc50 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 15:55:00 +0100
+Subject: [PATCH] fix(web): ajusta un pixel el margen del titulo de Agentes
+ (HDB-324)
+
+---
+ src/web/styles/studio-agents.css | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 07600c96..2f9c155b 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -19,10 +19,10 @@
+ }
+ 
+ .studio-agents-title-row {
+-	/* 9px here + the 12px stack gap = the prototype's 21px between
++	/* 8px here + the 12px stack gap (+1px of flex row leading) = the prototype's 21px between
+ 	   the h1 and the tabs row (measured on the locally rendered
+ 	   kit reference). */
+-	margin-bottom: 9px;
++	margin-bottom: 8px;
+ }
+ 
+ .studio-agents-muted {
+@@ -119,7 +119,7 @@
+ 	}
+ 
+ 	.studio-agents-title-row {
+-		margin-bottom: 9px;
++		margin-bottom: 8px;
+ 	}
+ 
+ 	.studio-agents-workspace {
+-- 
+2.56.1
+

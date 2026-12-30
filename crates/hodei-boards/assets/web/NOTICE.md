@@ -1260,17 +1260,17 @@ otro proyecto navega a la ficha en su proyecto propietario, como
 en Flujo. Nuevo `data-testid`: `studio-mine` en la raíz del
 tablero en este modo.
 
-Con la serie `0001..0103`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0104`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
 | `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 698 003 | `1d0d5b6f4246c535865e16b2c08cc8b01999f78ceb927038608c73a91481ef5e` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 479 571 | `625af4c74bdb9102ad3978632891bfde45414a01167888eb8cf2a4357be677d1` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 479 571 | `1290b3da79fc0a14c9b7aee120e460bd8dae61623f5ec8d76946be3d35e17f62` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
 El JS crece 22 061 bytes y el CSS 1 601 sobre la serie de HDB-323
-por los parches `0100` a `0103` (la página Agentes con la
+por los parches `0100` a `0104` (la página Agentes con la
 coordinación servida por Rust —héroe `task.next`, motivos, reserva
 con tiempo restante, evidencias y cápsula—, el modo «Mi trabajo»
 del tablero por actor con el corpus transversal y el vaciado del

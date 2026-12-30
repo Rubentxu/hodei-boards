@@ -4,10 +4,10 @@
     "NOTICE.md": {
       "built_bytes": 99011,
       "built_name": "NOTICE.md",
-      "built_sha256": "5de3049c281ebfb3227f183681aeb094c216a4abc5cc0f85e0e8d681de798c28",
+      "built_sha256": "f46d0596aa23a0a52fa895aceb0a17747762cd4589b14404bb17508a590cc123",
       "byte_identical": true,
       "embedded_bytes": 99011,
-      "embedded_sha256": "5de3049c281ebfb3227f183681aeb094c216a4abc5cc0f85e0e8d681de798c28",
+      "embedded_sha256": "f46d0596aa23a0a52fa895aceb0a17747762cd4589b14404bb17508a590cc123",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
@@ -25,11 +25,11 @@
     },
     "chunk-t03whq8k.css": {
       "built_bytes": 479571,
-      "built_name": "chunk-77tg4eme.css",
-      "built_sha256": "625af4c74bdb9102ad3978632891bfde45414a01167888eb8cf2a4357be677d1",
+      "built_name": "chunk-a9cjb7pq.css",
+      "built_sha256": "1290b3da79fc0a14c9b7aee120e460bd8dae61623f5ec8d76946be3d35e17f62",
       "byte_identical": true,
       "embedded_bytes": 479571,
-      "embedded_sha256": "625af4c74bdb9102ad3978632891bfde45414a01167888eb8cf2a4357be677d1",
+      "embedded_sha256": "1290b3da79fc0a14c9b7aee120e460bd8dae61623f5ec8d76946be3d35e17f62",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1542,9 +1542,14 @@
       "bytes": 941,
       "file": "0103-fix-web-margen-del-titulo-de-Agentes-segun-el-prototipo-HDB-324.patch",
       "sha256": "4dea0ababfe345354ddd3b6f6eec69464a5a00b77aaeaadc708c0e398cf99125"
+    },
+    {
+      "bytes": 1032,
+      "file": "0104-fix-web-ajusta-un-pixel-el-margen-del-titulo-de-Agentes-HDB-324.patch",
+      "sha256": "78b1c653823ae38bb5341760cf8aa2b71b8aa9d3148bc3f53dcc73257afd077a"
     }
   ],
-  "patches_count": 103,
+  "patches_count": 104,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
