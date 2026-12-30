@@ -1464,6 +1464,24 @@ promoción (parche `0150`: la ficha reconoce también por su
 identidad `DRAFT-n` al borrador degradado que conserva su estado
 de flujo en la carpeta de borradores).
 
+La consola JSON de Agentes (HDB-331, R9-19; parche `0151`)
+ejecuta ejemplos declarativos contra la API local existente:
+ejemplos generados desde los contratos servidos por el catálogo,
+validación de la petición (JSON, operación conocida, parámetros
+admitidos y campos obligatorios), previsualización de solo
+lectura, confirmación explícita para las escrituras —una sola
+aplicación por la ruta ya servida— y salida estructurada enlazada
+a la tarea creada o editada. El perfil de solo lectura elegido en
+la pestaña Catálogo deniega las escrituras de la consola sin
+emitir petición alguna, y una operación sin adaptación de consola
+se rechaza sin sustituto local. La consola consulta
+`GET /api/code-mode/environment` y expone Code Mode solo cuando
+el ejecutor aislado verifica su entorno (podman, versión mínima,
+modo rootless e imagen fijada por digest); en caso contrario
+declara los motivos estables y no ofrece control alguno de Code
+Mode. Ninguna ruta evalúa código en el navegador ni en el proceso
+local. Con la serie de HDB-331 el conteo de parches pasa a 151.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

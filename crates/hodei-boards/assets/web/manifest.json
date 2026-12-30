@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 108632,
+      "built_bytes": 109720,
       "built_name": "NOTICE.md",
-      "built_sha256": "2a38d386119be90d33fbc7707493a080a4437ba50e856d0c638a44fa71f69dbe",
+      "built_sha256": "d566535a1e78c620df5ce4ccc54ee053ff58b583da6b3c1a1be1dfcd17003fbe",
       "byte_identical": true,
-      "embedded_bytes": 108632,
-      "embedded_sha256": "2a38d386119be90d33fbc7707493a080a4437ba50e856d0c638a44fa71f69dbe",
+      "embedded_bytes": 109720,
+      "embedded_sha256": "d566535a1e78c620df5ce4ccc54ee053ff58b583da6b3c1a1be1dfcd17003fbe",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7791436,
-      "built_name": "chunk-vcfnwhew.js",
-      "built_sha256": "9a14e69341ac329b5b69125634d86486324ffe0d9644c4ebc688a0d0411922ad",
+      "built_bytes": 7807374,
+      "built_name": "chunk-p3733rvw.js",
+      "built_sha256": "400c80329ceba8dbe509cc653300b26781b0d0f8b97d8293b3b5bd4d17e19dec",
       "byte_identical": true,
-      "embedded_bytes": 7791436,
-      "embedded_sha256": "9a14e69341ac329b5b69125634d86486324ffe0d9644c4ebc688a0d0411922ad",
+      "embedded_bytes": 7807374,
+      "embedded_sha256": "400c80329ceba8dbe509cc653300b26781b0d0f8b97d8293b3b5bd4d17e19dec",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 415181,
+      "oracle_ref_delta_bytes": 431119,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 497016,
-      "built_name": "chunk-2a1qnxzq.css",
-      "built_sha256": "352eac2c328df937992c95e52fbe4e54d712f3e52111dfc25b73510d029d56b2",
+      "built_bytes": 497618,
+      "built_name": "chunk-pzhqq62p.css",
+      "built_sha256": "780c6e7754bb3cc5dee0bea841ff0b4ac3275b8d8dead1aa1419ac71a4af1972",
       "byte_identical": true,
-      "embedded_bytes": 497016,
-      "embedded_sha256": "352eac2c328df937992c95e52fbe4e54d712f3e52111dfc25b73510d029d56b2",
+      "embedded_bytes": 497618,
+      "embedded_sha256": "780c6e7754bb3cc5dee0bea841ff0b4ac3275b8d8dead1aa1419ac71a4af1972",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1777,9 +1777,14 @@
       "bytes": 2922,
       "file": "0150-fix-web-promueve-desde-la-ficha-el-borrador-degradado-HDB-330.patch",
       "sha256": "dde66bb8b1126f9931349c560e4e51441ca47109e79beb0817a3bcc76c4eb975"
+    },
+    {
+      "bytes": 36041,
+      "file": "0151-feat-web-consola-JSON-declarativa-en-Agentes-HDB-331.patch",
+      "sha256": "5bc804d0349727a90ea58ffa0f394ac7d4033a4247398d92214b2b97fae22518"
     }
   ],
-  "patches_count": 150,
+  "patches_count": 151,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

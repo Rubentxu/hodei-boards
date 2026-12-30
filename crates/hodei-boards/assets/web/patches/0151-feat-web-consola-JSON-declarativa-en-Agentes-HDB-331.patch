@@ -1,0 +1,933 @@
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index 2d30c58..f854ee3 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -8,10 +8,12 @@ import {
+ import { LOCAL_ACTOR_CHANGED_EVENT, loadLocalActor } from "../lib/local-actor";
+ import { usePageOwner } from "../contexts/ProjectContext";
+ import type {
++	ApiClient,
+ 	CapabilityDescription,
+ 	CapabilityDiscovery,
+ 	CapabilityQuery,
+ 	CatalogCapability,
++	CodeModeEnvironmentDocument,
+ 	NextSelectionView,
+ 	TaskEligibility,
+ 	TaskEvidenceReport,
+@@ -49,6 +51,21 @@ import StudioDeclaredView from "./StudioDeclaredView";
+  * API local button opens a drawer with the real local-API
+  * endpoints and limits. With the Studio frame off, the declared
+  * view renders unchanged.
++ *
++ * The JSON console tab (HDB-331 / R9-19) is the prototype console
++ * over the served catalog and the existing local API: examples are
++ * generated from the served contracts, validation mirrors the SDK
++ * declarative rules (unknown capability, unadmitted parameter,
++ * missing or empty required fields), previews run read-only, and
++ * writes execute only after an explicit confirmation step — once,
++ * through the same routes the rest of Studio uses. Nothing is
++ * evaluated in the browser: there is no local code execution
++ * substitute. The read profile chosen in the catalog tab gates
++ * console writes before any request is issued. Code Mode is
++ * exposed only when the executor environment probe
++ * (`GET /api/code-mode/environment`) reports ready; when it does
++ * not, the tab declares the stable reasons and offers no Code
++ * Mode control at all.
+  */
+ 
+ interface StudioAgentsProps {
+@@ -164,6 +181,23 @@ function XIcon() {
+ 	);
+ }
+ 
++function PlayIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m6 4 14 8-14 8V4z" />
++		</svg>
++	);
++}
++
++function RotateCcwIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
++			<path d="M3 3v5h5" />
++		</svg>
++	);
++}
++
+ function CheckIcon() {
+ 	return (
+ 		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+@@ -290,6 +324,275 @@ function flattenEvidence(report: TaskEvidenceReport | null): EvidenceRow[] {
+ 	return rows;
+ }
+ 
++type ConsoleKind = "read" | "preview" | "write";
++
++interface ConsoleContext {
++	actor: string;
++	readProfile: boolean;
++	statuses?: string[];
++	targetTaskId: string | null;
++}
++
++interface ConsoleAdapter {
++	kind: ConsoleKind | ((payload: Record<string, unknown>) => ConsoleKind);
++	sdk: string;
++	api: string;
++	run: (
++		client: ApiClient,
++		payload: Record<string, unknown>,
++		ctx: ConsoleContext,
++	) => Promise<unknown>;
++}
++
++function payloadText(payload: Record<string, unknown>, field: string): string | undefined {
++	const value = payload[field];
++	return typeof value === "string" && value.trim() ? value.trim() : undefined;
++}
++
++function payloadList(payload: Record<string, unknown>, field: string): string[] | undefined {
++	const value = payload[field];
++	return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : undefined;
++}
++
++const TASK_WRITE_FIELDS = [
++	"title", "status", "priority", "type", "assignee", "description", "labels",
++	"milestone", "dependencies", "documentation", "references", "dueDate",
++	"implementationPlan", "implementationNotes", "finalSummary",
++] as const;
++
++/**
++ * Console adapters (HDB-331 / R9-19): the only execution paths the
++ * JSON console offers. Every entry calls the existing local API
++ * through the shared client — the same routes the task sheet and
++ * the coordination tab use — mirroring the SDK declarative
++ * semantics in `sdk/client.ts` (`task.next` previews unless
++ * `claim: true` rides a confirmed write; `change.preview` mints a
++ * token without mutating). Operations without an entry are
++ * rejected as unsupported: the console never evaluates code in
++ * the browser and never invents a local substitute.
++ */
++const CONSOLE_ADAPTERS: Record<string, ConsoleAdapter> = {
++	"capabilities.discover": {
++		kind: "read", sdk: "discover", api: "GET /api/capabilities/discover",
++		run: async (client, _payload, ctx) => {
++			const document = await client.fetchCapabilityDiscovery(ctx.actor ? { actor: ctx.actor } : {});
++			return document
++				? { total: document.count ?? document.capabilities.length, capacidades: document.capabilities.map((c) => c.id) }
++				: { total: 0, capacidades: [] };
++		},
++	},
++	"capabilities.describe": {
++		kind: "read", sdk: "describeCapability", api: "GET /api/capabilities/describe",
++		run: async (client, payload, ctx) => {
++			const result = await client.fetchCapabilityDescription(payloadText(payload, "id") ?? "", {
++				...(ctx.actor ? { actor: ctx.actor } : {}),
++				...(ctx.readProfile ? { permission: "read" as const } : {}),
++			});
++			if (!result) throw new Error("Sin servidor local: describe no puede servirse en esta vista.");
++			return result.document;
++		},
++	},
++	"context.capsule": {
++		kind: "read", sdk: "contextCapsule", api: "GET /api/tasks/{id}/context",
++		run: (client, payload) => client.fetchTaskContext(payloadText(payload, "id") ?? ""),
++	},
++	"change.preview": {
++		kind: "preview", sdk: "changePreview", api: "POST /api/tasks/changes/preview",
++		run: (client, payload, ctx) => client.previewTaskChange(
++			payloadText(payload, "actor") ?? ctx.actor,
++			(payload.items as Array<{ taskId: string; edit: Record<string, unknown> }>) ?? [],
++		),
++	},
++	"change.view": {
++		kind: "read", sdk: "changeView", api: "GET /api/tasks/changes/{token}/review",
++		run: (client, payload, ctx) => client.fetchChangeReview(
++			payloadText(payload, "token") ?? "",
++			payloadText(payload, "actor") ?? ctx.actor,
++		),
++	},
++	"change.apply": {
++		kind: "write", sdk: "changeApply", api: "POST /api/tasks/changes/apply",
++		run: (client, payload, ctx) => client.applyTaskChange(
++			payloadText(payload, "token") ?? "",
++			payloadText(payload, "actor") ?? ctx.actor,
++		),
++	},
++	"task.list": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/tasks",
++		run: async (client) => (await client.fetchTasks()).map((t) => ({ id: t.id, title: t.title, status: t.status })),
++	},
++	"task.view": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/task/{id}",
++		run: (client, payload) => client.fetchTask(payloadText(payload, "id") ?? ""),
++	},
++	"task.next": {
++		kind: (payload) => (payload.claim === true ? "write" : "preview"),
++		sdk: "nextPreview / nextClaim", api: "GET /api/work/next",
++		run: async (client, payload, ctx) => {
++			const actor = payloadText(payload, "actor") ?? ctx.actor;
++			const selection = await client.fetchWorkNext(actor);
++			if (payload.claim !== true) return selection;
++			if (!selection.selected) throw new Error("Sin tareas elegibles para reservar.");
++			const claim = await client.claimTask(selection.selected.taskId, actor);
++			return { preview: selection, claim };
++		},
++	},
++	"task.why": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/tasks/{id}/eligibility",
++		run: (client, payload, ctx) => client.fetchTaskEligibility(payloadText(payload, "id") ?? "", ctx.actor),
++	},
++	"task.explain": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/tasks/{id}/eligibility",
++		run: (client, payload, ctx) => client.fetchTaskEligibility(payloadText(payload, "id") ?? "", ctx.actor),
++	},
++	"task.search": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/search",
++		run: (client, payload) => client.search({ query: payloadText(payload, "query") ?? "" }),
++	},
++	"task.create": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks",
++		run: (client, payload, ctx) => client.createTask({
++			title: payloadText(payload, "title") ?? "",
++			status: (payloadText(payload, "status") ?? ctx.statuses?.[0] ?? "Pendiente") as Task["status"],
++			assignee: payloadList(payload, "assignee") ?? (ctx.actor ? [ctx.actor] : []),
++			labels: payloadList(payload, "labels") ?? [],
++			dependencies: payloadList(payload, "dependencies") ?? [],
++			documentation: payloadList(payload, "documentation") ?? [],
++			references: payloadList(payload, "references") ?? [],
++			priority: payloadText(payload, "priority"),
++			type: payloadText(payload, "type"),
++			milestone: payloadText(payload, "milestone"),
++			dueDate: payloadText(payload, "dueDate"),
++			description: payloadText(payload, "description"),
++			implementationPlan: payloadText(payload, "implementationPlan"),
++			implementationNotes: payloadText(payload, "implementationNotes"),
++		}),
++	},
++	"task.edit": {
++		kind: "write", sdk: "executeDeclarative", api: "PUT /api/tasks/{id}",
++		run: (client, payload) => {
++			const updates: Record<string, unknown> = {};
++			for (const field of TASK_WRITE_FIELDS) {
++				if (field in payload) updates[field] = payload[field];
++			}
++			return client.updateTask(
++				payloadText(payload, "id") ?? "",
++				updates as Parameters<ApiClient["updateTask"]>[1],
++			);
++		},
++	},
++	"task.claim": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks/{id}/claim",
++		run: (client, payload, ctx) => client.claimTask(
++			payloadText(payload, "id") ?? "",
++			payloadText(payload, "actor") ?? ctx.actor,
++		),
++	},
++	"task.renew": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks/{id}/renew",
++		run: (client, payload, ctx) => client.renewTask(
++			payloadText(payload, "id") ?? "",
++			payloadText(payload, "actor") ?? ctx.actor,
++			Number(payload.generation ?? 0),
++		),
++	},
++	"task.release": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks/{id}/release",
++		run: (client, payload, ctx) => client.releaseTask(
++			payloadText(payload, "id") ?? "",
++			payloadText(payload, "actor") ?? ctx.actor,
++			Number(payload.generation ?? 0),
++		),
++	},
++	"task.archive": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks/{id}/archive",
++		run: async (client, payload) => {
++			const id = payloadText(payload, "id") ?? "";
++			await client.archiveTask(id);
++			return { id, estado: "archivada" };
++		},
++	},
++	"task.restore": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/tasks/{id}/restore",
++		run: async (client, payload) => {
++			const id = payloadText(payload, "id") ?? "";
++			await client.restoreTask(id);
++			return { id, estado: "restaurada" };
++		},
++	},
++	"task.delete": {
++		kind: "write", sdk: "executeDeclarative", api: "DELETE /api/tasks/{id}/delete",
++		run: async (client, payload) => {
++			const id = payloadText(payload, "id") ?? "";
++			await client.deleteTask(id);
++			return { id, estado: "eliminada" };
++		},
++	},
++	"evidence.list": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/tasks/{id}/evidence",
++		run: (client, payload) => client.fetchTaskEvidence(payloadText(payload, "id") ?? ""),
++	},
++	"milestone.list": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/milestones",
++		run: (client) => client.fetchMilestones(),
++	},
++	"milestone.add": {
++		kind: "write", sdk: "executeDeclarative", api: "POST /api/milestones",
++		run: (client, payload) => client.createMilestone(
++			payloadText(payload, "title") ?? "",
++			payloadText(payload, "description"),
++			payloadText(payload, "dueDate"),
++		),
++	},
++	"doc.list": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/docs",
++		run: (client) => client.fetchDocuments(),
++	},
++	"decision.list": {
++		kind: "read", sdk: "executeDeclarative", api: "GET /api/decisions",
++		run: (client) => client.fetchDecisions(),
++	},
++};
++
++function consoleSdkName(op: string): string {
++	return CONSOLE_ADAPTERS[op]?.sdk ?? "executeDeclarative";
++}
++
++function consoleApiRoute(op: string): string {
++	return CONSOLE_ADAPTERS[op]?.api ?? "Sin mapear";
++}
++
++/** Contract-derived console example (HDB-331): required fields
++ * with the SDK placeholder heuristics of `sdk/client.ts`, pointed
++ * at the current target task where an id is needed. */
++function consoleExample(
++	capability: CatalogCapability,
++	ctx: ConsoleContext,
++): Record<string, unknown> {
++	const example: Record<string, unknown> = { op: capability.id };
++	for (const field of capability.input.required) {
++		switch (field) {
++			case "actor": example[field] = ctx.actor || "agent-1"; break;
++			case "title": example[field] = "Revisar el despliegue"; break;
++			case "id": example[field] = capability.id.startsWith("capabilities.") ? "task.view" : (ctx.targetTaskId ?? "TASK-1"); break;
++			case "taskId": example[field] = ctx.targetTaskId ?? "TASK-1"; break;
++			case "token": example[field] = "<preview-token>"; break;
++			case "items": example[field] = capability.id === "change.preview"
++				? [{ taskId: ctx.targetTaskId ?? "TASK-1", edit: { status: ctx.statuses?.[0] ?? "Pendiente" } }]
++				: ["criterion-1"]; break;
++			case "generation":
++			case "number":
++			case "index": example[field] = 1; break;
++			case "query": example[field] = "API"; break;
++			case "text": example[field] = "Observación pendiente de documentar"; break;
++			case "body": example[field] = "Objetivo y alcance"; break;
++			case "status": example[field] = ctx.statuses?.[0] ?? "Pendiente"; break;
++			default: example[field] = `<${field}>`;
++		}
++	}
++	return example;
++}
++
+ export default function StudioAgents(props: StudioAgentsProps) {
+ 	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
+ 
+@@ -332,7 +635,7 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	const [evidenceMethod, setEvidenceMethod] = useState("");
+ 	const [evidenceResult, setEvidenceResult] = useState("pass");
+ 	const [evidenceNote, setEvidenceNote] = useState("");
+-	const [agentsTab, setAgentsTab] = useState<"coordination" | "catalog">("coordination");
++	const [agentsTab, setAgentsTab] = useState<"coordination" | "catalog" | "console">("coordination");
+ 	const [catalogProfile, setCatalogProfile] = useState<"full" | "read">("full");
+ 	const [catalogSurface, setCatalogSurface] = useState("");
+ 	const [catalogSearch, setCatalogSearch] = useState("");
+@@ -351,6 +654,19 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	const apiCloseRef = useRef<HTMLButtonElement | null>(null);
+ 	const apiPanelRef = useRef<HTMLElement | null>(null);
+ 	const catalogRequestRef = useRef(0);
++	const [consoleOp, setConsoleOp] = useState("task.next");
++	const [consoleSource, setConsoleSource] = useState(() => JSON.stringify({ op: "task.next" }, null, 2));
++	const [consoleOutput, setConsoleOutput] = useState("");
++	const [consolePending, setConsolePending] = useState<{ op: string; payload: Record<string, unknown> } | null>(null);
++	const [consoleBusy, setConsoleBusy] = useState(false);
++	const [consoleLastTask, setConsoleLastTask] = useState<Task | null>(null);
++	const [consoleDesc, setConsoleDesc] = useState<{
++		httpStatus: number;
++		document: CapabilityDescription;
++	} | null>(null);
++	const [consoleDescLoading, setConsoleDescLoading] = useState(false);
++	const [codeModeEnv, setCodeModeEnv] = useState<CodeModeEnvironmentDocument | null>(null);
++	const [codeModeLoaded, setCodeModeLoaded] = useState(false);
+ 
+ 	const activeTasks = useMemo(
+ 		() => props.tasks.filter((task) => task.source !== "archived"),
+@@ -849,6 +1165,277 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 			? unavailabilityText(descriptionResult, describedCapability)
+ 			: null;
+ 
++	// JSON console (HDB-331 / R9-19): the contract card follows the
++	// operation the editor names, described under the same profile
++	// context the catalog tab publishes; the read profile gates
++	// writes here before any request leaves the browser.
++	const consoleQuery: CapabilityQuery = useMemo(
++		() => ({
++			...(actor.trim() ? { actor: actor.trim() } : {}),
++			...(catalogProfile === "read" ? { permission: "read" as const } : {}),
++		}),
++		[actor, catalogProfile],
++	);
++
++	useEffect(() => {
++		let active = true;
++		setConsoleDescLoading(true);
++		apiClient
++			.fetchCapabilityDescription(consoleOp, consoleQuery)
++			.then((result) => {
++				if (active) setConsoleDesc(result);
++			})
++			.catch(() => {
++				if (active) setConsoleDesc(null);
++			})
++			.finally(() => {
++				if (active) setConsoleDescLoading(false);
++			});
++		return () => {
++			active = false;
++		};
++	}, [apiClient, consoleOp, consoleQuery]);
++
++	useEffect(() => {
++		let active = true;
++		apiClient
++			.fetchCodeModeEnvironment()
++			.then((document) => {
++				if (active) {
++					setCodeModeEnv(document);
++					setCodeModeLoaded(true);
++				}
++			})
++			.catch(() => {
++				if (active) {
++					setCodeModeEnv(null);
++					setCodeModeLoaded(true);
++				}
++			});
++		return () => {
++			active = false;
++		};
++	}, [apiClient]);
++
++	const consoleCtx: ConsoleContext = {
++		actor: actor.trim(),
++		readProfile: catalogProfile === "read",
++		statuses: props.statuses,
++		targetTaskId: target?.id ?? selectedId ?? activeTasks[0]?.id ?? null,
++	};
++	const declaredConsoleCapability =
++		declaredDoc?.capabilities.find((capability) => capability.id === consoleOp) ?? null;
++	const describedConsoleCapability =
++		consoleDesc?.document.capability ?? declaredConsoleCapability;
++	const consoleUnavailableVerdict =
++		consoleDesc && consoleDesc.document.status !== "available"
++			? unavailabilityText(consoleDesc, describedConsoleCapability)
++			: null;
++
++	const consoleOptions = declaredDoc?.capabilities ?? [];
++	const consoleContractRows: Array<[string, string]> = describedConsoleCapability
++		? [
++				["Resultado", describedConsoleCapability.output],
++				["Entradas mínimas", describedConsoleCapability.input.required.join(", ") || "—"],
++				["Permiso", describedConsoleCapability.permission],
++				["Efecto", describedConsoleCapability.effects],
++				["Idempotente", describedConsoleCapability.idempotent ? "True" : "False"],
++				["Sin conexión", describedConsoleCapability.offline ? "True" : "False"],
++				["CLI", describedConsoleCapability.handles.cli ?? "—"],
++				["MCP", describedConsoleCapability.handles.mcp ?? "—"],
++				["WebMCP", describedConsoleCapability.handles.webmcp ?? "—"],
++				["SDK", consoleSdkName(consoleOp)],
++				["API", consoleApiRoute(consoleOp)],
++				["Descripción", describedConsoleCapability.description],
++				["Campos", describedConsoleCapability.input.properties.join(", ") || "—"],
++				["Versión", `v${describedConsoleCapability.version}`],
++				[
++					"Disponibilidad",
++					consoleDesc
++						? `${consoleDesc.document.status} (${consoleDesc.document.reason}, HTTP ${consoleDesc.httpStatus})`
++						: "—",
++				],
++			]
++		: [];
++
++	const showConsoleOutput = (document: Record<string, unknown>) => {
++		setConsoleOutput(JSON.stringify(document, null, 2));
++	};
++
++	const openConsoleExample = (op: string) => {
++		const capability =
++			declaredDoc?.capabilities.find((entry) => entry.id === op) ??
++			(describedConsoleCapability?.id === op ? describedConsoleCapability : null);
++		setConsoleOp(op);
++		setConsolePending(null);
++		setConsoleOutput("");
++		setConsoleLastTask(null);
++		setConsoleSource(
++			capability
++				? JSON.stringify(consoleExample(capability, consoleCtx), null, 2)
++				: JSON.stringify({ op }, null, 2),
++		);
++	};
++
++	const executeConsole = async (
++		op: string,
++		payload: Record<string, unknown>,
++		confirmed: boolean,
++	) => {
++		const capability =
++			declaredDoc?.capabilities.find((entry) => entry.id === op) ??
++			(describedConsoleCapability?.id === op ? describedConsoleCapability : null);
++		if (!capability) {
++			showConsoleOutput({
++				op, status: "rejected", code: "UNKNOWN_CAPABILITY", mutated: false,
++				message: `Capacidad desconocida: «${op}». Elige un ejemplo del catálogo servido; nada se ha ejecutado.`,
++			});
++			return;
++		}
++		const adapter = CONSOLE_ADAPTERS[op];
++		if (!adapter) {
++			showConsoleOutput({
++				op, status: "rejected", code: "UNSUPPORTED_OPERATION", mutated: false,
++				message: `Sin adaptación de consola para «${op}»: ejecútala por CLI o SDK. La consola no la sustituye ni ejecuta código local.`,
++			});
++			return;
++		}
++		const kind = typeof adapter.kind === "function" ? adapter.kind(payload) : adapter.kind;
++		if (kind === "write" && consoleCtx.readProfile) {
++			showConsoleOutput({
++				op, status: "rejected", code: "READ_ONLY_PROFILE", mutated: false,
++				message: `El perfil de solo lectura no concede la escritura de «${op}». Cambia el perfil en la pestaña Catálogo o elige una operación de lectura; nada se ha escrito.`,
++			});
++			return;
++		}
++		if (kind === "write" && !confirmed) {
++			setConsolePending({ op, payload });
++			showConsoleOutput({
++				op, status: "pending_confirmation", code: "CONFIRMATION_REQUIRED",
++				mutated: false,
++				previsualizacion: { permiso: capability.permission, efecto: capability.effects, payload },
++				message: "Las escrituras requieren confirmación: pulsa «Confirmar ejecución» para aplicar una sola vez.",
++			});
++			return;
++		}
++		setConsoleBusy(true);
++		try {
++			const data = await adapter.run(apiClient, payload, consoleCtx);
++			setConsolePending(null);
++			const maybeTask =
++				data && typeof data === "object" && "id" in data && "title" in data
++					? (data as Task)
++					: null;
++			setConsoleLastTask(maybeTask);
++			showConsoleOutput({
++				op, status: "succeeded", code: "OK", mutated: kind === "write",
++				...(maybeTask ? { tarea: maybeTask.id } : {}),
++				resultado: data,
++			});
++			if (kind === "write") void onRefreshData?.();
++		} catch (executionError) {
++			const httpStatus =
++				executionError instanceof Error
++					? (executionError as unknown as { status?: number }).status
++					: undefined;
++			showConsoleOutput({
++				op, status: "rejected",
++				code: httpStatus ? "HTTP_ERROR" : "EXECUTION_FAILED",
++				mutated: false,
++				...(httpStatus ? { httpStatus } : {}),
++				message: errorText(executionError),
++			});
++		} finally {
++			setConsoleBusy(false);
++		}
++	};
++
++	const runConsole = () => {
++		let parsed: unknown;
++		try {
++			parsed = JSON.parse(consoleSource);
++		} catch (parseError) {
++			setConsolePending(null);
++			showConsoleOutput({
++				op: null, status: "rejected", code: "INVALID_JSON", mutated: false,
++				message: `JSON inválido: ${errorText(parseError)}. Nada se ha ejecutado.`,
++			});
++			return;
++		}
++		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
++			showConsoleOutput({
++				op: null, status: "rejected", code: "INVALID_INPUT", mutated: false,
++				missingFields: ["op"],
++				message: "La petición debe ser un objeto JSON con el campo «op». Nada se ha ejecutado.",
++			});
++			return;
++		}
++		const payload = parsed as Record<string, unknown>;
++		const op = payloadText(payload, "op");
++		if (!op) {
++			showConsoleOutput({
++				op: null, status: "rejected", code: "INVALID_INPUT", mutated: false,
++				missingFields: ["op"],
++				message: "Falta el campo «op» con la operación del catálogo servido. Nada se ha ejecutado.",
++			});
++			return;
++		}
++		const capability =
++			declaredDoc?.capabilities.find((entry) => entry.id === op) ??
++			(describedConsoleCapability?.id === op ? describedConsoleCapability : null);
++		if (!capability) {
++			if (!declaredDoc) {
++				showConsoleOutput({
++					op, status: "rejected", code: "CAPABILITY_UNAVAILABLE", mutated: false,
++					message: "Sin servidor local: el catálogo servido no está disponible en esta vista; nada se ha ejecutado.",
++				});
++				return;
++			}
++			showConsoleOutput({
++				op, status: "rejected", code: "UNKNOWN_CAPABILITY", mutated: false,
++				message: `Capacidad desconocida: «${op}». Elige un ejemplo del catálogo servido; nada se ha ejecutado.`,
++			});
++			return;
++		}
++		const allowed = new Set([
++			"op",
++			...capability.input.properties,
++			...(capability.input.conditionalProperties ?? []),
++			...(op === "task.next" ? ["claim"] : []),
++		]);
++		const extra = Object.keys(payload).filter((key) => !allowed.has(key));
++		if (extra.length > 0) {
++			showConsoleOutput({
++				op, status: "rejected", code: "UNADMITTED_PARAMETER", mutated: false,
++				message: `Parámetro no admitido: ${extra.join(", ")}. Comprueba el ejemplo; nada se ha ejecutado.`,
++			});
++			return;
++		}
++		const missingFields = capability.input.required.filter(
++			(field) => payload[field] === undefined || payload[field] === null,
++		);
++		const emptyFields = capability.input.required.filter(
++			(field) => typeof payload[field] === "string" && !(payload[field] as string).trim(),
++		);
++		if (missingFields.length > 0 || emptyFields.length > 0) {
++			const parts: string[] = [];
++			if (missingFields.length > 0) parts.push(`faltan ${missingFields.join(", ")}`);
++			if (emptyFields.length > 0) parts.push(`vacíos ${emptyFields.join(", ")}`);
++			showConsoleOutput({
++				op, status: "rejected", code: "INVALID_INPUT", mutated: false,
++				missingFields: [...missingFields, ...emptyFields],
++				message: `Entrada inválida (${parts.join("; ")}). Nada se ha ejecutado.`,
++			});
++			return;
++		}
++		void executeConsole(op, payload, false);
++	};
++
++	const confirmConsole = () => {
++		if (!consolePending || consoleBusy) return;
++		void executeConsole(consolePending.op, consolePending.payload, true);
++	};
++
+ 	return (
+ 		<div className="studio-board-root studio-agents-root" data-testid="studio-agents">
+ 			<div className="studio-board-workspace studio-agents-workspace">
+@@ -880,12 +1467,10 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 							</button>
+ 							<button
+ 								type="button"
++								className={agentsTab === "console" ? "studio-on" : undefined}
++								aria-pressed={agentsTab === "console"}
+ 								data-testid="studio-agents-tab-console"
+-								onClick={() =>
+-									setNotice(
+-										"La consola JSON de capacidades se ejecuta con R9-19: esta pestaña queda reservada en el marco de Agentes.",
+-									)
+-								}
++								onClick={() => setAgentsTab("console")}
+ 							>
+ 								Consola JSON
+ 							</button>
+@@ -1026,7 +1611,171 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 							</button>
+ 						</div>
+ 					)}
+-					{agentsTab === "catalog" ? (
++					{agentsTab === "console" ? (
++						<>
++							<div className="studio-agents-cols">
++								<div
++									className="studio-box studio-agents-stack"
++									data-testid="studio-console-editor"
++								>
++									<label className="studio-agents-field studio-agents-console-field">
++										Cargar ejemplo
++										<select
++											aria-label="Cargar ejemplo"
++											data-testid="studio-console-example"
++											value={consoleOp}
++											onChange={(event) => openConsoleExample(event.target.value)}
++										>
++											{consoleOptions.map((capability) => (
++												<option key={capability.id} value={capability.id}>
++													{capability.id}
++												</option>
++											))}
++											{!consoleOptions.some((capability) => capability.id === consoleOp) && (
++												<option value={consoleOp}>{consoleOp}</option>
++											)}
++										</select>
++									</label>
++									<span className="studio-agents-muted studio-agents-console-help">
++										JSON de la operación servida · IDs del proyecto activo · se ejecuta
++										contra la API local de Rust. Las escrituras requieren confirmación.
++									</span>
++									<textarea
++										className="studio-agents-console-input"
++										data-testid="studio-console-input"
++										aria-label="Petición JSON"
++										spellCheck={false}
++										rows={9}
++										value={consoleSource}
++										onChange={(event) => {
++											setConsoleSource(event.target.value);
++											setConsoleOutput("");
++											setConsolePending(null);
++											setConsoleLastTask(null);
++										}}
++									/>
++									<div className="studio-row studio-wrap">
++										<button
++											type="button"
++											className="studio-main"
++											data-testid="studio-console-run"
++											disabled={consoleBusy}
++											onClick={() => runConsole()}
++										>
++											<PlayIcon />
++											Ejecutar
++										</button>
++										<button
++											type="button"
++											data-testid="studio-console-reset"
++											disabled={consoleBusy}
++											onClick={() => openConsoleExample(consoleOp)}
++										>
++											<RotateCcwIcon />
++											Restablecer
++										</button>
++										{consolePending && (
++											<button
++												type="button"
++												className="studio-main"
++												data-testid="studio-console-confirm"
++												disabled={consoleBusy}
++												onClick={() => confirmConsole()}
++											>
++												<CheckIcon />
++												Confirmar ejecución
++											</button>
++										)}
++										{consoleLastTask && (
++											<button
++												type="button"
++												data-testid="studio-console-open-task"
++												onClick={() => onOpenTask(consoleLastTask)}
++											>
++												Abrir tarea
++											</button>
++										)}
++									</div>
++									<pre
++										className="studio-agents-pre"
++										aria-live="polite"
++										data-testid="studio-console-output"
++									>
++										{consoleOutput || "Resultado de la ejecución"}
++									</pre>
++								</div>
++								<section
++									className="studio-box studio-agents-stack"
++									data-testid="studio-console-contract"
++									aria-label={`Contrato de ${consoleOp}`}
++								>
++									<strong data-testid="studio-console-contract-title">
++										Contrato real · {consoleOp}
++									</strong>
++									{consoleDescLoading && (
++										<p role="status" className="studio-agents-muted">
++											Consultando contrato…
++										</p>
++									)}
++									{consoleUnavailableVerdict && (
++										<div
++											className="studio-agents-orange"
++											role="status"
++											data-testid="studio-console-unavailable"
++										>
++											<strong>{consoleUnavailableVerdict.title}</strong>
++											<p>{consoleUnavailableVerdict.motivo}</p>
++											<p>{consoleUnavailableVerdict.alternativa}</p>
++										</div>
++									)}
++									{describedConsoleCapability ? (
++										<div className="studio-agents-stack">
++											{consoleContractRows.map(([label, value]) => (
++												<div className="studio-agents-diff" key={label}>
++													<span className="studio-agents-muted">{label}</span>
++													<span>{value}</span>
++												</div>
++											))}
++										</div>
++									) : (
++										<p className="studio-agents-muted" data-testid="studio-console-contract-empty">
++											Sin servidor local: el contrato no puede servirse en esta vista.
++										</p>
++									)}
++								</section>
++							</div>
++							{codeModeLoaded && codeModeEnv?.ready ? (
++								<section
++									className="studio-box studio-agents-stack"
++									data-testid="studio-console-codemode"
++									aria-label="Code Mode"
++								>
++									<strong>Code Mode · ejecutor disponible</strong>
++									<p className="studio-agents-muted studio-agents-console-codemode-text">
++										Podman {codeModeEnv.podmanVersion ?? "—"}
++										{codeModeEnv.rootless ? " · rootless" : ""} · imagen verificada por
++										digest: <code>{codeModeEnv.pinnedDigest ?? "—"}</code>
++									</p>
++									<p className="studio-agents-muted studio-agents-console-codemode-text">
++										Las recetas se ejecutan únicamente en el ejecutor aislado
++										(trabajador de equipo o servicio hospedado). Esta consola no
++										evalúa código en el navegador ni en el proceso local: los
++										ejemplos de arriba son operaciones declarativas servidas por la
++										API local.
++									</p>
++								</section>
++							) : codeModeLoaded ? (
++								<p
++									className="studio-agents-muted studio-agents-notice"
++									data-testid="studio-console-codemode-unavailable"
++								>
++									{codeModeEnv
++										? `Code Mode no expuesto: ejecutor no disponible (${(codeModeEnv.reasons ?? []).join(", ")}). La consola ejecuta solo operaciones declarativas permitidas por la API local; nada se sustituye por ejecución local.`
++										: "Code Mode no expuesto: entorno no comprobable sin servidor local. La consola ejecuta solo operaciones declarativas permitidas por la API local; nada se sustituye por ejecución local."}
++								</p>
++							) : null}
++						</>
++					) : agentsTab === "catalog" ? (
+ 						<section className="studio-box studio-agents-stack" data-testid="studio-agents-catalog">
+ 							<div className="studio-row studio-wrap">
+ 								<input
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index b66f9f5..321a27b 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -307,6 +307,24 @@ export interface CapabilityDescription {
+ 	capability: CatalogCapability | null;
+ }
+ 
++/** Environment document of `GET /api/code-mode/environment` (HDB-331):
++ * the Code Mode probe outcome. `ready` only when every requirement
++ * holds; `reasons` carries the stable codes otherwise. */
++export interface CodeModeEnvironmentDocument {
++	executor?: string;
++	podman?: string;
++	binaryPresent?: boolean;
++	podmanVersion?: string | null;
++	minimumPodmanVersion?: string;
++	rootless?: boolean | null;
++	image?: string;
++	pinnedDigest?: string | null;
++	imagePresent?: boolean;
++	imageVerified?: boolean;
++	ready: boolean;
++	reasons?: string[];
++}
++
+ /** Query context shared by discover and describe (HDB-327). */
+ export interface CapabilityQuery {
+ 	actor?: string;
+@@ -1480,6 +1498,17 @@ export class ApiClient {
+ 		}
+ 	}
+ 
++	/** Code Mode executor environment (HDB-331 / R9-19): the
++	 * read-only probe document `GET /api/code-mode/environment`
++	 * serves, mirroring `CodeModeEnvironment::to_json` in Rust
++	 * plus the executor name. `ready` is true only when podman,
++	 * its version floor, rootless mode and the pinned image
++	 * digest all verify; no recipe runs through this route. */
++	async fetchCodeModeEnvironment(): Promise<CodeModeEnvironmentDocument | null> {
++		if (this.snapshot) return null;
++		return this.fetchJson<CodeModeEnvironmentDocument>(`${API_BASE}/code-mode/environment`);
++	}
++
+ 	async fetchSavedQueries(actor?: string): Promise<SavedQuery[]> {
+ 		const trimmed = actor?.trim() ?? "";
+ 		const suffix = trimmed ? `?actor=${encodeURIComponent(trimmed)}` : "";
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 33e2875..fc609f6 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -256,6 +256,46 @@
+ 	}
+ }
+ 
++/* JSON console (HDB-331 / R9-19): example loader, JSON editor,
++   action row and the Code Mode availability declaration under the
++   cols. Metrics follow the prototype console (#agInput/.field in
++   the external R9 kit); every rule stays scoped under
++   .studio-agents-root. */
++
++.studio-agents-root .studio-agents-console-field {
++	font-weight: 550;
++}
++
++.studio-agents-root .studio-agents-console-input {
++	width: 100%;
++	min-height: 90px;
++	resize: vertical;
++	margin: 0;
++	padding: 8px 11px;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	background: var(--studio-bg);
++	color: var(--studio-ink);
++	font: 12px/1.65 ui-monospace, monospace;
++	white-space: pre-wrap;
++	max-height: 430px;
++	overflow: auto;
++	tab-size: 2;
++	box-sizing: border-box;
++}
++
++.studio-agents-console-codemode-text {
++	margin: 0;
++	font-size: 13px;
++	line-height: 1.5;
++}
++
++.studio-agents-console-codemode-text code {
++	font-family: ui-monospace, monospace;
++	font-size: 12px;
++	word-break: break-all;
++}
++
+ /* Search width measured on the locally rendered prototype
+    (#agSearch is 212px at every size) and the profile selector
+    lives in the tabs row, so the surface select keeps the

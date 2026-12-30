@@ -1988,6 +1988,10 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/capabilities", get(get_capabilities))
         .route("/api/capabilities/discover", get(get_capabilities_discover))
         .route("/api/capabilities/describe", get(get_capabilities_describe))
+        .route(
+            "/api/code-mode/environment",
+            get(get_code_mode_environment),
+        )
         .route("/api/webmcp/tools", get(webmcp::get_webmcp_tools))
         .route("/api/webmcp/session", post(webmcp::post_webmcp_session))
         .route(
@@ -2856,6 +2860,31 @@ async fn get_capabilities_describe(RawQuery(raw_query): RawQuery) -> Response {
         crate::capabilities::DescribeStatus::Denied => StatusCode::FORBIDDEN,
     };
     json_response(status, description.document)
+}
+
+/// Probes the Code Mode executor environment without running any
+/// recipe (HDB-331 / R9-19): the same `check_environment` gate the
+/// team worker applies before admitting a run. The JSON console
+/// exposes Code Mode only when this report is `ready`; otherwise
+/// it declares the executor unavailable with its stable reasons
+/// and never substitutes a local in-process execution.
+fn code_mode_environment_document(executor: &crate::code_mode::PodmanExecutor) -> Value {
+    let mut document = executor.check_environment().to_json();
+    if let Value::Object(map) = &mut document {
+        map.insert("executor".to_string(), json!("podman"));
+    }
+    document
+}
+
+/// Reports the Code Mode executor environment of this process
+/// (HDB-331 / R9-19). Read-only probe: presence and version of the
+/// `podman` binary, rootless mode and the pinned image digest —
+/// no recipe runs here and nothing is pulled.
+async fn get_code_mode_environment() -> Response {
+    json_response(
+        StatusCode::OK,
+        code_mode_environment_document(&crate::code_mode::PodmanExecutor::detect()),
+    )
 }
 
 /// Process start instant backing the ops uptime gauge.
@@ -16039,6 +16068,29 @@ pub(crate) fn snapshot_config_json(project: &ProjectContext, include_decisions: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_mode_environment_document_fails_closed_without_podman() {
+        // HDB-331 / R9-19: a missing runtime must read ready=false
+        // with its stable reason, never as available support.
+        let executor = crate::code_mode::PodmanExecutor::with_runtime(
+            "/nonexistent-hdb331/podman",
+            crate::code_mode::DEFAULT_IMAGE,
+        );
+        let document = code_mode_environment_document(&executor);
+        assert_eq!(document["ready"], json!(false));
+        assert_eq!(document["executor"], json!("podman"));
+        assert_eq!(document["binaryPresent"], json!(false));
+        let reasons = document["reasons"]
+            .as_array()
+            .expect("reasons stays an array");
+        assert!(
+            reasons
+                .iter()
+                .any(|reason| reason == crate::code_mode::environment_reasons::PODMAN_MISSING),
+            "missing podman must be reported, not hidden: {reasons:?}"
+        );
+    }
 
     #[test]
     fn typed_core_errors_map_to_oracle_statuses() {
