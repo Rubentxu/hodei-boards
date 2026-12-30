@@ -1,0 +1,75 @@
+{
+  "HOD-104": {
+    "etiqueta": "reservada",
+    "lista": {
+      "claimState": "held-by-other",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798603905
+    },
+    "eligibility": {
+      "claimState": "held-by-other",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798603905
+    },
+    "coincide": true
+  },
+  "HOD-101": {
+    "etiqueta": "libre",
+    "lista": {
+      "claimState": "free",
+      "claimHolderSubject": null,
+      "claimGeneration": null,
+      "leaseExpiresAtUnix": null
+    },
+    "eligibility": {
+      "claimState": "free",
+      "claimHolderSubject": null,
+      "claimGeneration": null,
+      "leaseExpiresAtUnix": null
+    },
+    "coincide": true
+  },
+  "HOD-104_search": {
+    "etiqueta": "reservada via search (fuente del tablero web)",
+    "lista": {
+      "claimState": "held-by-other",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798603905
+    },
+    "eligibility": {
+      "claimState": "held-by-other",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798603905
+    },
+    "coincide": true
+  },
+  "HOD-102": {
+    "etiqueta": "expirada",
+    "lista": {
+      "claimState": "expired",
+      "claimHolderSubject": "Hdb336Exp",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798600322
+    },
+    "eligibility": {
+      "claimState": "expired",
+      "claimHolderSubject": "Hdb336Exp",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798600322
+    },
+    "coincide": true
+  },
+  "HOD-104_tras_release": {
+    "etiqueta": "liberada",
+    "lista": {
+      "claimState": "released",
+      "claimHolderSubject": "Ada",
+      "claimGeneration": 1,
+      "leaseExpiresAtUnix": 1798603905
+    }
+  }
+}

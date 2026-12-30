@@ -1,0 +1,848 @@
+{
+  "tarea": "HDB-336",
+  "alcance": "claim de tarea en el payload de lista (local_api) y candado en TaskCard Studio (tablero y lista)",
+  "metodo": {
+    "semilla": "R9 reconstruida por CLI (hdb308_seed.build_seed); HOD-104 con claim importado por la semilla",
+    "api": "GET /projects/hod/api/tasks cotejado campo a campo contra GET /api/tasks/{id}/eligibility (api-cotejo.json)",
+    "navegador": "Playwright/Chromium real contra el binario Rust en modo workspace; candado = [data-testid=studio-claim-lock]",
+    "expirada": "claim API con leaseTtlSeconds=1 sobre HOD-102, relectura tras 2,2s",
+    "alturas": "rects DOM de tarjeta/fila/carriles con candado frente a tras liberar (misma sesion)"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "reference_manifest_sha256": "af4ed1a62274d514e8c285f8eae0e35d6f513a4d8b413f4bf5ca8b0aa37b1048"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "c40c365ae812faa22eda42c03261743b76e4a310cb45b44bd014ced2be5cb0d6",
+    "size_bytes": 37514840,
+    "version_line": "hodei-boards 0.1.0 (revision 38ea8be0688d-dirty, profile release)",
+    "build_once_receipt": "NOT_FOUND"
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "c0242c549a748cb37c8ff69c9f8bbe07c02da9adc6fbcc6257796fc04e7b73b2",
+      "chunk-sv6qq5ky.js": "6411cef4a5884bf5dcbc3a9c027a0db3d3221f9d336939244d6ca9711deaa441",
+      "chunk-t03whq8k.css": "616f40a90f3bb2f9e395a7722e39ba5d95722628721c2b28e613173ecbff121f",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "6279a9ee12e2d8760a8a8f12447ac39fc903629029c52e6b10e8fa345bdb5a63",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true
+  },
+  "api_cotejo": {
+    "HOD-104": {
+      "etiqueta": "reservada",
+      "lista": {
+        "claimState": "held-by-other",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798603905
+      },
+      "eligibility": {
+        "claimState": "held-by-other",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798603905
+      },
+      "coincide": true
+    },
+    "HOD-101": {
+      "etiqueta": "libre",
+      "lista": {
+        "claimState": "free",
+        "claimHolderSubject": null,
+        "claimGeneration": null,
+        "leaseExpiresAtUnix": null
+      },
+      "eligibility": {
+        "claimState": "free",
+        "claimHolderSubject": null,
+        "claimGeneration": null,
+        "leaseExpiresAtUnix": null
+      },
+      "coincide": true
+    },
+    "HOD-104_search": {
+      "etiqueta": "reservada via search (fuente del tablero web)",
+      "lista": {
+        "claimState": "held-by-other",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798603905
+      },
+      "eligibility": {
+        "claimState": "held-by-other",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798603905
+      },
+      "coincide": true
+    },
+    "HOD-102": {
+      "etiqueta": "expirada",
+      "lista": {
+        "claimState": "expired",
+        "claimHolderSubject": "Hdb336Exp",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798600322
+      },
+      "eligibility": {
+        "claimState": "expired",
+        "claimHolderSubject": "Hdb336Exp",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798600322
+      },
+      "coincide": true
+    },
+    "HOD-104_tras_release": {
+      "etiqueta": "liberada",
+      "lista": {
+        "claimState": "released",
+        "claimHolderSubject": "Ada",
+        "claimGeneration": 1,
+        "leaseExpiresAtUnix": 1798603905
+      }
+    }
+  },
+  "capturas": {
+    "tablero_con": {
+      "mode": "board",
+      "tiles": {
+        "HOD-101": {
+          "rect": {
+            "x": 262.796875,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-102": {
+          "rect": {
+            "x": 262.796875,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-103": {
+          "rect": {
+            "x": 262.796875,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104.1": {
+          "rect": {
+            "x": 262.796875,
+            "y": 792.703125,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104": {
+          "rect": {
+            "x": 651.59375,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": {
+            "label": "Reservada por Ada (generación 1)",
+            "rect": {
+              "x": 742.59375,
+              "y": 403.171875,
+              "w": 17,
+              "h": 17
+            }
+          }
+        },
+        "HOD-105": {
+          "rect": {
+            "x": 651.59375,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-106": {
+          "rect": {
+            "x": 651.59375,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-107": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 284.15625,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-108": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 453.671875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-109": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 623.1875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        }
+      },
+      "lanes": [
+        {
+          "x": 262.796875,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 651.59375,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 1040.390625,
+          "y": 241.15625,
+          "w": 370.8125,
+          "h": 721.0625
+        }
+      ],
+      "lockCount": 1,
+      "screenshot": "tablero-con-candado-1440.png",
+      "route": "/projects/hod/board",
+      "kind": "board"
+    },
+    "lista_con": {
+      "mode": "lista",
+      "tiles": {
+        "HOD-101": {
+          "rect": {
+            "x": 262.796875,
+            "y": 241.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-102": {
+          "rect": {
+            "x": 262.796875,
+            "y": 295.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-103": {
+          "rect": {
+            "x": 262.796875,
+            "y": 349.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-104": {
+          "rect": {
+            "x": 262.796875,
+            "y": 403.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": {
+            "label": "Reservada por Ada (generación 1)",
+            "rect": {
+              "x": 1234.09375,
+              "y": 418.65625,
+              "w": 17,
+              "h": 17
+            }
+          }
+        },
+        "HOD-105": {
+          "rect": {
+            "x": 262.796875,
+            "y": 457.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-106": {
+          "rect": {
+            "x": 262.796875,
+            "y": 511.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-107": {
+          "rect": {
+            "x": 262.796875,
+            "y": 565.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-108": {
+          "rect": {
+            "x": 262.796875,
+            "y": 619.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-109": {
+          "rect": {
+            "x": 262.796875,
+            "y": 673.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-104.1": {
+          "rect": {
+            "x": 262.796875,
+            "y": 727.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        }
+      },
+      "lanes": [],
+      "lockCount": 1,
+      "screenshot": "lista-con-candado-1440.png",
+      "route": "/projects/hod/tasks",
+      "kind": "lista"
+    },
+    "tablero_expirada": {
+      "mode": "board",
+      "tiles": {
+        "HOD-101": {
+          "rect": {
+            "x": 262.796875,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-102": {
+          "rect": {
+            "x": 262.796875,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-103": {
+          "rect": {
+            "x": 262.796875,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104.1": {
+          "rect": {
+            "x": 262.796875,
+            "y": 792.703125,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104": {
+          "rect": {
+            "x": 651.59375,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": {
+            "label": "Reservada por Ada (generación 1)",
+            "rect": {
+              "x": 742.59375,
+              "y": 403.171875,
+              "w": 17,
+              "h": 17
+            }
+          }
+        },
+        "HOD-105": {
+          "rect": {
+            "x": 651.59375,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-106": {
+          "rect": {
+            "x": 651.59375,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-107": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 284.15625,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-108": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 453.671875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-109": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 623.1875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        }
+      },
+      "lanes": [
+        {
+          "x": 262.796875,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 651.59375,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 1040.390625,
+          "y": 241.15625,
+          "w": 370.8125,
+          "h": 721.0625
+        }
+      ],
+      "lockCount": 1,
+      "screenshot": "tablero-expirada-1440.png",
+      "route": "/projects/hod/board",
+      "kind": "board"
+    },
+    "tablero_sin": {
+      "mode": "board",
+      "tiles": {
+        "HOD-101": {
+          "rect": {
+            "x": 262.796875,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-102": {
+          "rect": {
+            "x": 262.796875,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-103": {
+          "rect": {
+            "x": 262.796875,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104.1": {
+          "rect": {
+            "x": 262.796875,
+            "y": 792.703125,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-104": {
+          "rect": {
+            "x": 651.59375,
+            "y": 284.15625,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-105": {
+          "rect": {
+            "x": 651.59375,
+            "y": 453.671875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-106": {
+          "rect": {
+            "x": 651.59375,
+            "y": 623.1875,
+            "w": 370.796875,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-107": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 284.15625,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-108": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 453.671875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        },
+        "HOD-109": {
+          "rect": {
+            "x": 1040.390625,
+            "y": 623.1875,
+            "w": 370.8125,
+            "h": 157.515625
+          },
+          "lock": null
+        }
+      },
+      "lanes": [
+        {
+          "x": 262.796875,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 651.59375,
+          "y": 241.15625,
+          "w": 370.796875,
+          "h": 721.0625
+        },
+        {
+          "x": 1040.390625,
+          "y": 241.15625,
+          "w": 370.8125,
+          "h": 721.0625
+        }
+      ],
+      "lockCount": 0,
+      "screenshot": "tablero-sin-candado-1440.png",
+      "route": "/projects/hod/board",
+      "kind": "board"
+    },
+    "lista_sin": {
+      "mode": "lista",
+      "tiles": {
+        "HOD-101": {
+          "rect": {
+            "x": 262.796875,
+            "y": 241.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-102": {
+          "rect": {
+            "x": 262.796875,
+            "y": 295.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-103": {
+          "rect": {
+            "x": 262.796875,
+            "y": 349.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-104": {
+          "rect": {
+            "x": 262.796875,
+            "y": 403.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-105": {
+          "rect": {
+            "x": 262.796875,
+            "y": 457.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-106": {
+          "rect": {
+            "x": 262.796875,
+            "y": 511.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-107": {
+          "rect": {
+            "x": 262.796875,
+            "y": 565.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-108": {
+          "rect": {
+            "x": 262.796875,
+            "y": 619.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-109": {
+          "rect": {
+            "x": 262.796875,
+            "y": 673.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        },
+        "HOD-104.1": {
+          "rect": {
+            "x": 262.796875,
+            "y": 727.15625,
+            "w": 1148.40625,
+            "h": 48
+          },
+          "lock": null
+        }
+      },
+      "lanes": [],
+      "lockCount": 0,
+      "screenshot": "lista-sin-candado-1440.png",
+      "route": "/projects/hod/tasks",
+      "kind": "lista"
+    }
+  },
+  "checks": [
+    {
+      "name": "api_lista_http_200",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "name": "api_lista_coincide_eligibility_reservada",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"reservada\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"coincide\": true}"
+    },
+    {
+      "name": "api_lista_libre_nulls_declarados",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"libre\", \"lista\": {\"claimState\": \"free\", \"claimHolderSubject\": null, \"claimGeneration\": null, \"leaseExpiresAtUnix\": null}, \"eligibility\": {\"claimState\": \"free\", \"claimHolderSubject\": null, \"claimGeneration\": null, \"leaseExpiresAtUnix\": null}, \"coincide\": true}"
+    },
+    {
+      "name": "api_search_coincide_eligibility_reservada",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"reservada via search (fuente del tablero web)\", \"lista\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"eligibility\": {\"claimState\": \"held-by-other\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}, \"coincide\": true}"
+    },
+    {
+      "name": "tablero_candado_en_reservada",
+      "pass": true,
+      "detail": "label='Reservada por Ada (generación 1)' holder='Ada'"
+    },
+    {
+      "name": "tablero_un_solo_candado",
+      "pass": true,
+      "detail": "lockCount=1"
+    },
+    {
+      "name": "tablero_sin_candado_en_libres",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "lista_candado_en_reservada",
+      "pass": true,
+      "detail": "lockCount=1"
+    },
+    {
+      "name": "lista_sin_candado_en_libres",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "api_claim_expirable_creado",
+      "pass": true,
+      "detail": "status=200 body={'scope': 'HOD-102', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'active', 'holderSubject': 'Hdb336Exp', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798600322, 'observedRevision': '99964f80b74e340e2388d90ed760f49d69fa79798fd3bf63104eb13eec8ca304', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
+    },
+    {
+      "name": "api_expirada_coincide_eligibility",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"expirada\", \"lista\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798600322}, \"eligibility\": {\"claimState\": \"expired\", \"claimHolderSubject\": \"Hdb336Exp\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798600322}, \"coincide\": true}"
+    },
+    {
+      "name": "tablero_sin_candado_si_expirada",
+      "pass": true,
+      "detail": "lockCount=1"
+    },
+    {
+      "name": "api_release_reservada",
+      "pass": true,
+      "detail": "status=200 body={'scope': 'HOD-104', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'released', 'holderSubject': 'Ada', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798603905, 'observedRevision': 'f54d51e566fb29667724af2d815c87f56102a6d44da96307502732e2c5ea17ca', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}"
+    },
+    {
+      "name": "api_liberada_estado_released",
+      "pass": true,
+      "detail": "{\"etiqueta\": \"liberada\", \"lista\": {\"claimState\": \"released\", \"claimHolderSubject\": \"Ada\", \"claimGeneration\": 1, \"leaseExpiresAtUnix\": 1798603905}}"
+    },
+    {
+      "name": "sin_candado_tras_liberar",
+      "pass": true,
+      "detail": "board=0 lista=0"
+    },
+    {
+      "name": "alturas_sin_cambio_con_sin_candado",
+      "pass": true,
+      "detail": "tarjeta 157.515625->157.515625 fila 48->48 lanes [721.0625, 721.0625, 721.0625]->[721.0625, 721.0625, 721.0625]"
+    }
+  ],
+  "integrity_failures": [],
+  "verdicts": {
+    "integridad_arnes": "PASS",
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "AC3_regresion_hdb311": "NOT_RUN_EN_ESTE_RECIBO (ver hdb311-rerun/ y capability-traversal.txt)"
+  },
+  "evidence_sha256": {
+    "api-cotejo.json": "3391fcc059fc29444552fd3105d402b6417acf19d4d59ddc44be86645dd03cf4",
+    "lista-con-candado-1440.png": "7c0a220383da26138938a03962ee9e0cd7d994329096c8be0b2ab531c5dff56a",
+    "lista-sin-candado-1440.png": "c94b8da4ced3d8af93480521818649103273cbf3f41f0187983f8e95def09f37",
+    "reference-manifest.json": "af4ed1a62274d514e8c285f8eae0e35d6f513a4d8b413f4bf5ca8b0aa37b1048",
+    "tablero-con-candado-1440.png": "7f24f6f5dd28dd855e8f4a4d905b3f2f520852a253529a8ed6689ea0795ce23b",
+    "tablero-expirada-1440.png": "920fa9bc76b158ca8de67393649819a136f50d6be923877c2f68197b7eb3a630",
+    "tablero-sin-candado-1440.png": "c41b32536f9793970bc09068b4973a164130aa5171c50d600f444efbd918a1b6"
+  },
+  "receipt_sha256": "1f6e3f71d0a2670ff8882048aa0358be88595668678609fdb88c6df11ec10905"
+}

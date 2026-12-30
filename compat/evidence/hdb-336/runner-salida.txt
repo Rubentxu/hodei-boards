@@ -1,0 +1,18 @@
+HDB336 receipt: compat/evidence/hdb-336/receipt.json sha256=e6554cb178fc7db4d301847031e5611b786ac4b5ac7f335cbc7db9e6fd20ef2a
+PASS api_lista_http_200 — status=200
+PASS api_lista_coincide_eligibility_reservada — {"etiqueta": "reservada", "lista": {"claimState": "held-by-other", "claimHolderSubject": "Ada", "claimGeneration": 1, "leaseExpiresAtUnix": 1798603905}, "eligibility": {"claimState": "held-by-other", "claimHolderSubject": "Ada", "claimGeneration": 1, "leaseExpiresAtUnix": 1798603905}, "coincide": true}
+PASS api_lista_libre_nulls_declarados — {"etiqueta": "libre", "lista": {"claimState": "free", "claimHolderSubject": null, "claimGeneration": null, "leaseExpiresAtUnix": null}, "eligibility": {"claimState": "free", "claimHolderSubject": null, "claimGeneration": null, "leaseExpiresAtUnix": null}, "coincide": true}
+PASS api_search_coincide_eligibility_reservada — {"etiqueta": "reservada via search (fuente del tablero web)", "lista": {"claimState": "held-by-other", "claimHolderSubject": "Ada", "claimGeneration": 1, "leaseExpiresAtUnix": 1798603905}, "eligibility": {"claimState": "held-by-other", "claimHolderSubject": "Ada", "claimGeneration": 1, "leaseExpiresAtUnix": 1798603905}, "coincide": true}
+PASS tablero_candado_en_reservada — label='Reservada por Ada (generación 1)' holder='Ada'
+PASS tablero_un_solo_candado — lockCount=1
+PASS tablero_sin_candado_en_libres
+PASS lista_candado_en_reservada — lockCount=1
+PASS lista_sin_candado_en_libres
+PASS api_claim_expirable_creado — status=200 body={'scope': 'HOD-102', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'active', 'holderSubject': 'Hdb336Exp', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798600322, 'observedRevision': '99964f80b74e340e2388d90ed760f49d69fa79798fd3bf63104eb13eec8ca304', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}
+PASS api_expirada_coincide_eligibility — {"etiqueta": "expirada", "lista": {"claimState": "expired", "claimHolderSubject": "Hdb336Exp", "claimGeneration": 1, "leaseExpiresAtUnix": 1798600322}, "eligibility": {"claimState": "expired", "claimHolderSubject": "Hdb336Exp", "claimGeneration": 1, "leaseExpiresAtUnix": 1798600322}, "coincide": true}
+PASS tablero_sin_candado_si_expirada — lockCount=1
+PASS api_release_reservada — status=200 body={'scope': 'HOD-104', 'provider': 'compatible-file', 'claimScopeVisibility': 'local', 'status': 'released', 'holderSubject': 'Ada', 'holderKind': 'local', 'holderAccount': None, 'generation': 1, 'leaseExpiresAtUnix': 1798603905, 'observedRevision': 'f54d51e566fb29667724af2d815c87f56102a6d44da96307502732e2c5ea17ca', 'quarantined': False, 'unresolvedOperations': 0, 'expiryProvesStop': False, 'delegationSupported': False}
+PASS api_liberada_estado_released — {"etiqueta": "liberada", "lista": {"claimState": "released", "claimHolderSubject": "Ada", "claimGeneration": 1, "leaseExpiresAtUnix": 1798603905}}
+PASS sin_candado_tras_liberar — board=0 lista=0
+PASS alturas_sin_cambio_con_sin_candado — tarjeta 157.515625->157.515625 fila 48->48 lanes [721.0625, 721.0625, 721.0625]->[721.0625, 721.0625, 721.0625]
+verdicts: {'integridad_arnes': 'PASS', 'AC1': 'PASS', 'AC2': 'PASS', 'AC3_regresion_hdb311': 'NOT_RUN_EN_ESTE_RECIBO (ver hdb311-rerun/ y capability-traversal.txt)'}
