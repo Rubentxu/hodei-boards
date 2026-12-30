@@ -209,6 +209,10 @@ pub struct LocalApiState {
     /// generation plus the served scope; a project/scope change or a
     /// session close invalidates every prior tool authorization.
     webmcp: Arc<webmcp::WebMcpSessions>,
+    /// HDB-329 server-process reference executor for the Studio
+    /// execution center. In-process simulation only: receipts are
+    /// durable in the journal, harness effects are per-process.
+    reference_executor: Arc<tokio::sync::Mutex<hodei_boards_core::ReferenceExecutor>>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -270,6 +274,9 @@ impl LocalApiState {
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
             webmcp: Arc::new(webmcp::WebMcpSessions::new()),
+            reference_executor: Arc::new(tokio::sync::Mutex::new(
+                hodei_boards_core::ReferenceExecutor::new(),
+            )),
         }
     }
 
@@ -314,6 +321,9 @@ impl LocalApiState {
             shell,
             read_coalescer: read_coalescer::ReadCoalescer::new(),
             webmcp: Arc::new(webmcp::WebMcpSessions::new()),
+            reference_executor: Arc::new(tokio::sync::Mutex::new(
+                hodei_boards_core::ReferenceExecutor::new(),
+            )),
         }
     }
 
@@ -2044,6 +2054,17 @@ pub fn router(state: LocalApiState) -> Router {
             post(post_task_change_take_review),
         )
         .route("/api/tasks/changes/{token}", get(get_task_change))
+        .route("/api/executions", get(get_executions_list))
+        .route("/api/executions/issue", post(post_execution_issue))
+        .route("/api/executions/deliver", post(post_execution_deliver))
+        .route(
+            "/api/executions/reconcile",
+            post(post_execution_reconcile),
+        )
+        .route(
+            "/api/executions/{request_id}",
+            get(get_execution_read),
+        )
         .route("/api/work/my-work", get(get_work_my_work))
         .route("/api/work/next", get(get_work_next))
         .route("/api/work/statistics", get(get_work_statistics))
@@ -8979,6 +9000,208 @@ async fn hodei_projects_script() -> Response {
 /// Serves the Hodei-authored conflict review page.
 async fn hodei_change_page() -> Response {
     crate::interfaces::change_ui::page_response()
+}
+
+/// Maps an execution-center failure to its HTTP response. In
+/// the gated hosted profile the center is local-only, so every
+/// failure collapses to the uniform not-found with an audit
+/// entry; locally the service error keeps its own status.
+fn execution_error_response(error: &crate::task_executions::ExecutionCenterError) -> Response {
+    use crate::task_execution::ExecutionServiceError;
+    use crate::task_executions::ExecutionCenterError;
+    let status = match error {
+        ExecutionCenterError::Service(ExecutionServiceError::NotFound)
+        | ExecutionCenterError::Service(ExecutionServiceError::NoRequestToRead)
+        | ExecutionCenterError::TaskNotFound(_)
+        | ExecutionCenterError::RequestNotFound(_) => StatusCode::NOT_FOUND,
+        ExecutionCenterError::Service(ExecutionServiceError::PayloadMismatch { .. })
+        | ExecutionCenterError::Service(ExecutionServiceError::DeliveriesExhausted)
+        | ExecutionCenterError::RequestNotBoundToTask { .. } => StatusCode::CONFLICT,
+        ExecutionCenterError::Service(ExecutionServiceError::Contract(_))
+        | ExecutionCenterError::Service(ExecutionServiceError::DeadlineExceeded)
+        | ExecutionCenterError::Service(ExecutionServiceError::ReceiptRejected { .. }) => {
+            StatusCode::BAD_REQUEST
+        }
+        ExecutionCenterError::Service(ExecutionServiceError::Storage(_))
+        | ExecutionCenterError::TasksUnavailable(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error_response(status, &error.to_string())
+}
+
+fn execution_body_string(value: &Value, field: &str) -> Result<String, Response> {
+    value
+        .get(field)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(ToString::to_string)
+        .ok_or_else(|| error_response(StatusCode::BAD_REQUEST, &format!("{field} is required")))
+}
+
+/// Lists issued execution requests (HDB-329, local profile).
+/// The hosted gate does not expose the local journal center:
+/// it answers the uniform not-found.
+async fn get_executions_list(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "execution.list", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let project = state.project.read().expect("project lock").clone();
+    let now = crate::task_claims::claim_now();
+    let harness = state.reference_executor.lock().await;
+    match crate::task_executions::list_executions(&project, &harness, now).await {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => execution_error_response(&error),
+    }
+}
+
+/// Reads one issued request and its projection (HDB-329).
+async fn get_execution_read(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(request_id): AxPath<String>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "execution.read", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let Some(task_id) = query.get("taskId").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else {
+        return error_response(StatusCode::BAD_REQUEST, "taskId is required");
+    };
+    let project = state.project.read().expect("project lock").clone();
+    let now = crate::task_claims::claim_now();
+    let harness = state.reference_executor.lock().await;
+    match crate::task_executions::read_execution(&project, &task_id, &request_id, &harness, now).await {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => execution_error_response(&error),
+    }
+}
+
+/// Issues the deterministic request for one criterion (HDB-329).
+async fn post_execution_issue(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "execution.issue", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let task_id = match execution_body_string(&value, "taskId") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let actor = match execution_body_string(&value, "actor") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let criterion_index = value.get("criterionIndex").and_then(Value::as_u64).unwrap_or(1);
+    let criterion_index = u32::try_from(criterion_index).unwrap_or(u32::MAX);
+    let project = state.project.read().expect("project lock").clone();
+    let now = crate::task_claims::claim_now();
+    let harness = state.reference_executor.lock().await;
+    match crate::task_executions::issue_execution(
+        &project,
+        &task_id,
+        criterion_index,
+        &actor,
+        &harness,
+        now,
+    )
+    .await
+    {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => execution_error_response(&error),
+    }
+}
+
+/// Delivers one issued request to the reference executor,
+/// optionally losing the consumer response (HDB-329).
+async fn post_execution_deliver(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "execution.deliver", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let task_id = match execution_body_string(&value, "taskId") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let request_id = match execution_body_string(&value, "requestId") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let lose_response = value.get("loseResponse").and_then(Value::as_bool).unwrap_or(false);
+    let project = state.project.read().expect("project lock").clone();
+    let now = crate::task_claims::claim_now();
+    let mut harness = state.reference_executor.lock().await;
+    match crate::task_executions::deliver_execution(
+        &project,
+        &task_id,
+        &request_id,
+        &mut harness,
+        lose_response,
+        now,
+    )
+    .await
+    {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => execution_error_response(&error),
+    }
+}
+
+/// Reconciles a lost response before any re-emission (HDB-329).
+async fn post_execution_reconcile(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    body: Bytes,
+) -> Response {
+    if state.hosted_is_gated() {
+        state.hosted_audit(&context, "execution.reconcile", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let value = match claim_body_fields(&body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let task_id = match execution_body_string(&value, "taskId") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let request_id = match execution_body_string(&value, "requestId") {
+        Ok(text) => text,
+        Err(response) => return response,
+    };
+    let project = state.project.read().expect("project lock").clone();
+    let now = crate::task_claims::claim_now();
+    let mut harness = state.reference_executor.lock().await;
+    match crate::task_executions::reconcile_execution(
+        &project,
+        &task_id,
+        &request_id,
+        &mut harness,
+        now,
+    )
+    .await
+    {
+        Ok(value) => json_response(StatusCode::OK, value),
+        Err(error) => execution_error_response(&error),
+    }
 }
 
 /// Serves the external self-hosted review script.
