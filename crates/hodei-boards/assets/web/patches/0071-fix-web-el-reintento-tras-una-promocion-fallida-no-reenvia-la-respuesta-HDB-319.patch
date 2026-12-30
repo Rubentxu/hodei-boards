@@ -1,0 +1,133 @@
+From e9003781cfc5320a5ebbca13b92ae16386917ebb Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 09:10:55 +0100
+Subject: [PATCH] fix(web): el reintento tras una promocion fallida no reenvia
+ la respuesta (HDB-319)
+
+---
+ src/web/components/TaskDetails.tsx | 53 ++++++++++++++++++++++++------
+ 1 file changed, 43 insertions(+), 10 deletions(-)
+
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index ae7cfc7..62da341 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -292,6 +292,11 @@ export default function TaskDetails({
+   const [studioQuestionDraft, setStudioQuestionDraft] = useState("");
+   const [studioAnswerDrafts, setStudioAnswerDrafts] = useState<Record<number, string>>({});
+   const [studioPromoteDrafts, setStudioPromoteDrafts] = useState<Record<number, boolean>>({});
++  // Answers already landed in this panel session whose promotion is still
++  // pending (HDB-319 correction): a retry must not resend the answer (the
++  // server rejects a second answer with 400 before promoting) and must
++  // promote with the saved body without asking the user to type it again.
++  const studioSavedAnswersRef = useRef<Record<string, string>>({});
+   const [studioCommentDraft, setStudioCommentDraft] = useState("");
+   const [proposalNotice, setProposalNotice] = useState<string | null>(null);
+   const [studioLabelsText, setStudioLabelsText] = useState(() => (task?.labels || []).join(", "));
+@@ -630,6 +635,7 @@ export default function TaskDetails({
+     setStudioQuestionDraft("");
+     setStudioAnswerDrafts({});
+     setStudioPromoteDrafts({});
++    studioSavedAnswersRef.current = {};
+     setStudioCommentDraft("");
+     formBaselineRef.current = next;
+     formRevisionRef.current = revision;
+@@ -1261,6 +1267,7 @@ export default function TaskDetails({
+   };
+ 
+   const studioCloseNow = () => {
++    studioSavedAnswersRef.current = {};
+     studioDraftBuffers.delete(recordIdentity);
+     editSessionRef.current += 1;
+     refreshAfterCommentChange();
+@@ -1297,13 +1304,18 @@ export default function TaskDetails({
+     // piece clearing only after its write lands, so a conflict or a
+     // failed step keeps the typed text for a retry. Promotion reuses
+     // the idempotent promote-answer contract: a retry returns the
+-    // linked decision instead of duplicating it.
++    // linked decision instead of duplicating it. Correction (HDB-319
++    // review): if the answer lands but the promotion fails, the draft
++    // stays until the promotion lands and the saved body is remembered
++    // for this panel session, so the retry promotes without resending
++    // the answer (400) or asking the user to type it again.
+     let conversationSavedTask: Task | null = null;
+     if (!isCreateMode && task && !isReadOnly && studioConversationIsDirty) {
+       const actor = loadLocalActor();
+       const ordered = [...(task.questions ?? [])].sort((a, b) => a.index - b.index);
++      const savedAnswerFor = (index: number) => studioSavedAnswersRef.current[`${task.id}#${index}`];
+       const missingAnswer = ordered.find(
+-        (question) => !question.answer && studioPromoteDrafts[question.index] && !studioAnswerDrafts[question.index]?.trim(),
++        (question) => !question.answer && !savedAnswerFor(question.index) && studioPromoteDrafts[question.index] && !studioAnswerDrafts[question.index]?.trim(),
+       );
+       if (missingAnswer) {
+         setStudioTab(3);
+@@ -1316,30 +1328,45 @@ export default function TaskDetails({
+       try {
+         for (const question of ordered) {
+           const draft = studioAnswerDrafts[question.index]?.trim();
+-          if (!question.answer && draft) {
++          const wantPromote = Boolean(studioPromoteDrafts[question.index]);
++          const savedKey = `${task.id}#${question.index}`;
++          const savedBody = studioSavedAnswersRef.current[savedKey];
++          let justSaved = false;
++          if (!question.answer && !savedBody && draft) {
+             conversationSavedTask = await persistTaskUpdates({
+               answerQuestion: { index: question.index, body: draft, author: actor },
+             });
+-            setStudioAnswerDrafts((current) => {
+-              const next = { ...current };
+-              delete next[question.index];
+-              return next;
+-            });
++            studioSavedAnswersRef.current[savedKey] = draft;
++            justSaved = true;
+           }
+-          if (studioPromoteDrafts[question.index]) {
++          if (wantPromote) {
++            const savedQuestion = conversationSavedTask?.questions?.find((q) => q.index === question.index);
+             const decision = await apiClient.promoteTaskAnswer(task.id, question.index, {
+               title: (question.body.split("\n")[0] ?? question.body).trim(),
+-              decision: draft || question.answer?.body || "",
++              decision: draft || savedBody || savedQuestion?.answer?.body || question.answer?.body || "",
+             });
+             const decisionError = (decision as { error?: unknown } | null)?.error;
+             if (!decision || typeof (decision as { id?: unknown }).id !== "string") {
+               throw new Error(typeof decisionError === "string" ? decisionError : "Unable to create the project decision.");
+             }
++            delete studioSavedAnswersRef.current[savedKey];
+             setStudioPromoteDrafts((current) => {
+               const next = { ...current };
+               delete next[question.index];
+               return next;
+             });
++            setStudioAnswerDrafts((current) => {
++              const next = { ...current };
++              delete next[question.index];
++              return next;
++            });
++          } else if (justSaved) {
++            delete studioSavedAnswersRef.current[savedKey];
++            setStudioAnswerDrafts((current) => {
++              const next = { ...current };
++              delete next[question.index];
++              return next;
++            });
+           }
+         }
+         if (studioQuestionDraft.trim()) {
+@@ -1357,6 +1384,12 @@ export default function TaskDetails({
+           setDisplayComments(conversationSavedTask.comments ?? []);
+         }
+       } catch (err) {
++        // Pieces already landed stay landed: refresh the task so a retry
++        // sees the saved answer instead of resending it, while the
++        // drafts of the failed pieces remain in the panel.
++        if (conversationSavedTask && onSaved) {
++          try { await onSaved(); } catch { /* the writes already landed; the next refresh resyncs */ }
++        }
+         if (isTaskChangedError(err)) {
+           setNewVersionAvailable(true);
+           return;
+-- 
+2.56.1
+

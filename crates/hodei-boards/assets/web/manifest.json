@@ -2,14 +2,14 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7605996,
-      "built_name": "chunk-0rdgc9t2.js",
-      "built_sha256": "9ca43ffafcc86d7cd9f5617c605a23cb2d8a35011c4b493b03448c9550b237fe",
+      "built_bytes": 7606405,
+      "built_name": "chunk-04rwaffy.js",
+      "built_sha256": "e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9",
       "byte_identical": true,
-      "embedded_bytes": 7605996,
-      "embedded_sha256": "9ca43ffafcc86d7cd9f5617c605a23cb2d8a35011c4b493b03448c9550b237fe",
+      "embedded_bytes": 7606405,
+      "embedded_sha256": "e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 229741,
+      "oracle_ref_delta_bytes": 230150,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1368,9 +1368,14 @@
       "bytes": 1325,
       "file": "0070-fix-web-oculta-el-contador-del-rail-Studio-a-cero-HDB-319.patch",
       "sha256": "0b24f1bac374d5a5291c48c628c16af5685857bab683603af1c0eca8c8291c0c"
+    },
+    {
+      "bytes": 6758,
+      "file": "0071-fix-web-el-reintento-tras-una-promocion-fallida-no-reenvia-la-respuesta-HDB-319.patch",
+      "sha256": "28f3a9e4436cf7c6bf7553bdbeb0d8ebc490994ab0daa52d988c4ce2fbb7239b"
     }
   ],
-  "patches_count": 70,
+  "patches_count": 71,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -880,7 +880,7 @@ por los parches `0056` a `0065`.
 
 ## Conversación de la ficha y cola Preguntas (HDB-319 / R9-10)
 
-Los parches `0066` a `0070` completan la pestaña Conversación de la
+Los parches `0066` a `0071` completan la pestaña Conversación de la
 ficha Studio —preguntas y decisiones con su cola de pendientes,
 panel de respuesta con promoción a decisión, nueva pregunta y
 comentarios como mensajes— y entregan la cola Preguntas de Studio
@@ -898,6 +898,13 @@ prototipo. Los parches `0068` a `0070` son correcciones medidas
 sobre el cotejo: la casilla de promoción en flujo con su margen
 completo de 3 px (la etiqueta quedaba 3 px corta y desplazaba el
 resto de la hoja) y el salto de línea del botón Responder en móvil.
+El parche `0071` corrige el guardado secuencial por pieza: si la
+respuesta se guardaba y la promoción fallaba, el borrador ya se
+había limpiado y el reintento quedaba bloqueado; ahora el borrador
+de respuesta se conserva hasta que la promoción aterriza, el cuerpo
+guardado se recuerda en la sesión del panel para no reenviar la
+respuesta (el servidor la rechazaría con 400 antes de promover) y
+la tarea se refresca tras las piezas ya guardadas.
 Sin paquetes nuevos (137 paquetes, igual que en HDB-318). Nuevos
 `data-testid`: `studio-question-*`, `studio-answer-*`,
 `studio-promote-*`, `studio-new-question`, `studio-new-comment`,
@@ -906,17 +913,17 @@ clásica conserva su sección de preguntas intacta; en modo creación
 los campos de Conversación quedan deshabilitados hasta que la tarea
 existe.
 
-Con la serie `0001..0070`, el manifiesto registra (Bun `1.3.13`):
+Con la serie `0001..0071`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 605 996 | `9ca43ffafcc86d7cd9f5617c605a23cb2d8a35011c4b493b03448c9550b237fe` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 606 405 | `e324f95356ba3f08d057e5f8bc4ff092b40f9e4b34a58e8e9aa6f7a5865fb3e9` | Sí |
 | `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 461 385 | `197ccd8ed33fd6e21f4b1935c381ab65901f37fea316df36a0eda8e55159d2a9` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 5 472 bytes y el CSS 849 sobre la serie de HDB-318
-por los parches `0066` a `0070`.
+El JS crece 5 881 bytes y el CSS 849 sobre la serie de HDB-318
+por los parches `0066` a `0071`.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 
