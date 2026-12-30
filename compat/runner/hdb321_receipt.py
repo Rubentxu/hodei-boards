@@ -262,6 +262,12 @@ def element_slice_counts(diff: Any, box: tuple[int, int, int, int], state: str,
 		"region_pixels_over": region_total,
 		"remainder_pixels_over": region_total - total,
 		"remainder_note": (
+			"El resto no atribuido a rects de slice es inferencia causal apoyada en bands, "
+			"no medicion del propio slicer; el slicer solo mide los grupos. En library el "
+			"resto coincide pixel a pixel con la banda cabecera (cabecera compartida sobre "
+			"el titulo; el rect head no es grupo de slice en library) y la banda resumen "
+			"--donde vive el buscador candidato-- mide 0 dentro de su rect."
+			if state == "library" else
 			"El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos "
 			"en huecos entre rects), no medicion del slicer; el slicer solo mide los grupos."),
 	}
@@ -709,14 +715,17 @@ def _changed_keys(before: dict[str, str], after: dict[str, str]) -> list[str]:
 
 
 def _cli_doc_view(binary: Path, project_dir: Path, doc_id: str) -> str:
+	# Binary capture: text mode would translate CRLF to LF through
+	# universal newlines and hide the exact stored line endings.
 	proc = subprocess.run(
 		[str(binary), "doc", "view", doc_id], cwd=str(project_dir),
-		stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False, timeout=120,
+		stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=120,
 	)
 	if proc.returncode != 0:
 		raise RuntimeError(f"doc view {doc_id} failed rc={proc.returncode}: {(proc.stdout + proc.stderr)[:300]}")
 	# The CLI prints the stored source plus its own trailing newline.
-	return proc.stdout[:-1] if proc.stdout.endswith("\n") else proc.stdout
+	text = proc.stdout.decode("utf-8")
+	return text[:-1] if text.endswith("\n") else text
 
 
 def _split_frontmatter(source: str) -> tuple[str, str]:
@@ -989,13 +998,17 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		cli_source = _cli_doc_view(binary, project_dirs["HOD"], hod_doc1)
 		_, cli_body = _split_frontmatter(cli_source)
 		docs_api = _api_json(server, "/projects/hod/api/docs")
+		cli_body_equals_replacement = cli_body == REPLACE_MD
+		hod_doc_count_after_replace = len(docs_api)
+		assert cli_body_equals_replacement, {"cli_body": cli_body[:200]}
+		assert hod_doc_count_after_replace == 2, hod_doc_count_after_replace
 		return {
 			"disabled_without_choice": disabled_without_choice,
 			"no_write_before_choice": True,
 			"notice": notice.strip(),
 			"changed_keys": changed,
-			"cli_body_equals_replacement": cli_body == REPLACE_MD,
-			"hod_doc_count_after_replace": len(docs_api),
+			"cli_body_equals_replacement": cli_body_equals_replacement,
+			"hod_doc_count_after_replace": hod_doc_count_after_replace,
 			"hod_titles_after_replace": sorted(d.get("title", "") for d in docs_api),
 		}
 
@@ -1054,6 +1067,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		goto_library()
 		task_btn = page.locator('[data-testid="studio-library-ref-task"]').first
 		href = task_btn.get_attribute("href") or ""
+		assert href == "/projects/hod/board/HOD-101/validar-el-destino-de-cada-propuesta", href
 		task_btn.click(timeout=10000)
 		page.wait_for_selector('[data-testid="studio-task-panel"]', timeout=15000)
 		page.wait_for_timeout(800)
@@ -1083,11 +1097,15 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 	- A repeated title without destination answers 409 with the
 	  existing document identity and writes nothing.
 	- destination=replace with a wrong replaceId answers 409 and
-	  writes nothing.
-	- Oversize, empty and invalid-type bodies answer 400 and write
-	  nothing (whole-workspace tree hashes before/after).
+	  writes nothing; without replaceId it answers 400.
+	- Oversize, empty, invalid-type and empty-title bodies answer
+	  400 and write nothing (whole-workspace tree hashes
+	  before/after).
 	- destination=create with the same title, chosen explicitly,
 	  imports as a new document whose bytes contrast by CLI.
+	- Explicit creates with CRLF line endings and with a leading
+	  U+FEFF import as new documents whose CLI bodies contrast
+	  byte for byte.
 	"""
 	out: dict[str, Any] = {}
 	checks: dict[str, bool] = {}
@@ -1128,6 +1146,17 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 	out["replace_wrong_id"] = wrong_replace
 	checks["replace_wrong_id_409"] = wrong_replace["http_status"] == 409
 
+	replace_no_id = call({
+		"title": "Guía de revisión de cambios", "content": "# Negativo R9-12\n",
+		"destination": "replace",
+	})
+	out["replace_without_replaceid"] = replace_no_id
+	checks["replace_without_replaceid_400"] = replace_no_id["http_status"] == 400
+
+	empty_title = call({"title": "   ", "content": "hola\n"})
+	out["empty_title"] = empty_title
+	checks["empty_title_400"] = empty_title["http_status"] == 400
+
 	oversize = call({"title": "Negativo grande R9-12", "content": "x" * 300_000})
 	out["oversize"] = oversize
 	checks["oversize_400"] = oversize["http_status"] == 400
@@ -1167,8 +1196,30 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 	else:
 		checks["explicit_create_cli_bytes"] = False
 
+	for label, title, content in (
+		("crlf", "CRLF R9-12", "# CRLF R9-12\r\n\r\nSegunda linea.\r\n"),
+		("bom", "BOM R9-12", "\ufeff# BOM R9-12\n\nCon BOM inicial.\n"),
+	):
+		created_case = call({"title": title, "content": content})
+		out[f"{label}_explicit_create"] = created_case
+		created_case_json = created_case.get("json") or {}
+		checks[f"{label}_create_201"] = (
+			created_case["http_status"] == 201
+			and bool(created_case_json.get("id"))
+			and created_case_json.get("destination") == "create"
+		)
+		case_id = str(created_case_json.get("id") or "")
+		if case_id:
+			case_source = _cli_doc_view(binary, hod_dir, case_id)
+			_, case_body = _split_frontmatter(case_source)
+			out[f"{label}_cli_body_sha256"] = hashlib.sha256(case_body.encode("utf-8")).hexdigest()
+			out[f"{label}_source_sha256"] = hashlib.sha256(content.encode("utf-8")).hexdigest()
+			checks[f"{label}_cli_bytes_equal"] = case_body == content
+		else:
+			checks[f"{label}_cli_bytes_equal"] = False
+
 	after = _tree_snapshot_workspace(workspace_copy)
-	out["changed_keys_after_explicit_create"] = _changed_keys(before, after)
+	out["changed_keys_after_creates"] = _changed_keys(before, after)
 	out["checks"] = checks
 	return out
 
@@ -1176,7 +1227,7 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path,
 EXCEPTIONS = [
 	"Regiones entregadas = la pagina Biblioteca (library) y el panel Importar documento (importar) de R9-12. El rail queda fuera (R9-02). El buscador de la biblioteca no tiene rect en el prototipo (la pagina del kit no trae campo de busqueda; el AC1 lo exige): se mide en el inventario de controles como elemento solo-candidato y no forma parte de edge_deltas; su fila comparte altura con el boton Importar.",
 	"Revision del registro (dato, no presentacion): el prototipo pinta «r1» junto a carpeta/estado en la linea meta de cada registro; el contrato Rust de documentos y decisiones no almacena un contador de revisiones, asi que el candidato omite el segmento «· rN» y muestra carpeta (subruta del documento) y numero real de tareas enlazadas. El coste en pixeles queda descompuesto en los slices de linea meta (doc_meta_1 y el resto de las tarjetas).",
-	"Conteo de tareas enlazadas (dato de la semilla): el prototipo cuenta sobre su base embebida; el candidato cuenta los enlaces reales (documentation) de las tareas activas de la copia. Cualquier diferencia de un digito queda en el slice de la linea meta correspondiente.",
+	"Conteo de tareas enlazadas (dato de la semilla): el prototipo cuenta sobre su base embebida; el candidato cuenta los enlaces reales (documentation) de las tareas activas de la copia. En HOD, doc-1 enlaza 11 tareas en la semilla y la API excluye la draft (HOD-114), la archivada (HOD-115) y la subtarea (HOD-116): el candidato sirve y pinta 9 frente a las 10 de la base embebida. Cualquier diferencia de un digito queda en el slice de la linea meta correspondiente.",
 	"Carpeta de la linea meta: la semilla compartida no importa el campo folder de semilla.json (crea los documentos en la raiz); el arnes lo completa por CLI (doc update --path <folder> --type guide) sobre la copia master antes de capturar, declarado en seed.library_folder_adjustment. Sin ese paso la linea meta mostraría el tipo en vez de la carpeta de la semilla.",
 	"Importacion: el contrato nuevo POST /api/work/library/import valida antes de escribir (titulo, contenido <= 256 KiB no vacio, tipo del vocabulario de documentos) y exige destino explicito ante titulo repetido (409 en caso contrario); crea o reemplaza a traves del mismo almacen y serializacion de documentos (sobre el fresco con la revision del fichero), sin almacen paralelo. La preview es el textarea exacto del contenido enviado.",
 	"Lector de pantalla real: NOT_RUN (sin lector de pantalla en el entorno; queda la evidencia de foco, teclado y ARIA de los recorridos).",
@@ -1187,14 +1238,14 @@ NOT_RUN = [
 	"lector de pantalla real (sin SR en el entorno; evidencia de foco/teclado/ARIA en journeys)",
 	"pintura del anillo de foco (regla heredada, sin afirmacion pixel)",
 	"arrastrar y soltar archivos sobre el dialogo: la seleccion por input es la via del prototipo; el drop no se ejercita",
-	"perfil hosted: el endpoint de importacion aplica el mismo confinamiento de directorio de documentos que la creacion y la puerta de escritura por registro al reemplazar; no ejercitado en este arnes local",
+	"perfil hosted: el endpoint de importacion aplica el mismo confinamiento de directorio de documentos que la creacion y la puerta de escritura por registro antes de responder identidad de duplicado (404 uniforme sin permiso); esa puerta la cubre el focal Rust library_import y este arnes de navegador sigue siendo local",
 	"modo de un solo proyecto (sin workspace): la pagina lee el proyecto servido y aplica la misma maqueta; la evidencia visual y de recorridos es sobre la copia workspace de laboratorio",
 	"correccion medida de la revision independiente: pendiente (esta corrida es la primera evidencia de R9-12)",
 ]
 
 RISKS = [
 	"El titulo repetido se detecta sobre documentos gestionados del proyecto destino (sin distinguir mayusculas); un documento de tipo fichero con el mismo titulo visible no bloquea la importacion, que siempre crea un gestionado.",
-	"Reemplazar conserva id, titulo, ruta, tipo (salvo tipo explicito), etiquetas y fecha de creacion del documento existente, y actualiza su fecha de modificacion; la serializacion gestionada anade la cabecera frontmatter y un salto de linea final si el contenido no lo trae (normalizacion medida en los contrastes: rawContent sin el salto final, cuerpo en disco identico al origen cuando este termina en un solo salto).",
+	"Reemplazar conserva id, titulo, ruta, tipo (salvo tipo explicito), etiquetas y fecha de creacion del documento existente, y actualiza su fecha de modificacion; la serializacion gestionada anade la cabecera frontmatter y un salto de linea final si el contenido no lo trae (normalizacion medida en los contrastes: rawContent sin el salto final, cuerpo en disco identico al origen cuando este termina en un solo salto). La byte-exactitud medida cubre LF sin BOM por la via UI y, por API, CRLF y un BOM inicial como caracter U+FEFF (contrastes CLI crlf/bom en negatives_api); por la via UI un BOM inicial lo retira TextDecoder antes de la vista previa.",
 	"El limite de 256 KiB se aplica sobre los bytes UTF-8 del contenido una vez decodificado; un archivo con otra codificacion se rechaza en la preview sin escribir nada.",
 	"Los enlaces Nuevo de cada tarjeta abren el editor real del proyecto propietario (documentacion/decisiones nueva); la biblioteca no crea registros por esas vias.",
 	"El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento (grupos + resto reconciliado) y las excepciones acotan su causa medida. La revision independiente debe aceptar o rechazar cada excepcion.",
@@ -1239,7 +1290,7 @@ def full_run(args: argparse.Namespace) -> int:
 			"pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
 			"edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is LIBRARY_EDGE_KEYS / IMPORTAR_EDGE_KEYS only: the candidate-only search field and the proto-only summary span are measured in the control inventory, not in edge_deltas",
 			"flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-			"journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy; every write re-read on disk (whole-workspace tree SHA diffs), by CLI (doc view bodies byte-compared with the source files after the managed frontmatter envelope, declared trailing-newline normalization) and direct API negatives (duplicate without destination 409, wrong replaceId 409, oversize/empty/invalid-type 400, explicit create 201 with CLI byte contrast); cancel and rejected picks assert an identical tree before/after",
+			"journeys": "real mouse/keyboard travel in Playwright over the workspace lab copy; every write re-read on disk (whole-workspace tree SHA diffs), by CLI (doc view bodies byte-compared with the source files after the managed frontmatter envelope, declared trailing-newline normalization) and direct API negatives (duplicate without destination 409, wrong replaceId 409, replace without replaceId 400, empty title 400, oversize/empty/invalid-type 400, explicit create 201 with CLI byte contrast, CRLF and U+FEFF explicit creates with CLI byte contrast); cancel and rejected picks assert an identical tree before/after",
 		},
 	}
 	user_backlog_before = tree_fingerprint(REPO_ROOT / "backlog")

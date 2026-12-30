@@ -12,7 +12,7 @@ además los landmarks del prototipo renderizado localmente, el
 manifiesto de referencias y el volcado API+CLI del estado de
 biblioteca sembrado. La salida del focal está en
 `capability-traversal.txt` (1 passed; el conteo de parches del
-manifiesto pasa a 78). El contrato HTTP de importación es de
+manifiesto pasa a 79). El contrato HTTP de importación es de
 HDB-321 (abajo, «Superficie»).
 
 Comandos (desde la raíz del repo, con el kit R9 extraído):
@@ -68,14 +68,20 @@ comparador de región y slices reconciliados).
   existente con la revisión SHA-256 del fichero como cerca dentro
   del almacén. Sin destino responde 409 con
   `existingId`/`existingTitle`/`existingPath` y no escribe nada.
-  En el perfil hosted aplica el mismo confinamiento de directorio
-  de documentos que la creación y la puerta de escritura por
-  registro al reemplazar (no ejercitado en este arnés local).
-- Parches web `0075`–`0078` en
+  En el perfil hosted la identidad del duplicado solo se revela
+  tras la puerta de escritura por registro (confinamiento
+  canónico incluido): sin permiso responde el 404 uniforme sin
+  identidad ni escritura, también ante `replaceId` erróneo y ante
+  título ausente con `destination=replace`; esa puerta la cubre
+  el focal Rust `library_import`. El parche `0079` corrige el
+  `href` de la tarea en «Archivos y referencias» (el `useHref`
+  de `TaskLink` duplicaba el prefijo por proyecto; el clic ya
+  abría el panel correcto y sigue abriéndolo).
+- Parches web `0075`–`0079` en
   `crates/hodei-boards/assets/web/patches/` (nombres enumerados
   en `web/NOTICE.md`); bundle regenerado con
   `scripts/rebuild_web_bundle.py --write-assets`
-  (`all_match: true`, 78 parches, JS +14 468 bytes y CSS
+  (`all_match: true`, 79 parches, JS +14 696 bytes y CSS
   +2 958 bytes sobre la serie de HDB-320).
 
 ## Regiones entregadas (AC4/AC5)
@@ -139,15 +145,21 @@ reconcilian exacto con el total de cada región. En run2:
   render local; el coste es del entorno de captura del kit.
 - `tarjeta_*` (845/265/265): las líneas meta. El prototipo
   pinta «carpeta · r1 · 10 tareas»; el candidato, sin contador
-  de revisiones en el contrato Rust, pinta
-  «carpeta · 11 tareas» (conteos reales de la copia: doc-1
-  enlazado por 11 tareas activas; el prototipo cuenta 10 sobre
-  su base embebida). Dato, no presentación; queda dentro del
-  1 % sin necesidad de excepción de umbral.
-- Resto (804 px en escritorio, 148 en móvil): píxeles en huecos
-  entre rects (inferencia causal del slicer, no medición): el
-  borde del buscador candidato a lo largo de la fila de resumen
-  y restos de glifo fuera de los rects declarados.
+  de revisiones en el contrato Rust, pinta «carpeta · 9 tareas»
+  en doc-1 de HOD: la semilla enlaza 11 tareas a ese documento,
+  pero la API excluye la draft (HOD-114), la archivada
+  (HOD-115) y la subtarea (HOD-116), así que sirve 9; el
+  prototipo cuenta 10 sobre su base embebida. Dato, no
+  presentación; queda dentro del 1 % sin necesidad de
+  excepción de umbral.
+- Resto (804 px en 1440/1280, 148 en 390): coincide píxel a
+  píxel con la banda `cabecera` (inferencia causal apoyada en
+  `bands`, no medición del slicer): la cabecera compartida
+  sobre el título (y = 24–36: «Modo local»/«Demo local»,
+  «Hodei Boards»/«Todos los proyectos» y botones con caja o
+  desnudos), fuera de los rects de slice de `library` (el rect
+  `head` no es grupo allí). El buscador candidato no aporta
+  nada: la banda `resumen`, que contiene su rect, mide 0.
 
 ## Recorridos ejecutados (navegador real, copia workspace)
 
@@ -190,19 +202,25 @@ Todos PASS, sin errores de página:
   («El archivo debe ser Markdown o texto (.md, .txt,
   .markdown).») e UTF-8 inválido («El archivo no contiene texto
   UTF-8 válido.»), cada uno con el árbol idéntico.
-- `tarea_desde_referencias`: el botón de HOD-101 abre su panel.
+- `tarea_desde_referencias`: el botón de HOD-101 abre su panel
+  y su `href` lleva un solo prefijo
+  (`/projects/hod/board/HOD-101/…`, parche `0079`).
 - `clasico_renderiza`: con el marco Studio apagado, la ruta
   sigue renderizando la biblioteca (3 tarjetas).
 
 ## Negativos por API (contrato directo, tras los recorridos)
 
-Todos PASS (`negatives_api.checks`, 9/9): título repetido sin
+Todos PASS (`negatives_api.checks`, 15/15): título repetido sin
 destino → 409 con `existingId` de HOD `doc-1` y cero escritura;
 `destination=replace` con `replaceId` erróneo → 409 y cero
-escritura; contenido > 256 KiB, vacío y tipo inválido → 400 y
-cero escritura (árbol del workspace completo antes/después);
-`destination=create` explícito con el mismo título → 201 con id
-nuevo y cuerpo contrastado por CLI byte a byte.
+escritura; `destination=replace` sin `replaceId` → 400 y título
+vacío → 400, ambos con cero escritura (árbol del workspace
+completo antes/después); contenido > 256 KiB, vacío y tipo
+inválido → 400 y cero escritura; `destination=create` explícito
+con el mismo título → 201 con id nuevo y cuerpo contrastado por
+CLI byte a byte; y dos altas explícitas por API —CRLF y BOM
+inicial como carácter U+FEFF— con el cuerpo contrastado por CLI
+byte a byte (SHA-256 del origen y del cuerpo en el recibo).
 
 ## Semilla y ajuste declarado
 
@@ -228,8 +246,10 @@ Las mismas del campo `exceptions` del recibo. En síntesis:
    bordes. Revisar como excepción de alcance.
 2. Segmento «· rN» omitido: el contrato Rust no guarda contador
    de revisiones (dato). El coste medido vive en los slices de
-   tarjeta (845/265/265 px) y el conteo de tareas es el real de
-   la copia (11 frente a 10 del prototipo embebido).
+   tarjeta (845/265/265 px) y el conteo de tareas es el real
+   servido por la API: doc-1 de HOD enlaza 11 en la semilla y,
+   excluidas draft, archivada y subtarea, se pintan 9 frente a
+   las 10 de la base embebida del prototipo.
 3. Validado en las tres matrices (1440×900, 1280×720, 390×844)
    contra `Visual.csv` y `Recorridos.csv` (R9-12: 6 filas
    visuales); el cromo del botón nativo de archivo (slice
@@ -245,9 +265,10 @@ Las mismas del campo `exceptions` del recibo. En síntesis:
   `:focus-visible` heredada no se aserta en raster).
 - Arrastrar y soltar sobre el diálogo: la vía del prototipo es
   el input de archivo; el drop no se ejercita.
-- Perfil hosted del endpoint de importación (confinamiento y
-  puerta por registro implementados como en la creación; no
-  ejercitado en este arnés local).
+- Perfil hosted del endpoint de importación en el navegador
+  (la puerta por registro ante duplicados sí la cubre el focal
+  Rust `library_import`: sin permiso, 404 uniforme; este arnés
+  de navegador sigue siendo local).
 - Modo de un solo proyecto: la página lee el proyecto servido
   con la misma maqueta; la evidencia visual y de recorridos es
   sobre la copia workspace de laboratorio.
@@ -266,7 +287,11 @@ Las mismas del campo `exceptions` del recibo. En síntesis:
   frontmatter y un salto final si el contenido no lo trae:
   `rawContent` llega sin el salto final y el cuerpo en disco es
   idéntico al origen cuando este termina en un solo salto
-  (medido en los contrastes).
+  (medido en los contrastes). La byte-exactitud medida cubre
+  LF sin BOM por la vía UI y, por API, CRLF y un BOM inicial
+  como carácter U+FEFF; por la vía UI un BOM inicial lo retira
+  `TextDecoder` antes de la vista previa, así que la afirmación
+  byte a byte de la vista previa se acota a LF sin BOM.
 - El límite de 256 KiB se aplica sobre los bytes UTF-8 ya
   decodificados; un archivo en otra codificación se rechaza en
   la vista previa sin escribir nada.
@@ -280,6 +305,6 @@ Las mismas del campo `exceptions` del recibo. En síntesis:
 
 - `receipt.json` — recibo completo (verificable con `--verify`).
 - `reference-manifest.json` — 138 referencias únicas con SHA-256.
-- `capability-traversal.txt` — salida del focal (1 passed, 78 parches).
+- `capability-traversal.txt` — salida del focal (1 passed, 79 parches).
 - `library-{1440,1280,390}.png`, `importar-{1440,1280,390}.png` —
   capturas run2 del candidato.
