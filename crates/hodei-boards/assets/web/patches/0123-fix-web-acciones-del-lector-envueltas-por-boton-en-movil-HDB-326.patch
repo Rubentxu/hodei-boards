@@ -1,0 +1,32 @@
+From 8b90c602f39702b88661373728abbf3a5654a206 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 18:09:24 +0100
+Subject: [PATCH] fix(web): acciones del lector envueltas por boton en movil
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index 334a574..9380394 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -120,6 +120,14 @@
+ 	.studio-adr-root .studio-adr-date {
+ 		display: none;
+ 	}
++
++	.studio-adr-root .studio-docs-actions {
++		display: contents;
++	}
++
++	.studio-adr-root [data-testid="studio-adr-markdown"] {
++		margin-left: auto;
++	}
+ }
+ 
+ @layer utilities {
+-- 
+2.56.1
+

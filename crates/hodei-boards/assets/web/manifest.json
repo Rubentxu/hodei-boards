@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 483328,
-      "built_name": "chunk-k1zxj67k.css",
-      "built_sha256": "f625cc3f84dc801945614a8b054663947348a4e2422e12107335f0f5d315b672",
+      "built_bytes": 483451,
+      "built_name": "chunk-k0sxstxv.css",
+      "built_sha256": "e8f2fde9e380b07800cca8b8a058cf7dab43e395235a76fd9695808a0bada725",
       "byte_identical": true,
-      "embedded_bytes": 483328,
-      "embedded_sha256": "f625cc3f84dc801945614a8b054663947348a4e2422e12107335f0f5d315b672",
+      "embedded_bytes": 483451,
+      "embedded_sha256": "e8f2fde9e380b07800cca8b8a058cf7dab43e395235a76fd9695808a0bada725",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1637,9 +1637,14 @@
       "bytes": 666,
       "file": "0122-fix-web-fecha-del-lector-oculta-en-movil-como-la-revision-HDB-326.patch",
       "sha256": "4b0cd479b37a546084ace53074e6c28820a79c07532c579c6c0a5833f3ed1c47"
+    },
+    {
+      "bytes": 755,
+      "file": "0123-fix-web-acciones-del-lector-envueltas-por-boton-en-movil-HDB-326.patch",
+      "sha256": "7f473d5c3fb593c165d121350965c5fa034f5b00fa12938d73fa27a06978deec"
     }
   ],
-  "patches_count": 122,
+  "patches_count": 123,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
