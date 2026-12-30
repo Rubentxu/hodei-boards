@@ -1,0 +1,32 @@
+From 8904583f4787383cda18268b1304eec65f009857 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 17:54:00 +0100
+Subject: [PATCH] fix(web): margenes de parrafo del cuerpo en la capa utilities
+ (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index add9573..9c02513 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -117,3 +117,14 @@
+ 		padding-top: 22px;
+ 	}
+ }
++
++@layer utilities {
++	.studio-adr-root .studio-docs-prose .wmde-markdown p {
++		margin-top: 8px !important;
++		margin-bottom: 8px !important;
++	}
++
++	.studio-adr-root .studio-docs-prose .wmde-markdown-color > p:first-child {
++		margin-top: 8px !important;
++	}
++}
+-- 
+2.56.1
+
