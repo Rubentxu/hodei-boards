@@ -1,0 +1,41 @@
+From 1c223bbe693d9ac93e2b53b7b8067b66d93d9ff6 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 17:57:17 +0100
+Subject: [PATCH] fix(web): ritmo de secciones del cuerpo por el contenedor
+ flex (HDB-326)
+
+---
+ src/web/styles/studio-adr.css | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/styles/studio-adr.css b/src/web/styles/studio-adr.css
+index 9c02513..fb81f26 100644
+--- a/src/web/styles/studio-adr.css
++++ b/src/web/styles/studio-adr.css
+@@ -96,7 +96,7 @@
+ .studio-adr-root .studio-docs-prose .wmde-markdown p {
+ 	font-size: 15px;
+ 	line-height: 24px;
+-	margin: 8px 0;
++	margin: 0;
+ }
+ 
+ .studio-adr-root .studio-docs-relations {
+@@ -120,11 +120,11 @@
+ 
+ @layer utilities {
+ 	.studio-adr-root .studio-docs-prose .wmde-markdown p {
+-		margin-top: 8px !important;
+-		margin-bottom: 8px !important;
++		margin-top: 0 !important;
++		margin-bottom: 0 !important;
+ 	}
+ 
+ 	.studio-adr-root .studio-docs-prose .wmde-markdown-color > p:first-child {
+-		margin-top: 8px !important;
++		margin-top: 0 !important;
+ 	}
+ }
+-- 
+2.56.1
+
