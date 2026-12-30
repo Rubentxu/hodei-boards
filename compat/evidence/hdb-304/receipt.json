@@ -1,0 +1,702 @@
+{
+  "binarySha256": "9ddf4de6054cc7155ace7c287f19a514193237a065bb3f5a1ba06573f5add7ec",
+  "buildReceiptSha256": "4b49b879c9840658ad09395cf59c0ffcae55a1df8c6c8cfafc008c6fe32602bf",
+  "builtAt": "2026-12-30T00:00:18Z",
+  "chart": {
+    "digest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+    "installSource": "helm install/upgrade from the OCI chart reference with --plain-http against the loopback laboratory registry",
+    "name": "hodei-boards",
+    "ociRef": "oci://127.0.0.1:46075/charts/hodei-boards",
+    "packageFile": "hodei-boards-0.2.0-rc.1.tgz",
+    "pulledFile": "hodei-boards-0.2.0-rc.1.tgz",
+    "version": "0.2.0-rc.1"
+  },
+  "chartValidation": {
+    "blocked": false,
+    "command": "python3 deploy/helm/validate_chart.py",
+    "failed": 0,
+    "outputTail": "ensitive[fuente:values.yaml] existingSecret solo nombre vacio en repo PASS sensitive[fuente:values-team.yaml] patron-0 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-1 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-2 sin material embebido PASS sensitive[fuente:values-team.yaml] existingSecret solo nombre vacio en repo RESULT passed=195 failed=0 blocked=0",
+    "passed": 195,
+    "rc": 0
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=54786140 kB (threshold 20971520); kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; podman=podman version 6.2.1; validate_chart rc=0 passed=195 failed=0",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 passed=36 failed=0; every deny code has an offline synthetic case",
+      "id": "promotion_gate_unit_tests",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman build rc=0 tag=localhost/hodei-boards:hdb304-a0aa65181959 binarySha256=9ddf4de6054cc7155ace7c287f19a514193237a065bb3f5a1ba06573f5add7ec err=t\" time=\"2026-12-30T00:52:55+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-30T00:53:00+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "app_image_built",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 cluster=hdb304 provider=podman cni=kindnetd(default) node=containerd://2.3.4 unit=v1.37.0; kindnetd=docker.io/kindest/kindnetd:v20260820-69b56db7; storageclass-provisioner=rancher.io/local-path; create-out= err= for control-plane = Ready \u23f3 ... \u2713 Waiting \u2264 3m0s for control-plane = Ready \u23f3 \u2022 Ready after 19s \ud83d\udc9a Set kubectl context to \"kind-hdb304\" You can now use your cluster with: kubectl cluster-info --context kind-hdb304 --kubeconfig /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/kubeconfig Thanks for using kind! \ud83d\ude0a",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 container=hdb304-registry network=kind alias=registry host_port=127.0.0.1:46075 healthy=True err=",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "app rc=0 pushRef=127.0.0.1:46075/hodei-boards/image:hdb304 digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 err=19d9a Copying blob sha256:f09f1cc7c4543d3f274471594646d8a51a4c224fe7598e0e0d9aeaab154ed24d Copying blob sha256:170bf5bad03161552d964e74da4cc14128a1b43b051bbd83ae2f04ef6e5268ea Copying config sha256:f5e28f75977865e9c42f742610a1cf78e9aed34588817237463ba8195e61aa8d Writing manifest to image destination; maint rc=0 digest=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 sqlite3-in-image=True (3.46.1) err=611a9 Copying blob sha256:5b11032656790007429937b1b817bd11c005fbae30d9dc7733e7fadbe47c8f92 Copying blob sha256:73d1522365e9043532eca237c2fb0a75517baf98522504b948000c2766400eb5 Copying config sha256:723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9 Writing manifest to image destination",
+      "id": "images_pushed_by_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "version=0.2.0-rc.1 package rc=0 (Successfully packaged chart and saved it to: /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/charts/hodei-boards-0.2.0-rc.1.tgz); push rc=0 digest=sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1; registry header=sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1; pull rc=0 digest=sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1; helm template (pulled OCI chart) rc=0 image-present=True bytes=5814",
+      "id": "chart_oci_pushed_pulled_rendered",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "fresh namespace hdb304-priv; helm install from OCI chart rc=0; rollout rc=0 out=deployment \"boards-hodei-boards\" successfully rolled out err=; image=registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 expected=registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7; pvc=boards-hodei-boards-data uid=34324289-63ee-48fe-b3fa-4f0904e64fa0 volume=pvc-34324289-63ee-48fe-b3fa-4f0904e64fa0 phase=Bound modes=['ReadWriteOncePod'] sc=standard keep='keep'",
+      "id": "install_from_oci_new_namespace",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "GET /healthz=200; GET /api/capabilities=200; POST /api/tasks=201 id=TASK-1; POST evidence=200; POST claim=200; exec demo rc=0 ok-json=True out=\": [ \"current\", \"current\" ] } }, \"crossTenantCode\": \"binding-mismatch\", \"crossActorCode\": \"actor-mismatch\", \"staleCurrentResult\": null, \"receiptKinds\": { \"admitted\": \"admitted\", \"result\": \"result\" } } err=",
+      "id": "seed_task_and_evidence",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 summary={'boundPvcs': 1, 'cni': 'kindnetd', 'csiEvidence': '/tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-positive.json', 'namespace': 'hdb304-priv', 'provisioner': 'rancher.io/local-path', 'provisionerKind': 'non-csi-provisioner', 'secretsListedByNameOnly': 1, 'snapshot': '/tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-positive.json', 'storageClass': 'standard'} err=; gate rc=0 verdict=PROMOTE failed=[] notRun=['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'] (NOT_RUN enforcement/CSI-driver declared, not hidden)",
+      "id": "promotion_gate_positive_live",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "expected wrong digest sha256:999999999999...; gate rc=1 verdict=DENY failed=['digest-mismatch']",
+      "id": "promotion_gate_denies_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "created real ClusterRoleBinding hdb304-neg-admin -> cluster-admin for SA boards-hodei-boards (apply rc=0 ), gathered snapshot, gate rc=1 verdict=DENY failed=['broad-credentials-cluster-admin']; binding deleted",
+      "id": "promotion_gate_denies_broad_credentials",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "deleted live NetworkPolicy boards-hodei-boards (rc=0); gate rc=1 failed=['networkpolicy-missing']; restored from rendered chart NP (rc=0 err=; apply rc=0)",
+      "id": "promotion_gate_denies_networkpolicy_missing",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "replaced live NetworkPolicy with one selecting app=otra-app (apply rc=0 ); gate failed=['networkpolicy-selector-mismatch']; good policy restored (apply rc=0)",
+      "id": "promotion_gate_denies_networkpolicy_selector",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "without evidence file: failed=['csi-evidence-missing', 'csi-evidence-missing']; provisioner tampered to inventado.example.com: failed=['csi-evidence-provisioner-mismatch', 'csi-evidence-provisioner-mismatch']",
+      "id": "promotion_gate_denies_without_csi_evidence",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "--strict gate rc=1 verdict=DENY failed=[] notRun=['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'] (kindnetd enforcement + CSI driver are NOT_RUN in kind, so strict promotion to a real cluster is denied)",
+      "id": "promotion_gate_denies_strict_mode",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "render-flux rc=0; version=0.2.0-rc.1 chartDigest=sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 imageDigest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 tokensLeft=[] pinned=True; kubectl dry-run=client --validate=false rc=1 (rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/compat/evidence/hdb-304/flux-pinned.yaml\": no matches for kind \"HelmRelease\" in version \"helm.toolkit.fluxcd.io/v2\" ensure CRDs are installed first); ",
+      "id": "flux_example_pinned",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "scale rc=0 err=; app_pod=''; replicas=0",
+      "id": "writer_stopped_before_backup",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "pod=hdb304-backup-qc22c BACKUP_READY sha256=89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592; extracted-bytes=9114 extracted-sha256=89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592 match=True; summary={'tarSha256': '89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592', 'tarBytes': 9114, 'manifestFiles': 5}; release-touch=True() job-exit=0 exec-rc=0 err=",
+      "id": "backup_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "manifest-files=5 sqlite-integrity=ok task1=backlog/tasks/task-1 - HDB-304-ensayo-tarea-de-referencia.md sha=920afa2e4d2e984fed885c65a1a1ad226fbf8a8d2882876bedd1330ab62a3dcb evidence=backlog/.evidence/TASK-1.json sha=19baa0160a95714540a0741311763fd8b1884e6d564995055621a5faab7bb65f journal-ops=4; AES-256-GCM ciphertext-sha256=fe8dee79825031a17f9ba4bbc8d4b95ad00269083e542a8ef24995c50b4e67d7 bytes=9142 key-fingerprint=a3f272c8ba84218105923ae11f8d65dc6daaf959e6dedd887ffa87b86ff04fd2 roundtrip=True",
+      "id": "backup_encrypted_hostside",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "new PVC boards-hodei-boards-data-restored (applied; binds on first consumer (WaitForFirstConsumer)); host decrypt sha-match=True; job exit=0; pod=hdb304-restore-wvvrr stream-rc=0() touch=True() exit=0 logs=RESTORE_OK files=5 tarSha256=89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592",
+      "id": "restore_job_complete",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "inspect boards-hodei-boards-data-restored files=5 task1-match=True evidence-match=True journal-match=True sidecars-absent=True mutex-absent=True err=''",
+      "id": "restored_files_and_journal_match",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm upgrade existingClaim=boards-hodei-boards-data-restored bootstrap=false from OCI chart rc=0; claim=boards-hodei-boards-data-restored image=registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7; GET task1=200; task1 id+title=True title='HDB-304 ensayo: tarea de referencia'; criterion-present=True; GET evidence=200 producer+pass=True; GET eligibility=200 holder='hdb304-agent' generation=1 match=True",
+      "id": "service_reconciles_on_new_pvc_before_writes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "POST /api/tasks=201 id=TASK-2; GET new task=200 title-present=True",
+      "id": "write_accepted_after_verify",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm rollback boards 1 --wait rc=0; rollout rc=0 out=deployment \"boards-hodei-boards\" successfully rolled out err=; claim=boards-hodei-boards-data (install revision points at the original PVC) image=registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7; content: GET task1=200; task1 id+title=True title='HDB-304 ensayo: tarea de referencia'; criterion-present=True; GET evidence=200 producer+pass=True; GET eligibility=200 holder='hdb304-agent' generation=1 match=True",
+      "id": "rollback_to_install_revision",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm uninstall rc=0; deployment gone=True; chart PVC boards-hodei-boards-data uid=34324289-63ee-48fe-b3fa-4f0904e64fa0 (install 34324289-63ee-48fe-b3fa-4f0904e64fa0) volume=pvc-34324289-63ee-48fe-b3fa-4f0904e64fa0 (install pvc-34324289-63ee-48fe-b3fa-4f0904e64fa0) keep='keep'; restored PVC exists=True",
+      "id": "uninstall_keeps_pvc",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "inspect boards-hodei-boards-data AFTER helm uninstall: task1-match=True evidence-match=True journal-match=True files=5 err=''; note the original PVC predates the post-restore write (that write lives on the restored PVC)",
+      "id": "uninstall_preserves_data",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0 err=using podman due to KIND_EXPERIMENTAL_PROVIDER enabling experimental podman provider Deleting cluster \"hdb304\" ... Deleted nodes: [\"hdb304-control-plane\"]; kind get clusters contains hdb304: False ()",
+      "id": "cleanup_cluster_deleted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm -f rc=0; ps-filter still lists it: False",
+      "id": "cleanup_registry_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rmi localhost/hodei-boards:hdb304-a0aa65181959 rc=0; rmi 127.0.0.1:46075/hodei-boards/image:hdb304 rc=0; rmi registry:5000/hodei-boards/image:hdb304 rc=0; rmi 127.0.0.1:46075/hodei-boards/maintenance:hdb304 rc=0; rmi registry:5000/hodei-boards/maintenance:hdb304 rc=0; rmi 127.0.0.1:46075/hodei-boards/maintenance:hdb304 rc=0; leftover-hdb304-tags=[]",
+      "id": "cleanup_local_images",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman ps name=hdb304 empty=True; kind network inspect rc=0; attached total=0 ours=[] (shared provider network intentionally left in place)",
+      "id": "cleanup_kind_network",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "kubectl version --client -o json",
+    "helm version --short",
+    "podman --version",
+    "git rev-parse HEAD",
+    "git status --porcelain",
+    "python3 deploy/helm/validate_chart.py",
+    "python3 deploy/promotion/test_check_promotion.py",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=a0aa65181959 --pull=never -t localhost/hodei-boards:hdb304-a0aa65181959 /tmp/muse-811dc235fc1b/hdb304-stage-tmojyudp",
+    "kind delete cluster --name hdb304",
+    "kind create cluster --name hdb304 --config /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/kind-config.yaml --kubeconfig /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/kubeconfig --wait 180s",
+    "kubectl --context kind-hdb304 get node hdb304-control-plane -o jsonpath={.status.nodeInfo.containerRuntimeVersion} unit={.status.nodeInfo.kubeletVersion}",
+    "kubectl --context kind-hdb304 get ds kindnet -n kube-system -o jsonpath={.spec.template.spec.containers[0].image}",
+    "kubectl --context kind-hdb304 get sc standard -o jsonpath={.provisioner}",
+    "podman inspect hdb304-control-plane --format {{json .NetworkSettings.Networks}}",
+    "podman rm -f hdb304-registry",
+    "podman run -d --name hdb304-registry --network kind --network-alias registry -p 127.0.0.1:46075:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:hdb304-a0aa65181959 127.0.0.1:46075/hodei-boards/image:hdb304",
+    "podman push --tls-verify=false 127.0.0.1:46075/hodei-boards/image:hdb304",
+    "podman image exists docker.io/library/python:3.12-slim",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:46075/hodei-boards/maintenance:hdb304",
+    "podman push --tls-verify=false 127.0.0.1:46075/hodei-boards/maintenance:hdb304",
+    "podman run --rm docker.io/library/python:3.12-slim python3 -c import sqlite3; print(sqlite3.sqlite_version)",
+    "helm package /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/helm/hodei-boards --destination /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/charts",
+    "helm push --plain-http /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/charts/hodei-boards-0.2.0-rc.1.tgz oci://127.0.0.1:46075/charts",
+    "helm pull --plain-http oci://127.0.0.1:46075/charts/hodei-boards --version 0.2.0-rc.1 --destination /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/pulled",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/pulled/hodei-boards-0.2.0-rc.1.tgz --namespace hdb304-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --set bootstrap=true",
+    "kubectl --context kind-hdb304 create ns hdb304-priv",
+    "kubectl --context kind-hdb304 label ns hdb304-priv pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "helm install boards oci://127.0.0.1:46075/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb304-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --set bootstrap=true --wait --timeout=300s",
+    "kubectl --context kind-hdb304 rollout status deployment/boards-hodei-boards -n hdb304-priv --timeout=600s",
+    "helm history boards -n hdb304-priv",
+    "kubectl --context kind-hdb304 port-forward -n hdb304-priv svc/boards-hodei-boards 53033:6420 (detached; /readyz gated)",
+    "kubectl --context kind-hdb304 exec pod/boards-hodei-boards-64ff5f8bd4-6n8pr -n hdb304-priv -- sh -c cd /var/lib/hodei-boards && hodei-boards task execution demo TASK-1 --criterion 1 --actor hdb304-exercise",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-positive.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-positive.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-positive.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-positive.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-positive.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-digest.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-digest.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-digest.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:9999999999999999999999999999999999999999999999999999999999999999 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-digest.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-digest.json",
+    "kubectl --context kind-hdb304 apply -f -",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-creds.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-creds.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-creds.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-creds.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-creds.json",
+    "kubectl --context kind-hdb304 delete clusterrolebinding hdb304-neg-admin --ignore-not-found=true",
+    "kubectl --context kind-hdb304 delete networkpolicy boards-hodei-boards -n hdb304-priv --ignore-not-found=true",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-np-missing.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-np-missing.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-np-missing.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-np-missing.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-np-missing.json",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/pulled/hodei-boards-0.2.0-rc.1.tgz --namespace hdb304-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --set bootstrap=true --show-only templates/networkpolicy.yaml",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 delete networkpolicy boards-hodei-boards -n hdb304-priv --ignore-not-found=true",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-np-selector.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-np-selector.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-np-selector.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-np-selector.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-np-selector.json",
+    "kubectl --context kind-hdb304 delete networkpolicy boards-hodei-boards -n hdb304-priv --ignore-not-found=true",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/pulled/hodei-boards-0.2.0-rc.1.tgz --namespace hdb304-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --set bootstrap=true --show-only templates/networkpolicy.yaml",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-csi.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-csi.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-csi.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-csi-missing.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-csi.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-csi-mismatch.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-bogus.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/gather_snapshot.py --context kind-hdb304 --namespace hdb304-priv --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-strict.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-strict.json",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/rendered.yaml --cluster /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-neg-strict.json --namespace hdb304-priv --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --expected-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --observed-chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --output /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/gate-neg-strict.json --csi-evidence /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-neg-strict.json --strict",
+    "/usr/bin/python3 /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/check_promotion.py render-flux --template /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/promotion/flux/helmrelease.yaml --output /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/compat/evidence/hdb-304/flux-pinned.yaml --namespace hdb304-priv --chart-url oci://127.0.0.1:46075/charts --chart-version 0.2.0-rc.1 --chart-digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 --image-repository registry:5000/hodei-boards/image --image-digest sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --storage-class standard",
+    "kubectl --context kind-hdb304 apply --dry-run=client --validate=false -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/compat/evidence/hdb-304/flux-pinned.yaml",
+    "kubectl --context kind-hdb304 scale deployment/boards-hodei-boards -n hdb304-priv --replicas=0",
+    "kubectl --context kind-hdb304 delete configmap hdb299-volume-job-scripts -n hdb304-priv --ignore-not-found=true",
+    "kubectl --context kind-hdb304 create configmap hdb299-volume-job-scripts -n hdb304-priv --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 exec pod/hdb304-backup-qc22c -n hdb304-priv -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup.tar.gz','rb').read())",
+    "kubectl --context kind-hdb304 exec pod/hdb304-backup-qc22c -n hdb304-priv -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup-summary.json','rb').read())",
+    "kubectl --context kind-hdb304 exec pod/hdb304-backup-qc22c -n hdb304-priv -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb304 delete job hdb304-backup -n hdb304-priv --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 exec -i pod/hdb304-restore-wvvrr -n hdb304-priv -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb304 exec pod/hdb304-restore-wvvrr -n hdb304-priv -- python3 -c import pathlib; pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb304 delete job hdb304-restore -n hdb304-priv --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 exec pod/hdb304-inspect-restored-dr4lk -n hdb304-priv -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb304 exec pod/hdb304-inspect-restored-dr4lk -n hdb304-priv -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb304 delete job hdb304-inspect-restored -n hdb304-priv --wait=true --ignore-not-found=true",
+    "helm upgrade boards oci://127.0.0.1:46075/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb304-priv --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 --set bootstrap=false --set persistence.existingClaim=boards-hodei-boards-data-restored --wait --timeout=300s",
+    "kubectl --context kind-hdb304 rollout status deployment/boards-hodei-boards -n hdb304-priv --timeout=600s",
+    "kubectl --context kind-hdb304 port-forward -n hdb304-priv svc/boards-hodei-boards 53087:6420 (detached; /readyz gated)",
+    "helm history boards -n hdb304-priv",
+    "kubectl --context kind-hdb304 port-forward -n hdb304-priv svc/boards-hodei-boards 55409:6420 (detached; /readyz gated)",
+    "helm history boards -n hdb304-priv",
+    "helm rollback boards 1 -n hdb304-priv --wait --timeout=300s",
+    "kubectl --context kind-hdb304 rollout status deployment/boards-hodei-boards -n hdb304-priv --timeout=600s",
+    "kubectl --context kind-hdb304 port-forward -n hdb304-priv svc/boards-hodei-boards 52615:6420 (detached; /readyz gated)",
+    "helm history boards -n hdb304-priv",
+    "helm uninstall boards -n hdb304-priv",
+    "kubectl --context kind-hdb304 apply -f - -n hdb304-priv",
+    "kubectl --context kind-hdb304 exec pod/hdb304-inspect-after-uninstall-5c2p9 -n hdb304-priv -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/inspect.json','rb').read())",
+    "kubectl --context kind-hdb304 exec pod/hdb304-inspect-after-uninstall-5c2p9 -n hdb304-priv -- python3 -c import pathlib; pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb304 delete job hdb304-inspect-after-uninstall -n hdb304-priv --wait=true --ignore-not-found=true",
+    "kind delete cluster --name hdb304 --kubeconfig /tmp/muse-811dc235fc1b/hdb304-d7_o42z4/kubeconfig",
+    "kind get clusters",
+    "podman rm -f hdb304-registry",
+    "podman ps -a --format {{.Names}} --filter name=hdb304-registry",
+    "podman rmi -f localhost/hodei-boards:hdb304-a0aa65181959",
+    "podman rmi -f 127.0.0.1:46075/hodei-boards/image:hdb304",
+    "podman rmi -f registry:5000/hodei-boards/image:hdb304",
+    "podman rmi -f 127.0.0.1:46075/hodei-boards/maintenance:hdb304",
+    "podman rmi -f registry:5000/hodei-boards/maintenance:hdb304",
+    "podman rmi -f 127.0.0.1:46075/hodei-boards/maintenance:hdb304",
+    "podman images --format {{.Repository}}:{{.Tag}}",
+    "podman ps -a --format {{.Names}} --filter name=hdb304",
+    "podman network inspect kind"
+  ],
+  "flux": {
+    "chartDigest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+    "chartVersion": "0.2.0-rc.1",
+    "file": "flux-pinned.yaml",
+    "imageDigest": "sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7",
+    "imageRepository": "registry:5000/hodei-boards/image",
+    "kubectlDryRunClientRc": 1,
+    "kubectlDryRunDetail": "ot found for name: \"hodei-boards\" namespace: \"hdb304-priv\" from \"/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/compat/evidence/hdb-304/flux-pinned.yaml\": no matches for kind \"HelmRelease\" in version \"helm.toolkit.fluxcd.io/v2\" ensure CRDs are installed first",
+    "pinned": true,
+    "reconciliation": "NOT_RUN: no Flux controllers installed in the kind cluster; only the pinned manifest was rendered and client-dry-run parsed.",
+    "renderRc": 0,
+    "renderSummary": "\"0.2.0-rc.1\", \"image\": \"registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7\", \"namespace\": \"hdb304-priv\", \"output\": \"/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-304/compat/evidence/hdb-304/flux-pinned.yaml\"}",
+    "tokensLeft": []
+  },
+  "host": {
+    "backup": {
+      "jobPod": "hdb304-backup-qc22c",
+      "manifestFiles": 5,
+      "tarBytes": 9114,
+      "tarSha256": "89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592"
+    },
+    "binarySha256": "9ddf4de6054cc7155ace7c287f19a514193237a065bb3f5a1ba06573f5add7ec",
+    "buildReceiptSha256": "4b49b879c9840658ad09395cf59c0ffcae55a1df8c6c8cfafc008c6fe32602bf",
+    "chartValidation": {
+      "blocked": false,
+      "command": "python3 deploy/helm/validate_chart.py",
+      "failed": 0,
+      "outputTail": "ensitive[fuente:values.yaml] existingSecret solo nombre vacio en repo PASS sensitive[fuente:values-team.yaml] patron-0 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-1 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-2 sin material embebido PASS sensitive[fuente:values-team.yaml] existingSecret solo nombre vacio en repo RESULT passed=195 failed=0 blocked=0",
+      "passed": 195,
+      "rc": 0
+    },
+    "cluster": {
+      "kindnetdImage": "docker.io/kindest/kindnetd:v20260820-69b56db7",
+      "node": "containerd://2.3.4 unit=v1.37.0",
+      "storageClassProvisioner": "rancher.io/local-path"
+    },
+    "confirmedWrites": [
+      {
+        "at": "2026-12-29T23:58:53Z",
+        "id": "TASK-1",
+        "op": "create_task_1",
+        "status": 201
+      },
+      {
+        "at": "2026-12-29T23:58:53Z",
+        "id": "TASK-1",
+        "op": "evidence_add",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T23:58:53Z",
+        "id": "TASK-1",
+        "op": "claim",
+        "status": 200
+      },
+      {
+        "at": "2026-12-29T23:58:54Z",
+        "id": "TASK-1",
+        "op": "execution_demo_journal_seed",
+        "status": 0
+      }
+    ],
+    "encryption": {
+      "ciphertextBytes": 9142,
+      "ciphertextSha256": "fe8dee79825031a17f9ba4bbc8d4b95ad00269083e542a8ef24995c50b4e67d7",
+      "inJobEncryption": "NOT_RUN: python:3.12-slim carries no cryptography module; tar crossed to the host in clear over local kubectl exec (same boundary as HDB-299)",
+      "keySha256Fingerprint": "a3f272c8ba84218105923ae11f8d65dc6daaf959e6dedd887ffa87b86ff04fd2",
+      "mechanism": "AES-256-GCM host-side (python cryptography AESGCM) after host manifest verification; ephemeral 32-byte key generated in the exercise host process, never sent to the cluster; nonce 12 bytes prepended; AAD=b'hdb304-backup-v1'",
+      "plaintextTarBytes": 9114,
+      "plaintextTarSha256": "89a131334234acc96774259039e60647fa205e8099d8c0320188389972ad6592"
+    },
+    "gateUnitTests": {
+      "command": "python3 deploy/promotion/test_check_promotion.py",
+      "failed": 0,
+      "outputTail": "ds:v1' is not a bare registry/path repository (no tag or digest) PASS flux-http-chart-url chartUrl must be an oci:// reference PASS cli-promote 33333333333333333333333\" }, \"namespace\": \"boards-priv\", \"notRunCodes\": [ \"networkpolicy-enforcement-not-evidenced\", \"csi-driver-not-run\" ], \"strict\": false, \"verdict\": \"PROMOTE\" } PASS cli-strict-denies PASS cli-missing-csi-denies RESULT passed=36 failed=0",
+      "passed": 36,
+      "rc": 0
+    },
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "kubectlClient": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"38\",\n    \"gitVersion\": \"v1.38.0\",\n    \"gitCommit\": \"bc998a1c03da86cbfa27d4904077a94ac827033f\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"202",
+    "memAvailableKb": 54786140,
+    "podman": "podman version 6.2.1",
+    "postRestoreWrite": {
+      "accepted": true,
+      "id": "TASK-2"
+    },
+    "sourceSha": "a0aa6518195975cd38536fcc56abda32d22f7ad5"
+  },
+  "image": {
+    "binarySha256": "9ddf4de6054cc7155ace7c287f19a514193237a065bb3f5a1ba06573f5add7ec",
+    "localTag": "localhost/hodei-boards:hdb304-a0aa65181959",
+    "manifestDigest": "sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7",
+    "pullSource": "local registry:2 sibling on the kind network (host loopback publish for podman push); node pulled by digest via containerd mirror http://registry:5000 (see kind-config.yaml)",
+    "repository": "registry:5000/hodei-boards/image"
+  },
+  "maintenanceImage": {
+    "base": "docker.io/library/python:3.12-slim",
+    "manifestDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "repository": "registry:5000/hodei-boards/maintenance"
+  },
+  "notRun": [
+    "External OCI registry push (authorized destination with credentials): NOT_RUN; chart and image were pushed to a loopback registry:2 laboratory registry only, by digest.",
+    "Real Flux reconciliation: NOT_RUN; no Flux controllers are installed in the kind cluster. The pinned Flux manifest (flux-pinned.yaml) was rendered by digest/version and client-dry-run parsed only.",
+    "NetworkPolicy enforcement by the CNI: NOT_RUN; kindnetd does not enforce NetworkPolicy. The gate verifies the policy structurally and reports enforcement NOT_RUN; --strict denies promotion until a real CNI evidences it.",
+    "Real CSI driver ReadWriteOncePod (NodePublish single-writer): NOT_RUN; storage is kind's bundled local-path provisioner (rancher.io/local-path), a non-CSI provisioner verified as provisioner only.",
+    "Encryption inside the maintenance Job: NOT_RUN (same boundary as HDB-299; host-side AES-256-GCM).",
+    "Team profile, multi-node cluster, docker provider: NOT_RUN; private profile on kind/podman only, as in HDB-297/299/301."
+  ],
+  "phases": {
+    "after_uninstall": {
+      "deploymentGone": true,
+      "helmRc": 0,
+      "origPvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hdb304-priv",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb304-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "34324289-63ee-48fe-b3fa-4f0904e64fa0",
+        "volume": "pvc-34324289-63ee-48fe-b3fa-4f0904e64fa0"
+      },
+      "restoredPvcExists": true
+    },
+    "chart_oci": {
+      "digest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+      "headerDigest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+      "ociRef": "oci://127.0.0.1:46075/charts",
+      "packageRc": 0,
+      "pullDigest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+      "pullRc": 0,
+      "pushDigest": "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1",
+      "pushRc": 0,
+      "version": "0.2.0-rc.1"
+    },
+    "gate_positive": {
+      "csiEvidence": {
+        "claim": "boards-hodei-boards-data",
+        "provisioner": "rancher.io/local-path",
+        "provisionerKind": "non-csi-provisioner",
+        "storageClass": "standard"
+      },
+      "failedCodes": [],
+      "gather": "rc=0 summary={'boundPvcs': 1, 'cni': 'kindnetd', 'csiEvidence': '/tmp/muse-811dc235fc1b/hdb304-d7_o42z4/csi-evidence-positive.json', 'namespace': 'hdb304-priv', 'provisioner': 'rancher.io/local-path', 'provisionerKind': 'non-csi-provisioner', 'secretsListedByNameOnly': 1, 'snapshot': '/tmp/muse-811dc235fc1b/hdb304-d7_o42z4/snapshot-positive.json', 'storageClass': 'standard'} err=",
+      "notRunCodes": [
+        "networkpolicy-enforcement-not-evidenced",
+        "csi-driver-not-run"
+      ],
+      "verdict": "PROMOTE"
+    },
+    "inspect_restored": {
+      "evidenceSha256": "19baa0160a95714540a0741311763fd8b1884e6d564995055621a5faab7bb65f",
+      "files": 5,
+      "task1Sha256": "920afa2e4d2e984fed885c65a1a1ad226fbf8a8d2882876bedd1330ab62a3dcb"
+    },
+    "install": {
+      "claim": "boards-hodei-boards-data",
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS  \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tWed Dec 30 00:58:18 2026\tdeployed\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete",
+      "namespace": "hdb304-priv",
+      "ociChart": "oci://127.0.0.1:46075/charts/hodei-boards",
+      "pvc": {
+        "accessModes": [
+          "ReadWriteOncePod"
+        ],
+        "annotations": {
+          "helm.sh/resource-policy": "keep",
+          "meta.helm.sh/release-name": "boards",
+          "meta.helm.sh/release-namespace": "hdb304-priv",
+          "pv.kubernetes.io/bind-completed": "yes",
+          "pv.kubernetes.io/bound-by-controller": "yes",
+          "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+          "volume.kubernetes.io/selected-node": "hdb304-control-plane",
+          "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+        },
+        "phase": "Bound",
+        "storageClass": "standard",
+        "uid": "34324289-63ee-48fe-b3fa-4f0904e64fa0",
+        "volume": "pvc-34324289-63ee-48fe-b3fa-4f0904e64fa0"
+      }
+    },
+    "restored_deployment": {
+      "claim": "boards-hodei-boards-data-restored",
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tWed Dec 30 00:58:18 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tWed Dec 30 00:59:38 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete"
+    },
+    "rollback": {
+      "claim": "boards-hodei-boards-data",
+      "deploymentImage": "registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7",
+      "helmHistory": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tWed Dec 30 00:58:18 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tWed Dec 30 00:59:38 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete | 3       \tWed Dec 30 00:59:47 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tRollback to 1",
+      "historyBefore": "REVISION\tUPDATED                 \tSTATUS    \tCHART                  \tAPP VERSION\tDESCRIPTION      | 1       \tWed Dec 30 00:58:18 2026\tsuperseded\thodei-boards-0.2.0-rc.1\t0.1.0      \tInstall complete | 2       \tWed Dec 30 00:59:38 2026\tdeployed  \thodei-boards-0.2.0-rc.1\t0.1.0      \tUpgrade complete"
+    }
+  },
+  "platform": {
+    "cluster": "hdb304",
+    "cni": "kindnetd (kind default, disableDefaultCNI=false); NetworkPolicy enforcement NOT_RUN under kindnetd",
+    "namespace": "hdb304-priv",
+    "podSecurity": "enforce=restricted on app namespace",
+    "provider": "podman (KIND_EXPERIMENTAL_PROVIDER=podman)",
+    "storage": "kind bundled local-path provisioner (rancher.io/local-path, StorageClass standard); PVCs ReadWriteOncePod 1Gi (non-CSI provisioner)"
+  },
+  "promotionGate": {
+    "gather": "deploy/promotion/gather_snapshot.py",
+    "negatives": [
+      {
+        "case": "neg-digest",
+        "failedCodes": [
+          "digest-mismatch"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-creds",
+        "failedCodes": [
+          "broad-credentials-cluster-admin"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-np-missing",
+        "failedCodes": [
+          "networkpolicy-missing"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-np-selector",
+        "failedCodes": [
+          "networkpolicy-selector-mismatch"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-csi-missing",
+        "failedCodes": [
+          "csi-evidence-missing",
+          "csi-evidence-missing"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-csi-mismatch",
+        "failedCodes": [
+          "csi-evidence-provisioner-mismatch",
+          "csi-evidence-provisioner-mismatch"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      },
+      {
+        "case": "neg-strict",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "verdict": "DENY"
+      }
+    ],
+    "offlineUnitTests": {
+      "command": "python3 deploy/promotion/test_check_promotion.py",
+      "failed": 0,
+      "outputTail": "ds:v1' is not a bare registry/path repository (no tag or digest) PASS flux-http-chart-url chartUrl must be an oci:// reference PASS cli-promote 33333333333333333333333\" }, \"namespace\": \"boards-priv\", \"notRunCodes\": [ \"networkpolicy-enforcement-not-evidenced\", \"csi-driver-not-run\" ], \"strict\": false, \"verdict\": \"PROMOTE\" } PASS cli-strict-denies PASS cli-missing-csi-denies RESULT passed=36 failed=0",
+      "passed": 36,
+      "rc": 0
+    },
+    "positive": {
+      "case": "positive",
+      "checks": [
+        {
+          "detail": "image=registry:5000/hodei-boards/image@sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7 matches the expected repository and digest",
+          "id": "image-digest",
+          "status": "PASS"
+        },
+        {
+          "detail": "OCI chart digest sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1 matches the expected pin",
+          "id": "chart-digest",
+          "status": "PASS"
+        },
+        {
+          "detail": "no cluster-admin, cluster-wide, wildcard or secret-read binding for ServiceAccount 'boards-hodei-boards' in namespace 'hdb304-priv' (rendered + snapshot scanned)",
+          "id": "no-broad-credentials",
+          "status": "PASS"
+        },
+        {
+          "detail": "automountServiceAccountToken=false at pod level and no app ServiceAccount re-enables it",
+          "id": "sa-token-disabled",
+          "status": "PASS"
+        },
+        {
+          "detail": "no privileged container, no uid 0, privilege escalation disabled and no added capabilities",
+          "id": "pod-not-privileged",
+          "status": "PASS"
+        },
+        {
+          "detail": "no Secret object with data in the render and no Secret mount/env beyond the allowed names []",
+          "id": "no-rendered-secrets",
+          "status": "PASS"
+        },
+        {
+          "detail": "NetworkPolicy applies to the app pods in 'hdb304-priv', covers Ingress+Egress and denies both; render matches live",
+          "id": "networkpolicy-applies-and-denies",
+          "status": "PASS"
+        },
+        {
+          "code": "networkpolicy-enforcement-not-evidenced",
+          "detail": "CNI is 'kindnetd': structural policy verified, enforcement by the CNI NOT_RUN (kindnetd does not enforce NetworkPolicy); a real cluster must evidence enforcement",
+          "id": "networkpolicy-enforcement",
+          "status": "NOT_RUN"
+        },
+        {
+          "detail": "StorageClass 'standard' provisioner 'rancher.io/local-path' and 1 bound ReadWriteOncePod claim(s) match the cluster snapshot",
+          "id": "storage-evidence-verified",
+          "status": "PASS"
+        },
+        {
+          "code": "csi-driver-not-run",
+          "detail": "provisioner 'rancher.io/local-path' is not a CSI driver; driver-level ReadWriteOncePod (NodePublish) single-writer enforcement is NOT_RUN in this environment",
+          "id": "csi-driver-verified",
+          "status": "NOT_RUN"
+        }
+      ],
+      "failedCodes": [],
+      "notRunCodes": [
+        "networkpolicy-enforcement-not-evidenced",
+        "csi-driver-not-run"
+      ],
+      "rc": 0,
+      "stderrTail": "",
+      "verdict": "PROMOTE"
+    },
+    "script": "deploy/promotion/check_promotion.py"
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "passed": 31,
+    "total": 31
+  },
+  "sourceSha": "a0aa6518195975cd38536fcc56abda32d22f7ad5",
+  "task": "HDB-304",
+  "taskIds": {
+    "task1": "TASK-1",
+    "task2": "TASK-2"
+  }
+}

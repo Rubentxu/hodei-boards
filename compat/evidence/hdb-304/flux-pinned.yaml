@@ -1,0 +1,67 @@
+# Flux example for the private Kubernetes edition (HDB-304).
+#
+# This file is a TEMPLATE. Render it with a fully pinned chart and
+# image identity before applying; floating references are rejected:
+#
+#   python3 deploy/promotion/check_promotion.py render-flux \
+#     --template deploy/promotion/flux/helmrelease.yaml \
+#     --output /tmp/hodei-boards-flux.yaml \
+#     --namespace <namespace> \
+#     --chart-url oci://<registry>/charts \
+#     --chart-version <exact-chart-version> \
+#     --chart-digest sha256:<64 hex del artefacto OCI del chart> \
+#     --image-repository <registry>/<ruta> \
+#     --image-digest sha256:<64 hex del manifiesto de la imagen> \
+#     --storage-class <clase> [--bootstrap]
+#
+# Apply order in a Flux-managed cluster:
+#   kubectl apply -f /tmp/hodei-boards-flux.yaml
+# The OCIRepository pins the chart artifact by digest; the
+# HelmRelease additionally pins the exact chart version and installs
+# the chart with the app image pinned by digest. No version range,
+# no tag and no "latest" appear anywhere in a rendered file.
+# --bootstrap is only for the first reconciliation against an empty
+# volume; later reconciliations and upgrades render bootstrap=false
+# (see deploy/promotion/README.md, "Reversión").
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: hodei-boards-charts
+  namespace: hdb304-priv
+spec:
+  interval: 5m
+  url: oci://127.0.0.1:46075/charts
+  ref:
+    digest: "sha256:7478964081bce001b8c39eb80340cbca71ce91af01d3a4ad09115af94c035ce1"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hodei-boards
+  namespace: hdb304-priv
+spec:
+  interval: 10m
+  targetNamespace: hdb304-priv
+  chart:
+    spec:
+      chart: hodei-boards
+      version: 0.2.0-rc.1
+      sourceRef:
+        kind: OCIRepository
+        name: hodei-boards-charts
+        namespace: hdb304-priv
+  install:
+    createNamespace: true
+  upgrade:
+    cleanupOnFail: true
+  values:
+    profile: private
+    image:
+      repository: registry:5000/hodei-boards/image
+      digest: "sha256:3900a33115b31380e89286e5b676de195f9abdef737e9b287bb735c1634abca7"
+      pullPolicy: IfNotPresent
+    persistence:
+      storageClass: "standard"
+    bootstrap: false
