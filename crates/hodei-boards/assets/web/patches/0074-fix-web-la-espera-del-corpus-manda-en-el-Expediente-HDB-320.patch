@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000003 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 30 Dec 2026 12:10:00 +0100
+Subject: [PATCH] fix(web): la espera del corpus manda en el Expediente (HDB-320)
+
+---
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 88a0379..772cfa9 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -2536,9 +2536,9 @@ export default function TaskDetails({
+     // as delivered (a cross-project dependency reads as missing there),
+     // but the saved-version box names dependency waits resolved against
+     // the workspace corpus the Relaciones tab already loads.
+-    const expedienteBlockerNote = blockerNote ?? (() => {
++    const expedienteBlockerNote = (() => {
+       const savedDeps = task?.dependencies ?? [];
+-      if (!savedDeps.length) return null;
++      if (!savedDeps.length) return blockerNote;
+       const corpus = studioRelationTasks.length ? studioRelationTasks : availableTasks;
+       const waits: string[] = [];
+       for (const depId of savedDeps) {
+@@ -2546,7 +2546,7 @@ export default function TaskDetails({
+         if (!found) waits.push("Espera a referencia ausente");
+         else if (!["terminada", "done", "hecha"].includes((found.status ?? "").trim().toLowerCase())) waits.push(`Espera a ${found.id}`);
+       }
+-      return waits.length ? waits.join(" · ") : null;
++      return waits.length ? waits.join(" · ") : blockerNote;
+     })();
+     const canonicalPriority = normalizePriorityValue(priority);
+     const studioPriorityOptions: Array<{ value: string; label: string }> = [

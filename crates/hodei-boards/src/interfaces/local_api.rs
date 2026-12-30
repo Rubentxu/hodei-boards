@@ -2019,6 +2019,10 @@ pub fn router(state: LocalApiState) -> Router {
             post(post_task_evidence_accept),
         )
         .route(
+            "/api/tasks/{id}/evidence/export",
+            get(get_task_evidence_export),
+        )
+        .route(
             "/api/tasks/{id}/context",
             get(get_task_context).post(post_task_context),
         )
@@ -5097,6 +5101,71 @@ async fn get_task_evidence(
     json_response(
         StatusCode::OK,
         serde_json::to_value(&report).unwrap_or(Value::Null),
+    )
+}
+
+/// Portable evidence export read (HDB-320): the same
+/// `EvidenceExport` document the CLI `task evidence export` writes,
+/// over the shared `task_evidence::export` contract. Visibility and
+/// confinement mirror `get_task_evidence` exactly: a withheld task,
+/// an escaped `.evidence` directory or an escaping record file
+/// answer the same uniform 404, and store failures answer without
+/// server paths on either profile.
+async fn get_task_evidence_export(
+    State(state): State<LocalApiState>,
+    context: Option<Extension<VerifiedContext>>,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    let (project, _visible, task) = match claim_route_load(&state, &context, &id) {
+        Ok(loaded) => loaded,
+        Err(response) => return response,
+    };
+    if state.hosted_is_gated()
+        && !state.hosted_dir_confined(&project, &project.backlog_path.join(".evidence"))
+    {
+        state.hosted_audit(&context, "task.evidence.export", "traversal_denied");
+        return error_response(StatusCode::NOT_FOUND, "Task not found");
+    }
+    let store = hodei_boards_backlog::evidence::FileEvidenceStore::for_project(&project);
+    if state.hosted_is_gated() {
+        let record_path = store.record_path(&task.id);
+        if std::fs::symlink_metadata(&record_path).is_ok()
+            && !crate::hosted_isolation::file_confined_to_root(
+                &project.root,
+                &record_path,
+                &[store.evidence_dir_path()],
+            )
+        {
+            state.hosted_audit(&context, "task.evidence.export", "traversal_denied");
+            return error_response(StatusCode::NOT_FOUND, "Task not found");
+        }
+    }
+    let export_doc = if state.hosted.is_some() {
+        match store.load(&task.id) {
+            Ok(records) => hodei_boards_backlog::evidence::build_export(
+                &task.id, None, &records,
+            ),
+            Err(_) => {
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "evidence store unavailable",
+                );
+            }
+        }
+    } else {
+        match crate::task_evidence::export(&project, &task) {
+            Ok(document) => document,
+            Err(_) => {
+                return error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "evidence store unavailable",
+                );
+            }
+        }
+    };
+    json_response(
+        StatusCode::OK,
+        serde_json::to_value(&export_doc).unwrap_or(Value::Null),
     )
 }
 

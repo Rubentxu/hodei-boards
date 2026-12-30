@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000002 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Tue, 30 Dec 2026 12:05:00 +0100
+Subject: [PATCH] fix(web): impedimento del Expediente desde el corpus (HDB-320)
+
+---
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index d8ed84b..88a0379 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -2532,6 +2532,22 @@ export default function TaskDetails({
+             ? `Revisión ${revisionShort}`
+             : "Revisión";
+     const blockerNote = shownReadiness && !shownReadiness.isReady ? formatReadinessBlockers(shownReadiness) : null;
++    // Expediente (HDB-320 correction): the Detalle readiness gate stays
++    // as delivered (a cross-project dependency reads as missing there),
++    // but the saved-version box names dependency waits resolved against
++    // the workspace corpus the Relaciones tab already loads.
++    const expedienteBlockerNote = blockerNote ?? (() => {
++      const savedDeps = task?.dependencies ?? [];
++      if (!savedDeps.length) return null;
++      const corpus = studioRelationTasks.length ? studioRelationTasks : availableTasks;
++      const waits: string[] = [];
++      for (const depId of savedDeps) {
++        const found = corpus.find((candidate) => candidate.id === depId);
++        if (!found) waits.push("Espera a referencia ausente");
++        else if (!["terminada", "done", "hecha"].includes((found.status ?? "").trim().toLowerCase())) waits.push(`Espera a ${found.id}`);
++      }
++      return waits.length ? waits.join(" · ") : null;
++    })();
+     const canonicalPriority = normalizePriorityValue(priority);
+     const studioPriorityOptions: Array<{ value: string; label: string }> = [
+       ...(priority === "" ? [{ value: "", label: "Sin prioridad" }] : []),
+@@ -2630,6 +2646,7 @@ export default function TaskDetails({
+           onNewQuestionChange={(value) => { studioTouchedRef.current = true; setStudioQuestionDraft(value); }}
+           newComment={studioCommentDraft}
+           onNewCommentChange={(value) => { studioTouchedRef.current = true; setStudioCommentDraft(value); }}
++          expedienteBlockerNote={expedienteBlockerNote}
+           expedienteAvailable={Boolean(task) && !isCreateMode}
+           expedienteTaskId={task?.id ?? ""}
+           expedienteSavedTitle={task?.title ?? title}
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 8e06c59..ebe30fe 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -101,6 +101,7 @@ export interface StudioTaskPanelProps {
+ 	onNewQuestionChange: (value: string) => void;
+ 	newComment: string;
+ 	onNewCommentChange: (value: string) => void;
++	expedienteBlockerNote: string | null;
+ 	expedienteAvailable: boolean;
+ 	expedienteTaskId: string;
+ 	expedienteSavedTitle: string;
+@@ -771,6 +772,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 	];
+ 	const expPending = [...props.criteria, ...props.definitionOfDone].filter((item) => !item.checked);
+ 	const expOpenQuestions = props.questions.filter((question) => !question.answer);
++	const expNote = props.expedienteBlockerNote ?? props.blockerNote;
+ 	const expDocs = props.documentation.map((id) => ({
+ 		id,
+ 		label: props.documentationOptions.find((option) => option.id === id)?.label ?? id,
+@@ -886,7 +888,7 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 			<div className="studio-task-qcard" data-testid="studio-expediente-box">
+ 				<b>{props.expedienteSavedTitle}</b>
+ 				<span>{props.expedienteSavedStatus} · {props.expedienteSavedAssignee || "Sin asignar"}</span>
+-				{props.blockerNote && <div className="studio-task-note">{props.blockerNote}</div>}
++				{expNote && <div className="studio-task-note">{expNote}</div>}
+ 				<span data-testid="studio-expediente-reserva">Reserva · {expReserva}</span>
+ 				{props.expedienteManageVisible && (
+ 					<button type="button" data-testid="studio-expediente-manage" aria-expanded={props.expedienteManageOpen} onClick={props.onExpedienteManageToggle}>
