@@ -1547,6 +1547,12 @@ pub fn list_changes(
                 || (current_revision.as_deref() != Some(item.expected_revision.as_str())
                     && !applied);
             flags.push((applied, conflict));
+            let proposed_title = item
+                .proposed_content
+                .as_deref()
+                .and_then(parse_merge)
+                .map(|parsed| parsed.title)
+                .or_else(|| parse_merge(&item.original_content).map(|parsed| parsed.title));
             items.push(json!({
                 "taskId": item.task_id,
                 "expectedRevision": item.expected_revision,
@@ -1557,6 +1563,7 @@ pub fn list_changes(
                 "applied": applied,
                 "conflict": conflict,
                 "missing": missing,
+                "proposedTitle": proposed_title,
             }));
         }
         proposals.push(json!({
