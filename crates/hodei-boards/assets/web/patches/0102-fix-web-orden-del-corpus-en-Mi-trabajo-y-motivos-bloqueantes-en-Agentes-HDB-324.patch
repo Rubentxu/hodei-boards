@@ -1,0 +1,132 @@
+From a86916b5c8524ec0da795366b00fbd0c5eb1d60b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 15:30:00 +0100
+Subject: [PATCH] fix(web): orden del corpus en Mi trabajo y motivos
+ bloqueantes en Agentes (HDB-324)
+
+---
+ src/web/components/Board.tsx        | 11 +++++++++-
+ src/web/components/StudioAgents.tsx | 34 ++++++++++++++++++++++++-----
+ src/web/components/TasksPage.tsx    |  1 +
+ 3 files changed, 39 insertions(+), 7 deletions(-)
+
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 9fc2276f..6259c22d 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -55,6 +55,14 @@ interface BoardProps {
+   isFiltered?: boolean;
+   onClearFilters?: () => void;
+   onNewTaskInStatus?: (status: string) => void;
++  /**
++   * My work mode (HDB-324): keep the caller's task order inside each
++   * column instead of `sortTasksForStatus`. Per-project ordinals and
++   * update dates are not comparable across projects, so the studio
++   * sort would interleave a multiproyecto pool by unrelated local
++   * counters; the corpus order (manifest order) is the pool order.
++   */
++  preserveTaskOrder?: boolean;
+ }
+ 
+ const SELECTION_CONTROL_CLASS =
+@@ -89,6 +97,7 @@ const Board: React.FC<BoardProps> = ({
+   isFiltered = false,
+   onClearFilters,
+   onNewTaskInStatus,
++  preserveTaskOrder = false,
+ }) => {
+   const { apiClient, canWrite } = useBrowserAccess();
+   const [updateError, setUpdateError] = useState<string | null>(null);
+@@ -441,7 +450,7 @@ const Board: React.FC<BoardProps> = ({
+             title={status}
+             density={density}
+             statuses={statuses}
+-            tasks={sortTasksForStatus(visibleTasks.filter((task) => resolveStatus(task.status) === status), status, statuses)}
++            tasks={preserveTaskOrder ? visibleTasks.filter((task) => resolveStatus(task.status) === status) : sortTasksForStatus(visibleTasks.filter((task) => resolveStatus(task.status) === status), status, statuses)}
+             onOpenTask={onOpenTask}
+             nesting={nesting}
+             subtaskLevels={subtaskLevels}
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index 453717b9..18fb133b 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -498,8 +498,26 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 	})();
+ 
+ 	const reasons = eligibility?.reasons ?? [];
++	// The served report mixes blocking codes with resume conditions
++	// and information (`dependencies-resolved`, `held-by-you`,
++	// `status-not-initial`...). Only the blocking subset is an
++	// impediment for this panel and for claiming: a task in a later
++	// status with a free reservation is still claimable through the
++	// same endpoint (verified against the motor), and its motive
++	// line reads clean exactly when no blocking code is served.
++	const NON_BLOCKING_REASONS = new Set([
++		"dependencies-resolved",
++		"local-profile-unverified",
++		"no-confirmed-reservation",
++		"held-by-you",
++		"reservation-released",
++		"lease-expired",
++		"status-not-initial",
++		"authorized",
++	]);
++	const blockingReasons = reasons.filter((reason) => !NON_BLOCKING_REASONS.has(reason));
+ 	const canReserve =
+-		Boolean(eligibility) && !heldByYou && !heldByOther && reasons.length === 0 && Boolean(actor.trim());
++		Boolean(eligibility) && !heldByYou && !heldByOther && blockingReasons.length === 0 && Boolean(actor.trim());
+ 
+ 	// Prototype-shaped capsule projection built only from served
+ 	// fields (task, eligibility, evidence); the JSON download
+@@ -514,8 +532,10 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 		return {
+ 			...(target.ordinal != null ? { id: target.ordinal } : {}),
+ 			ref: target.id,
+-			prioridad: target.priority ?? null,
+-			impedimentos: reasons,
++			prioridad: target.priority
++				? target.priority.charAt(0).toUpperCase() + target.priority.slice(1)
++				: null,
++			impedimentos: blockingReasons,
+ 			criterio: "Disponibilidad, prioridad y número. Selección servida por Rust.",
+ 			proyecto: projectName,
+ 			...(target.revision ? { revision: target.revision } : {}),
+@@ -709,18 +729,20 @@ function StudioAgentsFrame(props: StudioAgentsProps) {
+ 										<div className="studio-row">
+ 											<strong>¿Por qué esta tarea?</strong>
+ 											<span className="studio-pill studio-push" data-testid="studio-agents-priority">
+-												{target.priority ?? "—"}
++												{target.priority
++													? target.priority.charAt(0).toUpperCase() + target.priority.slice(1)
++													: "—"}
+ 											</span>
+ 										</div>
+ 										{!eligibility ? (
+ 											<span className="studio-agents-muted">Cargando…</span>
+-										) : reasons.length === 0 ? (
++										) : blockingReasons.length === 0 ? (
+ 											<div className="studio-agents-green" data-testid="studio-agents-reasons">
+ 												Sin impedimentos para este actor
+ 											</div>
+ 										) : (
+ 											<div className="studio-agents-orange" data-testid="studio-agents-reasons">
+-												{reasons.join(" · ")}
++												{blockingReasons.join(" · ")}
+ 											</div>
+ 										)}
+ 										<div className="studio-agents-line" data-testid="studio-agents-reservation">
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index ec773e2e..e7a0a582 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -1159,6 +1159,7 @@ export default function TasksPage({
+ 											isFiltered={filtered}
+ 											onClearFilters={clearAllFilters}
+ 											onNewTaskInStatus={mineMode ? undefined : () => onNewTask()}
++											preserveTaskOrder={mineMode}
+ 										/>
+ 									)}
+ 								</div>
+-- 
+2.56.1
+
