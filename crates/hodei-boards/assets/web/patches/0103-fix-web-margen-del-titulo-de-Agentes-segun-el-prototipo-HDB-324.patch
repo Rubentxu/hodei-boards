@@ -1,0 +1,38 @@
+From cf39126c3ac196598a2c0555ebb26b0346f51bb4 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 15:45:00 +0100
+Subject: [PATCH] fix(web): margen del titulo de Agentes segun el prototipo
+ (HDB-324)
+
+---
+ src/web/styles/studio-agents.css | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index af7b1dbb..07600c96 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -19,7 +19,10 @@
+ }
+ 
+ .studio-agents-title-row {
+-	margin-bottom: 20px;
++	/* 9px here + the 12px stack gap = the prototype's 21px between
++	   the h1 and the tabs row (measured on the locally rendered
++	   kit reference). */
++	margin-bottom: 9px;
+ }
+ 
+ .studio-agents-muted {
+@@ -116,7 +119,7 @@
+ 	}
+ 
+ 	.studio-agents-title-row {
+-		margin-bottom: 12px;
++		margin-bottom: 9px;
+ 	}
+ 
+ 	.studio-agents-workspace {
+-- 
+2.56.1
+

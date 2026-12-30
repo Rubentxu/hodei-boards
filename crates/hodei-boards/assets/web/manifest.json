@@ -4,10 +4,10 @@
     "NOTICE.md": {
       "built_bytes": 99011,
       "built_name": "NOTICE.md",
-      "built_sha256": "9fda78459dfa4522b148148598ca69e4d53995e2d40fc39c4892ebf1bda21dec",
+      "built_sha256": "5de3049c281ebfb3227f183681aeb094c216a4abc5cc0f85e0e8d681de798c28",
       "byte_identical": true,
       "embedded_bytes": 99011,
-      "embedded_sha256": "9fda78459dfa4522b148148598ca69e4d53995e2d40fc39c4892ebf1bda21dec",
+      "embedded_sha256": "5de3049c281ebfb3227f183681aeb094c216a4abc5cc0f85e0e8d681de798c28",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 479573,
-      "built_name": "chunk-v6xkg7d0.css",
-      "built_sha256": "575121877230b48f38cd82244d87bcfb85a8740b3f3d4fd21adf1de8de985dba",
+      "built_bytes": 479571,
+      "built_name": "chunk-77tg4eme.css",
+      "built_sha256": "625af4c74bdb9102ad3978632891bfde45414a01167888eb8cf2a4357be677d1",
       "byte_identical": true,
-      "embedded_bytes": 479573,
-      "embedded_sha256": "575121877230b48f38cd82244d87bcfb85a8740b3f3d4fd21adf1de8de985dba",
+      "embedded_bytes": 479571,
+      "embedded_sha256": "625af4c74bdb9102ad3978632891bfde45414a01167888eb8cf2a4357be677d1",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1537,9 +1537,14 @@
       "bytes": 5776,
       "file": "0102-fix-web-orden-del-corpus-en-Mi-trabajo-y-motivos-bloqueantes-en-Agentes-HDB-324.patch",
       "sha256": "871d655cb3b42962274ae771d67b98a1fae2b8da9429aa6500efd583a541aad8"
+    },
+    {
+      "bytes": 941,
+      "file": "0103-fix-web-margen-del-titulo-de-Agentes-segun-el-prototipo-HDB-324.patch",
+      "sha256": "4dea0ababfe345354ddd3b6f6eec69464a5a00b77aaeaadc708c0e398cf99125"
     }
   ],
-  "patches_count": 102,
+  "patches_count": 103,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
