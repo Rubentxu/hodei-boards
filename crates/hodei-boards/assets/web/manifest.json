@@ -2,12 +2,12 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 100984,
+      "built_bytes": 100976,
       "built_name": "NOTICE.md",
-      "built_sha256": "c4de98d1d4951955d94232130d6963e8326622b34b4efb309b52bb2d7d10bcab",
+      "built_sha256": "722c95bee1a19b30c975d0b4252b73d578e5bee56fb1c90a26a6d3582e0bc3b0",
       "byte_identical": true,
-      "embedded_bytes": 100984,
-      "embedded_sha256": "c4de98d1d4951955d94232130d6963e8326622b34b4efb309b52bb2d7d10bcab",
+      "embedded_bytes": 100976,
+      "embedded_sha256": "722c95bee1a19b30c975d0b4252b73d578e5bee56fb1c90a26a6d3582e0bc3b0",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {

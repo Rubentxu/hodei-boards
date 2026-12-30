@@ -1333,7 +1333,7 @@ y ciclos. Con la serie de HDB-326 el JS crecía 20 645 bytes y el
 CSS 1 860 (la página Decisiones con su panel de revisión y el
 editor por secciones, las métricas del cuerpo y del panel medidas
 en el prototipo local —márgenes de párrafo del contenedor flex,
-ritmo de secciones, sobres y paddings del panel y del lector—
+ritmo de secciones y paddings del panel y del lector—
 y la envoltura por botón de las acciones en móvil).
 
 ## Avisos transitivos del grafo JS (HDB-277)
