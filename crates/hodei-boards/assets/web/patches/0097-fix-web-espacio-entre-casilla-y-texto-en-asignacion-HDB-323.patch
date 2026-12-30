@@ -1,0 +1,26 @@
+From a972242417a48e0bee01108bbd84e655c62a1fca Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 14:25:00 +0100
+Subject: [PATCH] fix(web): espacio entre casilla y texto en asignacion
+ (HDB-323)
+
+---
+ src/web/components/StudioPlanning.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioPlanning.tsx b/src/web/components/StudioPlanning.tsx
+index 7fbcd7d..df0c38f 100644
+--- a/src/web/components/StudioPlanning.tsx
++++ b/src/web/components/StudioPlanning.tsx
+@@ -739,7 +739,7 @@ function StudioPlanningFrame(props: StudioPlanningProps) {
+ 												data-task-id={task.id}
+ 												checked={selectedIds.has(task.id)}
+ 												onChange={(event) => toggleSelected(task.id, event.target.checked)}
+-											/>
++											/>{" "}
+ 											<span>
+ 												{task.id} · {task.title}
+ 											</span>
+-- 
+2.56.1
+

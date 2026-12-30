@@ -1123,16 +1123,86 @@ visualmente el enlace ganador. Sin paquetes nuevos. Nuevos `data-testid`:
 `studio-docs-conflict-overwrite`, `studio-docs-conflict-discard` y
 `studio-docs-notice`.
 
-Con la serie `0001..0092`, el manifiesto registra (Bun `1.3.13`):
+La página Planificación Studio (HDB-323, R9-15; parches `0093` a
+`0099`) sustituye la ruta `milestones` del proyecto cuando el marco
+Studio está activo (con el marco desactivado renderiza intacta la
+página clásica `MilestonesPage` por las mismas props) y muestra los
+hitos con su progreso (hechas/total y barra), su fecha de entrega y
+sus tareas en orden de ordinal —la misma ordenación que las
+columnas del tablero—, con la iteración por tarea y el avatar del
+responsable, más la caja «Sin hito». La cabecera de iteración y
+equipo deriva el valor dominante entre las etiquetas de
+planificación por tarea (en la semilla prístina, sin extensión,
+«Sin iteración · Sin equipo»): el prototipo pinta campos de
+proyecto sin contrapartida en el modelo Rust. «Nuevo hito» y
+«Editar» abren el diálogo Nombre/Entrega sobre los contratos
+existentes (`POST`/`PUT /api/milestones`); «Archivar» confirma con
+el texto honesto del contrato Rust (archivar no toca las tareas:
+la referencia se conserva y el hito vuelve a mostrarlas si se
+restaura) contra la promesa del prototipo, que limpiaba la
+referencia. «Ver por hitos» navega al tablero, cuyos carriles se
+conservan sin tocar. Cada título de tarea abre la ficha Studio
+(`TaskLink`) como en Documentos. El botón «Asignar tareas» abre el
+panel «Planificar un lote» (selector de hito, iteración destino y
+casillas por tarea en orden de ordinal) sobre las rutas nuevas
+`POST /api/work/team-plan/preview` y `/apply`, caras HTTP locales
+del motor `planning_preview.rs` (las mismas que usa la CLI): la
+previsualización no escribe nada y el panel muestra, antes de
+confirmar, el reparto resultante por equipo (conteo de las
+entradas aplicables por su equipo destino, servido por el motor) y
+el detalle por tarea (iteración, equipo e hito desde→hacia, con el
+hito conservado marcado cuando la selección lo omite). Omitir el
+hito es la opción por defecto («Conservar hito actual»,
+`MilestoneChange::Keep`), distinta de «Sin hito» (limpiar), porque
+AC3 de R9-15 exige que omitir conserve el valor previo. El equipo
+se elige en el propio paso de previsualización («Actualizar
+equipo» reejecuta la previsión del motor y refresca el reparto),
+sin desplazar ningún borde del formulario. Confirmar aplica con
+las revisiones servidas en la previsión como cerca
+(`expectedRevisions`): una tarea cambiada entre medias degrada a
+entrada `conflict` sin escribirla, el panel avisa con el conteo
+y sus identificadores («N tarea(s) en conflicto no se aplicó/
+aplicaron — ids cambió/cambiaron desde la previsualización», y
+además «el resto del lote sí se aplicó» cuando alguna tarea sí
+entró, o «ninguna otra tarea del lote se aplicó» cuando ninguna
+entró) y no anuncia éxito; una previsualización sin
+conflictos se anuncia («Plan actualizado») solo tras releer el
+estado. Nuevos `data-testid`: `studio-plan`,
+`studio-plan-new-milestone`, `studio-plan-assign-open`,
+`studio-plan-by-milestones`, `studio-plan-notice`,
+`studio-plan-milestone-box`, `studio-plan-milestone-title`,
+`studio-plan-milestone-count`, `studio-plan-milestone-due`,
+`studio-plan-milestone-edit`, `studio-plan-milestone-archive`,
+`studio-plan-progress`, `studio-plan-task`, `studio-plan-task-title`,
+`studio-plan-task-iteration`, `studio-plan-assign-panel`,
+`studio-plan-assign-close`, `studio-plan-ms-select`,
+`studio-plan-iteration-input`, `studio-plan-task-check`,
+`studio-plan-preview-btn`, `studio-plan-distribution`,
+`studio-plan-team-input`, `studio-plan-team-apply`,
+`studio-plan-preview-entry`, `studio-plan-conflict`,
+`studio-plan-back-btn`, `studio-plan-confirm-btn`,
+`studio-plan-milestone-panel`, `studio-plan-ms-close`,
+`studio-plan-ms-name`, `studio-plan-ms-due`, `studio-plan-ms-save` y
+`studio-plan-archive-confirm`.
+
+Con la serie `0001..0099`, el manifiesto registra (Bun `1.3.13`):
 
 | Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
 | --- | --- | ---: | ---: | --- |
 | `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
-| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 657 832 | `4b50c2347b16fdfac45dcb429e4fce5a2a3dc93dd470384d510788ae449700b6` | Sí |
-| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 474 432 | `15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 675 942 | `4668d5c76469876fd37f65bb219fcb1f11019ae8164857ef02298169ee8cadfa` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 477 970 | `be06e76fd3298297646065ce7c73859194661ccbdac94e42ac7241d1b4065e40` | Sí |
 | `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
 
-El JS crece 18 928 bytes y el CSS 9 935 sobre la serie de HDB-321
+El JS crece 18 110 bytes y el CSS 3 538 sobre la serie de HDB-322
+por los parches `0093` a `0099` (la página Planificación y el panel
+de asignación con la previsualización del motor, el equipo elegido
+en la previsualización, las métricas finas medidas en el
+prototipo local —cabecera, peso de la clave, casillas en flujo con
+márgenes nativos y orden por ordinal— y el aviso de conflicto
+preciso, que distingue las tareas en conflicto no aplicadas del
+resto del lote sí aplicado).
+Con la serie de HDB-322 el JS crecía 18 928 bytes y el CSS 9 935
 por los parches `0080` a `0092` (el `0081` fija las métricas de
 Documentos medidas en el prototipo local, el `0082` el padding
 lateral y el prefijo del proyecto propietario, el `0083` las

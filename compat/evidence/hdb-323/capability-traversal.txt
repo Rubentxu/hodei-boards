@@ -1,0 +1,11 @@
+$ cargo test -j2 -p hodei-boards --test team_plan_http
+running 3 tests
+test stale_revision_degrades_to_conflict_and_writes_nothing ... ok
+test apply_without_expected_revisions_is_400_and_writes_nothing ... ok
+test preview_writes_nothing_and_apply_keeps_omitted_milestone ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+$ cargo test -j2 -p hodei-boards --test capability_traversal s24
+running 1 test
+test s24_studio_continuity_52_catalog_and_negative_controls ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.88s

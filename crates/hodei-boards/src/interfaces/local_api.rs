@@ -2061,6 +2061,11 @@ pub fn router(state: LocalApiState) -> Router {
         .route("/api/work/open", get(get_work_open))
         .route("/api/work/backlog", get(get_work_backlog))
         .route("/api/work/iteration", get(get_work_iteration))
+        .route(
+            "/api/work/team-plan/preview",
+            post(post_work_team_plan_preview),
+        )
+        .route("/api/work/team-plan/apply", post(post_work_team_plan_apply))
         .route("/api/work/hierarchy/{id}", get(get_work_hierarchy))
         .route("/api/work/tasks/{id}/panels", get(get_work_panels))
         .route("/api/work/tasks/{id}/dossier", get(get_work_dossier))
@@ -5794,6 +5799,88 @@ async fn get_work_hierarchy(
             StatusCode::OK,
             serde_json::to_value(&view).unwrap_or(Value::Null),
         ),
+        Err(error) => work_error_response(error),
+    }
+}
+
+/// Team/iteration batch planning with separated milestone selection
+/// (HDB-323 / R9-15): the HTTP face of `preview_team_plan_local` /
+/// `apply_team_plan_local`. Preview writes nothing; apply writes
+/// only eligible entries and degrades stale revisions to per-task
+/// conflicts. An omitted milestone keeps its value (`Keep`).
+/// The HTTP apply additionally requires `expectedRevisions` for
+/// every requested task (400, no write, when one is missing): the
+/// engine's internal fallback to the apply-start revision stays
+/// for non-HTTP callers, but an API client must fence explicitly
+/// so a concurrent edit can never slip through unfenced.
+/// Local profile only: the hosted gate answers uniform absence.
+async fn post_work_team_plan_preview(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    work_team_plan_response(&state, &body, false)
+}
+
+async fn post_work_team_plan_apply(State(state): State<LocalApiState>, body: Bytes) -> Response {
+    work_team_plan_response(&state, &body, true)
+}
+
+fn work_team_plan_response(state: &LocalApiState, body: &Bytes, apply: bool) -> Response {
+    if state.hosted.is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    let project = state.project.read().expect("project lock").clone();
+    let scope = crate::work_experience::local_scope(&project);
+    if work_shell_scope_mismatch(state, &scope).is_some() {
+        return error_response(StatusCode::NOT_FOUND, "task not found");
+    }
+    let value = match claim_body_fields(body) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let request: crate::work_experience::TeamPlanRequest =
+        match serde_json::from_value(value) {
+            Ok(request) => request,
+            Err(error) => {
+                return error_response(StatusCode::BAD_REQUEST, &error.to_string());
+            }
+        };
+    if apply {
+        // Fail closed before any engine call: every requested task
+        // must carry an expected revision (key match is
+        // case-insensitive, mirroring the engine guard). A missing
+        // fence is a 400 with no write, never a silent apply over
+        // the apply-start revision.
+        let missing = request
+            .requested_ids
+            .iter()
+            .find(|id| {
+                !request
+                    .expected_revisions
+                    .keys()
+                    .any(|key| key.eq_ignore_ascii_case(id.as_str()))
+            });
+        if let Some(id) = missing {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                &format!(
+                    "expectedRevisions required for every requested task on apply; missing: {id}"
+                ),
+            );
+        }
+    }
+    let result = if apply {
+        crate::work_experience::apply_team_plan_local(&project, &request)
+    } else {
+        crate::work_experience::preview_team_plan_local(&project, &request)
+    };
+    match result {
+        Ok(report) => {
+            if apply && report.entries.iter().any(|entry| entry.action == "applied") {
+                state.request_watch();
+            }
+            json_response(
+                StatusCode::OK,
+                serde_json::to_value(&report).unwrap_or(Value::Null),
+            )
+        }
         Err(error) => work_error_response(error),
     }
 }
