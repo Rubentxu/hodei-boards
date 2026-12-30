@@ -7,7 +7,9 @@ recorded by name and type only: values are never read, requested or
 written. Storage evidence is derived from the observed cluster: the
 StorageClass and provisioner of the target claim, every Bound claim
 in the namespace, and whether the provisioner is a CSI driver
-present in the snapshot.
+present in the snapshot. Services are collected (HDB-337) so the
+gate can deny a live NodePort exposure; the CNI name is recorded
+for information only and never yields an enforcement PASS.
 
 Usage::
 
@@ -124,6 +126,8 @@ def main(argv=None):
                 prefix, ["get", "serviceaccounts", "-n", ns])),
             "deployments": strip_all(get_items(
                 prefix, ["get", "deployments", "-n", ns])),
+            "services": strip_all(get_items(
+                prefix, ["get", "services", "-n", ns])),
             "storageclasses": strip_all(get_items(
                 prefix, ["get", "storageclasses"])),
             "csidrivers": strip_all(get_items(prefix, ["get", "csidrivers"])),
@@ -188,6 +192,7 @@ def main(argv=None):
         "provisioner": provisioner,
         "provisionerKind": evidence["provisionerKind"],
         "boundPvcs": len(bound),
+        "services": len(snapshot["services"]),
         "secretsListedByNameOnly": len(snapshot["secrets"]),
     }, sort_keys=True))
     return 0
