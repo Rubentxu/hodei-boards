@@ -2,23 +2,23 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 103595,
+      "built_bytes": 104032,
       "built_name": "NOTICE.md",
-      "built_sha256": "56a32db7e03e4d48105008cf3bae55f9562b1b2a52a1140d007b179022487574",
+      "built_sha256": "041c67ef987d5fb48eaebbd8dc84296832a3049660ef54ad98b2933bde8feb31",
       "byte_identical": true,
-      "embedded_bytes": 103595,
-      "embedded_sha256": "56a32db7e03e4d48105008cf3bae55f9562b1b2a52a1140d007b179022487574",
+      "embedded_bytes": 104032,
+      "embedded_sha256": "041c67ef987d5fb48eaebbd8dc84296832a3049660ef54ad98b2933bde8feb31",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7743044,
-      "built_name": "chunk-p2yscw0k.js",
-      "built_sha256": "fd8b2e32c74529c1892326f824a6333e7468327fbf5fff86b4911a452de1e62e",
+      "built_bytes": 7743838,
+      "built_name": "chunk-ycwrq5cb.js",
+      "built_sha256": "b009f75c1f7207f97b92a104ca1932c70e31b4b5325832dbe54c3382a693ac23",
       "byte_identical": true,
-      "embedded_bytes": 7743044,
-      "embedded_sha256": "fd8b2e32c74529c1892326f824a6333e7468327fbf5fff86b4911a452de1e62e",
+      "embedded_bytes": 7743838,
+      "embedded_sha256": "b009f75c1f7207f97b92a104ca1932c70e31b4b5325832dbe54c3382a693ac23",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 366789,
+      "oracle_ref_delta_bytes": 367583,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1682,9 +1682,14 @@
       "bytes": 1988,
       "file": "0131-fix-web-catalogo-movil-sin-salto-de-alcance-y-filas-de-una-linea-HDB-327.patch",
       "sha256": "0a1810b49ab536fc737b918f681933fce7aade339cb13e6f8218213e86514dbe"
+    },
+    {
+      "bytes": 3373,
+      "file": "0132-fix-web-trampa-de-foco-en-el-drawer-API-y-conteo-declarado-HDB-327.patch",
+      "sha256": "5c90ab0b2d2fa2f182e8da1b61ef9bdeaa36d86d68d577c90f53b2c47a23ef35"
     }
   ],
-  "patches_count": 131,
+  "patches_count": 132,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

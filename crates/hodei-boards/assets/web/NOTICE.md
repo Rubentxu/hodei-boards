@@ -1354,7 +1354,7 @@ y la envoltura por botón de las acciones en móvil); el `0127` de
 la corrección suma 683 bytes de JS sin CSS.
 
 La página Agentes Studio (HDB-327, R9-18; parches `0128` a
-`0131`) completa su pestaña Catálogo sobre el contrato de
+`0132`) completa su pestaña Catálogo sobre el contrato de
 capacidades existente (`capabilities.rs`): la lista declarada
 sale del `GET /api/capabilities/discover` local sin filtrar, el
 conjunto disponible de `discover` bajo el perfil elegido
@@ -1377,7 +1377,14 @@ límites (parámetros válidos y 400, versión no soportada con
 lista vacía, veredictos 200/403/404 de `describe`, perfil local
 siempre en este servidor y áreas sin catalogar), con el foco en
 su botón de cierre al abrir y restaurado al botón API local al
-cerrar. Con la serie de HDB-327 el conteo de parches pasa a 131.
+cerrar. La corrección goldfish de HDB-327 le da además la trampa
+de foco que su `aria-modal="true"` anuncia: Tab y Shift+Tab
+ciclan dentro del drawer (Escape sigue cerrando y el foco vuelve
+al botón API local), y el nombre accesible y el título de la
+pestaña Catálogo declaran ambos conteos servidos («N declaradas
+en total, M disponibles en este perfil») para que el total sin
+filtrar de la pestaña no se lea como conteo del contexto. Con la
+serie de HDB-327 el conteo de parches pasa a 132.
 
 ## Avisos transitivos del grafo JS (HDB-277)
 
