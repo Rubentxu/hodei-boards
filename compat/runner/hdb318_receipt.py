@@ -1369,8 +1369,8 @@ EXCEPTIONS: list[dict[str, Any]] = [
 	{
 		"id": "EXC-318-1",
 		"region": "flujo nodos (los tres tamanos)",
-		"cause": "dato: los estados configurados de Rust son Pendiente/En curso/Terminada frente al «Por hacer» del prototipo; el nodo posterior es la subtarea HOD-104.1 (esquema punteado de Rust, mapa HDB-308) frente al plano HOD-116 del prototipo, y el avatar de Unai no replica el tinte por indice de la lista people del prototipo (diferencia maxima de canal 15, bajo el umbral de conteo). La forma, el texto de titulo/asignado y la ruta son los reales.",
-		"scope": "solo el texto de estado dentro de los nodos de ruta y la clave del nodo posterior; medido en element_slices nodo_previo/nodo_centro/nodo_posterior",
+		"cause": "dato: los estados configurados de Rust son Pendiente/En curso/Terminada frente al «Por hacer» del prototipo; el nodo posterior es la subtarea HOD-104.1 (esquema punteado de Rust, mapa HDB-308) frente al plano HOD-116 del prototipo, y el avatar de Unai no replica el tinte por indice de la lista people del prototipo (diferencia maxima de canal 15, bajo el umbral de conteo). El desplazamiento vertical de 1 px de los encabezados de lista y la primera fila en flujo-1440 (encabezados 1511 + 1496 px y primera fila independiente 1200 + 1270 px; 5477 px antes de la correccion) quedo corregido por el parche 0065 (titulares a 16 px con el interlineado heredado 1.48, como el h3 del prototipo): tras la correccion los rects de encabezados y botones coinciden con el prototipo (0,00 px) y listas_independientes mide 0 en flujo-1440. El resto de listas_vinculadas a 1440 (1278 px) es el boton de la tercera posicion por el mismo dato (HOD-104.1 frente a HOD-116 con el mismo titulo; 1236 px) mas un residual de 42 px en la primera fila. La forma, el texto de titulo/asignado y la ruta son los reales.",
+		"scope": "solo el texto de estado dentro de los nodos de ruta, la clave del nodo posterior y el boton de la tercera posicion de la lista vinculada (mismo dato); medido en element_slices nodo_previo/nodo_centro/nodo_posterior/listas_vinculadas",
 	},
 	{
 		"id": "EXC-318-2",
@@ -1381,8 +1381,8 @@ EXCEPTIONS: list[dict[str, Any]] = [
 	{
 		"id": "EXC-318-3",
 		"region": "relaciones depende (lista desplazable)",
-		"cause": "dato: la subtarea HOD-104.1 se ordena entre HOD-104 y HOD-105 en el corpus real; el prototipo lista el plano HOD-105 en esa posicion. La fila visible en el hueco difiere por ese orden de ids real.",
-		"scope": "solo las filas cuarta y quinta visibles del fieldset Depende de (orden real del corpus); medido en el grupo depende",
+		"cause": "dato: la subtarea HOD-104.1 se ordena entre HOD-104 y HOD-105 en el corpus real; el prototipo lista el plano HOD-105 en esa posicion. La fila visible en ese hueco difiere por ese orden de ids real (1364 px en relaciones-1440 y relaciones-1280, tras descontar la presentacion de EXC-318-6; a 390 esa fila no esta entre las visibles del campo desplazable y el grupo depende mide 0).",
+		"scope": "solo la fila cuarta visible del fieldset Depende de (orden real del corpus); medido en el grupo depende tras la correccion de EXC-318-6",
 	},
 	{
 		"id": "EXC-318-4",
@@ -1395,6 +1395,12 @@ EXCEPTIONS: list[dict[str, Any]] = [
 		"region": "flujo listas bajo el pliegue y relaciones bajo el pliegue",
 		"cause": "alcance: el contenido bajo el pliegue desplazable (resto de la lista de trabajo independiente, el textarea de referencias a 1440x900 y el control Adjuntar archivo local del prototipo, sin endpoint de adjuntos de tarea en Rust — la subida de archivos es del expediente R9-11) queda fuera de la region entregada y declarado, no comparado.",
 		"scope": "solo lo no capturado por el pliegue; los controles inventariados en control_inventory lo registran por caso",
+	},
+	{
+		"id": "EXC-318-6",
+		"region": "relaciones depende/documentos (leyendas de fieldset)",
+		"cause": "presentacion (corregida por el parche 0065): el preflight del bundle pone padding 0 a todo elemento, asi que la leyenda de los fieldsets quedaba sin la sangria del UA que el prototipo conserva (2 px a la izquierda: x494 frente a x496 a 1440 y x28 frente a x30 a 390), y su interlineado era 19 px frente al 1.48 heredado del prototipo, lo que a 390 desplazaba ademas las primeras filas. Antes de la correccion ese desplazamiento media 1371 px en depende a 1440/1280 (2735 -> 1364) y 3672 px a 390 (3672 -> 0); en documentos, 1083 px a 1440 (7523 -> 6440) y 1251 px a 390 (6579 -> 5328). Tras restaurar padding-inline 2px y el interlineado heredado en la leyenda, el grupo depende mide exactamente el dato de EXC-318-3 y 0 a 390.",
+		"scope": "solo la sangria e interlineado de las leyendas de los fieldsets Depende de y Documentos y decisiones y su efecto en las primeras filas; corregido por 0065, sin residual medido",
 	},
 ]
 
@@ -1628,14 +1634,14 @@ def full_run(args: argparse.Namespace) -> int:
 			integrity_failures.append(f"api negatives not all rejected: {negatives_api.get('_all_rejected')}")
 		receipt["exceptions"] = EXCEPTIONS
 		receipt["not_run"] = [
-			"lector de pantalla real (sin SR en el entorno; evidencia de foco/teclado/ARIA en el recorrido keyboard_preserve)",
+			"lector de pantalla real (sin SR en el entorno; evidencia de foco/teclado/ARIA en el recorrido keyboard_preserve; la pintura del anillo de foco no se aserta, solo document.activeElement: el recorrido de teclado afirma la identidad del elemento con foco, no el anillo visible)",
 			"vinculo cruzado desde CLI/MCP de un solo proyecto: el corpus de validacion es el del workspace servido; CLI en un directorio de proyecto sigue resolviendo solo dentro de ese proyecto (declarado en el README)",
 			"adjuntar archivo local desde Relaciones: sin endpoint de adjuntos de tarea (expediente R9-11); no simulado",
 			"propuestas: reservado a R9-20; Ir al agente declara R9-18 sin salir del flujo",
 		]
 		receipt["risks"] = [
 			"El veredicto numerico se lee junto a element_slices: cualquier exceso sobre el 1% queda descompuesto por elemento y las excepciones acotan su causa medida (dato vs presentacion); la revision independiente debe aceptar o rechazar cada excepcion.",
-			"La elegibilidad de un solo proyecto cuenta la dependencia cruzada como oculta/ausente (corpus visible propio): el extremo inverso solo se resuelve en superficies de workspace (portfolio, flujo); declarado en el README con la evidencia de explain de ambos extremos.",
+			"La elegibilidad cuenta la dependencia cruzada como oculta y nunca nombra el bloqueante: en un solo proyecto la CLI da el conteo (hiddenOrMissingDependencies=1 en HOD-101) sin nombrar a ND-101, y ni el portfolio la resuelve como bloqueante (la entrada persistida de HOD-101 lleva la dependencia en estado not-in-authorized-slice, transitiveBlockerKeys=[] y transitiveUnknownCount=1; ambos extremos aparecen como entradas, pero el enlace no se resuelve como bloqueante). El criterio «explicacion de elegibilidad por CLI» queda asi parcialmente cumplido; declarado en el README con la evidencia de explain de ambos extremos.",
 			"El corpus del flujo se carga de los endpoints de cada proyecto: un proyecto ilegible aporta cero tareas en vez de fallar la vista (declarado en fetchRelationCorpus).",
 		]
 		product_pass = bool(
