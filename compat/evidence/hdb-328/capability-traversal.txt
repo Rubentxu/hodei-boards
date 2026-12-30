@@ -308,7 +308,7 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 36.27s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.81s
      Running tests/capability_traversal.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb328/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 9 tests
@@ -322,11 +322,11 @@ test pilot_list_and_edit_persist_across_adapters ... ok
 test coordination_reserve_read_release_persists_across_adapters ... ok
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
 
      Running tests/task_changes.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb328/debug/deps/task_changes-67e84791b0bf07ad)
 
-running 14 tests
+running 15 tests
 test receipts::comment_timestamp_uses_the_frozen_preview_clock ... ok
 test parity::cli_and_mcp_surfaces_share_the_same_change_use_cases ... ok
 test receipts::ac4_lost_response_is_reconciled_by_operation_identity_before_repeating ... ok
@@ -336,11 +336,21 @@ test apply::ac2_conflict_shows_three_states_preserves_candidate_and_allows_redo 
 test review::bandeja_redo_supersedes_and_applied_cannot_withdraw ... ok
 test apply::ac3_token_is_not_transferable_and_revalidates_current_claim ... ok
 test review::bandeja_cross_actor_review_transfer_and_apply_receipt ... ok
+test review::bandeja_third_party_take_preserves_original_proposer ... ok
 test review::bandeja_stale_revision_rejects_apply_and_preserves_candidate ... ok
 test receipts::ac4_batch_receipts_every_state_and_retry_reuses_confirmed_without_duplicates ... ok
-test review::bandeja_withdraw_keeps_proposal_readable_and_never_applies ... ok
 test receipts::hdb227_mixed_batch_projects_unrevised_as_indeterminate_and_empty_batch_fails ... ok
+test review::bandeja_withdraw_keeps_proposal_readable_and_never_applies ... ok
 test receipts::proposal_confirms_after_the_second_crosses_with_and_without_comments ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests/task_changes_hosted.rs (/var/mnt/DiscoChino2-fast/cargo-targets-hdb328/debug/deps/task_changes_hosted-22ded59bdcb0a1c9)
+
+running 3 tests
+test hosted_change_proposals_confine_the_sidecar_to_the_project_root ... ok
+test hosted_bandeja_list_filters_by_visibility_and_take_denied_without_mutation ... ok
+test hosted_change_proposals_bind_tenant_actor_scope_and_revalidate_claim ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
 

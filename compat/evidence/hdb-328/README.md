@@ -4,14 +4,16 @@ La bandeja **Revisiones** queda servida por Rust sobre el contrato de
 propuestas ya existente (`/api/tasks/changes*`, sin tienda paralela):
 lista con estados derivados en vivo, comparativa
 original/vigente/propuesta por campo, propuesta desde la ficha,
-revisión por otro actor con toma en revisión registrada en el
-servidor, aplicación con recibo vinculado (visible, descargable y
+revisión por otro actor con toma en revisión re-ligada en el
+servidor conservando al proponente original en la preview
+guardada, aplicación con recibo vinculado corroborado contra
+el persistido (visible, descargable y
 con retorno a la ficha) o retirada conservada y legible. El
 prototipo R9 es la referencia; Rust conserva la autoridad.
 
 **Integridad del arnés: PASS. Producto: FAIL acotado** (numérico por
 dato servido, descompuesto abajo; bordes y planos dentro de
-tolerancia en los seis casos y los siete recorridos en PASS).
+tolerancia en los seis casos y los ocho recorridos en PASS).
 
 ## Contrato entregado
 
@@ -28,8 +30,16 @@ tolerancia en los seis casos y los siete recorridos en PASS).
   escribe.
 - **Toma en revisión** (`POST .../{token}/take-review`, perfil
   local): el servidor re-liga la propuesta al actor revisor con
-  token nuevo y retira el anterior; la huella se recomputa contra
-  el binding registrado y tenant/ámbito deben coincidir siempre.
+  token nuevo y retira el anterior, conservando al proponente
+  original en la preview guardada (`previousProposerActor`,
+  `previousToken`, `replacedAtUnix` en el sidecar `.proposals/`):
+  la lista, la revisión y la aplicación posteriores nombran al
+  proponente original (`proposerActor`) y al tomador (titular
+  del binding). El guardado de la preview re-ligada y el borrado
+  del token anterior no son atómicos: un corte entre ambas
+  escrituras deja ambos tokens resolviendo hasta reconciliar el
+  sidecar. La huella se recomputa contra el binding registrado
+  y tenant/ámbito deben coincidir siempre.
   Tomar la propia propuesta es idempotente. En el perfil hospedado
   el binding verificado sigue siendo intransferible (HDB-34): la
   aplicación directa con el token del proponente por otro actor
@@ -46,7 +56,12 @@ tolerancia en los seis casos y los siete recorridos en PASS).
   reserva vigente) rechaza en servidor con recibo `rejected`
   `TASK_CHANGED` conservando el candidato; la UI solo anuncia
   éxito con recibo pertinente (estado confirmado, `receiptId`
-  `rcpt-…` y revisión resultante hexadecimal de 64). El reintento
+  `rcpt-…` y revisión resultante hexadecimal de 64) **y tras
+  corroborarlo contra el recibo persistido** que devuelve la
+  relectura de la revisión: si el persistido difiere del
+  anunciado, descarta el anunciado y muestra el persistido o el
+  error (corrector F6; un falsificado con formato válido ya no
+  muestra el éxito hasta recargar). El reintento
   con el mismo token reutiliza el mismo recibo sin duplicar
   (medido: mismo `receiptId`, fichero byte-idéntico).
 - **Ficha**: «Proponer cambio» (reservado en HDB-314) abre el panel
@@ -68,6 +83,7 @@ cotejo de escritura se hizo por API, por CLI (`task view` /
 | `retirar_conservada`: Ilargia retira la propuesta de HOD-103; CLI y fichero intactos, la bandeja la conserva legible como retirada y aplicarla responde 400 sin mutar | PASS |
 | `revision_obsoleta`: edición concurrente por CLI entre propuesta y revisión (HOD-104); la bandeja muestra Conflicto con el candidato visible, el servidor rechaza con `TASK_CHANGED` conservando el candidato (visible tras reabrir), el vigente es la edición concurrente y no hay aviso de éxito | PASS |
 | `sin_recibo_sin_exito`: respuesta de aplicación falsificada sin `receiptId` (interceptada en el navegador); sin panel de recibo, sin texto de éxito y tarea intacta | PASS |
+| `recibo_falsificado_con_formato`: respuesta falsificada con recibo de formato válido (`confirmed` + `rcpt-…` + revisión hex64) sin recibo persistido que lo corrobore; la UI descarta el éxito anunciado, no muestra panel ni el `receiptId` falsificado y la tarea queda intacta (corrector F6) | PASS |
 | `nueva_propuesta_bandeja`: «Nueva propuesta» crea y selecciona la propuesta sin modificar la tarea | PASS |
 
 Negativos API independientes (`negatives_api`, 7/7): aplicación
@@ -90,31 +106,52 @@ RGB máxima > 32 y `element_slices` que cuadran contra la región.
 
 | Estado | Tamaño | % >32 | Bordes máx. | Planos máx. | Veredicto |
 | --- | --- | --- | --- | --- | --- |
-| review | 1440×900 | 1,539 | 2,0 px | 0 | DIFERENCIA |
-| review | 1280×720 | 2,140 | 2,0 px | 0 | DIFERENCIA |
-| review | 390×844 | 5,961 | 4,42 px | 0 | DIFERENCIA |
-| detalle | 1440×900 | 3,163 | 0,0 px | 0 | DIFERENCIA |
-| detalle | 1280×720 | 1,651 | 0,0 px | 0 | DIFERENCIA |
-| detalle | 390×844 | 1,108 | 0,0 px | 0 | DIFERENCIA |
+| review | 1440×900 | 1,536 | 2,0 px | 0 | DIFERENCIA |
+| review | 1280×720 | 2,136 | 2,0 px | 0 | DIFERENCIA |
+| review | 390×844 | 5,960 | 4,42 px | 0 | DIFERENCIA |
+| detalle | 1440×900 | 3,174 | 0,0 px | 0 | DIFERENCIA |
+| detalle | 1280×720 | 1,667 | 0,0 px | 0 | DIFERENCIA |
+| detalle | 390×844 | 1,143 | 0,0 px | 0 | DIFERENCIA |
 
 Descomposición del exceso (corrida archivada; los hashes servidos
 mueven los conteos en decenas de px entre corridas):
 
 - **review escritorio**: título, pestañas, nueva propuesta,
-  cabecera, fila propuesta y acciones a **0 px**; el exceso vive
-  en `tarjeta_detalle` (11200 / 11033 px: textos Base/Actual
-  servidos frente a la demostración y abreviaturas de revisión
-  reales reclamadas ahí por el orden de grupos) y `tarjeta_lista`
-  (5355 / 4938 px: clave real HOD-101 frente a HOD-104 y abreviatura
-  de revisión frente a «r1», con el mismo título propuesto);
-  resto 148 px.
-- **review móvil**: el mismo dato (10709 + 6581 px) más un
+  cabecera, fila propuesta y acciones a **0 px con máscara**; el
+  exceso con máscara vive en `tarjeta_detalle` (11165 / 10998 px:
+  textos Base/Actual servidos frente a la demostración y
+  abreviaturas de revisión reales reclamadas ahí por el orden de
+  grupos) y `tarjeta_lista` (5359 / 4942 px: clave real HOD-101
+  frente a HOD-104 y abreviatura de revisión frente a «r1», con
+  el mismo título propuesto); resto 148 px. Ese cero es un
+  artefacto del orden: la tarjeta exterior se atribuye primero y
+  enmascara su interior. Los conteos **en crudo** (sin máscara,
+  dentro de los rects del prototipo; se solapan y no suman contra
+  la región) de esta corrida son: fila propuesta **2670 px** a
+  1440 (2573 a 1280), acciones **1294 px** (929 aplicar + 365
+  retirar) y cabecera_detalle 2658 px, todo dentro de los 11165
+  px con máscara de la tarjeta. El texto de la fila propuesta y
+  de las acciones es idéntico en ambos lados: ese crudo es
+  **residuo de presentación propio** — la columna de valores se
+  desplaza ~95 px frente al prototipo (visible en la captura) y
+  la fila y ambas acciones se miden en dx=-2 px —, no dato
+  servido. Publicarlo no maquilla la suma: el total y el FAIL no
+  cambian.
+- **review móvil**: el mismo dato (10700 + 6587 px con máscara;
+  en crudo, fila propuesta 2481 px y acciones 1313 px) más un
   desplazamiento de glifos de 2–3 px en pestañas (897 px) y
   nueva propuesta (987 px), con bordes en tolerancia (4,42 ≤ 6 px).
-- **detalle**: título, proponer y pestañas a **0 px**; meta 26 px
-  (conteo de revisión servido frente a «Revisión 1»); el resto es
-  el tablero atenuado tras la ficha (datos de semilla frente a
-  demostración, superficie R9-01): 34310 / 12411 / 3620 px.
+- **detalle**: título, proponer y pestañas a **0 px**; meta
+  60 px (conteo de revisión servido frente a «Revisión 1»). El
+  resto con máscara (34393 / 12494 / 3703 px) se re-descompone
+  por la frontera del drawer: a 1440 (x=460), **fondo atenuado
+  11702 px frente a interior de ficha 22751 px** (21345 px bajo
+  y=267: estado servido, fecha y banda de dependencia ausente,
+  datos de la ficha R9-07; 1406 px sobre esa línea); a 1280
+  (x=300), fondo 1870 px frente a interior 10684 px (9278 px
+  bajo y=267); a 390, fondo 0 e interior 3763 px. La mayoría del
+  resto **no** es el tablero atenuado (superficie R9-01), sino el
+  interior de la propia ficha fuera de los cuatro rects medidos.
 - **Suelo del rasterizador sin candidato**: el prototipo
   renderizado localmente contra la referencia del kit mide
   0,0 % en review (tres tamaños) y 0,022–0,074 % en detalle: el
@@ -123,12 +160,16 @@ mueven los conteos en decenas de px entre corridas):
   sidecar byte-idéntico restaurado) coinciden en veredicto y
   porcentaje (Δ 0,0) en los seis casos.
 
-Excepciones propuestas (acotadas, en el recibo): dato servido
-frente a texto de demostración en las tarjetas de review y en el
-fondo tras la ficha; residuo de glifos móvil declarado en lugar
-de perseguir el cero a costa del marco; la mecánica de toma en
-revisión y la retirada/reemplazo como contrato, no superficie.
-Ninguna convierte el FAIL numérico en PASS.
+Excepciones propuestas (acotadas, calculadas desde la corrida
+run1 de este recibo, sin cifras fijas en el runner): dato
+servido frente a texto de demostración en las tarjetas de review
+y en el interior de la ficha; residuo de presentación propio en
+crudo (columna de valores ~95 px y acciones en dx=-2, con sus
+píxeles crudos) y residuo de glifos móvil declarados en lugar de
+perseguir el cero a costa del marco; la mecánica de toma en
+revisión re-ligada conservando al proponente original y la
+retirada/reemplazo como contrato, no superficie. Ninguna
+convierte el FAIL numérico en PASS.
 
 ## NOT_RUN y riesgos
 
@@ -141,11 +182,13 @@ Ninguna convierte el FAIL numérico en PASS.
 - Página por token `/hodei/changes`: evidenciada en HDB-34/HDB-226;
   aquí se cubre la bandeja y su retorno a la ficha.
 - Riesgos declarados en el recibo: actores locales autodeclarados
-  (toma cooperativa por posesión del token vigente), la lista
-  expone tokens del ámbito local, rehacer con valores editados
-  hace dos operaciones sin transacción, y la cabecera de lote
-  muestra la primera tarea (la evidencia ejercita propuestas de
-  una tarea, como la ficha y el prototipo).
+  (toma cooperativa por posesión del token vigente; la preview
+  re-ligada conserva al proponente original junto al tomador, y
+  el guardado+borrado de la toma no es atómico), la lista expone
+  tokens del ámbito local, rehacer con valores editados hace dos
+  operaciones sin transacción, y la cabecera de lote muestra la
+  primera tarea (la evidencia ejercita propuestas de una tarea,
+  como la ficha y el prototipo).
 
 ## Reejecución
 
@@ -158,7 +201,7 @@ python3 compat/runner/hdb328_receipt.py --verify compat/evidence/hdb-328/receipt
 python3 compat/runner/hdb328_receipt.py --self-test
 # Focal persistido:
 CARGO_TARGET_DIR=/var/mnt/DiscoChino2-fast/cargo-targets-hdb328 \
-  CARGO_BUILD_JOBS=2 cargo test -p hodei-boards --test capability_traversal --test task_changes
+  CARGO_BUILD_JOBS=2 cargo test -p hodei-boards --test capability_traversal --test task_changes --test task_changes_hosted
 ```
 
 ## Artefactos

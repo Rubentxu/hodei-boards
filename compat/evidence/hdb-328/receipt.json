@@ -1,13 +1,13 @@
 {
   "tarea": "HDB-328",
-  "alcance": "R9-20 revisiones: bandeja Studio de propuestas de cambio sobre el contrato existente /api/tasks/changes (lista con estados derivados en vivo, comparativa base/actual/propuesta por campo, aplicar o retirar por un actor revisor distinto del proponente con toma en revision registrada en el servidor, recibo vinculado con retorno a la ficha) y boton Proponer cambio de la ficha conectado a la previsualizacion real; sin tienda paralela",
+  "alcance": "R9-20 revisiones: bandeja Studio de propuestas de cambio sobre el contrato existente /api/tasks/changes (lista con estados derivados en vivo, comparativa base/actual/propuesta por campo, aplicar o retirar por un actor revisor distinto del proponente con toma en revision re-ligada en el servidor conservando al proponente original (previousProposerActor en el sidecar), recibo vinculado corroborado contra el persistido con retorno a la ficha) y boton Proponer cambio de la ficha conectado a la previsualizacion real; sin tienda paralela",
   "metodo": {
     "regions": "review/detalle crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
     "bands": "review: cabecera/lista_y_detalle/resto; detalle: cabecera/ficha, cut at DOM landmarks measured on the locally rendered prototype",
     "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
     "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is REVIEW_EDGE_KEYS / DETALLE_EDGE_KEYS only",
     "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
-    "journeys": "real mouse travel in Playwright over the workspace lab copy: propose from the HOD-102 sheet as Ada (task file untouched by the submit, CLI task change view contrast), review the field comparison as Ilargia and apply (direct apply with the proposer's token rejected 403 PREVIEW_TOKEN_NOT_TRANSFERABLE, server-side take-review, linked receipt required before any success text, CLI task view and file hash equal the resulting revision, receipt persists after reload in Historial, Abrir tarea reopens the sheet showing the applied title), retry the same apply (same receipt identity, file unchanged), withdraw HOD-103 as the reviewing actor (CLI and file intact, withdrawn proposal stays legible and refuses application), stale HOD-104 (concurrent CLI edit, bandeja conflict with candidate visible, server receipt rejected TASK_CHANGED with the candidate preserved and visible after reopening, current text is the concurrent edit), forged apply response without receipt evidence (no receipt panel, no success text, task untouched), new proposal from the bandeja panel; the tree diff proves only the applied and concurrent task files and proposal sidecars changed"
+    "journeys": "real mouse travel in Playwright over the workspace lab copy: propose from the HOD-102 sheet as Ada (task file untouched by the submit, CLI task change view contrast), review the field comparison as Ilargia and apply (direct apply with the proposer's token rejected 403 PREVIEW_TOKEN_NOT_TRANSFERABLE, take-review re-binding server-side while preserving the original proposer in the stored preview, linked receipt corroborated against the persisted review receipt before any success text, CLI task view and file hash equal the resulting revision, receipt persists after reload in Historial, Abrir tarea reopens the sheet showing the applied title), retry the same apply (same receipt identity, file unchanged), withdraw HOD-103 as the reviewing actor (CLI and file intact, withdrawn proposal stays legible and refuses application), stale HOD-104 (concurrent CLI edit, bandeja conflict with candidate visible, server receipt rejected TASK_CHANGED with the candidate preserved and visible after reopening, current text is the concurrent edit), forged apply response without receipt evidence (no receipt panel, no success text, task untouched), forged apply response with a syntactically valid receipt format but no persisted receipt (no success, no receipt panel, claimed receipt id never shown, task untouched), new proposal from the bandeja panel; the tree diff proves only the applied and concurrent task files and proposal sidecars changed"
   },
   "kit": {
     "unique_references": 138,
@@ -20,21 +20,21 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "b55b139b27e0d8baf1ec09cf03a7c51eca712e8d51e2925c30bcc31a8983a78d",
-    "size_bytes": 38242520,
-    "version_line": "hodei-boards 0.1.0 (revision 0f9fdb4581f4, profile release)",
+    "sha256": "0b972ce9eaf3993cfda7637282b0c4f19d123bf537fb853bfb235c5537ad5d8e",
+    "size_bytes": 38134744,
+    "version_line": "hodei-boards 0.1.0 (revision f76ca4a8ba63-dirty, profile release)",
     "build_once_receipt": "NOT_FOUND"
   },
   "bundle": {
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "38de022dda262826d06f1ce97251c457a18b1404578ae3847fa5f6f155d955d9",
-      "chunk-sv6qq5ky.js": "9041e9ccbcaf72c1653fead5f7cdadfcad9c5115290857413fbeba512a40034c",
+      "NOTICE.md": "b644de77fa4990c9379546a457cbe971aa3dd6431d97b60c3178d9b8d19cf6fb",
+      "chunk-sv6qq5ky.js": "be9177b8c33d52c4ccb3b1e187df13e575c5399b94d1af7c634da4b9fffc6bc8",
       "chunk-t03whq8k.css": "523a6d6e27dfc857e0b5594abb6f644b71652dc63cd8d0290acb3fd176776d8e",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "c1e52438b44c6de3f16aa646693dddef6aad2c8020aff491a1c1abfe8c7a8058",
+      "manifest.json": "9ba3cd2804b4b5634e3a9aaae09f009d5ecf5dbd313c051eff7c9cff2cc29ce3",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -93,7 +93,7 @@
       "taskId": "HOD-101",
       "actor": "Ada",
       "proposedTitle": "Comparar original, propuesta y versión vigente",
-      "token": "hdbprev1-d59ac095fa21cefaafb4f7d9de999649812e46d6e4ee7695f44295cb605bbe7d"
+      "token": "hdbprev1-8d616c962f0f2de2fa0d56d0769887c8392d1d92ccf1f44f1604f8598d5d32e6"
     }
   },
   "visual": {
@@ -462,10 +462,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/review-1440.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/review-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/review-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.539,
-        "pixels_over": 16703,
+        "pct_over_threshold": 1.536,
+        "pixels_over": 16672,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -483,8 +483,8 @@
           "lista_y_detalle": {
             "y0": 177,
             "y1": 299,
-            "pct_over_threshold": 5.481,
-            "pixels_over": 8064
+            "pct_over_threshold": 5.46,
+            "pixels_over": 8033
           },
           "resto": {
             "y0": 299,
@@ -494,11 +494,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 83,
@@ -511,7 +512,8 @@
                     395,
                     121
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -522,11 +524,13 @@
                   "h": 38.46875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 142.46875,
@@ -539,7 +543,8 @@
                     497,
                     177
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -550,11 +555,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 1254.203125,
                     "y": 141.46875,
@@ -567,7 +574,8 @@
                     1411,
                     178
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -578,11 +586,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 190.3125,
@@ -595,7 +605,8 @@
                     676,
                     299
                   ],
-                  "pixels_over": 5355
+                  "pixels_over": 5359,
+                  "pixels_over_raw": 5359
                 }
               ],
               "candidate_rects": [
@@ -606,11 +617,13 @@
                   "h": 109.984375
                 }
               ],
-              "pixels_over": 5355
+              "pixels_over": 5359,
+              "pixels_over_raw": 5359
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 267.796875,
                     "y": 195.3125,
@@ -623,7 +636,8 @@
                     671,
                     294
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 5359
                 }
               ],
               "candidate_rects": [
@@ -634,11 +648,13 @@
                   "h": 97.984375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 5359
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 692.21875,
                     "y": 190.3125,
@@ -651,7 +667,8 @@
                     1411,
                     509
                   ],
-                  "pixels_over": 11200
+                  "pixels_over": 11165,
+                  "pixels_over_raw": 11165
                 }
               ],
               "candidate_rects": [
@@ -662,11 +679,13 @@
                   "h": 318.734375
                 }
               ],
-              "pixels_over": 11200
+              "pixels_over": 11165,
+              "pixels_over_raw": 11165
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 215.375,
@@ -679,9 +698,11 @@
                     871,
                     236
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1116
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 256.15625,
@@ -694,9 +715,11 @@
                     1394,
                     277
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1542
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 1280.203125,
                     "y": 207.3125,
@@ -709,7 +732,8 @@
                     1394,
                     244
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -732,11 +756,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2658
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 406.0625,
@@ -749,7 +775,8 @@
                     1394,
                     443
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2670
                 }
               ],
               "candidate_rects": [
@@ -760,11 +787,13 @@
                   "h": 35.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2670
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 455.296875,
@@ -777,9 +806,11 @@
                     868,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 929
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 876.21875,
                     "y": 455.296875,
@@ -792,7 +823,8 @@
                     966,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 365
                 }
               ],
               "candidate_rects": [
@@ -809,12 +841,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1294
             }
           },
-          "sum_pixels_over": 16555,
-          "region_pixels_over": 16703,
+          "sum_pixels_over": 16524,
+          "region_pixels_over": 16672,
           "remainder_pixels_over": 148,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -824,7 +859,7 @@
             1290,
             491
           ],
-          "pixels": 16703
+          "pixels": 16672
         },
         "edge_max_delta": 2.0,
         "edge_tolerance_px": 4.0,
@@ -1010,10 +1045,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/detalle-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/detalle-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.163,
-        "pixels_over": 34336,
+        "pct_over_threshold": 3.174,
+        "pixels_over": 34453,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -1025,8 +1060,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 1.454,
-            "pixels_over": 4681
+            "pct_over_threshold": 1.49,
+            "pixels_over": 4798
           },
           "ficha": {
             "y0": 267,
@@ -1036,11 +1071,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 480,
                     "y": 19.359375,
@@ -1053,7 +1089,8 @@
                     693,
                     47
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1064,11 +1101,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 1264,
                     "y": 168.234375,
@@ -1081,7 +1120,8 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1092,11 +1132,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 480,
                     "y": 175.140625,
@@ -1109,22 +1151,25 @@
                     549,
                     198
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 480,
                   "y": 175.140625,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 480,
                     "y": 219.078125,
@@ -1137,7 +1182,8 @@
                     1420,
                     267
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1148,12 +1194,24 @@
                   "h": 47.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 34336,
-          "remainder_pixels_over": 34310,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 34453,
+          "remainder_pixels_over": 34393,
+          "drawer_split": {
+            "frontier_x": 460,
+            "split_y": 267,
+            "fondo_pixels_over": 11702,
+            "interior_pixels_over": 22751,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 21345,
+            "sum_pixels_over": 34453,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -1163,7 +1221,7 @@
             1419,
             887
           ],
-          "pixels": 34336
+          "pixels": 34453
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -1251,7 +1309,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -1272,10 +1330,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/review-1280.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/review-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/review-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.14,
-        "pixels_over": 16119,
+        "pct_over_threshold": 2.136,
+        "pixels_over": 16088,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -1293,8 +1351,8 @@
           "lista_y_detalle": {
             "y0": 177,
             "y1": 299,
-            "pct_over_threshold": 5.992,
-            "pixels_over": 7647
+            "pct_over_threshold": 5.968,
+            "pixels_over": 7616
           },
           "resto": {
             "y0": 299,
@@ -1304,11 +1362,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 83,
@@ -1321,7 +1380,8 @@
                     392,
                     121
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1332,11 +1392,13 @@
                   "h": 38.46875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 142.46875,
@@ -1349,7 +1411,8 @@
                     494,
                     177
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1360,11 +1423,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 1097.40625,
                     "y": 141.46875,
@@ -1377,7 +1442,8 @@
                     1254,
                     178
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1388,11 +1454,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 190.3125,
@@ -1405,7 +1473,8 @@
                     618,
                     299
                   ],
-                  "pixels_over": 4938
+                  "pixels_over": 4942,
+                  "pixels_over_raw": 4942
                 }
               ],
               "candidate_rects": [
@@ -1416,11 +1485,13 @@
                   "h": 109.984375
                 }
               ],
-              "pixels_over": 4938
+              "pixels_over": 4942,
+              "pixels_over_raw": 4942
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 264.59375,
                     "y": 195.3125,
@@ -1433,7 +1504,8 @@
                     613,
                     294
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 4942
                 }
               ],
               "candidate_rects": [
@@ -1444,11 +1516,13 @@
                   "h": 97.984375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 4942
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 633.71875,
                     "y": 190.3125,
@@ -1461,7 +1535,8 @@
                     1254,
                     509
                   ],
-                  "pixels_over": 11033
+                  "pixels_over": 10998,
+                  "pixels_over_raw": 10998
                 }
               ],
               "candidate_rects": [
@@ -1472,11 +1547,13 @@
                   "h": 318.734375
                 }
               ],
-              "pixels_over": 11033
+              "pixels_over": 10998,
+              "pixels_over_raw": 10998
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 215.375,
@@ -1489,9 +1566,11 @@
                     813,
                     236
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1116
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 256.15625,
@@ -1504,9 +1583,11 @@
                     1237,
                     277
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1542
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 1123.40625,
                     "y": 207.3125,
@@ -1519,7 +1600,8 @@
                     1237,
                     244
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1542,11 +1624,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2658
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 406.0625,
@@ -1559,7 +1643,8 @@
                     1237,
                     443
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2573
                 }
               ],
               "candidate_rects": [
@@ -1570,11 +1655,13 @@
                   "h": 35.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2573
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 455.296875,
@@ -1587,9 +1674,11 @@
                     810,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 929
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 817.71875,
                     "y": 455.296875,
@@ -1602,7 +1691,8 @@
                     908,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 365
                 }
               ],
               "candidate_rects": [
@@ -1619,12 +1709,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1294
             }
           },
-          "sum_pixels_over": 15971,
-          "region_pixels_over": 16119,
+          "sum_pixels_over": 15940,
+          "region_pixels_over": 16088,
           "remainder_pixels_over": 148,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -1634,7 +1727,7 @@
             1133,
             491
           ],
-          "pixels": 16119
+          "pixels": 16088
         },
         "edge_max_delta": 2.0,
         "edge_tolerance_px": 4.0,
@@ -1820,10 +1913,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/detalle-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/detalle-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.651,
-        "pixels_over": 12437,
+        "pct_over_threshold": 1.667,
+        "pixels_over": 12554,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -1835,8 +1928,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.787,
-            "pixels_over": 2197
+            "pct_over_threshold": 0.829,
+            "pixels_over": 2314
           },
           "ficha": {
             "y0": 267,
@@ -1846,11 +1939,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 320,
                     "y": 19.359375,
@@ -1863,7 +1957,8 @@
                     533,
                     47
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1874,11 +1969,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 1104,
                     "y": 168.234375,
@@ -1891,7 +1988,8 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1902,11 +2000,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 320,
                     "y": 175.140625,
@@ -1919,22 +2019,25 @@
                     389,
                     198
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 320,
                   "y": 175.140625,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 320,
                     "y": 219.078125,
@@ -1947,7 +2050,8 @@
                     1260,
                     267
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -1958,12 +2062,24 @@
                   "h": 47.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 12437,
-          "remainder_pixels_over": 12411,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 12554,
+          "remainder_pixels_over": 12494,
+          "drawer_split": {
+            "frontier_x": 300,
+            "split_y": 267,
+            "fondo_pixels_over": 1870,
+            "interior_pixels_over": 10684,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 9278,
+            "sum_pixels_over": 12554,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -1973,7 +2089,7 @@
             1256,
             707
           ],
-          "pixels": 12437
+          "pixels": 12554
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -2061,7 +2177,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -2082,10 +2198,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/review-390.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/review-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/review-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 5.961,
-        "pixels_over": 19622,
+        "pct_over_threshold": 5.96,
+        "pixels_over": 19619,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -2103,22 +2219,23 @@
           "lista_y_detalle": {
             "y0": 192,
             "y1": 357,
-            "pct_over_threshold": 12.227,
-            "pixels_over": 7868
+            "pct_over_threshold": 12.236,
+            "pixels_over": 7874
           },
           "resto": {
             "y0": 357,
             "y1": 844,
-            "pct_over_threshold": 5.638,
-            "pixels_over": 10709
+            "pct_over_threshold": 5.634,
+            "pixels_over": 10700
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 14,
                     "y": 112.6875,
@@ -2131,7 +2248,8 @@
                     126,
                     145
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2142,11 +2260,13 @@
                   "h": 32.546875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 14,
                     "y": 157.234375,
@@ -2159,7 +2279,8 @@
                     248,
                     192
                   ],
-                  "pixels_over": 897
+                  "pixels_over": 897,
+                  "pixels_over_raw": 897
                 }
               ],
               "candidate_rects": [
@@ -2170,11 +2291,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 897
+              "pixels_over": 897,
+              "pixels_over_raw": 897
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 219,
                     "y": 200.078125,
@@ -2187,7 +2310,8 @@
                     376,
                     237
                   ],
-                  "pixels_over": 987
+                  "pixels_over": 987,
+                  "pixels_over_raw": 987
                 }
               ],
               "candidate_rects": [
@@ -2198,11 +2322,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 987
+              "pixels_over": 987,
+              "pixels_over_raw": 987
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 14,
                     "y": 248.921875,
@@ -2215,7 +2341,8 @@
                     376,
                     357
                   ],
-                  "pixels_over": 6581
+                  "pixels_over": 6587,
+                  "pixels_over_raw": 6587
                 }
               ],
               "candidate_rects": [
@@ -2226,11 +2353,13 @@
                   "h": 112.78125
                 }
               ],
-              "pixels_over": 6581
+              "pixels_over": 6587,
+              "pixels_over_raw": 6587
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 19,
                     "y": 253.921875,
@@ -2243,7 +2372,8 @@
                     371,
                     352
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 6239
                 }
               ],
               "candidate_rects": [
@@ -2254,11 +2384,13 @@
                   "h": 100.78125
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 6239
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 14,
                     "y": 373.28125,
@@ -2271,7 +2403,8 @@
                     376,
                     750
                   ],
-                  "pixels_over": 10709
+                  "pixels_over": 10700,
+                  "pixels_over_raw": 10700
                 }
               ],
               "candidate_rects": [
@@ -2282,11 +2415,13 @@
                   "h": 375.796875
                 }
               ],
-              "pixels_over": 10709
+              "pixels_over": 10700,
+              "pixels_over_raw": 10700
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 31,
                     "y": 398.34375,
@@ -2299,9 +2434,11 @@
                     193,
                     419
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 692
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 31,
                     "y": 439.125,
@@ -2314,9 +2451,11 @@
                     359,
                     460
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1632
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 245,
                     "y": 390.28125,
@@ -2329,7 +2468,8 @@
                     359,
                     427
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 368
                 }
               ],
               "candidate_rects": [
@@ -2352,11 +2492,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2692
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 31,
                     "y": 627.5,
@@ -2369,7 +2511,8 @@
                     359,
                     684
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2481
                 }
               ],
               "candidate_rects": [
@@ -2380,11 +2523,13 @@
                   "h": 55.375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2481
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 31,
                     "y": 695.96875,
@@ -2397,9 +2542,11 @@
                     190,
                     733
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1019
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 198,
                     "y": 695.96875,
@@ -2412,7 +2559,8 @@
                     288,
                     733
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 294
                 }
               ],
               "candidate_rects": [
@@ -2429,12 +2577,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1313
             }
           },
-          "sum_pixels_over": 19174,
-          "region_pixels_over": 19622,
+          "sum_pixels_over": 19171,
+          "region_pixels_over": 19619,
           "remainder_pixels_over": 448,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -2444,7 +2595,7 @@
             375,
             732
           ],
-          "pixels": 19622
+          "pixels": 19619
         },
         "edge_max_delta": 4.42,
         "edge_tolerance_px": 6.0,
@@ -2630,10 +2781,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/tmp/hdb328-run6/runs/run1/detalle-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run1/detalle-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.108,
-        "pixels_over": 3646,
+        "pct_over_threshold": 1.143,
+        "pixels_over": 3763,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -2645,8 +2796,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 327,
-            "pct_over_threshold": 1.011,
-            "pixels_over": 1289
+            "pct_over_threshold": 1.102,
+            "pixels_over": 1406
           },
           "ficha": {
             "y0": 327,
@@ -2656,11 +2807,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 12,
                     "y": 16.359375,
@@ -2673,7 +2825,8 @@
                     225,
                     44
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2684,11 +2837,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 220,
                     "y": 187.25,
@@ -2701,7 +2856,8 @@
                     376,
                     224
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2712,11 +2868,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 14,
                     "y": 156.234375,
@@ -2729,22 +2887,25 @@
                     83,
                     179
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
                   "y": 156.234375,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 14,
                     "y": 238.09375,
@@ -2757,7 +2918,8 @@
                     376,
                     327
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2768,22 +2930,34 @@
                   "h": 88.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 3646,
-          "remainder_pixels_over": 3620,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 3763,
+          "remainder_pixels_over": 3703,
+          "drawer_split": {
+            "frontier_x": 0,
+            "split_y": 327,
+            "fondo_pixels_over": 0,
+            "interior_pixels_over": 3763,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 2357,
+            "sum_pixels_over": 3763,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
             15,
             162,
-            365,
+            361,
             843
           ],
-          "pixels": 3646
+          "pixels": 3763
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -2849,7 +3023,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -2872,10 +3046,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/review-1440.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/review-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/review-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.539,
-        "pixels_over": 16703,
+        "pct_over_threshold": 1.536,
+        "pixels_over": 16672,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -2893,8 +3067,8 @@
           "lista_y_detalle": {
             "y0": 177,
             "y1": 299,
-            "pct_over_threshold": 5.481,
-            "pixels_over": 8064
+            "pct_over_threshold": 5.46,
+            "pixels_over": 8033
           },
           "resto": {
             "y0": 299,
@@ -2904,11 +3078,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 83,
@@ -2921,7 +3096,8 @@
                     395,
                     121
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2932,11 +3108,13 @@
                   "h": 38.46875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 142.46875,
@@ -2949,7 +3127,8 @@
                     497,
                     177
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2960,11 +3139,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 1254.203125,
                     "y": 141.46875,
@@ -2977,7 +3158,8 @@
                     1411,
                     178
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -2988,11 +3170,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 262.796875,
                     "y": 190.3125,
@@ -3005,7 +3189,8 @@
                     676,
                     299
                   ],
-                  "pixels_over": 5355
+                  "pixels_over": 5359,
+                  "pixels_over_raw": 5359
                 }
               ],
               "candidate_rects": [
@@ -3016,11 +3201,13 @@
                   "h": 109.984375
                 }
               ],
-              "pixels_over": 5355
+              "pixels_over": 5359,
+              "pixels_over_raw": 5359
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 267.796875,
                     "y": 195.3125,
@@ -3033,7 +3220,8 @@
                     671,
                     294
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 5359
                 }
               ],
               "candidate_rects": [
@@ -3044,11 +3232,13 @@
                   "h": 97.984375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 5359
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 692.21875,
                     "y": 190.3125,
@@ -3061,7 +3251,8 @@
                     1411,
                     509
                   ],
-                  "pixels_over": 11200
+                  "pixels_over": 11165,
+                  "pixels_over_raw": 11165
                 }
               ],
               "candidate_rects": [
@@ -3072,11 +3263,13 @@
                   "h": 318.734375
                 }
               ],
-              "pixels_over": 11200
+              "pixels_over": 11165,
+              "pixels_over_raw": 11165
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 215.375,
@@ -3089,9 +3282,11 @@
                     871,
                     236
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1116
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 256.15625,
@@ -3104,9 +3299,11 @@
                     1394,
                     277
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1542
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 1280.203125,
                     "y": 207.3125,
@@ -3119,7 +3316,8 @@
                     1394,
                     244
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3142,11 +3340,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2658
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 406.0625,
@@ -3159,7 +3359,8 @@
                     1394,
                     443
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2670
                 }
               ],
               "candidate_rects": [
@@ -3170,11 +3371,13 @@
                   "h": 35.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2670
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 709.21875,
                     "y": 455.296875,
@@ -3187,9 +3390,11 @@
                     868,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 929
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 876.21875,
                     "y": 455.296875,
@@ -3202,7 +3407,8 @@
                     966,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 365
                 }
               ],
               "candidate_rects": [
@@ -3219,12 +3425,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1294
             }
           },
-          "sum_pixels_over": 16555,
-          "region_pixels_over": 16703,
+          "sum_pixels_over": 16524,
+          "region_pixels_over": 16672,
           "remainder_pixels_over": 148,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -3234,7 +3443,7 @@
             1290,
             491
           ],
-          "pixels": 16703
+          "pixels": 16672
         },
         "edge_max_delta": 2.0,
         "edge_tolerance_px": 4.0,
@@ -3420,10 +3629,10 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/detalle-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/detalle-1440.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 3.163,
-        "pixels_over": 34336,
+        "pct_over_threshold": 3.174,
+        "pixels_over": 34453,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -3435,8 +3644,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 1.454,
-            "pixels_over": 4681
+            "pct_over_threshold": 1.49,
+            "pixels_over": 4798
           },
           "ficha": {
             "y0": 267,
@@ -3446,11 +3655,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 480,
                     "y": 19.359375,
@@ -3463,7 +3673,8 @@
                     693,
                     47
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3474,11 +3685,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 1264,
                     "y": 168.234375,
@@ -3491,7 +3704,8 @@
                     1420,
                     205
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3502,11 +3716,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 480,
                     "y": 175.140625,
@@ -3519,22 +3735,25 @@
                     549,
                     198
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 480,
                   "y": 175.140625,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 480,
                     "y": 219.078125,
@@ -3547,7 +3766,8 @@
                     1420,
                     267
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3558,12 +3778,24 @@
                   "h": 47.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 34336,
-          "remainder_pixels_over": 34310,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 34453,
+          "remainder_pixels_over": 34393,
+          "drawer_split": {
+            "frontier_x": 460,
+            "split_y": 267,
+            "fondo_pixels_over": 11702,
+            "interior_pixels_over": 22751,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 21345,
+            "sum_pixels_over": 34453,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -3573,7 +3805,7 @@
             1419,
             887
           ],
-          "pixels": 34336
+          "pixels": 34453
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -3661,7 +3893,7 @@
           "meta_pill": {
             "x": 480,
             "y": 175.140625,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -3682,10 +3914,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/review-1280.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/review-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/review-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 2.14,
-        "pixels_over": 16119,
+        "pct_over_threshold": 2.136,
+        "pixels_over": 16088,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -3703,8 +3935,8 @@
           "lista_y_detalle": {
             "y0": 177,
             "y1": 299,
-            "pct_over_threshold": 5.992,
-            "pixels_over": 7647
+            "pct_over_threshold": 5.968,
+            "pixels_over": 7616
           },
           "resto": {
             "y0": 299,
@@ -3714,11 +3946,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 83,
@@ -3731,7 +3964,8 @@
                     392,
                     121
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3742,11 +3976,13 @@
                   "h": 38.46875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 142.46875,
@@ -3759,7 +3995,8 @@
                     494,
                     177
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3770,11 +4007,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 1097.40625,
                     "y": 141.46875,
@@ -3787,7 +4026,8 @@
                     1254,
                     178
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3798,11 +4038,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 259.59375,
                     "y": 190.3125,
@@ -3815,7 +4057,8 @@
                     618,
                     299
                   ],
-                  "pixels_over": 4938
+                  "pixels_over": 4942,
+                  "pixels_over_raw": 4942
                 }
               ],
               "candidate_rects": [
@@ -3826,11 +4069,13 @@
                   "h": 109.984375
                 }
               ],
-              "pixels_over": 4938
+              "pixels_over": 4942,
+              "pixels_over_raw": 4942
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 264.59375,
                     "y": 195.3125,
@@ -3843,7 +4088,8 @@
                     613,
                     294
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 4942
                 }
               ],
               "candidate_rects": [
@@ -3854,11 +4100,13 @@
                   "h": 97.984375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 4942
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 633.71875,
                     "y": 190.3125,
@@ -3871,7 +4119,8 @@
                     1254,
                     509
                   ],
-                  "pixels_over": 11033
+                  "pixels_over": 10998,
+                  "pixels_over_raw": 10998
                 }
               ],
               "candidate_rects": [
@@ -3882,11 +4131,13 @@
                   "h": 318.734375
                 }
               ],
-              "pixels_over": 11033
+              "pixels_over": 10998,
+              "pixels_over_raw": 10998
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 215.375,
@@ -3899,9 +4150,11 @@
                     813,
                     236
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1116
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 256.15625,
@@ -3914,9 +4167,11 @@
                     1237,
                     277
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1542
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 1123.40625,
                     "y": 207.3125,
@@ -3929,7 +4184,8 @@
                     1237,
                     244
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -3952,11 +4208,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2658
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 406.0625,
@@ -3969,7 +4227,8 @@
                     1237,
                     443
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2573
                 }
               ],
               "candidate_rects": [
@@ -3980,11 +4239,13 @@
                   "h": 35.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2573
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 650.71875,
                     "y": 455.296875,
@@ -3997,9 +4258,11 @@
                     810,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 929
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 817.71875,
                     "y": 455.296875,
@@ -4012,7 +4275,8 @@
                     908,
                     492
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 365
                 }
               ],
               "candidate_rects": [
@@ -4029,12 +4293,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1294
             }
           },
-          "sum_pixels_over": 15971,
-          "region_pixels_over": 16119,
+          "sum_pixels_over": 15940,
+          "region_pixels_over": 16088,
           "remainder_pixels_over": 148,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -4044,7 +4311,7 @@
             1133,
             491
           ],
-          "pixels": 16119
+          "pixels": 16088
         },
         "edge_max_delta": 2.0,
         "edge_tolerance_px": 4.0,
@@ -4230,10 +4497,10 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/detalle-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/detalle-1280.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.651,
-        "pixels_over": 12437,
+        "pct_over_threshold": 1.667,
+        "pixels_over": 12554,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -4245,8 +4512,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 267,
-            "pct_over_threshold": 0.787,
-            "pixels_over": 2197
+            "pct_over_threshold": 0.829,
+            "pixels_over": 2314
           },
           "ficha": {
             "y0": 267,
@@ -4256,11 +4523,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 320,
                     "y": 19.359375,
@@ -4273,7 +4541,8 @@
                     533,
                     47
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -4284,11 +4553,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 1104,
                     "y": 168.234375,
@@ -4301,7 +4572,8 @@
                     1260,
                     205
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -4312,11 +4584,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 320,
                     "y": 175.140625,
@@ -4329,22 +4603,25 @@
                     389,
                     198
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 320,
                   "y": 175.140625,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 320,
                     "y": 219.078125,
@@ -4357,7 +4634,8 @@
                     1260,
                     267
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -4368,12 +4646,24 @@
                   "h": 47.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 12437,
-          "remainder_pixels_over": 12411,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 12554,
+          "remainder_pixels_over": 12494,
+          "drawer_split": {
+            "frontier_x": 300,
+            "split_y": 267,
+            "fondo_pixels_over": 1870,
+            "interior_pixels_over": 10684,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 9278,
+            "sum_pixels_over": 12554,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -4383,7 +4673,7 @@
             1256,
             707
           ],
-          "pixels": 12437
+          "pixels": 12554
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 4.0,
@@ -4471,7 +4761,7 @@
           "meta_pill": {
             "x": 320,
             "y": 175.140625,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -4492,10 +4782,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/review-390.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/review-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/review-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 5.961,
-        "pixels_over": 19622,
+        "pct_over_threshold": 5.96,
+        "pixels_over": 19619,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -4513,22 +4803,23 @@
           "lista_y_detalle": {
             "y0": 192,
             "y1": 357,
-            "pct_over_threshold": 12.227,
-            "pixels_over": 7868
+            "pct_over_threshold": 12.236,
+            "pixels_over": 7874
           },
           "resto": {
             "y0": 357,
             "y1": 844,
-            "pct_over_threshold": 5.638,
-            "pixels_over": 10709
+            "pct_over_threshold": 5.634,
+            "pixels_over": 10700
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "title",
                   "prototype_rect": {
                     "x": 14,
                     "y": 112.6875,
@@ -4541,7 +4832,8 @@
                     126,
                     145
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -4552,11 +4844,13 @@
                   "h": 32.546875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 14,
                     "y": 157.234375,
@@ -4569,7 +4863,8 @@
                     248,
                     192
                   ],
-                  "pixels_over": 897
+                  "pixels_over": 897,
+                  "pixels_over_raw": 897
                 }
               ],
               "candidate_rects": [
@@ -4580,11 +4875,13 @@
                   "h": 34.84375
                 }
               ],
-              "pixels_over": 897
+              "pixels_over": 897,
+              "pixels_over_raw": 897
             },
             "nueva_propuesta": {
               "rects": [
                 {
+                  "key": "new_btn",
                   "prototype_rect": {
                     "x": 219,
                     "y": 200.078125,
@@ -4597,7 +4894,8 @@
                     376,
                     237
                   ],
-                  "pixels_over": 987
+                  "pixels_over": 987,
+                  "pixels_over_raw": 987
                 }
               ],
               "candidate_rects": [
@@ -4608,11 +4906,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 987
+              "pixels_over": 987,
+              "pixels_over_raw": 987
             },
             "tarjeta_lista": {
               "rects": [
                 {
+                  "key": "list_card",
                   "prototype_rect": {
                     "x": 14,
                     "y": 248.921875,
@@ -4625,7 +4925,8 @@
                     376,
                     357
                   ],
-                  "pixels_over": 6581
+                  "pixels_over": 6587,
+                  "pixels_over_raw": 6587
                 }
               ],
               "candidate_rects": [
@@ -4636,11 +4937,13 @@
                   "h": 112.78125
                 }
               ],
-              "pixels_over": 6581
+              "pixels_over": 6587,
+              "pixels_over_raw": 6587
             },
             "fila_lista": {
               "rects": [
                 {
+                  "key": "list_item",
                   "prototype_rect": {
                     "x": 19,
                     "y": 253.921875,
@@ -4653,7 +4956,8 @@
                     371,
                     352
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 6239
                 }
               ],
               "candidate_rects": [
@@ -4664,11 +4968,13 @@
                   "h": 100.78125
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 6239
             },
             "tarjeta_detalle": {
               "rects": [
                 {
+                  "key": "detail_card",
                   "prototype_rect": {
                     "x": 14,
                     "y": 373.28125,
@@ -4681,7 +4987,8 @@
                     376,
                     750
                   ],
-                  "pixels_over": 10709
+                  "pixels_over": 10700,
+                  "pixels_over_raw": 10700
                 }
               ],
               "candidate_rects": [
@@ -4692,11 +4999,13 @@
                   "h": 375.796875
                 }
               ],
-              "pixels_over": 10709
+              "pixels_over": 10700,
+              "pixels_over_raw": 10700
             },
             "cabecera_detalle": {
               "rects": [
                 {
+                  "key": "detail_head",
                   "prototype_rect": {
                     "x": 31,
                     "y": 398.34375,
@@ -4709,9 +5018,11 @@
                     193,
                     419
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 692
                 },
                 {
+                  "key": "meta_line",
                   "prototype_rect": {
                     "x": 31,
                     "y": 439.125,
@@ -4724,9 +5035,11 @@
                     359,
                     460
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1632
                 },
                 {
+                  "key": "open_btn",
                   "prototype_rect": {
                     "x": 245,
                     "y": 390.28125,
@@ -4739,7 +5052,8 @@
                     359,
                     427
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 368
                 }
               ],
               "candidate_rects": [
@@ -4762,11 +5076,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2692
             },
             "fila_propuesta": {
               "rects": [
                 {
+                  "key": "proposed_row",
                   "prototype_rect": {
                     "x": 31,
                     "y": 627.5,
@@ -4779,7 +5095,8 @@
                     359,
                     684
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 2481
                 }
               ],
               "candidate_rects": [
@@ -4790,11 +5107,13 @@
                   "h": 55.375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 2481
             },
             "acciones": {
               "rects": [
                 {
+                  "key": "apply_btn",
                   "prototype_rect": {
                     "x": 31,
                     "y": 695.96875,
@@ -4807,9 +5126,11 @@
                     190,
                     733
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 1019
                 },
                 {
+                  "key": "withdraw_btn",
                   "prototype_rect": {
                     "x": 198,
                     "y": 695.96875,
@@ -4822,7 +5143,8 @@
                     288,
                     733
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 294
                 }
               ],
               "candidate_rects": [
@@ -4839,12 +5161,15 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 1313
             }
           },
-          "sum_pixels_over": 19174,
-          "region_pixels_over": 19622,
+          "sum_pixels_over": 19171,
+          "region_pixels_over": 19619,
           "remainder_pixels_over": 448,
+          "drawer_split": null,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
@@ -4854,7 +5179,7 @@
             375,
             732
           ],
-          "pixels": 19622
+          "pixels": 19619
         },
         "edge_max_delta": 4.42,
         "edge_tolerance_px": 6.0,
@@ -5040,10 +5365,10 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/tmp/hdb328-run6/runs/run2/detalle-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb328-wtl1_sjt/runs/run2/detalle-390.png",
         "verdict": "DIFERENCIA",
-        "pct_over_threshold": 1.108,
-        "pixels_over": 3646,
+        "pct_over_threshold": 1.143,
+        "pixels_over": 3763,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -5055,8 +5380,8 @@
           "cabecera": {
             "y0": 0,
             "y1": 327,
-            "pct_over_threshold": 1.011,
-            "pixels_over": 1289
+            "pct_over_threshold": 1.102,
+            "pixels_over": 1406
           },
           "ficha": {
             "y0": 327,
@@ -5066,11 +5391,12 @@
           }
         },
         "element_slices": {
-          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
           "groups": {
             "titulo": {
               "rects": [
                 {
+                  "key": "drawer_title",
                   "prototype_rect": {
                     "x": 12,
                     "y": 16.359375,
@@ -5083,7 +5409,8 @@
                     225,
                     44
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -5094,11 +5421,13 @@
                   "h": 28.109375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "proponer": {
               "rects": [
                 {
+                  "key": "proposal_btn",
                   "prototype_rect": {
                     "x": 220,
                     "y": 187.25,
@@ -5111,7 +5440,8 @@
                     376,
                     224
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -5122,11 +5452,13 @@
                   "h": 36.84375
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             },
             "meta": {
               "rects": [
                 {
+                  "key": "meta_pill",
                   "prototype_rect": {
                     "x": 14,
                     "y": 156.234375,
@@ -5139,22 +5471,25 @@
                     83,
                     179
                   ],
-                  "pixels_over": 26
+                  "pixels_over": 60,
+                  "pixels_over_raw": 60
                 }
               ],
               "candidate_rects": [
                 {
                   "x": 14,
                   "y": 156.234375,
-                  "w": 120,
+                  "w": 116,
                   "h": 23.015625
                 }
               ],
-              "pixels_over": 26
+              "pixels_over": 60,
+              "pixels_over_raw": 60
             },
             "pestanas": {
               "rects": [
                 {
+                  "key": "tabs_row",
                   "prototype_rect": {
                     "x": 14,
                     "y": 238.09375,
@@ -5167,7 +5502,8 @@
                     376,
                     327
                   ],
-                  "pixels_over": 0
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
                 }
               ],
               "candidate_rects": [
@@ -5178,22 +5514,34 @@
                   "h": 88.6875
                 }
               ],
-              "pixels_over": 0
+              "pixels_over": 0,
+              "pixels_over_raw": 0
             }
           },
-          "sum_pixels_over": 26,
-          "region_pixels_over": 3646,
-          "remainder_pixels_over": 3620,
+          "sum_pixels_over": 60,
+          "region_pixels_over": 3763,
+          "remainder_pixels_over": 3703,
+          "drawer_split": {
+            "frontier_x": 0,
+            "split_y": 327,
+            "fondo_pixels_over": 0,
+            "interior_pixels_over": 3763,
+            "interior_above_split_y_pixels_over": 1406,
+            "interior_below_split_y_pixels_over": 2357,
+            "sum_pixels_over": 3763,
+            "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+          },
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
           "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
         },
         "outlier_bbox": {
           "bbox_region": [
             15,
             162,
-            365,
+            361,
             843
           ],
-          "pixels": 3646
+          "pixels": 3763
         },
         "edge_max_delta": 0.0,
         "edge_tolerance_px": 6.0,
@@ -5259,7 +5607,7 @@
           "meta_pill": {
             "x": 14,
             "y": 156.234375,
-            "w": 120,
+            "w": 116,
             "h": 23.015625
           },
           "tabs_row": {
@@ -5322,11 +5670,12 @@
     ],
     "element_slices_run1": {
       "review-1440": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "title",
                 "prototype_rect": {
                   "x": 262.796875,
                   "y": 83,
@@ -5339,7 +5688,8 @@
                   395,
                   121
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5350,11 +5700,13 @@
                 "h": 38.46875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 262.796875,
                   "y": 142.46875,
@@ -5367,7 +5719,8 @@
                   497,
                   177
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5378,11 +5731,13 @@
                 "h": 34.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "nueva_propuesta": {
             "rects": [
               {
+                "key": "new_btn",
                 "prototype_rect": {
                   "x": 1254.203125,
                   "y": 141.46875,
@@ -5395,7 +5750,8 @@
                   1411,
                   178
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5406,11 +5762,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "tarjeta_lista": {
             "rects": [
               {
+                "key": "list_card",
                 "prototype_rect": {
                   "x": 262.796875,
                   "y": 190.3125,
@@ -5423,7 +5781,8 @@
                   676,
                   299
                 ],
-                "pixels_over": 5355
+                "pixels_over": 5359,
+                "pixels_over_raw": 5359
               }
             ],
             "candidate_rects": [
@@ -5434,11 +5793,13 @@
                 "h": 109.984375
               }
             ],
-            "pixels_over": 5355
+            "pixels_over": 5359,
+            "pixels_over_raw": 5359
           },
           "fila_lista": {
             "rects": [
               {
+                "key": "list_item",
                 "prototype_rect": {
                   "x": 267.796875,
                   "y": 195.3125,
@@ -5451,7 +5812,8 @@
                   671,
                   294
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 5359
               }
             ],
             "candidate_rects": [
@@ -5462,11 +5824,13 @@
                 "h": 97.984375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 5359
           },
           "tarjeta_detalle": {
             "rects": [
               {
+                "key": "detail_card",
                 "prototype_rect": {
                   "x": 692.21875,
                   "y": 190.3125,
@@ -5479,7 +5843,8 @@
                   1411,
                   509
                 ],
-                "pixels_over": 11200
+                "pixels_over": 11165,
+                "pixels_over_raw": 11165
               }
             ],
             "candidate_rects": [
@@ -5490,11 +5855,13 @@
                 "h": 318.734375
               }
             ],
-            "pixels_over": 11200
+            "pixels_over": 11165,
+            "pixels_over_raw": 11165
           },
           "cabecera_detalle": {
             "rects": [
               {
+                "key": "detail_head",
                 "prototype_rect": {
                   "x": 709.21875,
                   "y": 215.375,
@@ -5507,9 +5874,11 @@
                   871,
                   236
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1116
               },
               {
+                "key": "meta_line",
                 "prototype_rect": {
                   "x": 709.21875,
                   "y": 256.15625,
@@ -5522,9 +5891,11 @@
                   1394,
                   277
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1542
               },
               {
+                "key": "open_btn",
                 "prototype_rect": {
                   "x": 1280.203125,
                   "y": 207.3125,
@@ -5537,7 +5908,8 @@
                   1394,
                   244
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5560,11 +5932,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2658
           },
           "fila_propuesta": {
             "rects": [
               {
+                "key": "proposed_row",
                 "prototype_rect": {
                   "x": 709.21875,
                   "y": 406.0625,
@@ -5577,7 +5951,8 @@
                   1394,
                   443
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 2670
               }
             ],
             "candidate_rects": [
@@ -5588,11 +5963,13 @@
                 "h": 35.6875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2670
           },
           "acciones": {
             "rects": [
               {
+                "key": "apply_btn",
                 "prototype_rect": {
                   "x": 709.21875,
                   "y": 455.296875,
@@ -5605,9 +5982,11 @@
                   868,
                   492
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 929
               },
               {
+                "key": "withdraw_btn",
                 "prototype_rect": {
                   "x": 876.21875,
                   "y": 455.296875,
@@ -5620,7 +5999,8 @@
                   966,
                   492
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 365
               }
             ],
             "candidate_rects": [
@@ -5637,20 +6017,24 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 1294
           }
         },
-        "sum_pixels_over": 16555,
-        "region_pixels_over": 16703,
+        "sum_pixels_over": 16524,
+        "region_pixels_over": 16672,
         "remainder_pixels_over": 148,
+        "drawer_split": null,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       },
       "detalle-1440": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "drawer_title",
                 "prototype_rect": {
                   "x": 480,
                   "y": 19.359375,
@@ -5663,7 +6047,8 @@
                   693,
                   47
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5674,11 +6059,13 @@
                 "h": 28.109375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "proponer": {
             "rects": [
               {
+                "key": "proposal_btn",
                 "prototype_rect": {
                   "x": 1264,
                   "y": 168.234375,
@@ -5691,7 +6078,8 @@
                   1420,
                   205
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5702,11 +6090,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "meta": {
             "rects": [
               {
+                "key": "meta_pill",
                 "prototype_rect": {
                   "x": 480,
                   "y": 175.140625,
@@ -5719,22 +6109,25 @@
                   549,
                   198
                 ],
-                "pixels_over": 26
+                "pixels_over": 60,
+                "pixels_over_raw": 60
               }
             ],
             "candidate_rects": [
               {
                 "x": 480,
                 "y": 175.140625,
-                "w": 120,
+                "w": 116,
                 "h": 23.015625
               }
             ],
-            "pixels_over": 26
+            "pixels_over": 60,
+            "pixels_over_raw": 60
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 480,
                   "y": 219.078125,
@@ -5747,7 +6140,8 @@
                   1420,
                   267
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5758,20 +6152,33 @@
                 "h": 47.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 26,
-        "region_pixels_over": 34336,
-        "remainder_pixels_over": 34310,
+        "sum_pixels_over": 60,
+        "region_pixels_over": 34453,
+        "remainder_pixels_over": 34393,
+        "drawer_split": {
+          "frontier_x": 460,
+          "split_y": 267,
+          "fondo_pixels_over": 11702,
+          "interior_pixels_over": 22751,
+          "interior_above_split_y_pixels_over": 1406,
+          "interior_below_split_y_pixels_over": 21345,
+          "sum_pixels_over": 34453,
+          "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+        },
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       },
       "review-1280": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "title",
                 "prototype_rect": {
                   "x": 259.59375,
                   "y": 83,
@@ -5784,7 +6191,8 @@
                   392,
                   121
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5795,11 +6203,13 @@
                 "h": 38.46875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 259.59375,
                   "y": 142.46875,
@@ -5812,7 +6222,8 @@
                   494,
                   177
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5823,11 +6234,13 @@
                 "h": 34.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "nueva_propuesta": {
             "rects": [
               {
+                "key": "new_btn",
                 "prototype_rect": {
                   "x": 1097.40625,
                   "y": 141.46875,
@@ -5840,7 +6253,8 @@
                   1254,
                   178
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -5851,11 +6265,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "tarjeta_lista": {
             "rects": [
               {
+                "key": "list_card",
                 "prototype_rect": {
                   "x": 259.59375,
                   "y": 190.3125,
@@ -5868,7 +6284,8 @@
                   618,
                   299
                 ],
-                "pixels_over": 4938
+                "pixels_over": 4942,
+                "pixels_over_raw": 4942
               }
             ],
             "candidate_rects": [
@@ -5879,11 +6296,13 @@
                 "h": 109.984375
               }
             ],
-            "pixels_over": 4938
+            "pixels_over": 4942,
+            "pixels_over_raw": 4942
           },
           "fila_lista": {
             "rects": [
               {
+                "key": "list_item",
                 "prototype_rect": {
                   "x": 264.59375,
                   "y": 195.3125,
@@ -5896,7 +6315,8 @@
                   613,
                   294
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 4942
               }
             ],
             "candidate_rects": [
@@ -5907,11 +6327,13 @@
                 "h": 97.984375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 4942
           },
           "tarjeta_detalle": {
             "rects": [
               {
+                "key": "detail_card",
                 "prototype_rect": {
                   "x": 633.71875,
                   "y": 190.3125,
@@ -5924,7 +6346,8 @@
                   1254,
                   509
                 ],
-                "pixels_over": 11033
+                "pixels_over": 10998,
+                "pixels_over_raw": 10998
               }
             ],
             "candidate_rects": [
@@ -5935,11 +6358,13 @@
                 "h": 318.734375
               }
             ],
-            "pixels_over": 11033
+            "pixels_over": 10998,
+            "pixels_over_raw": 10998
           },
           "cabecera_detalle": {
             "rects": [
               {
+                "key": "detail_head",
                 "prototype_rect": {
                   "x": 650.71875,
                   "y": 215.375,
@@ -5952,9 +6377,11 @@
                   813,
                   236
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1116
               },
               {
+                "key": "meta_line",
                 "prototype_rect": {
                   "x": 650.71875,
                   "y": 256.15625,
@@ -5967,9 +6394,11 @@
                   1237,
                   277
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1542
               },
               {
+                "key": "open_btn",
                 "prototype_rect": {
                   "x": 1123.40625,
                   "y": 207.3125,
@@ -5982,7 +6411,8 @@
                   1237,
                   244
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6005,11 +6435,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2658
           },
           "fila_propuesta": {
             "rects": [
               {
+                "key": "proposed_row",
                 "prototype_rect": {
                   "x": 650.71875,
                   "y": 406.0625,
@@ -6022,7 +6454,8 @@
                   1237,
                   443
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 2573
               }
             ],
             "candidate_rects": [
@@ -6033,11 +6466,13 @@
                 "h": 35.6875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2573
           },
           "acciones": {
             "rects": [
               {
+                "key": "apply_btn",
                 "prototype_rect": {
                   "x": 650.71875,
                   "y": 455.296875,
@@ -6050,9 +6485,11 @@
                   810,
                   492
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 929
               },
               {
+                "key": "withdraw_btn",
                 "prototype_rect": {
                   "x": 817.71875,
                   "y": 455.296875,
@@ -6065,7 +6502,8 @@
                   908,
                   492
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 365
               }
             ],
             "candidate_rects": [
@@ -6082,20 +6520,24 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 1294
           }
         },
-        "sum_pixels_over": 15971,
-        "region_pixels_over": 16119,
+        "sum_pixels_over": 15940,
+        "region_pixels_over": 16088,
         "remainder_pixels_over": 148,
+        "drawer_split": null,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       },
       "detalle-1280": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "drawer_title",
                 "prototype_rect": {
                   "x": 320,
                   "y": 19.359375,
@@ -6108,7 +6550,8 @@
                   533,
                   47
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6119,11 +6562,13 @@
                 "h": 28.109375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "proponer": {
             "rects": [
               {
+                "key": "proposal_btn",
                 "prototype_rect": {
                   "x": 1104,
                   "y": 168.234375,
@@ -6136,7 +6581,8 @@
                   1260,
                   205
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6147,11 +6593,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "meta": {
             "rects": [
               {
+                "key": "meta_pill",
                 "prototype_rect": {
                   "x": 320,
                   "y": 175.140625,
@@ -6164,22 +6612,25 @@
                   389,
                   198
                 ],
-                "pixels_over": 26
+                "pixels_over": 60,
+                "pixels_over_raw": 60
               }
             ],
             "candidate_rects": [
               {
                 "x": 320,
                 "y": 175.140625,
-                "w": 120,
+                "w": 116,
                 "h": 23.015625
               }
             ],
-            "pixels_over": 26
+            "pixels_over": 60,
+            "pixels_over_raw": 60
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 320,
                   "y": 219.078125,
@@ -6192,7 +6643,8 @@
                   1260,
                   267
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6203,20 +6655,33 @@
                 "h": 47.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 26,
-        "region_pixels_over": 12437,
-        "remainder_pixels_over": 12411,
+        "sum_pixels_over": 60,
+        "region_pixels_over": 12554,
+        "remainder_pixels_over": 12494,
+        "drawer_split": {
+          "frontier_x": 300,
+          "split_y": 267,
+          "fondo_pixels_over": 1870,
+          "interior_pixels_over": 10684,
+          "interior_above_split_y_pixels_over": 1406,
+          "interior_below_split_y_pixels_over": 9278,
+          "sum_pixels_over": 12554,
+          "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+        },
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       },
       "review-390": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "title",
                 "prototype_rect": {
                   "x": 14,
                   "y": 112.6875,
@@ -6229,7 +6694,8 @@
                   126,
                   145
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6240,11 +6706,13 @@
                 "h": 32.546875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 14,
                   "y": 157.234375,
@@ -6257,7 +6725,8 @@
                   248,
                   192
                 ],
-                "pixels_over": 897
+                "pixels_over": 897,
+                "pixels_over_raw": 897
               }
             ],
             "candidate_rects": [
@@ -6268,11 +6737,13 @@
                 "h": 34.84375
               }
             ],
-            "pixels_over": 897
+            "pixels_over": 897,
+            "pixels_over_raw": 897
           },
           "nueva_propuesta": {
             "rects": [
               {
+                "key": "new_btn",
                 "prototype_rect": {
                   "x": 219,
                   "y": 200.078125,
@@ -6285,7 +6756,8 @@
                   376,
                   237
                 ],
-                "pixels_over": 987
+                "pixels_over": 987,
+                "pixels_over_raw": 987
               }
             ],
             "candidate_rects": [
@@ -6296,11 +6768,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 987
+            "pixels_over": 987,
+            "pixels_over_raw": 987
           },
           "tarjeta_lista": {
             "rects": [
               {
+                "key": "list_card",
                 "prototype_rect": {
                   "x": 14,
                   "y": 248.921875,
@@ -6313,7 +6787,8 @@
                   376,
                   357
                 ],
-                "pixels_over": 6581
+                "pixels_over": 6587,
+                "pixels_over_raw": 6587
               }
             ],
             "candidate_rects": [
@@ -6324,11 +6799,13 @@
                 "h": 112.78125
               }
             ],
-            "pixels_over": 6581
+            "pixels_over": 6587,
+            "pixels_over_raw": 6587
           },
           "fila_lista": {
             "rects": [
               {
+                "key": "list_item",
                 "prototype_rect": {
                   "x": 19,
                   "y": 253.921875,
@@ -6341,7 +6818,8 @@
                   371,
                   352
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 6239
               }
             ],
             "candidate_rects": [
@@ -6352,11 +6830,13 @@
                 "h": 100.78125
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 6239
           },
           "tarjeta_detalle": {
             "rects": [
               {
+                "key": "detail_card",
                 "prototype_rect": {
                   "x": 14,
                   "y": 373.28125,
@@ -6369,7 +6849,8 @@
                   376,
                   750
                 ],
-                "pixels_over": 10709
+                "pixels_over": 10700,
+                "pixels_over_raw": 10700
               }
             ],
             "candidate_rects": [
@@ -6380,11 +6861,13 @@
                 "h": 375.796875
               }
             ],
-            "pixels_over": 10709
+            "pixels_over": 10700,
+            "pixels_over_raw": 10700
           },
           "cabecera_detalle": {
             "rects": [
               {
+                "key": "detail_head",
                 "prototype_rect": {
                   "x": 31,
                   "y": 398.34375,
@@ -6397,9 +6880,11 @@
                   193,
                   419
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 692
               },
               {
+                "key": "meta_line",
                 "prototype_rect": {
                   "x": 31,
                   "y": 439.125,
@@ -6412,9 +6897,11 @@
                   359,
                   460
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1632
               },
               {
+                "key": "open_btn",
                 "prototype_rect": {
                   "x": 245,
                   "y": 390.28125,
@@ -6427,7 +6914,8 @@
                   359,
                   427
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 368
               }
             ],
             "candidate_rects": [
@@ -6450,11 +6938,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2692
           },
           "fila_propuesta": {
             "rects": [
               {
+                "key": "proposed_row",
                 "prototype_rect": {
                   "x": 31,
                   "y": 627.5,
@@ -6467,7 +6957,8 @@
                   359,
                   684
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 2481
               }
             ],
             "candidate_rects": [
@@ -6478,11 +6969,13 @@
                 "h": 55.375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 2481
           },
           "acciones": {
             "rects": [
               {
+                "key": "apply_btn",
                 "prototype_rect": {
                   "x": 31,
                   "y": 695.96875,
@@ -6495,9 +6988,11 @@
                   190,
                   733
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 1019
               },
               {
+                "key": "withdraw_btn",
                 "prototype_rect": {
                   "x": 198,
                   "y": 695.96875,
@@ -6510,7 +7005,8 @@
                   288,
                   733
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 294
               }
             ],
             "candidate_rects": [
@@ -6527,20 +7023,24 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 1313
           }
         },
-        "sum_pixels_over": 19174,
-        "region_pixels_over": 19622,
+        "sum_pixels_over": 19171,
+        "region_pixels_over": 19619,
         "remainder_pixels_over": 448,
+        "drawer_split": null,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       },
       "detalle-390": {
-        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask",
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
         "groups": {
           "titulo": {
             "rects": [
               {
+                "key": "drawer_title",
                 "prototype_rect": {
                   "x": 12,
                   "y": 16.359375,
@@ -6553,7 +7053,8 @@
                   225,
                   44
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6564,11 +7065,13 @@
                 "h": 28.109375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "proponer": {
             "rects": [
               {
+                "key": "proposal_btn",
                 "prototype_rect": {
                   "x": 220,
                   "y": 187.25,
@@ -6581,7 +7084,8 @@
                   376,
                   224
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6592,11 +7096,13 @@
                 "h": 36.84375
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           },
           "meta": {
             "rects": [
               {
+                "key": "meta_pill",
                 "prototype_rect": {
                   "x": 14,
                   "y": 156.234375,
@@ -6609,22 +7115,25 @@
                   83,
                   179
                 ],
-                "pixels_over": 26
+                "pixels_over": 60,
+                "pixels_over_raw": 60
               }
             ],
             "candidate_rects": [
               {
                 "x": 14,
                 "y": 156.234375,
-                "w": 120,
+                "w": 116,
                 "h": 23.015625
               }
             ],
-            "pixels_over": 26
+            "pixels_over": 60,
+            "pixels_over_raw": 60
           },
           "pestanas": {
             "rects": [
               {
+                "key": "tabs_row",
                 "prototype_rect": {
                   "x": 14,
                   "y": 238.09375,
@@ -6637,7 +7146,8 @@
                   376,
                   327
                 ],
-                "pixels_over": 0
+                "pixels_over": 0,
+                "pixels_over_raw": 0
               }
             ],
             "candidate_rects": [
@@ -6648,12 +7158,24 @@
                 "h": 88.6875
               }
             ],
-            "pixels_over": 0
+            "pixels_over": 0,
+            "pixels_over_raw": 0
           }
         },
-        "sum_pixels_over": 26,
-        "region_pixels_over": 3646,
-        "remainder_pixels_over": 3620,
+        "sum_pixels_over": 60,
+        "region_pixels_over": 3763,
+        "remainder_pixels_over": 3703,
+        "drawer_split": {
+          "frontier_x": 0,
+          "split_y": 327,
+          "fondo_pixels_over": 0,
+          "interior_pixels_over": 3763,
+          "interior_above_split_y_pixels_over": 1406,
+          "interior_below_split_y_pixels_over": 2357,
+          "sum_pixels_over": 3763,
+          "method": "region diff partitioned at the prototype drawer_box x frontier (fondo atenuado left of the drawer vs interior de ficha) and, inside the drawer, at the tabs_row bottom y; the parts sum to the region total (HDB-328 corrector, F2)"
+        },
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: las tarjetas exteriores contienen a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region; exponen lo que el orden con mascara enmascara (fila_propuesta y acciones dentro de tarjeta_detalle).",
         "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
       }
     }
@@ -6670,7 +7192,7 @@
       },
       "evidence": {
         "task_file_sha_unchanged_by_submit": true,
-        "token": "hdbprev1-80a776127c8c095fe35f638dbf94b89cf6299f6759cace01276ee7cc53939ea4",
+        "token": "hdbprev1-49e86d8ecc9672982e4a1287c695b5d27a4c4bfd0a770b1bd1299448cb464296",
         "bandeja_state": "pending",
         "proposer": "Ada",
         "cli_view_proposed_title": [
@@ -6860,10 +7382,10 @@
       "evidence": {
         "direct_apply_by_other_status": 403,
         "direct_apply_by_other_code": "PREVIEW_TOKEN_NOT_TRANSFERABLE",
-        "detail_excerpt": "Propuesta #2 · HOD-102\nAbrir tarea\n\nAda · Base r756ccd8 · Actual r756ccd8 · Pendiente\n\nTítulo\nBase\nVincular la salida de pruebas al expediente\nActual\nVincular la salida de pruebas al expediente\nPropuesta\nVincular la salida de pruebas al revisor\nAplicar propuesta\nRetirar",
-        "receipt_id": "rcpt-4fa330d0ebc9e306e1563533adc726e8",
+        "detail_excerpt": "Propuesta #2 · HOD-102\nAbrir tarea\n\nAda · Base raad133d · Actual raad133d · Pendiente\n\nTítulo\nBase\nVincular la salida de pruebas al expediente\nActual\nVincular la salida de pruebas al expediente\nPropuesta\nVincular la salida de pruebas al revisor\nAplicar propuesta\nRetirar",
+        "receipt_id": "rcpt-4bad48f8b709d21990aa2f6edaebe58e",
         "api_review_state": "applied",
-        "resulting_revision": "4e145b649472c6de126e9c6743a409e7572b3bb82c96f7ef4ae1870795db61e5"
+        "resulting_revision": "18a18201e63c87b71c16c1c788edc1ddc05987e47b18c1c3b241274cf5a90c7b"
       }
     },
     "reintento_sin_duplicar": {
@@ -6875,7 +7397,7 @@
       },
       "evidence": {
         "retry_status": 200,
-        "retry_receipt_id": "rcpt-4fa330d0ebc9e306e1563533adc726e8",
+        "retry_receipt_id": "rcpt-4bad48f8b709d21990aa2f6edaebe58e",
         "retry_state": "confirmed"
       }
     },
@@ -6929,6 +7451,20 @@
         "notice": "La propuesta no se aplicó por completo; el servidor reporta: HOD-106: confirmed. Ningún éxito se anuncia sin recibo válido."
       }
     },
+    "recibo_falsificado_con_formato": {
+      "result": "PASS",
+      "checks": {
+        "no_receipt_panel": true,
+        "corroboration_error_shown": true,
+        "no_success_text": true,
+        "claimed_receipt_not_shown": true,
+        "task_untouched": true
+      },
+      "evidence": {
+        "notice": "La aplicación no se corroboró contra el recibo persistido de la revisión; ningún éxito se anuncia sin recibo persistido válido.",
+        "forged_receipt_id": "rcpt-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
     "nueva_propuesta_bandeja": {
       "result": "PASS",
       "checks": {
@@ -6937,19 +7473,20 @@
       },
       "evidence": {
         "state": "pending",
-        "proposer": "Ilargia"
+        "proposer": "Ada"
       }
     },
     "_tree_diff": {
       "changed": [
-        "project-hod/backlog/.proposals/drafts/draft-251bfb024efcc098868e6fa9e554cc48.json",
-        "project-hod/backlog/.proposals/operations/op-1b02c5b9c5b7d0a6054e2f337a5eabbc.json",
-        "project-hod/backlog/.proposals/operations/op-54be63b48284f49cb14f3f9831256f16.json",
-        "project-hod/backlog/.proposals/previews/hdbprev1-0e2eba8414944731c096b484020f5b52c591939fb860e13c1fe76d126fb5c5b8.json",
-        "project-hod/backlog/.proposals/previews/hdbprev1-2f46151cd8d18615f62aae1533a7c8c302281195692a79a8fdab2fa729874256.json",
-        "project-hod/backlog/.proposals/previews/hdbprev1-7ff3c765c7a8b195c59e782e6acb4835dc93aba227ccbdaa384d286c7ec716ba.json",
-        "project-hod/backlog/.proposals/previews/hdbprev1-d0460cca5db0c7b6723cdd56c24d4c14591fac0eeb2eb512ad5cfb6baa49befb.json",
-        "project-hod/backlog/.proposals/previews/hdbprev1-e8ee74aec57d06c567b8c77b9c687bd6366a0e8fecf8ae3f548bb3d4b15723d6.json",
+        "project-hod/backlog/.proposals/drafts/draft-ae772f930c32869473ac716972a16d32.json",
+        "project-hod/backlog/.proposals/operations/op-2776873630a42cbb843c3d98c5df3de3.json",
+        "project-hod/backlog/.proposals/operations/op-480f6e3fe92acfb771bcba9d94068cf5.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-0dc1bb3e31c8f8673992fe7861b0c8e0fca05f1cf2c5227b3c63309e788128d2.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-2ade6ba3d6996d039c5eaeee357bbc4252696943ac31e9a4d109f5267e7b8381.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-a3f8beca553d91441113087c5c72548ede7389d3e99ff2d407a5b8cdf1801981.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-c281953bbf8e2baaaea0e00f27cf9cfab6d5cebb1874f24a55a768e6ab5c8b37.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-e7a0633a594642748318afed25348db1eb4c64e15f97d01c592fe61827b5cfbd.json",
+        "project-hod/backlog/.proposals/previews/hdbprev1-ffb1190ff9d269764174311e3072b8685fc825dc1ef2c0e37e3427de1255e8e8.json",
         "project-hod/backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
         "project-hod/backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-revisor.md",
         "project-hod/backlog/tasks/hod-104 - Comparar-cambios-antes-de-confirmar.md",
@@ -6997,14 +7534,15 @@
   },
   "tree_diff": {
     "changed": [
-      "project-hod/backlog/.proposals/drafts/draft-251bfb024efcc098868e6fa9e554cc48.json",
-      "project-hod/backlog/.proposals/operations/op-1b02c5b9c5b7d0a6054e2f337a5eabbc.json",
-      "project-hod/backlog/.proposals/operations/op-54be63b48284f49cb14f3f9831256f16.json",
-      "project-hod/backlog/.proposals/previews/hdbprev1-0e2eba8414944731c096b484020f5b52c591939fb860e13c1fe76d126fb5c5b8.json",
-      "project-hod/backlog/.proposals/previews/hdbprev1-2f46151cd8d18615f62aae1533a7c8c302281195692a79a8fdab2fa729874256.json",
-      "project-hod/backlog/.proposals/previews/hdbprev1-7ff3c765c7a8b195c59e782e6acb4835dc93aba227ccbdaa384d286c7ec716ba.json",
-      "project-hod/backlog/.proposals/previews/hdbprev1-d0460cca5db0c7b6723cdd56c24d4c14591fac0eeb2eb512ad5cfb6baa49befb.json",
-      "project-hod/backlog/.proposals/previews/hdbprev1-e8ee74aec57d06c567b8c77b9c687bd6366a0e8fecf8ae3f548bb3d4b15723d6.json",
+      "project-hod/backlog/.proposals/drafts/draft-ae772f930c32869473ac716972a16d32.json",
+      "project-hod/backlog/.proposals/operations/op-2776873630a42cbb843c3d98c5df3de3.json",
+      "project-hod/backlog/.proposals/operations/op-480f6e3fe92acfb771bcba9d94068cf5.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-0dc1bb3e31c8f8673992fe7861b0c8e0fca05f1cf2c5227b3c63309e788128d2.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-2ade6ba3d6996d039c5eaeee357bbc4252696943ac31e9a4d109f5267e7b8381.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-a3f8beca553d91441113087c5c72548ede7389d3e99ff2d407a5b8cdf1801981.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-c281953bbf8e2baaaea0e00f27cf9cfab6d5cebb1874f24a55a768e6ab5c8b37.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-e7a0633a594642748318afed25348db1eb4c64e15f97d01c592fe61827b5cfbd.json",
+      "project-hod/backlog/.proposals/previews/hdbprev1-ffb1190ff9d269764174311e3072b8685fc825dc1ef2c0e37e3427de1255e8e8.json",
       "project-hod/backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
       "project-hod/backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-revisor.md",
       "project-hod/backlog/tasks/hod-104 - Comparar-cambios-antes-de-confirmar.md",
@@ -7025,10 +7563,10 @@
   },
   "exceptions": [
     "Regiones entregadas (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las seis filas R9-20 (review y detalle en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido entra en el recorte y su residuo vive en el resto medido (448 px en review movil, 148 px escritorio). Bordes en tolerancia en los seis casos (max 2,0 px escritorio / 4,42 px movil, tolerancia 4/6) y planos a 0 (detalle_paper y proposed_tint exactos en los seis casos; el suelo del rasterizador del kit sin candidato es 0,0-0,074 %, asi que el exceso numerico restante no es suelo de rasterizacion). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto es FAIL por el exceso de pixeles descrito abajo, descompuesto por elemento.",
-    "Revisiones, dato servido frente a texto de demostracion (excepcion acotada, coste medido en element_slices): en escritorio el exceso se concentra en tarjeta_detalle (11249 px a 1440, 11082 px a 1280) y tarjeta_lista (5387 / 4970 px) en la corrida archivada (los hashes de revision servidos varian entre corridas y mueven estos conteos en decenas de px), con titulo, pestanas, nueva_propuesta, cabecera_detalle, fila_propuesta y acciones a 0 tras la alineacion medida y resto 148 px. La fila Base/Actual pinta el titulo real de la semilla («Validar el destino de cada propuesta») frente al texto de demostracion del prototipo («Comparar cambios antes de confirmar»); la meta pinta abreviaturas SHA-256 reales («Base r… · Actual r…» con 7 hex del hash del fichero, reclamadas dentro de tarjeta_detalle por el orden de grupos) frente al contador «r1» del prototipo, y la tarjeta lista la clave real HOD-101 frente a HOD-104 de la demostracion conservando el mismo titulo propuesto. Rust conserva la autoridad: no se inventa un contador de revisiones que el almacen no tiene. Residuo de presentacion dentro de esas tarjetas: desplazamiento de glifos de 1-3 px con bordes en tolerancia (la fila propuesta, con el mismo texto en ambos lados, mide 0 px atribuidos tras la tarjeta).",
-    "Revisiones movil (390x844): el mismo dato servido cuesta tarjeta_detalle 10693 px y tarjeta_lista 6615 px; pestanas (897 px) y nueva_propuesta (987 px) conservan un desplazamiento de glifos movil de 2-3 px (bordes en tolerancia, maximo 4,42 px frente a 6 permitidos; textos identicos en ambos lados). Acotar el movil a la misma alineacion de escritorio exigiria romper el ritmo vertical movil medido del marco (HDB-310); se declara el residuo en lugar de perseguir el cero a costa del marco compartido.",
-    "Detalle (ficha), fondo tras el drawer: titulo, proponer y pestanas miden 0 px en los tres tamanos y meta 63 px (el conteo de revision servido difiere del «Revision 1» de demostracion). El exceso vive en el resto (34437 px a 1440, 12538 px a 1280, 3747 px a 390): el tablero atenuado detras de la ficha, con datos de semilla frente a datos de demostracion (superficie R9-01, no entregada aqui). La superficie entregada por R9-20 en esta fila es la ficha con su boton Proponer cambio, y esa parte mide 0-63 px.",
-    "Transferencia de revision por el servidor (mecanica, no superficie): en el perfil local, «Aplicar propuesta» o «Retirar» sobre una propuesta ajena primero toma la propuesta en revision (POST take-review): el servidor la re-liga al actor revisor con token nuevo y retira el token anterior. El token nunca cambia de dueno por la seleccion de actor en la UI; la aplica el contrato (huella recomputada contra el binding registrado, tenant y ambito siempre iguales, cerca de revision y reserva vigentes en la aplicacion). En el perfil hospedado el binding verificado sigue siendo intransferible (HDB-34): la revision cruzada por navegador es del perfil local de laboratorio.",
+    "Revisiones, dato servido frente a texto de demostracion y residuo de presentacion propio (excepcion acotada, costes medidos en element_slices de la corrida run1 de este recibo): en escritorio el exceso CON MASCARA (atribucion por orden de grupos, que cuadra contra la region) se concentra en tarjeta_detalle (11165 px a 1440, 10998 px a 1280) y tarjeta_lista (5359 / 4942 px), con titulo, pestanas, nueva_propuesta, cabecera_detalle, fila_propuesta y acciones a 0 CON MASCARA. Ese cero es un artefacto del orden de grupos: la tarjeta_detalle exterior se atribuye primero y enmascara su interior. Los conteos EN CRUDO (sin mascara, dentro de los rects del prototipo; los grupos se solapan y no suman contra la region) de run1 son: fila_propuesta 2670 px a 1440 (2573 a 1280), acciones 1294 px a 1440 (929 aplicar + 365 retirar) y cabecera_detalle 2658 px, todo contenido en los 11165 px con mascara de tarjeta_detalle. El texto de la fila propuesta y de las acciones es identico en ambos lados: ese crudo es residuo de presentacion propio y se reconoce como tal, no como dato servido: la columna de valores de la comparativa se desplaza ~95 px frente al prototipo (visible en la captura archivada: el valor arranca ~95 px antes tras la etiqueta) y la fila propuesta y ambas acciones se miden en dx=-2 px (candidato menos prototipo, landmarks DOM de run1). El resto del exceso de tarjeta_detalle es dato servido: la fila Base/Actual pinta el titulo real de la semilla («Validar el destino de cada propuesta») frente al texto de demostracion del prototipo («Comparar cambios antes de confirmar»); la meta pinta abreviaturas SHA-256 reales («Base r… · Actual r…» con 7 hex del hash del fichero, reclamadas dentro de tarjeta_detalle por el orden de grupos) frente al contador «r1» del prototipo, y la tarjeta lista la clave real HOD-101 frente a HOD-104 de la demostracion conservando el mismo titulo propuesto. Rust conserva la autoridad: no se inventa un contador de revisiones que el almacen no tiene. Publicar los crudos no maquilla la suma: el total de pixeles y el FAIL numerico no cambian.",
+    "Revisiones movil (390x844): el mismo dato servido cuesta tarjeta_detalle 10700 px y tarjeta_lista 6587 px con mascara; en crudo (sin mascara) fila_propuesta 2481 px y acciones 1313 px, dentro de tarjeta_detalle. pestanas (897 px) y nueva_propuesta (987 px) conservan un desplazamiento de glifos movil de 2-3 px (bordes en tolerancia, maximo 4,42 px frente a 6 permitidos; textos identicos en ambos lados). Acotar el movil a la misma alineacion de escritorio exigiria romper el ritmo vertical movil medido del marco (HDB-310); se declara el residuo en lugar de perseguir el cero a costa del marco compartido.",
+    "Detalle (ficha): titulo, proponer y pestanas miden 0 px con mascara en los tres tamanos y meta 60 px (el conteo de revision servido difiere del «Revision 1» de demostracion). El resto con mascara (34393 px a 1440, 12494 px a 1280, 3703 px a 390) se re-descompone por la frontera del drawer (drawer_split de run1; el total de cada region se reparte entre fondo e interior): a 1440 (frontera x=460), fondo atenuado tras la ficha 11702 px frente a interior de ficha 22751 px (de ellos 21345 px bajo y=267: estado servido, fecha y banda de dependencia ausente, datos de la ficha R9-07 de la semilla frente a la demostracion; y 1406 px sobre esa linea); a 1280 (frontera x=300), fondo 1870 px frente a interior de ficha 10684 px (9278 px bajo y=267); a 390 el drawer ocupa el ancho completo (fondo 0 px, interior 3763 px). La mayoria del resto NO es el tablero atenuado detras de la ficha (superficie R9-01, no entregada aqui) sino el interior de la propia ficha fuera de los cuatro rects medidos: la superficie entregada por R9-20 en esta fila es la ficha con su boton Proponer cambio. El FAIL numerico se mantiene sin convertir ningun caso en PASS.",
+    "Transferencia de revision por el servidor (mecanica, no superficie): en el perfil local, «Aplicar propuesta» o «Retirar» sobre una propuesta ajena primero toma la propuesta en revision (POST take-review): el servidor la re-liga al actor revisor con token nuevo conservando al proponente original en la preview guardada (previousProposerActor, previousToken y replacedAtUnix en el sidecar .proposals/; la lista, la revision y la aplicacion posteriores nombran al proponente original y al tomador, titular del binding) y retira el token anterior. El guardado de la preview re-ligada y el borrado del token anterior no son atomicos: un corte entre ambas escrituras deja ambos tokens resolviendo hasta reconciliar el sidecar. El token nunca cambia de dueno por la seleccion de actor en la UI; la aplica el contrato (huella recomputada contra el binding registrado, tenant y ambito siempre iguales, cerca de revision y reserva vigentes en la aplicacion). En el perfil hospedado el binding verificado sigue siendo intransferible (HDB-34, sin cambio): la revision cruzada por navegador es del perfil local de laboratorio.",
     "Retirada y reemplazo (HDB-328): retirar conserva el documento de propuesta con su registro de retirada (legible en Historial, nunca aplicable); rehacer una propuesta en conflicto la marca reemplazada por el token nuevo. Son estados derivados en vivo del almacen existente, sin tienda paralela."
   ],
   "not_run": [
@@ -7058,8 +7596,8 @@
     }
   ],
   "risks": [
-    "Los actores del perfil local son autodeclarados (la seleccion del rail persiste la clave hodei-local-actor): la toma en revision es cooperativa y quien posea el token vigente puede tomarla; el token anterior deja de resolver. Es la misma frontera que ya tenia la aplicacion local por token (HDB-34); en el perfil hospedado el binding verificado sigue siendo intransferible.",
-    "La lista de la bandeja expone los tokens vigentes a cualquier actor del ambito local (los necesita para abrir la revision): quien liste puede leer la comparativa; aplicar o retirar exige la toma en revision registrada y la cerca de revision y reserva en el momento de aplicar.",
+    "Los actores del perfil local son autodeclarados (la seleccion del rail persiste la clave hodei-local-actor): la toma en revision es cooperativa y quien posea el token vigente puede tomarla; el token anterior deja de resolver y la preview re-ligada conserva al proponente original (previousProposerActor) junto al tomador (binding); el guardado de la preview re-ligada y el borrado del token anterior no son atomicos, y un corte entre ambas escrituras deja ambos tokens resolviendo hasta reconciliar el sidecar. Es la misma frontera que ya tenia la aplicacion local por token (HDB-34); en el perfil hospedado el binding verificado sigue siendo intransferible.",
+    "La lista de la bandeja expone los tokens vigentes a cualquier actor del ambito local (los necesita para abrir la revision): quien liste puede leer la comparativa; aplicar o retirar exige la toma en revision re-ligada conservando al proponente original y la cerca de revision y reserva en el momento de aplicar.",
     "Rehacer desde la bandeja con valores editados crea la propuesta nueva y retira la anterior en dos operaciones (sin transaccion): si la retirada fallara tras crear la nueva, ambas convivirian en Pendientes y la anterior seguiria aplicable por su dueno; el aviso de la UI y el historial lo hacen visible, no silencioso.",
     "La bandeja muestra la primera tarea de propuestas de lote como cabecera (la evidencia ejercita propuestas de una tarea, como la ficha y el prototipo); un lote de varias tareas se lista con la primera y su detalle compara la primera."
   ],
@@ -7068,7 +7606,7 @@
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
-      "workdir_removed": false,
+      "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
       "repo_status_before_excluding_evidence": "",
@@ -7080,5 +7618,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "f5599f3fa54a8fe7a21e6aa55950dd5ac6a465eaaf5a6f47ede2a70222b640c5"
+  "receipt_sha256": "30871dc9e4c186854e4611774d620dbfdc578401ff6b00668478da552336e83d"
 }
