@@ -280,7 +280,7 @@ STATS_EDGE_KEYS = (
 	"status_count_1", "track_1",
 	"resp_box", "resp_row_1", "resp_row_2",
 	"prio_box", "prio_row_1",
-	"attention_title", "attention_row_1",
+	"attention_title",
 )
 
 def edge_compare325(proto: dict[str, Any], cand: dict[str, Any], width: int, keys: tuple[str, ...]) -> dict[str, Any]:
@@ -1111,7 +1111,7 @@ def api_negatives(server: WsServer, binary: Path, workspace_copy: Path, id_map: 
 EXCEPTIONS = [
 	"Region entregada (AC5): recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H) en las tres filas R9-24 (stats en Visual.csv y Recorridos.csv). El rail (R9-02) queda fuera; el topbar compartido (R9-03) entra en el recorte y su residuo vive en el resto medido.",
 	"Etiquetas de estado (dato servido, no presentacion): las tarjetas pintan los estados configurados servidos por Rust («Pendiente», «En curso», «Terminada») donde el prototipo pinta su vocabulario local («Por hacer», «En curso», «Hecho»). Los conteos 4/3/3 y las barras coinciden; la diferencia de glifo vive en los slices de tarjeta y se mide por slice.",
-	"Atencion (dato del corpus Rust, no presentacion): el prototipo deriva la fila de dependencias cruzadas de la semilla (HOD-101 espera a ND-101; HOD-102 espera a PK-101), que el constructor de semilla Rust no puede importar como dependencia de un solo proyecto (quedan registradas como enlaces entre proyectos en el id-map). El motor Rust sirve la atencion derivable del corpus autorizado del proyecto activo: HOD-103 (pregunta sin respuesta), HOD-104 (reserva de Ada) y HOD-104.1 (espera a HOD-101). Rust conserva la autoridad: el coste vive en los slices atencion_* y en el resto.",
+	"Atencion (dato del corpus Rust, no presentacion): el prototipo deriva la fila de dependencias cruzadas de la semilla (HOD-101 espera a ND-101; HOD-102 espera a PK-101), que el constructor de semilla Rust no puede importar como dependencia de un solo proyecto (quedan registradas como enlaces entre proyectos en el id-map). El motor Rust sirve la atencion derivable del corpus autorizado del proyecto activo: HOD-103 (pregunta sin respuesta), HOD-104 (reserva de Ada) y HOD-104.1 (espera a HOD-101). Rust conserva la autoridad: el coste vive en los slices atencion_* y en el resto. En movil la altura de cada fila de atencion depende del contenido servido (chips y titulo envuelven distinto que los del prototipo), asi que attention_row_1 queda fuera de las claves de borde y su coste se mide en los slices.",
 	"Vincular (contrato): el boton Vincular de cada fila de atencion abre la ficha real de la tarea, donde las dependencias se editan con el contrato real; no se simula el dialogo local del prototipo (ese dialogo es alcance de R9-09). La navegacion a bloqueos se ejerce con los chips de bloqueador de cada fila.",
 	"Suelo del rasterizador del kit (medido sin candidato, kit frente a prototipo local en este Chromium; ver same_rasterizer_kit_vs_local): se publica por tamano en el recibo. Si en algun tamano el suelo solo ya supera el presupuesto del 1 %, la diferencia se descompone por slices y este suelo es su causa medida, no presentacion del candidato.",
 	"Residuo de iconos (presentacion): el trazo de los iconos inline del candidato frente a los glifos del kit puede dejar residuo en chips y botones con icono; se aisla por slice y, si supera el presupuesto, se propone excepcion acotada con la causa medida (presentacion, no dato).",

@@ -1,0 +1,48 @@
+From c9a647c3a98d9ad9fd3d6c9812b7b4bbe137a804 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 16:52:46 +0100
+Subject: [PATCH] fix(web): rejilla a una columna y tamanos moviles en
+ Estadisticas (HDB-325)
+
+---
+ src/web/styles/studio-stats.css | 16 +++++++++++++++-
+ 1 file changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/styles/studio-stats.css b/src/web/styles/studio-stats.css
+index f3961d98..3e2bbe3f 100644
+--- a/src/web/styles/studio-stats.css
++++ b/src/web/styles/studio-stats.css
+@@ -63,7 +63,9 @@
+ 
+ .studio-board-root button.studio-stats-card {
+ 	display: grid;
++	grid-template-columns: minmax(0, 1fr);
+ 	justify-items: stretch;
++	justify-content: stretch;
+ 	align-items: stretch;
+ 	gap: 12px;
+ 	text-align: left;
+@@ -134,7 +136,19 @@
+ }
+ 
+ @media (max-width: 760px) {
+-	.studio-stats-tri,
++	.studio-stats-root h1 {
++		font-size: 22px;
++	}
++
++	.studio-stats-count {
++		font-size: 22px;
++	}
++
++	.studio-stats-tri {
++		grid-template-columns: 1fr;
++		gap: 10px;
++	}
++
+ 	.studio-stats-cols {
+ 		grid-template-columns: 1fr;
+ 	}
+-- 
+2.56.1
+
