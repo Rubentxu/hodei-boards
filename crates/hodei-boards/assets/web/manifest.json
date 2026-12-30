@@ -2,25 +2,25 @@
   "all_match": true,
   "assets": {
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7638904,
-      "built_name": "chunk-kqnm8hk4.js",
-      "built_sha256": "95fd386847aed66b4eba50d999bcf73cdbabbc3830c6fa7408d04411fc9cfdbe",
+      "built_bytes": 7657332,
+      "built_name": "chunk-8qyzj4yn.js",
+      "built_sha256": "c89c3f52a16e0a6eff8c8736b192e8e1d45f24c3eed875fa524f9c5dd184e736",
       "byte_identical": true,
-      "embedded_bytes": 7638904,
-      "embedded_sha256": "95fd386847aed66b4eba50d999bcf73cdbabbc3830c6fa7408d04411fc9cfdbe",
+      "embedded_bytes": 7657332,
+      "embedded_sha256": "c89c3f52a16e0a6eff8c8736b192e8e1d45f24c3eed875fa524f9c5dd184e736",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 262649,
+      "oracle_ref_delta_bytes": 281077,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 464497,
-      "built_name": "chunk-yn4pfbwc.css",
-      "built_sha256": "fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c",
+      "built_bytes": 474432,
+      "built_name": "chunk-jxxmrm6f.css",
+      "built_sha256": "15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e",
       "byte_identical": true,
-      "embedded_bytes": 464497,
-      "embedded_sha256": "fb84e595ae54ab71f0269a77894ab0170e14a58f1d800d39acbdcb463dbe7a1c",
+      "embedded_bytes": 474432,
+      "embedded_sha256": "15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1413,9 +1413,69 @@
       "bytes": 3562,
       "file": "0079-fix-web-href-de-tarea-en-referencias-de-la-biblioteca-HDB-321.patch",
       "sha256": "923d31b76d01b69847d26ca801c052fb3abfad041f7c8e8f3af8921d932847cf"
+    },
+    {
+      "bytes": 46426,
+      "file": "0080-feat-web-documentos-studio-con-editor-cercado-y-enlaces-HDB-322.patch",
+      "sha256": "8b4bf56073f45abfae21ea704deb8073b053ad7a73c0382e4e10a507983365d6"
+    },
+    {
+      "bytes": 2988,
+      "file": "0081-fix-web-metricas-de-documentos-medidas-en-el-prototipo-HDB-322.patch",
+      "sha256": "1d3f5f5cf62f99b5ea96fd0d635a1206dff3832cf2de9bd0bc681f56ffb13e7c"
+    },
+    {
+      "bytes": 4356,
+      "file": "0082-fix-web-padding-y-prefijo-en-documentos-HDB-322.patch",
+      "sha256": "a4818c12cb36dc489e16b87a3204a78f5fc5e059001f4bd04ae22068f7d74254"
+    },
+    {
+      "bytes": 6577,
+      "file": "0083-fix-web-metricas-finas-de-documentos-y-cerca-fresca-HDB-322.patch",
+      "sha256": "0832db5e2c842f6ff01fc312d591e845d4d1d57784b6d998ac41dc1dce6ac8bf"
+    },
+    {
+      "bytes": 3877,
+      "file": "0084-fix-web-enlace-por-lista-completa-y-metricas-HDB-322.patch",
+      "sha256": "821a515ef795b688a10fd6aef2b39946c041ac9d841af3cb31b14f069282318f"
+    },
+    {
+      "bytes": 4911,
+      "file": "0085-fix-web-prosa-del-lector-medida-y-enlace-optimista-HDB-322.patch",
+      "sha256": "7d68198c9a12fb95113988995e0a3009baa181aa31f84cf77bc82674641e9db8"
+    },
+    {
+      "bytes": 3225,
+      "file": "0086-fix-web-encabezados-de-prosa-sobre-el-contenedor-real-HDB-322.patch",
+      "sha256": "31ec5ce1980e44c983188283da1c2a88f177bff89ce725f371097094351177d1"
+    },
+    {
+      "bytes": 1699,
+      "file": "0087-fix-web-variables-de-la-columna-de-lectura-HDB-322.patch",
+      "sha256": "d6e7e68a805df7489a332073fced136151f79a03044045df4639d3733c2fb540"
+    },
+    {
+      "bytes": 1526,
+      "file": "0088-fix-web-reglas-de-prosa-en-la-capa-utilities-HDB-322.patch",
+      "sha256": "37bd5c58d0135557dc776a6c3a67be6c92f168263946105277c7bc178e9d60a6"
+    },
+    {
+      "bytes": 2554,
+      "file": "0089-fix-web-sangria-de-lista-anillo-de-foco-y-revision-movil-HDB-322.patch",
+      "sha256": "83605fd9e7463aafbab6c956924a5bc60029e73367b854a4a01ffb1eb5e9951c"
+    },
+    {
+      "bytes": 1875,
+      "file": "0090-fix-web-paddings-proporcionales-del-lector-y-flujo-movil-HDB-322.patch",
+      "sha256": "a6b8ccba59582a016acbd8e38655db715dbca3f147528269b5d6747b0f1f346d"
+    },
+    {
+      "bytes": 1636,
+      "file": "0091-fix-web-fracciones-de-rejilla-y-envoltura-movil-HDB-322.patch",
+      "sha256": "3175c3537968179f6f826eeda33f8274c453615ea24f72df8174dc2321a98738"
     }
   ],
-  "patches_count": 79,
+  "patches_count": 91,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

@@ -1071,6 +1071,66 @@ por los parches `0075` a `0079` (el `0078` fija el espaciado de
 letra del título de referencias en el valor medido del prototipo,
 -0,475 px, y el `0079` corrige el `href` de la tarea de referencias).
 
+## Documentación del proyecto Studio (HDB-322 / R9-13)
+
+El parche `0080` sustituye las rutas `documentation` y
+`documentation/:id/:title?` por la página Documentos Studio
+(`StudioDocumentation`): índice por carpetas con búsqueda en la
+URL y filtro «Solo archivo», lector con la revisión servida
+(`rev <7 hex>`, SHA-256 del fichero), descarga Markdown, archivar/
+restaurar y la lista «Relaciones» de tareas que enlazan el
+registro (ida y vuelta con la ficha), y un panel editor lateral
+con título, carpeta opcional, herramientas Markdown (Encabezado,
+Negrita, Lista, Código), vista dividida/texto/vista previa y el
+selector «Vincular tareas y documentos» (enlaza y desenlaza con
+`addDocumentation`/`removeDocumentation` cercados por la revisión
+de la tarea). Lee y escribe solo por los contratos existentes
+(`/api/docs`, `/api/tasks`): sin almacén ni formato paralelo. El
+guardado envía la cerca `expectedRevision` (SHA-256 servida en
+lectura como `revision` por el contrato Rust de HDB-322): ante un
+409 el servidor no escribe nada y el panel conserva los dos
+textos con resolución explícita (guardar el propio sobre el
+servidor o descartarlo y cargar el del servidor); el aviso de
+guardado solo aparece tras releer el documento y contrastar el
+contenido enviado. Sin paquetes nuevos. Nuevos `data-testid`:
+`studio-documentation`, `studio-docs-search`,
+`studio-docs-only-archived`, `studio-docs-new`, `studio-docs-count`,
+`studio-docs-index`, `studio-docs-doc`, `studio-docs-reader`,
+`studio-docs-reader-code`, `studio-docs-revision`,
+`studio-docs-markdown`, `studio-docs-edit`, `studio-docs-archive`,
+`studio-docs-reader-title`, `studio-docs-prose`,
+`studio-docs-relations`, `studio-docs-relations-title`,
+`studio-docs-relation`, `studio-docs-editor`, `studio-docs-close`,
+`studio-docs-editor-title`, `studio-docs-editor-type`,
+`studio-docs-editor-folder`, `studio-docs-format-heading`,
+`studio-docs-format-bold`, `studio-docs-format-list`,
+`studio-docs-format-code`, `studio-docs-editor-mode`,
+`studio-docs-editor-text`, `studio-docs-editor-preview`,
+`studio-docs-linkdetails`, `studio-docs-link-task`,
+`studio-docs-cancel`, `studio-docs-save`, `studio-docs-conflict`,
+`studio-docs-conflict-mine`, `studio-docs-conflict-server`,
+`studio-docs-conflict-overwrite`, `studio-docs-conflict-discard` y
+`studio-docs-notice`.
+
+Con la serie `0001..0091`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 657 332 | `c89c3f52a16e0a6eff8c8736b192e8e1d45f24c3eed875fa524f9c5dd184e736` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 474 432 | `15b027106bc011a0df0600fbd9c92a8b91c044139bcf91afbe4978ad027a002e` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 18 428 bytes y el CSS 9 935 sobre la serie de HDB-321
+por los parches `0080` a `0091` (el `0081` fija las métricas de
+Documentos medidas en el prototipo local, el `0082` el padding
+lateral y el prefijo del proyecto propietario, el `0083` las
+métricas finas y la cerca fresca, el `0084` el enlace por lista
+completa de tareas y las métricas del lector, el `0085` la prosa
+medida del lector y el enlace optimista, y el `0086` los
+encabezados de prosa sobre el contenedor real del renderizador,
+y el `0087` las variables de la columna de lectura del oráculo).
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

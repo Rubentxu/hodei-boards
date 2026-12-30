@@ -1,0 +1,93 @@
+From ba5ff8b2bc678dc189bf1f1bfcfea66891594468 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 12:42:58 +0100
+Subject: [PATCH] fix(web): paddings proporcionales del lector y flujo movil
+ (HDB-322)
+
+---
+ src/web/styles/studio-docs.css | 22 ++++++++--------------
+ 1 file changed, 8 insertions(+), 14 deletions(-)
+
+diff --git a/src/web/styles/studio-docs.css b/src/web/styles/studio-docs.css
+index 1b4a252..8e87084 100644
+--- a/src/web/styles/studio-docs.css
++++ b/src/web/styles/studio-docs.css
+@@ -39,7 +39,8 @@
+ .studio-docs-check {
+ 	display: inline-flex;
+ 	align-items: center;
+-	gap: 7px;
++	gap: 8px;
++	padding-left: 4px;
+ 	font-size: 13px;
+ 	font-weight: 500;
+ 	line-height: 1.66;
+@@ -80,7 +81,7 @@
+ 	display: grid;
+ 	gap: 0;
+ 	align-content: start;
+-	padding: 8px 11px 10px;
++	padding: 10.2px 11px 10px;
+ }
+ 
+ .studio-docs-count {
+@@ -153,7 +154,7 @@
+ }
+ 
+ .studio-board-root .studio-docs-reader {
+-	padding: 28px 28.5px 30px;
++	padding: clamp(14px, calc(2.07vw - 1px), 28.8px) clamp(14px, calc(2.07vw - 1px), 28.8px) 30px;
+ 	display: grid;
+ 	gap: 0;
+ 	align-content: start;
+@@ -326,7 +327,7 @@
+ }
+ 
+ .studio-docs-panel-body {
+-	padding: 19px 20px 20px;
++	padding: 20px;
+ 	overflow-y: auto;
+ 	display: grid;
+ 	gap: 12px;
+@@ -335,7 +336,7 @@
+ 
+ .studio-docs-field {
+ 	display: grid;
+-	gap: 6px;
++	gap: 5px;
+ 	font-size: 13px;
+ 	font-weight: 600;
+ 	color: var(--studio-ink);
+@@ -548,27 +549,20 @@
+ 	}
+ 
+ 	.studio-docs-panel-head {
+-		padding: 12px 14px 13px;
++		padding: 12px 14px 12px;
+ 	}
+ 
+ 	.studio-docs-panel-body {
+ 		padding: 14px 14px 16px;
+ 	}
+ 
+-	.studio-board-root .studio-docs-reader {
+-		padding: 15px;
+-	}
+ 
+ 	.studio-docs-reader-head {
+ 		gap: 8px;
+ 	}
+ 
+-	.studio-docs-rev-prefix {
+-		display: none;
+-	}
+-
+ 	.studio-docs-revision {
+-		font-size: 10px;
++		display: none;
+ 	}
+ 
+ 	.studio-board-root .studio-docs-index {
+-- 
+2.56.1
+
