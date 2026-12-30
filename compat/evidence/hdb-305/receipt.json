@@ -1,0 +1,1330 @@
+{
+  "actors": {
+    "note": "un actor/identidad distinta por interfaz; al servidor solo llegan SHA-256 de los tokens",
+    "perInterface": {
+      "admin": "hrn:hodei:iam:global:acme:ServiceAccount/admin",
+      "cli_remote": "hrn:hodei:iam:global:acme:User/cli-hdb305",
+      "code_mode": "worker local code-hdb305 (etiquetas de sesion hdb305-*)",
+      "mcp_remote": "hrn:hodei:iam:global:acme:User/mcp-hdb305",
+      "mcp_stdio_local": "actor local stdio-hdb305 (sin HRN: proceso local)",
+      "sdk_team": "hrn:hodei:iam:global:acme:User/sdk-hdb305",
+      "web": "hrn:hodei:iam:global:acme:User/web-hdb305",
+      "webmcp": "hrn:hodei:iam:global:acme:User/webmcp-hdb305"
+    }
+  },
+  "binary": {
+    "build": "scripts/build_once.py --expect-sha HEAD (release, -j2)",
+    "buildReceiptSha256": "344baa89bfecef175ed34d74e065cc925ddd9fb6655fe10de628ff1efed81718",
+    "sha256": "acedd7fb710b7663e36744d1f91ac14410de8ab4ce21074fa205a7d19bc6d9cf",
+    "versionLine": "hodei-boards 0.1.0 (revision f477cc9f7dc3, profile release)"
+  },
+  "builtAt": "2026-12-30T00:31:05Z",
+  "chart": {
+    "digest": "sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17",
+    "installSource": "helm install desde el chart OCI (--plain-http, registry:2 de laboratorio en loopback/red kind)",
+    "name": "hodei-boards",
+    "ociRef": "oci://127.0.0.1:46001/charts/hodei-boards",
+    "version": "0.2.0-rc.1"
+  },
+  "checks": [
+    {
+      "ac": "AC1",
+      "detail": "MemAvailable=60457320 kB; kind=kind v0.33.0 go1.27.0 linux/amd64; helm=v4.3.3+gcd79a89; podman=podman version 6.2.1; binary='hodei-boards 0.1.0 (revision f477cc9f7dc3, profile release)' sha256=acedd7fb710b7663e36744d1f91ac14410de8ab4ce21074fa205a7d19bc6d9cf; validate_chart rc=0 passed=195 failed=0",
+      "id": "host_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=0 passed=36 failed=0",
+      "id": "promotion_gate_unit_tests",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman build rc=0 tag=localhost/hodei-boards:0.1.0-f477cc9f7dc3 binarySha256=acedd7fb710b7663e36744d1f91ac14410de8ab4ce21074fa205a7d19bc6d9cf err=t\" time=\"2026-12-30T01:26:30+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\" time=\"2026-12-30T01:26:30+01:00\" level=warning msg=\"HEALTHCHECK is not supported for OCI image format and will be ignored. Must use `docker` format\"",
+      "id": "app_image_built",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 err=. ✓ Installing StorageClass 💾 Set kubectl context to \"kind-hdb305\" You can now use your cluster with: kubectl cluster-info --context kind-hdb305 --kubeconfig /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/kubeconfig Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂 out=",
+      "id": "kind_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 container=hdb305-registry network=kind alias=registry host_port=127.0.0.1:46001 healthy=True err=",
+      "id": "registry_start",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "app rc=0 pushRef=127.0.0.1:46001/hodei-boards/image:0.1.0 digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a err=29116 Copying blob sha256:b1f20a1facd32a2365727b7c2348f259e04792295967063c052058d21c748588 Copying blob sha256:f121c5e6bcde35b47676659afed0c9d4e8163412eff6ecd5f34eab9a9273f360 Copying config sha256:16fa393717671569eef6f9fe2a37b000f3bcd8e14cc1903ddafa1b4f7a4d2376 Writing manifest to image destination; maint rc=0 digest=sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23 err=611a9 Copying blob sha256:73d1522365e9043532eca237c2fb0a75517baf98522504b948000c2766400eb5 Copying blob sha256:5b11032656790007429937b1b817bd11c005fbae30d9dc7733e7fadbe47c8f92 Copying config sha256:723f5e668f1236dad0dddf33cafd94cf6761ae91d42885cc04213133fb41d6d9 Writing manifest to image destination",
+      "id": "images_pushed_by_digest",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "version=0.2.0-rc.1 package rc=0; push rc=0 digest=sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17; registry header=sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17; pull rc=0 digest=sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17; errPkg= errPush=",
+      "id": "chart_oci_pushed_pulled",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "init rc=0 err= create rc=0 out=Created task TASK-1 File: /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/proj-a/backlog/tasks/task-1 - Tarea-homonima-A-HDB305.md err=",
+      "id": "seed_local_project_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "init rc=0 err= create rc=0 out=Created task TASK-1 File: /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/proj-b/backlog/tasks/task-1 - Tarea-homonima-B-HDB305.md err=",
+      "id": "seed_local_project_b",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "ns=hdb305-a pvc=rc=0 err=; secret=rc=0 err= (names only; values stay in the workdir); cm=rc=0 err=; restore tar-sha256=801bea1ecd9336dd0e5c935783b35acf89cf03b22ce0a77c7c0e94d58f4a8e3c manifest-files=2 pod=hdb305-seed-a-xj5dc stream-rc=0 touch-rc=0 exit=0 marker=RESTORE_OK logs=RESTORE_OK files=2 tarSha256=801bea1ecd9336dd0e5c935783b35acf89cf03b22ce0a77c7c0e94d58f4a8e3c err=",
+      "id": "seed_pvc_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "ns=hdb305-b pvc=rc=0 err=; secret=rc=0 err= (names only; values stay in the workdir); cm=rc=0 err=; restore tar-sha256=04d06fc850e16d657a4a3be7c0f143c7da232e1346b5a23fc5ecff5c15b7819f manifest-files=2 pod=hdb305-seed-b-4xf6r stream-rc=0 touch-rc=0 exit=0 marker=RESTORE_OK logs=RESTORE_OK files=2 tarSha256=04d06fc850e16d657a4a3be7c0f143c7da232e1346b5a23fc5ecff5c15b7819f err=",
+      "id": "seed_pvc_b",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm install team rc=0 out=Pulled: 127.0.0.1:46001/charts/hodei-boards:0.2.0-rc.1 Digest: sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 NAME: boards LAST DEPLOYED: Wed Dec 30 01:28:32 2026 NAMESPACE: hdb305-a STATUS: deployed REVISION: 1 DESCRIPTION: Install complete TEST SUITE: None err=; rollout rc=0 deployment \"boards-hodei-boards\" successfully rolled out ",
+      "id": "install_team_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm install team rc=0 out=Pulled: 127.0.0.1:46001/charts/hodei-boards:0.2.0-rc.1 Digest: sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 NAME: boards LAST DEPLOYED: Wed Dec 30 01:28:49 2026 NAMESPACE: hdb305-b STATUS: deployed REVISION: 1 DESCRIPTION: Install complete TEST SUITE: None err=; rollout rc=0 deployment \"boards-hodei-boards\" successfully rolled out ",
+      "id": "install_team_b",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=ged in profile=cli-a server=https://127.0.0.1:58851 account=acme source=src-main project=proj-a credential=env:HDB305_TOKEN tokenDigest=cce0fdcd9572deab6fe02056f3d8216cddf80e8e41708b898dbe709d76c96262 err=; raw-token-on-disk=False",
+      "id": "cli_login_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 id=TASK-2 revision=9699dc9ddb8c8f34fc270673da2834d0719fba45ada2734ced5ea3d796de6453 out=remote profile=cli-a server=https://127.0.0.1:58851 account=acme source=src-main project=proj-a created id=TASK-2 revision=9699dc9ddb8c8f34fc270673da2834d0719fba45ada2734ced5ea3d796de6453 err=",
+      "id": "cli_create_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=remote profile=cli-a server=https://127.0.0.1:58851 account=acme source=src-main project=proj-a id=TASK-1 title=Tarea homonima A HDB305 status=To Do revision=5ad5fba5c205f6666a5a8797aa312756dcf005c307cfc898617aff5bca371184 err= (la vista corta CLI remota no imprime la descripcion)",
+      "id": "cli_view_sentinel_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 out=remote profile=cli-a server=https://127.0.0.1:58851 account=acme source=src-main project=proj-a id=TASK-1 title=Tarea homonima A HDB305 status=To Do id=TASK-2 title=Tarea CLI HDB305 status=To Do err=",
+      "id": "cli_list_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 out= err=error: REMOTE_UNAUTHENTICATED: project probe refused: credential missing, invalid or expired: unauthorized; local-backlog-created=False",
+      "id": "cli_forged_login_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "login-b rc-ok=True; view rc=0 out=remote profile=cli-b server=https://127.0.0.1:37127 account=acme source=src-main project=proj-b id=TASK-1 title=Tarea homonima B HDB305 status=To Do revision=3e9d3aace549f612d746634ae150b24b3303b374917b71594e96e6e7135c1a1b",
+      "id": "cli_b_isolation",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "rc=1 err=error: REMOTE_UNAUTHENTICATED: project probe refused: credential missing, invalid or expired: unauthorized out=",
+      "id": "cli_cross_token_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 negotiated=2025-06-18 session=yes",
+      "id": "mcp_remote_initialize",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 tools=['task_search', 'document_search', 'get_task', 'task_evidence_list', 'task_context_capsule', 'counts', 'diagnostics', 'task_explain_eligibility', 'task_semantic_explain', 'task_claim', 'task_renew', 'task_release']",
+      "id": "mcp_remote_tools_list",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 id=TASK-1 title=Tarea homonima A HDB305",
+      "id": "mcp_remote_get_sentinel_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 result={\"content\": [{\"type\": \"text\", \"text\": \"unsupported hosted tool\"}], \"isError\": true}",
+      "id": "mcp_remote_claim_unsupported_declared",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 result={\"content\": [{\"type\": \"text\", \"text\": \"unsupported hosted tool\"}], \"isError\": true} (matriz: MCP remoto no crea contenido)",
+      "id": "mcp_remote_create_unsupported_declared",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "cancelled status=202; ping tras cancelar status=200",
+      "id": "mcp_remote_cancellation",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=401",
+      "id": "mcp_remote_forged_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tmp-initialize=200; ajena=403; desconocida=404",
+      "id": "mcp_remote_foreign_session_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=403",
+      "id": "mcp_remote_evil_origin_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tmp initialize=200; POST /admin/revoke=200; tmp tras revocar=401",
+      "id": "mcp_remote_revoke_hot",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200",
+      "id": "mcp_remote_actor_unaffected_by_revoke",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tarball=99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b node=v24.21.0 tsc=Version 7.0.2",
+      "id": "sdk_lot_build_install",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 payload={'ok': True, '_rc': 0} err=",
+      "id": "sdk_probe_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 payload={'id': 'TASK-1', 'title': 'Tarea homonima A HDB305', 'revision': '5ad5fba5c205f6666a5a8797aa312756dcf005c307cfc898617aff5bca371184', 'description': 'CENTINELA-A HDB305', '_rc': 0}",
+      "id": "sdk_view_sentinel_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 payload={'id': 'TASK-3', 'revision': '04e3b839376e33201a10be8196ea4e2f3c51bb14b8d3ef3fd79efcf568f47d15', 'title': 'Tarea SDK HDB305', '_rc': 0}",
+      "id": "sdk_create_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 payload={'id': 'TASK-1', 'revision': '16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6', 'before': '5ad5fba5c205f6666a5a8797aa312756dcf005c307cfc898617aff5bca371184', '_rc': 0}",
+      "id": "sdk_edit_bound_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=0 payload={'code': 'REMOTE_CONFLICT', 'message': 'task TASK-1 changed since revision sha256:0000000000000000000000000000000000000000000000000000000000000000; current revision is 16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6; the mutation was not retried', 'before': '16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6', '_rc': 0}",
+      "id": "sdk_stale_conflict",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "view tras stale: {'id': 'TASK-1', 'title': 'Tarea homonima A HDB305', 'revision': '16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6', 'description': 'Descripcion editada por SDK HDB305', '_rc': 0}",
+      "id": "sdk_conflict_winner_stands",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "payload={'code': 'REMOTE_UNAUTHENTICATED', '_rc': 0}",
+      "id": "sdk_forged_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "payload={'code': 'CANCELLED', '_rc': 0} (cancelacion previa: ninguna peticion sale)",
+      "id": "sdk_precancelled_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 bytes=4390",
+      "id": "web_gui_shell_served",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 tail=por SDK equipo HDB305\", \"comments\": [], \"ordinal\": 3000, \"filePath\": \"/var/lib/hodei-boards/backlog/tasks/task-3 - Tarea-SDK-HDB305.md\", \"source\": \"local\", \"isReady\": true, \"isBlocked\": false, \"readiness\": {\"isReady\": true, \"isBlocked\": false, \"blockingDependencies\": [], \"missingDependencies\": []}}]",
+      "id": "web_list_sentinel_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 revision=16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6 title=Tarea homonima A HDB305",
+      "id": "web_view_task1_revision",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=201 id=TASK-4 body=5\\n<!-- SECTION:DESCRIPTION:END -->\", \"acceptanceCriteriaItems\": [], \"definitionOfDoneItems\": [], \"description\": \"Creada por Web HDB305\", \"comments\": [], \"ordinal\": 4000, \"filePath\": \"/var/lib/hodei-boards/backlog/tasks/task-4 - Tarea-Web-HDB305.md\"}",
+      "id": "web_create_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 rev 16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6 -> a3ee8fe4066adbd29b7bbc16deb3894b8c151045846181490eb89e2d3f846544 body=acceptanceCriteriaItems\": [], \"definitionOfDoneItems\": [], \"description\": \"Descripcion editada por Web HDB305\", \"comments\": [], \"ordinal\": 1000, \"filePath\": \"/var/lib/hodei-boards/backlog/tasks/task-1 - Tarea-homonima-A-HDB305.md\", \"source\": \"local\"}",
+      "id": "web_edit_bound_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "stale PUT status=409 body={\"error\": \"Task TASK-1 has changed. Refresh and discard your edits before saving.\", \"code\": \"TASK_CHANGED\"}; tras= rev=a3ee8fe4066adbd29b7bbc16deb3894b8c151045846181490eb89e2d3f846544",
+      "id": "web_stale_conflict_winner_stands",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "sin-token=401 forjado=401 admin-como-usuario=401",
+      "id": "web_auth_negatives",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "disconnect-sent=True; reread status=200 rev-stable=True",
+      "id": "web_disconnect_cancellation_coherent",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 tools=['create_task', 'search_tasks', 'update_task_status'] consentRequired=True",
+      "id": "webmcp_tools_bridge",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 principal=hrn:hodei:iam:global:acme:User/webmcp-hdb305 tokenSha256Prefix=fa1f27df5db8c867",
+      "id": "webmcp_session_issued",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=200 body={\"tool\": \"search_tasks\", \"query\": \"homonima a\", \"results\": [{\"id\": \"TASK-1\", \"title\": \"Tarea homonima A HDB305\", \"status\": \"To Do\", \"assignee\": [], \"labels\": [], \"priority\": null, \"type\": null}], \"generation\": 1}",
+      "id": "webmcp_execute_search",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=409 body={\"error\": \"WebMCP mutations require explicit user consent first\", \"code\": \"webmcp-consent-required\", \"generation\": 1}",
+      "id": "webmcp_mutation_without_consent_refused",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "consent-false status=403; title-absent-after=True",
+      "id": "webmcp_consent_false_writes_nothing",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "consent status=200 execute status=200 body=RIPTION:END -->\", \"acceptanceCriteriaItems\": [], \"definitionOfDoneItems\": [], \"description\": \"Creada via bridge WebMCP HDB305\", \"comments\": [], \"ordinal\": 5000, \"filePath\": \"/var/lib/hodei-boards/backlog/tasks/task-5 - Tarea-WebMCP-HDB305.md\"}, \"verification\": {\"confirmed\": true, \"taskId\": \"TASK-5\", \"title\": \"Tarea WebMCP HDB305\"}, \"generation\": 1}",
+      "id": "webmcp_consented_create",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "revoke=200; execute-tras-revoke=409 body={\"error\": \"WebMCP tool session is unknown; it may have been revoked or invalidated\", \"code\": \"webmcp-session-unknown\", \"generation\": 1}",
+      "id": "webmcp_session_revoke",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "status=401",
+      "id": "webmcp_no_token_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "navigator.modelContext={'present': False, 'type': 'undefined', 'chromiumVersion': '160.0.8195.19'} (probe ejecutado; veredicto de perfil aparte, como en HDB-298)",
+      "id": "webmcp_browser_probe",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "protocol=2025-06-18 tools=48",
+      "id": "stdio_a_initialize_tools",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "protocol=2025-06-18 tools=48",
+      "id": "stdio_b_initialize_tools",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "text=--------------------- CENTINELA-A HDB305 Acceptance Criteria: -------------------------------------------------- No acceptance criteria defined Definition of Done: -------------------------------------------------- No Definition of Done items defined",
+      "id": "stdio_a_sentinel",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "edit-isError=False durable-desc='Descripcion editada por MCP stdio HDB305'",
+      "id": "stdio_a_edit_durable",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "stale-isError=True text=Task TASK-1 has changed. Refresh and discard your edits before saving.",
+      "id": "stdio_stale_conflict",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "text=--------------------- CENTINELA-B HDB305 Acceptance Criteria: -------------------------------------------------- No acceptance criteria defined Definition of Done: -------------------------------------------------- No Definition of Done items defined",
+      "id": "stdio_b_sentinel_no_leak",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tras-cancelar isError=False",
+      "id": "stdio_cancellation_survives",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "b-tras-cierre-a isError=False",
+      "id": "stdio_close_a_b_works",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rc=1 (rechazo sin frames; sin timeout)",
+      "id": "stdio_bad_cwd_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "pong={'op': 'pong', 'protocol': 1, 'ready': True} environment=ootless\": true, \"image\": \"docker.io/library/python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14\", \"pinnedDigest\": \"sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14\", \"imagePresent\": true, \"imageVerified\": true, \"ready\": true, \"reasons\": []}",
+      "id": "codemode_worker_ping_ready",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "output={'count': 1, 'ids': ['TASK-1'], 'titles': ['Tarea homonima A HDB305']}",
+      "id": "codemode_recipe_a",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "output={'count': 1, 'ids': ['TASK-1'], 'titles': ['Tarea homonima B HDB305']} (cada receta ve su proyecto)",
+      "id": "codemode_recipe_b_matches_b",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "auditLines=2 auditSha256=d0f6f9b126dd06c8",
+      "id": "codemode_audit_durable",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "frames-tras-cancel=['cancel_ack', 'pong'] (cancel_ack y pong)",
+      "id": "codemode_cancel_frame_survives",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podProfile={'status': 200, 'payloadKeys': ['account', 'accountScope', 'codeMode', 'identities', 'policyCount', 'revision', 'schema', 'schemaVersion', 'source', 'state'], 'codeModeish': {'codeMode': {'surface': 'code-mode-team', 'protocol': 1, 'requested': False, 'enabled': False, 'ready': False, 'reasons': ['not_requested'], 'quotas': {'wallMillis': 10000, 'wallSeconds': 10, 'cpuMillicores': 500, 'memoryBytes': 268435456, 'maxOutputBytes': 1048576, 'maxInputBytes': 8388608, 'maxConcurrent': 2}, 'environment': None}}} (NOT_RUN declarado, no simulado)",
+      "id": "codemode_in_pod_not_run_declared",
+      "status": "NOT_RUN"
+    },
+    {
+      "ac": "AC2",
+      "detail": "status=200 title=Tarea homonima B HDB305",
+      "id": "web_b_sentinel",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "initialize=200 get_task=200 title=Tarea homonima B HDB305",
+      "id": "mcp_remote_b_sentinel",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 20, 'warmup': 2, 'errors': 0, 'minMs': 47.013, 'p50Ms': 51.497, 'p95Ms': 64.479, 'maxMs': 68.693, 'meanMs': 53.615, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'proceso binario completo por repeticion (spawn + login-statefile + GET), warmup=2 excluidos', 'operation': 'remote task view TASK-1 (proceso)'}",
+      "id": "slo_cli_remote_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 30, 'warmup': 3, 'errors': 0, 'minMs': 17.074, 'p50Ms': 49.604, 'p95Ms': 54.49, 'maxMs': 59.644, 'meanMs': 43.133, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'sesion MCP persistente (initialize una vez) con conexion HTTPS nueva por llamada, tools/call get_task por repeticion, warmup=3', 'operation': 'tools/call get_task (sesion persistente)'}",
+      "id": "slo_mcp_remote_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 30, 'warmup': 3, 'errors': 0, 'method': 'RemoteBoardsClient.viewTask en proceso (cada llamada = probe + GET /api/tasks/TASK-1), warmup=3 dentro del consumidor', 'operation': 'SDK viewTask (probe+GET)', 'minMs': 6.492, 'p50Ms': 9.773, 'p95Ms': 29.198, 'maxMs': 36.09, 'meanMs': 11.977, 'percentile': 'nearest-rank ceil(p*n)'}",
+      "id": "slo_sdk_team_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 30, 'warmup': 3, 'errors': 0, 'minMs': 17.391, 'p50Ms': 51.016, 'p95Ms': 55.105, 'maxMs': 55.723, 'meanMs': 50.201, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'conexion HTTPS nueva por repeticion (handshake TLS incluido), GET /api/tasks/TASK-1, warmup=3', 'operation': 'GET /api/tasks/TASK-1 (conexion nueva)'}",
+      "id": "slo_web_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 20, 'warmup': 2, 'errors': 0, 'minMs': 48.838, 'p50Ms': 49.9, 'p95Ms': 51.168, 'maxMs': 51.872, 'meanMs': 50.032, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'conexion HTTPS nueva por repeticion, GET /api/webmcp/tools, warmup=2', 'operation': 'GET /api/webmcp/tools'}",
+      "id": "slo_webmcp_bridge_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 30, 'warmup': 3, 'errors': 0, 'minMs': 17.415, 'p50Ms': 19.781, 'p95Ms': 26.14, 'maxMs': 27.575, 'meanMs': 20.849, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'proceso mcp start --cwd persistente (fresco para la medicion), tools/call task_view, warmup=3; RSS del proceso medida tras la serie', 'operation': 'tools/call task_view (stdio persistente)', 'processRssKb': 14868}",
+      "id": "slo_mcp_stdio_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "{'n': 10, 'warmup': 2, 'errors': 0, 'minMs': 351.319, 'p50Ms': 378.587, 'p95Ms': 507.639, 'maxMs': 507.639, 'meanMs': 405.996, 'percentile': 'nearest-rank ceil(p*n)', 'method': 'ping JSON-lines al worker code-mode-worker, warmup=2; NO mide la receta (contenedor Podman), mide la disponibilidad del worker', 'operation': 'code-mode-worker ping', 'processRssKb': 11400}",
+      "id": "slo_code_mode_ping_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podA rssKb=32052",
+      "id": "slo_pod_rss_measured",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "secret=rc=0 err= (names only; values stay in the workdir); rollout restart rc=0; status rc=0 replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 out of 1 new replicas have been updated... Waiting for deployment \"boards-hodei-boards\" rollout to finish: 0 of 1 updated replicas are available... deployment \"boards-hodei-boards\" successfully rolled out ",
+      "id": "rotation_secret_replaced_and_restarted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "nuevo-token status=200; token-anterior status=401",
+      "id": "rotation_old_rejected_new_accepted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "payload={'id': 'TASK-1', 'title': 'Tarea homonima A HDB305', 'revision': 'a3ee8fe4066adbd29b7bbc16deb3894b8c151045846181490eb89e2d3f846544', 'description': 'Descripcion editada por Web HDB305', '_rc': 0}",
+      "id": "rotation_sdk_new_token_works",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "verdict=PROMOTE rc=0 failed=[] notRun=['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'] (gate de HDB-304 sobre render de equipo en vivo, --allowed-secret-name hodei-boards-team)",
+      "id": "promotion_gate_positive_team",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "verdict=DENY notRun=['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run']",
+      "id": "promotion_gate_denies_strict_notrun",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "apply-np-abierta=True (rc=0 err=ei-boards is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply. kubectl apply should only be used on resources created declaratively by either kubectl create --save-config or kubectl apply. The missing annotation will be patched automatically.); gate={'case': 'public-route', 'rc': 1, 'verdict': 'DENY', 'failedCodes': ['networkpolicy-ingress-open'], 'notRunCodes': ['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'], 'stderrTail': ''}; np-restaurada=True (rc=0 err=); snapshot2=ok",
+      "id": "promotion_gate_denies_public_route",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "patch NodePort rc=0 err=; gate=PROMOTE failed=[] (HUECO: el gate no inspecciona el tipo de Service); vuelta ClusterIP rc=0 err=",
+      "id": "promotion_gate_gap_service_type",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "apply rc=0 err=; gate={'case': 'broad-credentials', 'rc': 1, 'verdict': 'DENY', 'failedCodes': ['broad-credentials-cluster-admin'], 'notRunCodes': ['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'], 'stderrTail': ''}",
+      "id": "promotion_gate_denies_broad_credentials",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "apply rc=0 err=; gate={'case': 'group-subject-gap', 'rc': 0, 'verdict': 'PROMOTE', 'failedCodes': [], 'notRunCodes': ['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'], 'stderrTail': ''} (HUECO declarado en HDB-304: subjects Group/User no inspeccionados; endurecimiento HDB-337, no aqui)",
+      "id": "promotion_gate_gap_group_subject",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "helm template replicaCount=2 rc=1 err=Error: values don't meet the specifications of the schema(s) in the following chart(s): hodei-boards: - at '/replicaCount': value must be 1 (la guarda del chart detiene la promocion antes del gate)",
+      "id": "double_writer_render_rejected",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC2",
+      "detail": "scale2=rc=0 out=deployment.apps/boards-hodei-boards scaled err=; pod-phases=['Pending', 'Running']; gate={'case': 'double-writer-live', 'rc': 0, 'verdict': 'PROMOTE', 'failedCodes': [], 'notRunCodes': ['networkpolicy-enforcement-not-evidenced', 'csi-driver-not-run'], 'stderrTail': ''} (HUECO: el gate no inspecciona replicas vivas; quien detiene al segundo escritor es el volumen RWOP + scheduler); vuelta a 1: rc=0 out=deployment.apps/boards-hodei-boards scaled err= ok=True",
+      "id": "double_writer_live_blocked_by_rwop",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "scale rc=0 out=deployment.apps/boards-hodei-boards scaled err=; sin-pods=True",
+      "id": "restore_writer_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "tar-sha256=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 bytes=5019 manifest-files=7 sqlite=ok; pod=hdb305-backup-a-5wr4w announced=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 extracted-sha=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 exit=0 err=",
+      "id": "restore_backup_host_verified",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "exit=1 marker=RESTORE_REJECTED pod=hdb305-restore-neg-h7cvw stream-rc=0 touch-rc=0 exit=1 marker=RESTORE_REJECTED logs=RESTORE_REJECTED reason=sha256-mismatch expected=0000000000000000000000000000000000000000000000000000000000000000 actual=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 err=",
+      "id": "restore_wrong_sha_negative",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "exit=0 marker=RESTORE_OK pod=hdb305-restore-c-g56nc stream-rc=0 touch-rc=0 exit=0 marker=RESTORE_OK logs=RESTORE_OK files=7 tarSha256=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 err=",
+      "id": "restore_job_to_new_pvc",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "helm rc=0 err= secret=rc=0 err= (names only; values stay in the workdir) out=Pulled: 127.0.0.1:46001/charts/hodei-boards:0.2.0-rc.1 Digest: sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 NAME: boards LAST DEPLOYED: Wed Dec 30 01:30:43 2026 NAMESPACE: hdb305-c STATUS: deployed REVISION: 1 DESCRIPTION: Install complete TEST SUITE: None",
+      "id": "restore_install_new_instance_c",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "login=True view rc=0 out=remote profile=cli-c server=https://127.0.0.1:40637 account=acme source=src-main project=proj-a id=TASK-1 title=Tarea homonima A HDB305 status=To Do revision=a3ee8fe4066adbd29b7bbc16deb3894b8c151045846181490eb89e2d3f846544 err=",
+      "id": "restore_reconciles_before_writes",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "create rc=0 out=remote profile=cli-c server=https://127.0.0.1:40637 account=acme source=src-main project=proj-a created id=TASK-6 revision=b1d77b92f920de892e90c0d08f69ca29cd63a99a14e480aea6b31e27c07ba2e1 err=",
+      "id": "restore_write_accepted_after_verify",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "kind delete rc=0 err=using podman due to KIND_EXPERIMENTAL_PROVIDER enabling experimental podman provider Deleting cluster \"hdb305\" ... Deleted nodes: [\"hdb305-control-plane\"]; kind get clusters sin hdb305: True ()",
+      "id": "cleanup_cluster_deleted",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman rm -f rc=0; sigue listado: False",
+      "id": "cleanup_registry_stopped",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "rmi localhost/hodei-boards:0.1.0-f477cc9f7dc3 rc=0; rmi 127.0.0.1:46001/hodei-boards/image:0.1.0 rc=0; rmi registry:5000/hodei-boards/image:0.1.0 rc=0; rmi 127.0.0.1:46001/hodei-boards/maintenance:0.1.0 rc=0; rmi registry:5000/hodei-boards/maintenance:0.1.0 rc=0; rmi 127.0.0.1:46001/hodei-boards/maintenance:0.1.0 rc=0; leftover-hdb305-tags=[]",
+      "id": "cleanup_local_images",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "podman ps name=hdb305 empty=True; kind network attached total=0 ours=[] (red kind compartida se deja en pie a proposito, como en HDB-304)",
+      "id": "cleanup_no_hdb305_containers",
+      "status": "PASS"
+    },
+    {
+      "ac": "AC1",
+      "detail": "patrones HDB-302 (bearer, asignacion de credencial, PEM, JWT) + literales de token sintetico sobre 3 artefactos; hits=[]",
+      "id": "trace_sanitized_scan",
+      "status": "PASS"
+    }
+  ],
+  "commands": [
+    "kind version",
+    "kubectl version --client -o json",
+    "helm version --short",
+    "podman --version",
+    "node --version",
+    "git rev-parse HEAD",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards --version",
+    "git status --porcelain",
+    "python3 deploy/helm/validate_chart.py",
+    "python3 deploy/promotion/test_check_promotion.py",
+    "podman build -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/oci/Dockerfile --build-arg HODEI_BOARDS_VERSION=0.1.0 --build-arg SOURCE_REVISION=f477cc9f7dc3 --pull=never -t localhost/hodei-boards:0.1.0-f477cc9f7dc3 /tmp/muse-811dc235fc1b/hdb305-stage-qs7qd95u",
+    "kind delete cluster --name hdb305",
+    "kind create cluster --name hdb305 --config /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/kind-config.yaml --kubeconfig /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/kubeconfig",
+    "podman inspect hdb305-control-plane --format {{json .NetworkSettings.Networks}}",
+    "podman rm -f hdb305-registry",
+    "podman run -d --name hdb305-registry --network kind --network-alias registry -p 127.0.0.1:46001:5000 docker.io/library/registry:2",
+    "podman tag localhost/hodei-boards:0.1.0-f477cc9f7dc3 127.0.0.1:46001/hodei-boards/image:0.1.0",
+    "podman push --tls-verify=false 127.0.0.1:46001/hodei-boards/image:0.1.0",
+    "podman image exists docker.io/library/python:3.12-slim",
+    "podman tag docker.io/library/python:3.12-slim 127.0.0.1:46001/hodei-boards/maintenance:0.1.0",
+    "podman push --tls-verify=false 127.0.0.1:46001/hodei-boards/maintenance:0.1.0",
+    "helm package /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards --destination /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/charts",
+    "helm push --plain-http /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/charts/hodei-boards-0.2.0-rc.1.tgz oci://127.0.0.1:46001/charts",
+    "helm pull --plain-http oci://127.0.0.1:46001/charts/hodei-boards --version 0.2.0-rc.1 --destination /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards init Same Name --no-git --defaults",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task create Tarea homonima A HDB305 --description CENTINELA-A HDB305",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards init Same Name --no-git --defaults",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task create Tarea homonima B HDB305 --description CENTINELA-B HDB305",
+    "kubectl --context kind-hdb305 create ns hdb305-a",
+    "kubectl --context kind-hdb305 label ns hdb305-a pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "kubectl --context kind-hdb305 delete secret hodei-boards-team -n hdb305-a --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create secret generic hodei-boards-team -n hdb305-a --from-file=identities=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/identities-a.tsv --from-file=tls.crt=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.crt --from-file=tls.key=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.key --from-file=policy.cedar=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/policy-a.cedar",
+    "kubectl --context kind-hdb305 delete configmap hdb299-volume-job-scripts -n hdb305-a --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create configmap hdb299-volume-job-scripts -n hdb305-a --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "kubectl --context kind-hdb305 exec -i pod/hdb305-seed-a-xj5dc -n hdb305-a -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb305 exec pod/hdb305-seed-a-xj5dc -n hdb305-a -- python3 -c import pathlib;pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb305 delete job hdb305-seed-a -n hdb305-a --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create ns hdb305-b",
+    "kubectl --context kind-hdb305 label ns hdb305-b pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-b",
+    "kubectl --context kind-hdb305 delete secret hodei-boards-team -n hdb305-b --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create secret generic hodei-boards-team -n hdb305-b --from-file=identities=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/identities-b.tsv --from-file=tls.crt=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.crt --from-file=tls.key=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.key --from-file=policy.cedar=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/policy-b.cedar",
+    "kubectl --context kind-hdb305 delete configmap hdb299-volume-job-scripts -n hdb305-b --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create configmap hdb299-volume-job-scripts -n hdb305-b --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-b",
+    "kubectl --context kind-hdb305 exec -i pod/hdb305-seed-b-4xf6r -n hdb305-b -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb305 exec pod/hdb305-seed-b-4xf6r -n hdb305-b -- python3 -c import pathlib;pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb305 delete job hdb305-seed-b -n hdb305-b --wait=true --ignore-not-found=true",
+    "helm install boards oci://127.0.0.1:46001/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data --wait --timeout=300s",
+    "kubectl --context kind-hdb305 rollout status deployment/boards-hodei-boards -n hdb305-a --timeout=120s",
+    "helm install boards oci://127.0.0.1:46001/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb305-b -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-b --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data --wait --timeout=300s",
+    "kubectl --context kind-hdb305 rollout status deployment/boards-hodei-boards -n hdb305-b --timeout=120s",
+    "kubectl --context kind-hdb305 port-forward -n hdb305-a svc/boards-hodei-boards 58851:6420",
+    "kubectl --context kind-hdb305 port-forward -n hdb305-b svc/boards-hodei-boards 37127:6420",
+    "kubectl --context kind-hdb305 port-forward -n hdb305-a pod/boards-hodei-boards-6c97b98fd6-4v9gq 60395:6421",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote login --profile cli-a --server https://127.0.0.1:58851 --account acme --source src-main --project proj-a --ca-cert /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/ca.pem --token-env HDB305_TOKEN",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task create --title Tarea CLI HDB305 --description Creada por CLI remota HDB305",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task list",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote login --profile cli-bad --server https://127.0.0.1:58851 --account acme --source src-main --project proj-a --ca-cert /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/ca.pem --token-env HDB305_TOKEN",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote login --profile cli-b --server https://127.0.0.1:37127 --account acme --source src-main --project proj-b --ca-cert /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/ca.pem --token-env HDB305_TOKEN",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote login --profile cli-cross --server https://127.0.0.1:37127 --account acme --source src-main --project proj-b --ca-cert /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/ca.pem --token-env HDB305_TOKEN",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node --version",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/tsc --version",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/tsc -p tsconfig.json",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/npm pack --pack-destination /tmp/muse-811dc235fc1b/hdb305-33wy7k_e --ignore-scripts",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/npm install --offline --no-audit --no-fund --engine-strict --ignore-scripts",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs probe /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs view /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs create /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json Tarea SDK HDB305",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs edit /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json Descripcion editada por SDK HDB305",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs stale /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs view /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs forged /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs abort /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json ",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/proj-a",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/proj-b",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/no-existe-hdb305",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards code-mode-worker --audit-file /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/codemode-audit.jsonl",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards task view TASK-1 --json",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs bench /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-a.json 30",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards mcp start --cwd /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/proj-a",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards code-mode-worker --audit-file /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/codemode-slo-audit.jsonl",
+    "kubectl --context kind-hdb305 delete secret hodei-boards-team -n hdb305-a --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create secret generic hodei-boards-team -n hdb305-a --from-file=identities=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/identities-a.tsv --from-file=tls.crt=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.crt --from-file=tls.key=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.key --from-file=policy.cedar=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/policy-a.cedar",
+    "kubectl --context kind-hdb305 rollout restart deployment/boards-hodei-boards -n hdb305-a",
+    "kubectl --context kind-hdb305 rollout status deployment/boards-hodei-boards -n hdb305-a --timeout=300s",
+    "kubectl --context kind-hdb305 port-forward -n hdb305-a svc/boards-hodei-boards 43257:6420",
+    "/home/rubentxu/.asdf/installs/nodejs/24.21.0/bin/node /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdkconsumer/consumer.mjs view /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/sdk-profiles-rot.json ",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-positive.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-positive.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-positive.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-positive.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-positive.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-positive.json --strict",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-publicroute.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-publicroute.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-publicroute.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-publicroute.json",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "kubectl --context kind-hdb305 patch svc boards-hodei-boards -n hdb305-a -p {\"spec\":{\"type\":\"NodePort\"}}",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-nodeport.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-nodeport.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-nodeport.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-nodeport.json",
+    "kubectl --context kind-hdb305 patch svc boards-hodei-boards -n hdb305-a -p {\"spec\":{\"type\":\"ClusterIP\"}}",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-broadcreds.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-broadcreds.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-broadcreds.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-broadcreds.json",
+    "kubectl --context kind-hdb305 delete clusterrolebinding hdb305-neg-admin --ignore-not-found=true",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-groupgap.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-groupgap.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-groupgap.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-groupgap.json",
+    "kubectl --context kind-hdb305 delete clusterrolebinding hdb305-neg-group --ignore-not-found=true",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data --set replicaCount=2",
+    "kubectl --context kind-hdb305 scale deployment/boards-hodei-boards -n hdb305-a --replicas=2",
+    "helm template boards /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/pulled/hodei-boards-0.2.0-rc.1.tgz -n hdb305-a -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data",
+    "python3 deploy/promotion/gather_snapshot.py --namespace hdb305-a --claim boards-hodei-boards-data --out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-doublewriter.json --csi-evidence-out /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-doublewriter.json",
+    "python3 deploy/promotion/check_promotion.py check --rendered /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/rendered-team-positive.yaml --namespace hdb305-a --expected-image-repository registry:5000/hodei-boards/image --expected-image-digest sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --expected-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --observed-chart-digest sha256:f91c544f284224c7cb3e13fb66ad90e9822f02011f97c2604defa36464082a17 --allowed-secret-name hodei-boards-team --cluster /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/snapshot-doublewriter.json --csi-evidence /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/csi-doublewriter.json",
+    "kubectl --context kind-hdb305 scale deployment/boards-hodei-boards -n hdb305-a --replicas=1",
+    "kubectl --context kind-hdb305 scale deployment/boards-hodei-boards -n hdb305-a --replicas=0",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-a",
+    "kubectl --context kind-hdb305 exec pod/hdb305-backup-a-5wr4w -n hdb305-a -- python3 -c import sys;sys.stdout.buffer.write(open('/scratch/backup.tar.gz','rb').read())",
+    "kubectl --context kind-hdb305 exec pod/hdb305-backup-a-5wr4w -n hdb305-a -- python3 -c import pathlib;pathlib.Path('/scratch/.release').touch(exist_ok=True)",
+    "kubectl --context kind-hdb305 delete job hdb305-backup-a -n hdb305-a --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create ns hdb305-c",
+    "kubectl --context kind-hdb305 label ns hdb305-c pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/warn=restricted",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-c",
+    "kubectl --context kind-hdb305 delete configmap hdb299-volume-job-scripts -n hdb305-c --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create configmap hdb299-volume-job-scripts -n hdb305-c --from-file=volume_job.py=/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/backup-job/volume_job.py",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-c",
+    "kubectl --context kind-hdb305 exec -i pod/hdb305-restore-neg-h7cvw -n hdb305-c -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb305 exec pod/hdb305-restore-neg-h7cvw -n hdb305-c -- python3 -c import pathlib;pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb305 delete job hdb305-restore-neg -n hdb305-c --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-c",
+    "kubectl --context kind-hdb305 apply -f - -n hdb305-c",
+    "kubectl --context kind-hdb305 exec -i pod/hdb305-restore-c-g56nc -n hdb305-c -- python3 -c import pathlib, sys;pathlib.Path('/scratch').mkdir(parents=True, exist_ok=True);open('/scratch/incoming.tar.gz','wb').write(sys.stdin.buffer.read())",
+    "kubectl --context kind-hdb305 exec pod/hdb305-restore-c-g56nc -n hdb305-c -- python3 -c import pathlib;pathlib.Path('/scratch/.incoming-ready').touch(exist_ok=True)",
+    "kubectl --context kind-hdb305 delete job hdb305-restore-c -n hdb305-c --wait=true --ignore-not-found=true",
+    "kubectl --context kind-hdb305 delete secret hodei-boards-team -n hdb305-c --ignore-not-found=true",
+    "kubectl --context kind-hdb305 create secret generic hodei-boards-team -n hdb305-c --from-file=identities=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/identities-a.tsv --from-file=tls.crt=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.crt --from-file=tls.key=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/tls.key --from-file=policy.cedar=/tmp/muse-811dc235fc1b/hdb305-33wy7k_e/policy-a.cedar",
+    "helm install boards oci://127.0.0.1:46001/charts/hodei-boards --plain-http --version 0.2.0-rc.1 -n hdb305-c -f /var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/deploy/helm/hodei-boards/values-team.yaml --set image.repository=registry:5000/hodei-boards/image --set-string image.digest=sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a --set team.existingSecret=hodei-boards-team --set team.account=acme --set team.source=src-main --set team.projectId=proj-a --set team.publicHost=127.0.0.1 --set persistence.existingClaim=boards-hodei-boards-data-restored --wait --timeout=300s",
+    "kubectl --context kind-hdb305 port-forward -n hdb305-c svc/boards-hodei-boards 40637:6420",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote login --profile cli-c --server https://127.0.0.1:40637 --account acme --source src-main --project proj-a --ca-cert /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/ca.pem --token-env HDB305_TOKEN",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task view TASK-1",
+    "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-305/target/x86_64-unknown-linux-gnu/release/hodei-boards remote task create --title Tarea post-restauracion HDB305",
+    "kind delete cluster --name hdb305 --kubeconfig /tmp/muse-811dc235fc1b/hdb305-33wy7k_e/kubeconfig",
+    "kind get clusters",
+    "podman rm -f hdb305-registry",
+    "podman ps -a --format {{.Names}} --filter name=hdb305-registry",
+    "podman rmi -f localhost/hodei-boards:0.1.0-f477cc9f7dc3",
+    "podman rmi -f 127.0.0.1:46001/hodei-boards/image:0.1.0",
+    "podman rmi -f registry:5000/hodei-boards/image:0.1.0",
+    "podman rmi -f 127.0.0.1:46001/hodei-boards/maintenance:0.1.0",
+    "podman rmi -f registry:5000/hodei-boards/maintenance:0.1.0",
+    "podman rmi -f 127.0.0.1:46001/hodei-boards/maintenance:0.1.0",
+    "podman images --format {{.Repository}}:{{.Tag}}",
+    "podman ps -a --format {{.Names}} --filter name=hdb305",
+    "podman network inspect kind"
+  ],
+  "host": {
+    "binarySha256": "acedd7fb710b7663e36744d1f91ac14410de8ab4ce21074fa205a7d19bc6d9cf",
+    "binaryVersionLine": "hodei-boards 0.1.0 (revision f477cc9f7dc3, profile release)",
+    "buildReceiptSha256": "344baa89bfecef175ed34d74e065cc925ddd9fb6655fe10de628ff1efed81718",
+    "chartValidation": {
+      "failed": 0,
+      "outputTail": "ensitive[fuente:values.yaml] existingSecret solo nombre vacio en repo PASS sensitive[fuente:values-team.yaml] patron-0 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-1 sin material embebido PASS sensitive[fuente:values-team.yaml] patron-2 sin material embebido PASS sensitive[fuente:values-team.yaml] existingSecret solo nombre vacio en repo RESULT passed=195 failed=0 blocked=0",
+      "passed": 195,
+      "rc": 0
+    },
+    "gateUnitTests": {
+      "command": "python3 deploy/promotion/test_check_promotion.py",
+      "failed": 0,
+      "outputTail": "ds:v1' is not a bare registry/path repository (no tag or digest) PASS flux-http-chart-url chartUrl must be an oci:// reference PASS cli-promote 33333333333333333333333\" }, \"namespace\": \"boards-priv\", \"notRunCodes\": [ \"networkpolicy-enforcement-not-evidenced\", \"csi-driver-not-run\" ], \"strict\": false, \"verdict\": \"PROMOTE\" } PASS cli-strict-denies PASS cli-missing-csi-denies RESULT passed=36 failed=0",
+      "passed": 36,
+      "rc": 0
+    },
+    "gitTreeDirtyAtStart": true,
+    "helm": "v4.3.3+gcd79a89",
+    "kind": "kind v0.33.0 go1.27.0 linux/amd64",
+    "kubectlClient": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"38\",\n    \"gitVersion\": \"v1.38.0\",\n    \"gitCommit\": \"bc998a1c03da86cbfa27d4904077a94ac827033f\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"202",
+    "memAvailableKb": 60457320,
+    "nodeDefault": "v25.9.0",
+    "podman": "podman version 6.2.1",
+    "sourceSha": "f477cc9f7dc3189685bfdaf85876859226b4ad83"
+  },
+  "image": {
+    "localTag": "localhost/hodei-boards:0.1.0-f477cc9f7dc3",
+    "manifestDigest": "sha256:13412f3cfe5f0e9ecd02bacdee90e96b0ebd2203eb453ab297655208b610108a",
+    "repository": "registry:5000/hodei-boards/image"
+  },
+  "interfaces": {
+    "cli_remote": {
+      "createdId": "TASK-2",
+      "login": {
+        "out": "ged in profile=cli-a server=https://127.0.0.1:58851 account=acme source=src-main project=proj-a credential=env:HDB305_TOKEN tokenDigest=cce0fdcd9572deab6fe02056f3d8216cddf80e8e41708b898dbe709d76c96262",
+        "rc": 0
+      }
+    },
+    "cli_remote_b": {
+      "loginB": true
+    },
+    "code_mode": {
+      "environmentReady": true,
+      "podProfile": {
+        "codeModeish": {
+          "codeMode": {
+            "enabled": false,
+            "environment": null,
+            "protocol": 1,
+            "quotas": {
+              "cpuMillicores": 500,
+              "maxConcurrent": 2,
+              "maxInputBytes": 8388608,
+              "maxOutputBytes": 1048576,
+              "memoryBytes": 268435456,
+              "wallMillis": 10000,
+              "wallSeconds": 10
+            },
+            "ready": false,
+            "reasons": [
+              "not_requested"
+            ],
+            "requested": false,
+            "surface": "code-mode-team"
+          }
+        },
+        "payloadKeys": [
+          "account",
+          "accountScope",
+          "codeMode",
+          "identities",
+          "policyCount",
+          "revision",
+          "schema",
+          "schemaVersion",
+          "source",
+          "state"
+        ],
+        "status": 200
+      },
+      "pong": {
+        "op": "pong",
+        "protocol": 1,
+        "ready": true
+      },
+      "runA": {
+        "framesOps": [
+          "started",
+          "result"
+        ],
+        "output": {
+          "count": 1,
+          "ids": [
+            "TASK-1"
+          ],
+          "titles": [
+            "Tarea homonima A HDB305"
+          ]
+        }
+      },
+      "runB": {
+        "framesOps": [
+          "started",
+          "result"
+        ],
+        "output": {
+          "count": 1,
+          "ids": [
+            "TASK-1"
+          ],
+          "titles": [
+            "Tarea homonima B HDB305"
+          ]
+        }
+      },
+      "workerPid": 3101942,
+      "workerRssKb": 12568
+    },
+    "mcp_remote": {
+      "claim": "{\"content\": [{\"type\": \"text\", \"text\": \"unsupported hosted tool\"}], \"isError\": true}",
+      "createTaskUnsupported": {
+        "blob": "{\"content\": [{\"type\": \"text\", \"text\": \"unsupported hosted tool\"}], \"isError\": true}",
+        "isError": true,
+        "status": 200
+      },
+      "sessionIdSha256": "8f6d75a28e3b68b2",
+      "tools": [
+        "task_search",
+        "document_search",
+        "get_task",
+        "task_evidence_list",
+        "task_context_capsule",
+        "counts",
+        "diagnostics",
+        "task_explain_eligibility",
+        "task_semantic_explain",
+        "task_claim",
+        "task_renew",
+        "task_release"
+      ]
+    },
+    "mcp_stdio_local": {
+      "bAliveAfterAClose": true
+    },
+    "restore": {
+      "backup": {
+        "bytes": 5019,
+        "manifestFiles": 7,
+        "sqliteIntegrity": "ok",
+        "tarSha256": "f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406"
+      },
+      "instanceC": {
+        "claim": "boards-hodei-boards-data-restored",
+        "login": true,
+        "namespace": "hdb305-c",
+        "reconciled": true
+      },
+      "restoreJob": {
+        "detail": "pod=hdb305-restore-c-g56nc stream-rc=0 touch-rc=0 exit=0 marker=RESTORE_OK logs=RESTORE_OK files=7 tarSha256=f305f7ba8eef8a41dc12e568e3d12748d4c077be38af74123029f732c7c45406 err=",
+        "exit": 0
+      }
+    },
+    "rotation": {
+      "mechanism": "sustituir el contenido del Secret del operador (identities) y kubectl rollout restart; el release Helm no cambia (HDB-293)",
+      "newSdkTokenStatus": 200,
+      "oldSdkTokenStatus": 401
+    },
+    "sdk_lot": {
+      "node": "v24.21.0",
+      "tarballBytes": 43276,
+      "tarballSha256": "99603b668f07494fa1926fcbffe0addae375136afbf1bd70fa8955f6052e0a0b",
+      "tsc": "Version 7.0.2"
+    },
+    "sdk_team": {
+      "createdId": "TASK-3",
+      "editRevision": "16106acd86a2831e93a6bcd15423df47225b20fcc7b36d6c72a47f125f9056c6",
+      "viewRevision": "5ad5fba5c205f6666a5a8797aa312756dcf005c307cfc898617aff5bca371184"
+    },
+    "web": {
+      "createdId": "TASK-4",
+      "editRevision": "a3ee8fe4066adbd29b7bbc16deb3894b8c151045846181490eb89e2d3f846544",
+      "guiShellBytes": 4390
+    },
+    "webmcp": {
+      "browserExecution": "FAIL: capacidad anunciada sin ejecucion en este Chromium (navigator.modelContext ausente); perfil no aprobado",
+      "browserProbe": {
+        "chromiumVersion": "160.0.8195.19",
+        "present": false,
+        "type": "undefined"
+      },
+      "consentedCreate": {
+        "consentStatus": 200,
+        "executeStatus": 200
+      },
+      "sessionPrincipal": "hrn:hodei:iam:global:acme:User/webmcp-hdb305"
+    }
+  },
+  "maintenanceImage": {
+    "base": "docker.io/library/python:3.12-slim",
+    "manifestDigest": "sha256:65372a275caf83b5ec18958dff902c46ee84f8a3199210f158dd160e7d14ba23",
+    "repository": "registry:5000/hodei-boards/maintenance"
+  },
+  "notRun": [
+    "Ejecucion WebMCP en navegador: navigator.modelContext ausente en el Chromium de Playwright ejercitado; el bridge HTTP si se ejercito (tools/session/execute).",
+    "Code Mode dentro del pod de equipo: NOT_RUN por construccion del chart (values-team.yaml deja codeMode=false y el Deployment no pasa --code-mode a serve-team; el pod no tiene worker Podman). El worker de host (HDB-289) si se ejercito contra las copias locales sembradas."
+  ],
+  "platform": {
+    "cluster": "hdb305",
+    "cni": "kindnetd (kind default); enforcement de NetworkPolicy NOT_RUN",
+    "namespaces": [
+      "hdb305-a",
+      "hdb305-b",
+      "hdb305-c"
+    ],
+    "podSecurity": "enforce=restricted en los namespaces de la app",
+    "provider": "podman (KIND_EXPERIMENTAL_PROVIDER=podman)",
+    "storage": "local-path de kind (standard, rancher.io/local-path, no CSI); claims ReadWriteOncePod 1Gi"
+  },
+  "promotionGate": {
+    "entries": {
+      "broad-credentials": {
+        "case": "broad-credentials",
+        "failedCodes": [
+          "broad-credentials-cluster-admin"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "stderrTail": "",
+        "verdict": "DENY"
+      },
+      "double-writer-live": {
+        "case": "double-writer-live",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 0,
+        "stderrTail": "",
+        "verdict": "PROMOTE"
+      },
+      "doubleWriterLivePhases": {
+        "case": "double-writer-live-phases",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "phases": [
+          "Pending",
+          "Running"
+        ],
+        "rc": 0,
+        "verdict": "PROMOTE"
+      },
+      "group-subject-gap": {
+        "case": "group-subject-gap",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 0,
+        "stderrTail": "",
+        "verdict": "PROMOTE"
+      },
+      "positive": {
+        "case": "positive",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 0,
+        "stderrTail": "",
+        "verdict": "PROMOTE"
+      },
+      "public-route": {
+        "case": "public-route",
+        "failedCodes": [
+          "networkpolicy-ingress-open"
+        ],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "stderrTail": "",
+        "verdict": "DENY"
+      },
+      "service-nodeport-gap": {
+        "case": "service-nodeport-gap",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 0,
+        "stderrTail": "",
+        "verdict": "PROMOTE"
+      },
+      "strict": {
+        "case": "strict",
+        "failedCodes": [],
+        "notRunCodes": [
+          "networkpolicy-enforcement-not-evidenced",
+          "csi-driver-not-run"
+        ],
+        "rc": 1,
+        "stderrTail": "",
+        "verdict": "DENY"
+      }
+    },
+    "gather": "deploy/promotion/gather_snapshot.py",
+    "scopeNote": "la puerta es de HDB-304 (perfil privado); aqui se ejecuta sobre el render de equipo en vivo con --allowed-secret-name hodei-boards-team. Huecos declarados y ejercitados: no inspecciona tipo de Service, subjects Group/User, envFrom.secretRef ni replicas vivas (endurecimiento: HDB-337).",
+    "script": "deploy/promotion/check_promotion.py"
+  },
+  "result": {
+    "AC1": "PASS",
+    "AC2": "PASS",
+    "checksFail": 0,
+    "checksNotRun": 1,
+    "checksPass": 104,
+    "checksTotal": 105
+  },
+  "risks": [],
+  "secretScan": {
+    "excluded": "run_team_certification_exercise.py (fuente: contiene los literales sinteticos por diseno, como HDB-295); ningun artefacto emitido los contiene",
+    "hits": [],
+    "patterns": [
+      "bearer-token",
+      "credential-assignment",
+      "pem-private-key",
+      "jwt",
+      "known-synthetic-token-literal"
+    ],
+    "targets": [
+      "receipt.json",
+      "commands",
+      "kind-config.yaml"
+    ]
+  },
+  "slo": {
+    "cli_remote": {
+      "derivedSlo": {
+        "p95Ms": 129,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 68.693,
+      "meanMs": 53.615,
+      "method": "proceso binario completo por repeticion (spawn + login-statefile + GET), warmup=2 excluidos",
+      "minMs": 47.013,
+      "n": 20,
+      "operation": "remote task view TASK-1 (proceso)",
+      "p50Ms": 51.497,
+      "p95Ms": 64.479,
+      "percentile": "nearest-rank ceil(p*n)",
+      "podRssKb": 32052,
+      "warmup": 2
+    },
+    "code_mode_ping": {
+      "derivedSlo": {
+        "p95Ms": 1016,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 507.639,
+      "meanMs": 405.996,
+      "method": "ping JSON-lines al worker code-mode-worker, warmup=2; NO mide la receta (contenedor Podman), mide la disponibilidad del worker",
+      "minMs": 351.319,
+      "n": 10,
+      "operation": "code-mode-worker ping",
+      "p50Ms": 378.587,
+      "p95Ms": 507.639,
+      "percentile": "nearest-rank ceil(p*n)",
+      "processRssKb": 11400,
+      "warmup": 2
+    },
+    "mcp_remote": {
+      "derivedSlo": {
+        "p95Ms": 109,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 59.644,
+      "meanMs": 43.133,
+      "method": "sesion MCP persistente (initialize una vez) con conexion HTTPS nueva por llamada, tools/call get_task por repeticion, warmup=3",
+      "minMs": 17.074,
+      "n": 30,
+      "operation": "tools/call get_task (sesion persistente)",
+      "p50Ms": 49.604,
+      "p95Ms": 54.49,
+      "percentile": "nearest-rank ceil(p*n)",
+      "podRssKb": 32052,
+      "warmup": 3
+    },
+    "mcp_stdio": {
+      "derivedSlo": {
+        "p95Ms": 53,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 27.575,
+      "meanMs": 20.849,
+      "method": "proceso mcp start --cwd persistente (fresco para la medicion), tools/call task_view, warmup=3; RSS del proceso medida tras la serie",
+      "minMs": 17.415,
+      "n": 30,
+      "operation": "tools/call task_view (stdio persistente)",
+      "p50Ms": 19.781,
+      "p95Ms": 26.14,
+      "percentile": "nearest-rank ceil(p*n)",
+      "processRssKb": 14868,
+      "warmup": 3
+    },
+    "podA": {
+      "rssKbMedianOf3": 32052,
+      "source": "kubectl exec cat /proc/1/status VmRSS (PID 1 = serve-team tras exec del entrypoint)"
+    },
+    "sdk_team": {
+      "derivedSlo": {
+        "p95Ms": 59,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 36.09,
+      "meanMs": 11.977,
+      "method": "RemoteBoardsClient.viewTask en proceso (cada llamada = probe + GET /api/tasks/TASK-1), warmup=3 dentro del consumidor",
+      "minMs": 6.492,
+      "n": 30,
+      "operation": "SDK viewTask (probe+GET)",
+      "p50Ms": 9.773,
+      "p95Ms": 29.198,
+      "percentile": "nearest-rank ceil(p*n)",
+      "podRssKb": 32052,
+      "warmup": 3
+    },
+    "web": {
+      "derivedSlo": {
+        "p95Ms": 111,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 55.723,
+      "meanMs": 50.201,
+      "method": "conexion HTTPS nueva por repeticion (handshake TLS incluido), GET /api/tasks/TASK-1, warmup=3",
+      "minMs": 17.391,
+      "n": 30,
+      "operation": "GET /api/tasks/TASK-1 (conexion nueva)",
+      "p50Ms": 51.016,
+      "p95Ms": 55.105,
+      "percentile": "nearest-rank ceil(p*n)",
+      "podRssKb": 32052,
+      "warmup": 3
+    },
+    "webmcp_bridge": {
+      "derivedSlo": {
+        "p95Ms": 103,
+        "rule": "ceil(2 * p95 observado)"
+      },
+      "errors": 0,
+      "maxMs": 51.872,
+      "meanMs": 50.032,
+      "method": "conexion HTTPS nueva por repeticion, GET /api/webmcp/tools, warmup=2",
+      "minMs": 48.838,
+      "n": 20,
+      "operation": "GET /api/webmcp/tools",
+      "p50Ms": 49.9,
+      "p95Ms": 51.168,
+      "percentile": "nearest-rank ceil(p*n)",
+      "podRssKb": 32052,
+      "warmup": 2
+    }
+  },
+  "sourceSha": "f477cc9f7dc3189685bfdaf85876859226b4ad83",
+  "task": "HDB-305",
+  "title": "Certificar y promover el servicio de equipo (KUBE-29)"
+}
