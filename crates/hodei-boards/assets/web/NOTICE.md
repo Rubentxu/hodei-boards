@@ -637,6 +637,38 @@ por `studio-organize.css`. El parche `0043` corrige los paddings
 moviles del cajon (cabecera 12 px y cuerpo 14 px bajo 760 px, como el
 prototipo) y deja el foco en el dialogo sin autofocus en campos.
 
+## Cartera, tablero conjunto y alta Studio (HDB-313 / R9-06)
+
+El parche `0045` entrega la cartera del workspace con la navegación
+Studio activa: tarjetas por proyecto con prefijo, nombre, repositorio
+y rama, conteo de hechas con barra de progreso y distintivos Git y
+Boards derivados de la rama y de las tareas abiertas reales; el
+botón «Añadir proyecto» abre el cajón lateral del prototipo (540 px)
+cuyo guardado registra la raíz autorizada en el servidor Rust
+(`POST /api/workspace/projects`: solo rutas dentro de la raíz del
+workspace, duplicadas rechazadas sin escribir, manifiesto reescrito
+de forma atomica); «Tablero conjunto» abre el tablero multiproyecto
+con las tareas de todos los proyectos servidos, su clave completa
+visible en cada tarjeta (por ejemplo HOD-101) y la apertura de la
+tarea en su proyecto. Los componentes viven en
+`StudioPortfolio.tsx` y los estilos en `studio-portfolio.css`; sin la
+preferencia Studio, el overview clasico queda intacto. Rust conserva
+la autoridad de datos, ámbito y persistencia.
+
+Con la serie `0001..0045`, el manifiesto registra (Bun `1.3.13`):
+
+| Recurso servido | Ruta en `web_assets.rs` | Bytes | SHA-256 | Igual al rebuild |
+| --- | --- | ---: | ---: | --- |
+| `index.html` | `/` | 4 351 | `98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd` | Sí |
+| `chunk-sv6qq5ky.js` | `/chunk-sv6qq5ky.js` | 7 548 648 | `034508ceba85f458e5a174fa4bbd1167b209ce319602d5f8c97ba72619042b5b` | Sí |
+| `chunk-t03whq8k.css` | `/chunk-t03whq8k.css` | 451 910 | `fa03f885c5cad1d109670559921f6a1845fa5e601cfd699992132fa23749d636` | Sí |
+| `favicon-nj6r3f8v.png` | `/favicon-nj6r3f8v.png` | 30 987 | `3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70` | Sí |
+
+El JS crece 172 393 bytes sobre la referencia fijada (7 548 648 frente
+a 7 376 255), correspondientes a la serie completa `0001..0045`; el
+CSS crece 1 867 bytes sobre la serie de HDB-312 (451 910 frente a
+450 043) por `studio-portfolio.css`.
+
 ## Avisos transitivos del grafo JS (HDB-277)
 
 El grafo siguiente es el del cliente realmente empaquetado: se reconstruye

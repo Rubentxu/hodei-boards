@@ -1,0 +1,1095 @@
+From 87df6989c020622ab6458632bab5aa6da4d4fae6 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Wed, 30 Dec 2026 02:40:35 +0100
+Subject: [PATCH] feat(web): cartera studio y tablero conjunto (HDB-313)
+
+---
+ src/web/components/StudioPortfolio.tsx | 873 +++++++++++++++++++++++++
+ src/web/components/WorkspacePage.tsx   |  22 +-
+ src/web/styles/source.css              |   1 +
+ src/web/styles/studio-portfolio.css    | 130 ++++
+ 4 files changed, 1024 insertions(+), 2 deletions(-)
+ create mode 100644 src/web/components/StudioPortfolio.tsx
+ create mode 100644 src/web/styles/studio-portfolio.css
+
+diff --git a/src/web/components/StudioPortfolio.tsx b/src/web/components/StudioPortfolio.tsx
+new file mode 100644
+index 00000000..c1c6ab16
+--- /dev/null
++++ b/src/web/components/StudioPortfolio.tsx
+@@ -0,0 +1,873 @@
++import { useCallback, useEffect, useMemo, useState } from "react";
++import type { Task } from "../../types";
++import { ApiClient } from "../lib/api";
++import { projectPageBase } from "../lib/workspace";
++import type { WorkspaceProjectView } from "../lib/workspace-overview";
++import { sortTasks } from "../../utils/task-sorting";
++import Modal from "./Modal";
++import { TaskPrefix } from "./ProjectMark";
++import TaskLink from "./TaskLink";
++import { StudioIcons } from "./StudioIcons";
++
++/**
++ * The Studio portfolio (HDB-313 / R9-06): project cards with their
++ * indicators (prefix, name, repository and branch, done/total with
++ * progress, Git and Boards badges), the add-project drawer that
++ * registers an authorized root in the workspace manifest through the
++ * Rust server, and the joint multi-project board with every task key
++ * (project prefix plus number, such as HOD-101) visible on its card.
++ * Data always comes from the server (workspace listing and per-project
++ * overviews); a root that became inaccessible since startup renders
++ * its error card without hiding the healthy projects. The classic
++ * overview keeps rendering when the Studio frame is off.
++ */
++
++interface ListingProject {
++	id: string;
++	path: string;
++	name?: string;
++	projectName?: string;
++	error?: string;
++	served?: boolean;
++	taskPrefix?: string;
++	statusCounts?: Array<[string, number]>;
++	branch?: string | null;
++}
++
++interface PortfolioProject {
++	id: string;
++	name: string;
++	prefix: string;
++	repoLabel: string;
++	branch: string | null;
++	error: string | null;
++	served: boolean;
++	counts: Array<[string, number]>;
++	done: number;
++	total: number;
++}
++
++type MultiTask = Task & { isReady?: boolean; isBlocked?: boolean };
++
++function Icon({ children }: { children: React.ReactNode }) {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			{children}
++		</svg>
++	);
++}
++
++const PlusIcon = () => (
++	<Icon>
++		<path d="M5 12h14" />
++		<path d="M12 5v14" />
++	</Icon>
++);
++
++const ArrowUpRightIcon = () => (
++	<Icon>
++		<path d="M7 7h10v10" />
++		<path d="M7 17 17 7" />
++	</Icon>
++);
++
++const RefreshIcon = () => (
++	<Icon>
++		<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
++		<path d="M21 3v5h-5" />
++		<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
++		<path d="M8 16H3v5" />
++	</Icon>
++);
++
++const ColumnsIcon = () => (
++	<Icon>
++		<rect width="18" height="18" x="3" y="3" rx="2" />
++		<path d="M9 3v18" />
++		<path d="M15 3v18" />
++	</Icon>
++);
++
++const CheckIcon = () => (
++	<Icon>
++		<path d="M20 6 9 17l-5-5" />
++	</Icon>
++);
++
++const ListChecksIcon = () => (
++	<Icon>
++		<path d="m3 17 2 2 4-4" />
++		<path d="m3 7 2 2 4-4" />
++		<path d="M13 6h8" />
++		<path d="M13 12h8" />
++		<path d="M13 18h8" />
++	</Icon>
++);
++
++const BookOpenIcon = () => (
++	<Icon>
++		<path d="M12 7v14" />
++		<path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
++	</Icon>
++);
++
++const LockIcon = () => (
++	<Icon>
++		<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
++		<path d="M7 11V7a5 5 0 0 1 10 0v4" />
++	</Icon>
++);
++
++const CircleDashedIcon = () => (
++	<Icon>
++		<path d="M10.1 2.2a10 10 0 0 1 3.8 0" />
++		<path d="M14.5 3.8a10 10 0 0 1 2.3 2.3" />
++		<path d="M17.8 6.1a10 10 0 0 1 0 3.8" />
++		<path d="M21.2 10.2a10 10 0 0 1-1.9 3.8" />
++		<path d="M19.3 14.5a10 10 0 0 1-2.3 2.3" />
++		<path d="M16.8 17.8a10 10 0 0 1-3.8 0" />
++		<path d="M12.2 21.8a10 10 0 0 1-3.8 0" />
++		<path d="M7.2 20.2a10 10 0 0 1-2.3-2.3" />
++		<path d="M4.2 17.8a10 10 0 0 1 0-3.8" />
++		<path d="M2.8 13.8a10 10 0 0 1 1.9-3.8" />
++		<path d="M4.7 9.5a10 10 0 0 1 2.3-2.3" />
++		<path d="M7.2 6.2a10 10 0 0 1 3.8 0" />
++	</Icon>
++);
++
++const CircleDotIcon = () => (
++	<Icon>
++		<circle cx="12" cy="12" r="10" />
++		<circle cx="12" cy="12" r="1" />
++	</Icon>
++);
++
++const CircleCheckIcon = () => (
++	<Icon>
++		<circle cx="12" cy="12" r="10" />
++		<path d="m9 12 2 2 4-4" />
++	</Icon>
++);
++
++function laneIcon(index: number) {
++	if (index === 1) return <CircleDotIcon />;
++	if (index >= 2) return <CircleCheckIcon />;
++	return <CircleDashedIcon />;
++}
++
++function initials(name: string): string {
++	const parts = name.trim().split(/\s+/).filter(Boolean);
++	if (parts.length === 0) return "?";
++	if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
++	return (parts[0][0] + parts[1][0]).toUpperCase();
++}
++
++function avatarClass(name: string): string {
++	let hash = 0;
++	for (const ch of name) hash = (31 * hash + ch.charCodeAt(0)) >>> 0;
++	return `studio-av studio-av-${(hash % 4) + 1}`;
++}
++
++function repoLabelOf(path: string): string {
++	const trimmed = path.replace(/\/+$/, "");
++	const base = trimmed.split("/").pop();
++	return base && base.length > 0 ? base : path;
++}
++
++async function fetchListing(): Promise<ListingProject[]> {
++	const response = await fetch("/api/workspace", { headers: { Accept: "application/json" } });
++	if (!response.ok) throw new Error(`HTTP ${response.status}`);
++	const body = (await response.json()) as { projects?: ListingProject[] };
++	return body.projects ?? [];
++}
++
++interface AddProjectDrawerProps {
++	open: boolean;
++	onClose: () => void;
++	onRegistered: (id: string) => void;
++}
++
++function AddProjectDrawer({ open, onClose, onRegistered }: AddProjectDrawerProps) {
++	const [name, setName] = useState("");
++	const [prefix, setPrefix] = useState("");
++	const [path, setPath] = useState("");
++	const [team, setTeam] = useState("Plataforma");
++	const [iteration, setIteration] = useState("Ciclo 12");
++	const [dod, setDod] = useState("Pruebas reproducibles\nRevisión independiente");
++	const [error, setError] = useState<string | null>(null);
++	const [saving, setSaving] = useState(false);
++
++	useEffect(() => {
++		if (open) {
++			setError(null);
++			setSaving(false);
++		}
++	}, [open]);
++
++	const save = async () => {
++		setSaving(true);
++		setError(null);
++		try {
++			const response = await fetch("/api/workspace/projects", {
++				method: "POST",
++				headers: { "Content-Type": "application/json" },
++				body: JSON.stringify({
++					path: path.trim(),
++					name: name.trim(),
++					prefix: prefix.trim().toUpperCase(),
++					team: team.trim(),
++					iteration: iteration.trim(),
++					definitionOfDone: dod.split("\n").map((line) => line.trim()).filter(Boolean),
++				}),
++			});
++			const body = (await response.json().catch(() => ({}))) as {
++				error?: string;
++				code?: string;
++				id?: string;
++			};
++			if (!response.ok) {
++				throw new Error(body.code ? `${body.code}: ${body.error ?? "HTTP " + response.status}` : (body.error ?? `HTTP ${response.status}`));
++			}
++			onRegistered(body.id ?? prefix.trim().toLowerCase());
++			onClose();
++		} catch (saveError) {
++			setError(saveError instanceof Error ? saveError.message : String(saveError));
++		} finally {
++			setSaving(false);
++		}
++	};
++
++	return (
++		<Modal
++			isOpen={open}
++			onClose={onClose}
++			title="Añadir proyecto"
++			testId="studio-add-project-dialog"
++			placement="side"
++			closeLabel="Cerrar"
++			overlayClassName="studio-organize-overlay"
++			dialogClassName="studio-organize-panel"
++			maxWidthClass="max-w-full"
++		>
++			<div className="studio-organize-stack">
++				<label className="studio-organize-field">
++					Nombre
++					<input
++						type="text"
++						data-testid="studio-add-project-name"
++						aria-label="Nombre"
++						value={name}
++						onChange={(event) => setName(event.target.value)}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Prefijo único
++					<input
++						type="text"
++						data-testid="studio-add-project-prefix"
++						aria-label="Prefijo único"
++						value={prefix}
++						onChange={(event) => setPrefix(event.target.value)}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Repositorio o ruta de ejemplo
++					<input
++						type="text"
++						data-testid="studio-add-project-path"
++						aria-label="Repositorio o ruta de ejemplo"
++						value={path}
++						onChange={(event) => setPath(event.target.value)}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Equipo
++					<input
++						type="text"
++						data-testid="studio-add-project-team"
++						aria-label="Equipo"
++						value={team}
++						onChange={(event) => setTeam(event.target.value)}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Iteración activa
++					<input
++						type="text"
++						data-testid="studio-add-project-iteration"
++						aria-label="Iteración activa"
++						value={iteration}
++						onChange={(event) => setIteration(event.target.value)}
++					/>
++				</label>
++				<label className="studio-organize-field">
++					Definición de terminado · una condición por línea
++					<textarea
++						data-testid="studio-add-project-dod"
++						aria-label="Definición de terminado · una condición por línea"
++						value={dod}
++						onChange={(event) => setDod(event.target.value)}
++					/>
++				</label>
++				<p className="studio-organize-note">
++					Se aplicará a las tareas nuevas. La ruta debe ser un proyecto Backlog dentro de la raíz autorizada del workspace; equipo, iteración y definición viajan en el alta pero el servidor solo registra la raíz, el nombre y el prefijo.
++				</p>
++				{error && (
++					<p className="studio-organize-status" role="alert" data-testid="studio-add-project-error">
++						{error}
++					</p>
++				)}
++				<button
++					type="button"
++					className="studio-main"
++					data-testid="studio-add-project-save"
++					disabled={saving || path.trim().length === 0}
++					onClick={() => void save()}
++				>
++					<CheckIcon />
++					Guardar proyecto
++				</button>
++			</div>
++		</Modal>
++	);
++}
++
++export default function StudioPortfolio({ projects: overviewProjects }: { projects: WorkspaceProjectView[] }) {
++	const [view, setView] = useState<"portfolio" | "multi">("portfolio");
++	const [listing, setListing] = useState<ListingProject[] | null>(null);
++	const [listingError, setListingError] = useState<string | null>(null);
++	const [addOpen, setAddOpen] = useState(false);
++	const [notice, setNotice] = useState<string | null>(null);
++	const [multiLayout, setMultiLayout] = useState<"board" | "list">("board");
++	const [onlyProject, setOnlyProject] = useState<string | null>(null);
++	const [readyOnly, setReadyOnly] = useState(false);
++	const [selected, setSelected] = useState<Set<string>>(new Set());
++	const [newPickerOpen, setNewPickerOpen] = useState(false);
++	const [multiTasks, setMultiTasks] = useState<Array<{ projectId: string; tasks: MultiTask[] }>>([]);
++	const [workflow, setWorkflow] = useState<string[]>([]);
++	const SettingsIcon = StudioIcons.settings;
++
++	const refreshListing = useCallback(async () => {
++		try {
++			setListing(await fetchListing());
++			setListingError(null);
++		} catch (error) {
++			setListingError(error instanceof Error ? error.message : String(error));
++		}
++	}, []);
++
++	useEffect(() => {
++		void refreshListing();
++	}, [refreshListing]);
++
++	const portfolio = useMemo<PortfolioProject[]>(() => {
++		const overviewById = new Map(overviewProjects.map((project) => [project.id, project]));
++		const source: ListingProject[] =
++			listing ??
++			overviewProjects.map((project) => ({
++				id: project.id,
++				path: project.path,
++				name: project.name,
++				error: project.error,
++				served: true,
++			}));
++		return source.map((entry) => {
++			const overview = overviewById.get(entry.id);
++			const countsFromOverview = overview?.overview
++				? overview.overview.workflow.map(
++						(status) =>
++							[status, overview.overview?.statusCounts.get(status) ?? 0] as [string, number],
++					)
++				: null;
++			const counts = countsFromOverview ?? entry.statusCounts ?? [];
++			const total = counts.reduce((sum, [, count]) => sum + count, 0);
++			const done = counts.length > 0 ? (counts[counts.length - 1]?.[1] ?? 0) : 0;
++			return {
++				id: entry.id,
++				name: entry.projectName ?? entry.name ?? overview?.name ?? entry.id,
++				prefix: (entry.taskPrefix ?? overview?.overview?.taskPrefix ?? entry.id).toUpperCase(),
++				repoLabel: repoLabelOf(entry.path),
++				branch: overview?.overview?.branch ?? entry.branch ?? null,
++				error: entry.error ?? overview?.error ?? null,
++				served: entry.served ?? true,
++				counts,
++				done,
++				total,
++			};
++		});
++	}, [listing, overviewProjects]);
++
++	const totalTasks = portfolio.reduce((sum, project) => sum + project.total, 0);
++	const servedPortfolio = portfolio.filter((project) => project.served && !project.error);
++
++	const loadMulti = useCallback(async () => {
++		const results: Array<{ projectId: string; tasks: MultiTask[] }> = [];
++		let statuses: string[] = [];
++		for (const project of servedPortfolio) {
++			try {
++				const data = await new ApiClient({ projectId: project.id }).fetchProjectOverview();
++				if (statuses.length === 0) statuses = data.config.statuses;
++				results.push({ projectId: project.id, tasks: data.tasks as MultiTask[] });
++			} catch {
++				results.push({ projectId: project.id, tasks: [] });
++			}
++		}
++		setWorkflow(statuses);
++		setMultiTasks(results);
++		// servedPortfolio changes identity per render; the caller gates by view.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [portfolio.map((project) => project.id).join(",")]);
++
++	useEffect(() => {
++		if (view === "multi") void loadMulti();
++	}, [view, loadMulti]);
++
++	const visibleMulti = useMemo(() => {
++		const rows: Array<{ projectId: string; task: MultiTask }> = [];
++		for (const group of multiTasks) {
++			if (onlyProject && group.projectId !== onlyProject) continue;
++			for (const task of group.tasks) {
++				if (readyOnly && !task.isReady) continue;
++				rows.push({ projectId: group.projectId, task });
++			}
++		}
++		return rows;
++	}, [multiTasks, onlyProject, readyOnly]);
++
++	const doneVisible = visibleMulti.filter((row) =>
++		workflow.length > 0 ? row.task.status === workflow[workflow.length - 1] : false,
++	).length;
++
++	const toggleSelected = (key: string) => {
++		setSelected((current) => {
++			const next = new Set(current);
++			if (next.has(key)) next.delete(key);
++			else next.add(key);
++			return next;
++		});
++	};
++
++	const soloTarget = servedPortfolio[0];
++
++	const renderMultiCard = (projectId: string, task: MultiTask) => {
++		const key = `${projectId}/${task.id}`;
++		const criteria = task.acceptanceCriteriaItems ?? [];
++		const checks = criteria.filter((item) => item.checked).length;
++		const assignee = task.assignee.join(", ");
++		const firstAssignee = task.assignee[0] ?? "";
++		return (
++			<article
++				key={key}
++				className={`studio-box studio-taskcard${selected.has(key) ? " studio-taskcard-checked" : ""}`}
++				data-testid="studio-multi-task-card"
++				data-task-key={task.id}
++				data-project-id={projectId}
++			>
++				<div className="studio-card-head">
++					<input
++						type="checkbox"
++						className="studio-card-check"
++						aria-label={`Seleccionar ${task.id}`}
++						checked={selected.has(key)}
++						onChange={() => toggleSelected(key)}
++					/>
++					<small data-testid="studio-multi-task-key">{task.id}</small>
++					<small className="studio-push">{task.priority ?? ""}</small>
++				</div>
++				<TaskLink
++					task={task}
++					overviewProject={projectId}
++					className="studio-board-tasktitle"
++					data-testid="studio-multi-task-title"
++				>
++					{task.title}
++				</TaskLink>
++				<div className="studio-board-tag-row">
++					<span
++						className="studio-pill"
++						style={
++							task.priority === "Alta"
++								? { background: "var(--studio-peach)", color: "var(--studio-warn)" }
++								: task.priority === "Baja"
++									? { background: "#d8f3e8", color: "#10634b" }
++									: undefined
++						}
++					>
++						{task.labels[0] ?? task.priority ?? ""}
++					</span>
++					{task.isBlocked && <span className="studio-pill studio-pill-warm">Bloqueada</span>}
++				</div>
++				<div className="studio-board-tend">
++					<ListChecksIcon />
++					{checks}/{criteria.length}
++					{(task.documentation?.length ?? 0) > 0 && <BookOpenIcon />}
++					{task.isBlocked && <LockIcon />}
++					<span className="studio-push">{firstAssignee}</span>
++					{firstAssignee && (
++						<span className={avatarClass(firstAssignee)} aria-hidden="true">
++							{initials(firstAssignee)}
++						</span>
++					)}
++					<span className="studio-portfolio-sr">{assignee}</span>
++				</div>
++			</article>
++		);
++	};
++
++	const boardHref = (projectId: string) => `${projectPageBase(projectId)}/board`;
++
++	return (
++		<div className="studio-board-root studio-portfolio-root" data-testid="studio-portfolio">
++			<AddProjectDrawer
++				open={addOpen}
++				onClose={() => setAddOpen(false)}
++				onRegistered={(id) => {
++					setNotice(`Proyecto registrado: ${id}. Reinicia el servidor para abrirlo; la cartera ya lo lista.`);
++					void refreshListing();
++				}}
++			/>
++			{view === "portfolio" ? (
++				<div className="studio-board-workspace">
++					<div className="studio-row studio-board-header-row">
++						<h1>Cartera</h1>
++						<button
++							type="button"
++							className="studio-main studio-push"
++							data-testid="studio-add-project-open"
++							onClick={() => setAddOpen(true)}
++						>
++							<PlusIcon />
++							Añadir proyecto
++						</button>
++					</div>
++					<div className="studio-portfolio-stack">
++						<div className="studio-row studio-wrap">
++							<span className="studio-portfolio-muted" data-testid="studio-portfolio-summary">
++								{totalTasks} tareas en {portfolio.length} proyectos · Entregas locales
++							</span>
++							<button
++								type="button"
++								className="studio-push"
++								data-testid="studio-joint-board-open"
++								onClick={() => setView("multi")}
++							>
++								<ColumnsIcon />
++								Tablero conjunto
++							</button>
++						</div>
++						{notice && (
++							<p className="studio-portfolio-notice" role="status" data-testid="studio-portfolio-notice">
++								{notice}
++							</p>
++						)}
++						{listingError && (
++							<p className="studio-portfolio-notice" role="alert">
++								No se pudo leer el listado del workspace: {listingError}
++							</p>
++						)}
++						<div className="studio-portfolio-tri" data-testid="studio-portfolio-cards">
++							{portfolio.map((project) => {
++								const pct = project.total > 0 ? (100 * project.done) / project.total : 0;
++								return (
++									<article
++										key={project.id}
++										className="studio-box studio-portfolio-stack"
++										data-testid="studio-portfolio-card"
++										data-project-id={project.id}
++										aria-label={project.name}
++									>
++										<div className="studio-row">
++											<TaskPrefix prefix={project.prefix} />
++											<b>{project.name}</b>
++										</div>
++										<small>
++											{project.repoLabel} · {project.branch ?? "sin rama"}
++										</small>
++										<div
++											className="studio-portfolio-track"
++											role="progressbar"
++											aria-label={`${project.done} de ${project.total}`}
++											aria-valuemin={0}
++											aria-valuemax={project.total}
++											aria-valuenow={project.done}
++										>
++											<div style={{ width: `${pct}%` }} />
++										</div>
++										<div className="studio-row">
++											<span>
++												{project.done} de {project.total} hechas
++											</span>
++										</div>
++										{project.error ? (
++											<p className="studio-pill studio-pill-warm" role="alert" data-testid="studio-portfolio-card-error">
++												{project.error}
++											</p>
++										) : (
++											<div className="studio-row studio-wrap">
++												<span className="studio-badge">
++													Git · {project.branch ? "Integrado" : "Sin rama"}
++												</span>
++												<span className="studio-pill studio-pill-warm">
++													Boards · {project.total - project.done > 0 ? "Pendiente" : "Confirmado"}
++												</span>
++												{!project.served && (
++													<span className="studio-badge">Registrado · reinicia para abrirlo</span>
++												)}
++											</div>
++										)}
++										<div className="studio-row studio-wrap">
++											{project.served && !project.error ? (
++												<a
++													className="studio-linkbtn studio-main"
++													href={boardHref(project.id)}
++													data-testid="studio-portfolio-open"
++													data-project-id={project.id}
++												>
++													<ArrowUpRightIcon />
++													Abrir
++												</a>
++											) : (
++												<button type="button" className="studio-main" disabled>
++													<ArrowUpRightIcon />
++													Abrir
++												</button>
++											)}
++											{project.served && !project.error ? (
++												<a
++													className="studio-linkbtn studio-flat"
++													href={`${projectPageBase(project.id)}/settings`}
++													data-testid="studio-portfolio-settings"
++													data-project-id={project.id}
++												>
++													<SettingsIcon />
++													Ajustes
++												</a>
++											) : (
++												<button type="button" className="studio-flat" disabled>
++													<SettingsIcon />
++													Ajustes
++												</button>
++											)}
++											<button
++												type="button"
++												className="studio-flat"
++												disabled
++												title="La entrega entre Git y Boards no tiene operación en el servidor local todavía"
++												aria-label={`Entrega no disponible todavía para ${project.name}`}
++												data-testid="studio-portfolio-delivery"
++											>
++												<RefreshIcon />
++												Entrega
++											</button>
++										</div>
++									</article>
++								);
++							})}
++						</div>
++						<h2 className="studio-portfolio-section">Dependencias entre proyectos</h2>
++						<p className="studio-portfolio-muted" data-testid="studio-portfolio-deps-empty">
++							Sin dependencias entre proyectos registradas.
++						</p>
++						<h2 className="studio-portfolio-section">Repositorios y sesiones</h2>
++						{portfolio.map((project) => (
++							<div key={project.id} className="studio-box studio-row studio-wrap" data-testid="studio-portfolio-repo-row">
++								<b>{project.name}</b>
++								<span>{project.branch ?? "sin rama"}</span>
++								<small>Árbol principal</small>
++								{project.served && !project.error ? (
++									<a
++										className="studio-linkbtn studio-push"
++										href={boardHref(project.id)}
++										data-testid="studio-portfolio-session"
++										data-project-id={project.id}
++									>
++										Preparar sesión
++									</a>
++								) : (
++									<button type="button" className="studio-push" disabled>
++										Preparar sesión
++									</button>
++								)}
++							</div>
++						))}
++					</div>
++				</div>
++			) : (
++				<div className="studio-board-workspace">
++					<div className="studio-row studio-board-header-row studio-wrap">
++						<h1>Tablero multiproyecto</h1>
++						<span className="studio-portfolio-muted">{visibleMulti.length} tareas</span>
++						<div className="studio-push studio-portfolio-newwrap">
++							<button
++								type="button"
++								className="studio-main"
++								data-testid="studio-multi-new-open"
++								aria-expanded={newPickerOpen}
++								onClick={() => setNewPickerOpen((open) => !open)}
++							>
++								<PlusIcon />
++								Nueva tarea
++							</button>
++							{newPickerOpen && (
++								<div className="studio-portfolio-newpicker" data-testid="studio-multi-new-picker">
++									{servedPortfolio.map((project) => (
++										<a
++											key={project.id}
++											className="studio-linkbtn"
++											href={boardHref(project.id)}
++											data-testid="studio-multi-new-project"
++											data-project-id={project.id}
++										>
++											{project.name} · {project.prefix}
++										</a>
++									))}
++								</div>
++							)}
++						</div>
++					</div>
++					<div className="studio-row studio-wrap studio-board-tabs-row">
++						<div className="studio-tabs" role="tablist" aria-label="Presentación del tablero conjunto">
++							<button
++								type="button"
++								role="tab"
++								aria-selected={multiLayout === "board"}
++								className={multiLayout === "board" ? "studio-on" : "studio-flat"}
++								data-testid="studio-multi-tab-board"
++								onClick={() => setMultiLayout("board")}
++							>
++								<ColumnsIcon />
++								Tablero
++							</button>
++							<button
++								type="button"
++								role="tab"
++								aria-selected={multiLayout === "list"}
++								className={multiLayout === "list" ? "studio-on" : "studio-flat"}
++								data-testid="studio-multi-tab-list"
++								onClick={() => setMultiLayout("list")}
++							>
++								<ListChecksIcon />
++								Lista
++							</button>
++							<button
++								type="button"
++								className="studio-flat"
++								disabled
++								title="El flujo conjunto no tiene motor en el servidor local todavía"
++								data-testid="studio-multi-tab-flow"
++							>
++								Flujo
++							</button>
++						</div>
++						{soloTarget && (
++							<button
++								type="button"
++								className={onlyProject ? "studio-on" : "studio-flat"}
++								aria-pressed={Boolean(onlyProject)}
++								data-testid="studio-multi-only"
++								onClick={() => setOnlyProject(onlyProject ? null : soloTarget.id)}
++							>
++								Solo {soloTarget.prefix}
++							</button>
++						)}
++						<button
++							type="button"
++							className={readyOnly ? "studio-on" : "studio-flat"}
++							aria-pressed={readyOnly}
++							data-testid="studio-multi-ready"
++							onClick={() => setReadyOnly((ready) => !ready)}
++						>
++							<CheckIcon />
++							Listas para empezar
++						</button>
++						<div className="studio-row studio-push">
++							{soloTarget && (
++								<a className="studio-linkbtn" href={boardHref(soloTarget.id)} data-testid="studio-multi-filters">
++									Filtros
++								</a>
++							)}
++							{soloTarget && (
++								<a className="studio-linkbtn" href={boardHref(soloTarget.id)} data-testid="studio-multi-views">
++									Vistas
++								</a>
++							)}
++						</div>
++					</div>
++					<div className="studio-row studio-wrap studio-board-summary-row">
++						<small data-testid="studio-multi-summary">
++							{visibleMulti.length} visibles · {doneVisible} completadas
++						</small>
++						{selected.size > 0 && (
++							<>
++								<button type="button" className="studio-main" disabled title="El lote se aplica en el tablero de cada proyecto" data-testid="studio-multi-actions">
++									Acciones · {selected.size}
++								</button>
++								<button type="button" className="studio-flat" data-testid="studio-multi-deselect" onClick={() => setSelected(new Set())}>
++									Deseleccionar
++								</button>
++							</>
++						)}
++						<button
++							type="button"
++							className="studio-flat studio-push"
++							data-testid="studio-multi-select-visible"
++							onClick={() =>
++								setSelected(new Set(visibleMulti.map((row) => `${row.projectId}/${row.task.id}`)))
++							}
++						>
++							Seleccionar visibles
++						</button>
++					</div>
++					{multiLayout === "list" ? (
++						<div className="studio-portfolio-stack" data-testid="studio-multi-list">
++							{visibleMulti.map(({ projectId, task }) => (
++								<div key={`${projectId}/${task.id}`} className="studio-box studio-row studio-wrap">
++									<small>{task.id}</small>
++									<TaskLink task={task} overviewProject={projectId} data-testid="studio-multi-list-title">
++										{task.title}
++									</TaskLink>
++									<span className="studio-badge studio-push">{task.status}</span>
++								</div>
++							))}
++							{visibleMulti.length === 0 && <p className="studio-portfolio-muted">No hay resultados con esta selección.</p>}
++						</div>
++					) : (
++						<div className="studio-board-tri" data-testid="studio-multi-lanes">
++							{workflow.map((status, index) => {
++								const inLane = visibleMulti.filter((row) => row.task.status === status);
++								const byProject = new Map<string, MultiTask[]>();
++								for (const row of inLane) {
++									const list = byProject.get(row.projectId) ?? [];
++									list.push(row.task);
++									byProject.set(row.projectId, list);
++								}
++								return (
++									<section key={status} className="studio-board-lane" data-testid="studio-multi-lane" aria-label={status}>
++										<div className="studio-row studio-board-lane-head">
++											{laneIcon(index)}
++											<span>{status}</span>
++											<small>{inLane.length}</small>
++										</div>
++										{servedPortfolio
++											.filter((project) => !onlyProject || project.id === onlyProject)
++											.map((project) =>
++												sortTasks(byProject.get(project.id) ?? [], undefined, undefined).map((task) =>
++													renderMultiCard(project.id, task),
++												),
++											)}
++										{inLane.length === 0 && <p className="studio-board-lane-empty">Sin tareas</p>}
++									</section>
++								);
++							})}
++						</div>
++					)}
++					<div className="studio-row studio-wrap" style={{ marginTop: 14 }}>
++						<button type="button" className="studio-flat" data-testid="studio-multi-back" onClick={() => setView("portfolio")}>
++							Volver a la cartera
++						</button>
++					</div>
++				</div>
++			)}
++		</div>
++	);
++}
+diff --git a/src/web/components/WorkspacePage.tsx b/src/web/components/WorkspacePage.tsx
+index b4c19842..4b1dac7b 100644
+--- a/src/web/components/WorkspacePage.tsx
++++ b/src/web/components/WorkspacePage.tsx
+@@ -12,7 +12,9 @@ import TaskPageLayout from "./TaskPageLayout";
+ import TaskRouteNotice from "./TaskRouteNotice";
+ import BrowserFrame from "./BrowserFrame";
+ import { PageHeader } from "./PageHeader";
++import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from "../lib/studio-navigation";
+ import SideNavigation from "./SideNavigation";
++import StudioPortfolio from "./StudioPortfolio";
+ import WorkspaceOverview from "./WorkspaceOverview";
+ import WorkspaceRecords from "./WorkspaceRecords";
+ 
+@@ -56,6 +58,16 @@ function OverviewTask({ id, presentation, onClose, onDependencyCleanup }: {
+ function OverviewScreen() {
+ 	const { onDependencyCleanup, toast } = useDependencyCleanupNotice();
+ 	const { projects } = useWorkspace()!;
++	// With the Studio frame on, the workspace root is the portfolio
++	// (HDB-313 / R9-06) with its own header inside the scroll area; the
++	// classic overview (PageHeader plus WorkspaceOverview) is untouched.
++	const [studioFrame, setStudioFrame] = useState(() => readStudioNavigationEnabled());
++	useEffect(() => {
++		const update = (event: Event) =>
++			setStudioFrame((event as CustomEvent<boolean>).detail ?? readStudioNavigationEnabled());
++		window.addEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++		return () => window.removeEventListener(STUDIO_NAVIGATION_CHANGED_EVENT, update);
++	}, []);
+ 	const location = useLocation();
+ 	const navigate = useNavigate();
+ 	const { workspaceRecords } = useBrowserAccess();
+@@ -77,11 +89,17 @@ function OverviewScreen() {
+ 			<main tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col focus-ring">
+ 				<div inert={Boolean(project && route)} className="flex min-h-0 flex-1 flex-col">
+ 					{/* The Overview's header stays in place while the Overview scrolls below it. */}
+-					{!workspaceRecords && (
++					{!workspaceRecords && !studioFrame && (
+ 						<PageHeader title="Overview" count={`${projects.length} ${projects.length === 1 ? "project" : "projects"}`} />
+ 					)}
+ 					<div className="min-h-0 flex-1 overflow-auto">
+-						{workspaceRecords ? <WorkspaceRecords /> : <WorkspaceOverview projects={projects} />}
++						{workspaceRecords ? (
++							<WorkspaceRecords />
++						) : studioFrame ? (
++							<StudioPortfolio projects={projects} />
++						) : (
++							<WorkspaceOverview projects={projects} />
++						)}
+ 					</div>
+ 				</div>
+ 				{project && route && (
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 356fa992..1a627529 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -105,6 +105,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-topbar.css";
+ @import "./studio-search.css";
+ @import "./studio-organize.css";
++@import "./studio-portfolio.css";
+ @import '@uiw/react-md-editor/markdown-editor.css';
+ @import '@uiw/react-markdown-preview/markdown.css';
+ 
+diff --git a/src/web/styles/studio-portfolio.css b/src/web/styles/studio-portfolio.css
+new file mode 100644
+index 00000000..863bc5f1
+--- /dev/null
++++ b/src/web/styles/studio-portfolio.css
+@@ -0,0 +1,130 @@
++/* Studio portfolio (HDB-313 / R9-06): project cards, the joint
++   multi-project board extras and the add-project drawer helpers.
++   Base metrics, pills, boxes and task cards come from
++   studio-board.css (patch 311 series) under .studio-board-root; the
++   drawer chrome reuses studio-organize.css (patch 0042). Rules here
++   only refine the portfolio grid, progress track, link buttons and
++   the new-task picker position. */
++
++.studio-portfolio-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-portfolio-tri {
++	display: grid;
++	grid-template-columns: repeat(3, minmax(0, 1fr));
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-portfolio-track {
++	height: 6px;
++	background: var(--studio-line);
++	border-radius: 10px;
++	overflow: hidden;
++}
++
++.studio-portfolio-track > div {
++	height: 100%;
++	background: var(--studio-green);
++	border-radius: 10px;
++}
++
++.studio-portfolio-muted {
++	color: var(--studio-muted);
++	font-size: 13px;
++}
++
++.studio-portfolio-notice {
++	margin: 0;
++	font-size: 13px;
++	color: var(--studio-warn);
++}
++
++.studio-portfolio-section {
++	margin: 16px 0 0;
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.4px;
++}
++
++.studio-portfolio-sr {
++	position: absolute;
++	width: 1px;
++	height: 1px;
++	overflow: hidden;
++	clip: rect(0 0 0 0);
++	white-space: nowrap;
++}
++
++.studio-board-root a.studio-linkbtn {
++	display: inline-flex;
++	align-items: center;
++	justify-content: center;
++	gap: 8px;
++	font: inherit;
++	font-size: 13px;
++	font-weight: 550;
++	line-height: 1.45;
++	text-decoration: none;
++	white-space: nowrap;
++	border: 1px solid var(--studio-line);
++	border-radius: 8px;
++	color: inherit;
++	background: var(--studio-paper);
++	padding: 8px 11px;
++	max-width: 100%;
++	cursor: pointer;
++}
++
++.studio-board-root a.studio-linkbtn:hover {
++	background: var(--studio-tint);
++	color: var(--studio-accent);
++	border-color: transparent;
++}
++
++.studio-board-root a.studio-linkbtn.studio-flat {
++	border-color: transparent;
++	background: none;
++}
++
++.studio-board-root a.studio-linkbtn.studio-main,
++.studio-board-root a.studio-linkbtn.studio-main:hover {
++	background: #5646d7;
++	color: #ffffff;
++	border-color: transparent;
++}
++
++.studio-portfolio-newwrap {
++	position: relative;
++}
++
++.studio-portfolio-newpicker {
++	position: absolute;
++	right: 0;
++	top: calc(100% + 6px);
++	z-index: 30;
++	display: flex;
++	flex-direction: column;
++	gap: 6px;
++	min-width: 220px;
++	padding: 10px;
++	background: var(--studio-paper);
++	border: 1px solid var(--studio-line);
++	border-radius: 12px;
++	box-shadow: 0 12px 32px rgba(22, 38, 69, 0.16);
++}
++
++@media (max-width: 1190px) {
++	.studio-portfolio-tri {
++		gap: 10px;
++	}
++}
++
++@media (max-width: 760px) {
++	.studio-portfolio-tri {
++		grid-template-columns: 1fr;
++	}
++}
+-- 
+2.56.1
+
