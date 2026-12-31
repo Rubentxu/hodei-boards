@@ -213,6 +213,9 @@ pub struct LocalApiState {
     /// execution center. In-process simulation only: receipts are
     /// durable in the journal, harness effects are per-process.
     reference_executor: Arc<tokio::sync::Mutex<hodei_boards_core::ReferenceExecutor>>,
+    /// HDB-350 bounded pool for synchronous list reads behind the
+    /// async route; cloned states share the same budget.
+    list_read_pool: Arc<routes_tasks::BoundedBlockingPool>,
 }
 
 /// Cached metadata of the oracle content store.
@@ -277,6 +280,9 @@ impl LocalApiState {
             reference_executor: Arc::new(tokio::sync::Mutex::new(
                 hodei_boards_core::ReferenceExecutor::new(),
             )),
+            list_read_pool: Arc::new(routes_tasks::BoundedBlockingPool::new(
+                routes_tasks::LIST_READ_CONCURRENCY,
+            )),
         }
     }
 
@@ -323,6 +329,9 @@ impl LocalApiState {
             webmcp: Arc::new(webmcp::WebMcpSessions::new()),
             reference_executor: Arc::new(tokio::sync::Mutex::new(
                 hodei_boards_core::ReferenceExecutor::new(),
+            )),
+            list_read_pool: Arc::new(routes_tasks::BoundedBlockingPool::new(
+                routes_tasks::LIST_READ_CONCURRENCY,
             )),
         }
     }
