@@ -142,10 +142,11 @@ pub use status_callback::{
 };
 pub use task::{
     apply_completion_transition, history_stamp, initial_status, is_initial_status,
-    is_terminal_status, load_all_tasks, load_all_tasks_light, load_archived_tasks, load_tasks,
-    parse_task, parse_task_file, resolve_task, resolve_task_for_view, section_tasks, sort_tasks,
+    is_terminal_status, load_all_tasks, load_all_tasks_light, load_archived_tasks,
+    load_archived_tasks_card_light, load_tasks, load_tasks_card_light, parse_task,
+    parse_task_file, resolve_task, resolve_task_for_view, section_tasks, sort_tasks,
     task_ids_equal, task_readiness, terminal_status, ChecklistItem, LifecycleDateOrigin,
-    LifecycleStamp, Task, TaskError, TaskReadiness,
+    LifecycleStamp, Task, TaskCardLoadStats, TaskError, TaskReadiness,
 };
 pub use workspace::{
     app_dirs, cleanup_task_worktree_manifest, cleanup_task_worktrees, clear_cache,

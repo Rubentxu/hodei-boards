@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use super::identity::compare_task_ids;
-use super::{ChecklistItem, LifecycleDateOrigin, LifecycleStamp, Task, TaskReadOutcome};
+use super::{
+    ChecklistItem, LifecycleDateOrigin, LifecycleStamp, Task, TaskLoadMode, TaskReadOutcome,
+};
 
 // ---------------------------------------------------------------------------
 // Rebuildable on-disk task cache (HDB-21 continuation).
@@ -704,6 +706,136 @@ pub(super) fn strip_to_view_light(task: &mut Task) {
     task.raw_content.clear();
 }
 
+/// Drops every field a board/history card never reads (HDB-359),
+/// keeping identity, title, status, assignee, labels, lifecycle
+/// stamps, checklist items, priority, ordinal and the file path. The
+/// counterpart of [`decode_cached_task_card`] on the direct-parse
+/// path: both produce the same card keys, and neither retains a body.
+/// A card-light task must never be rendered as a full task; the
+/// detail read re-parses the document in full.
+pub(super) fn strip_to_card_light(task: &mut Task) {
+    task.reporter = None;
+    task.created_date.clear();
+    task.updated_date = None;
+    task.due_date = None;
+    task.milestone = None;
+    task.dependencies.clear();
+    task.references.clear();
+    task.documentation.clear();
+    task.modified_files.clear();
+    task.description.clear();
+    task.implementation_plan = None;
+    task.implementation_notes = None;
+    task.final_summary = None;
+    task.comments.clear();
+    task.questions.clear();
+    task.question_decision_links.clear();
+    task.parent_task_id = None;
+    task.subtasks.clear();
+    task.task_type = None;
+    task.project = None;
+    task.on_status_change = None;
+    task.unknown_fields.clear();
+    task.raw_content.clear();
+}
+
+/// Card-light counterpart of [`decode_cached_task`] (HDB-359): walks
+/// the same field order but only materializes the fields a board or
+/// history card reads — identity, title, status, assignee, labels,
+/// lifecycle stamps, checklist items, priority and ordinal — skipping
+/// every body and relation field by length without allocating. The
+/// result pairs with [`strip_to_card_light`], which enforces the same
+/// field set on the direct-parse path, so both paths serve identical
+/// card keys.
+fn decode_cached_task_card(reader: &mut CacheReader<'_>) -> Option<Task> {
+    let id = reader.string()?;
+    let title = reader.string()?;
+    let status = reader.string()?;
+    let assignee = reader.string_vec()?;
+    reader.skip_opt_string()?;
+    reader.skip_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    let completed_at = reader.opt_stamp()?;
+    let archived_at = reader.opt_stamp()?;
+    let restored_at = reader.opt_stamp()?;
+    let labels = reader.string_vec()?;
+    reader.skip_opt_string()?;
+    reader.skip_string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string_vec()?;
+    reader.skip_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    let comment_count = reader.u32()?;
+    for _ in 0..comment_count {
+        reader.u32()?;
+        reader.skip_string()?;
+        reader.skip_string()?;
+        reader.skip_opt_string()?;
+    }
+    let question_count = reader.u32()?;
+    for _ in 0..question_count {
+        reader.u32()?;
+        reader.skip_string()?;
+        reader.skip_string()?;
+        reader.skip_opt_string()?;
+        match reader.u8()? {
+            0 => {}
+            1 => {
+                reader.skip_string()?;
+                reader.skip_string()?;
+                reader.skip_opt_string()?;
+            }
+            _ => return None,
+        }
+        reader.skip_opt_string()?;
+        reader.skip_opt_string()?;
+        reader.skip_opt_string()?;
+    }
+    let link_count = reader.u32()?;
+    for _ in 0..link_count {
+        reader.u32()?;
+        reader.skip_string()?;
+    }
+    let acceptance_criteria_items = reader.checklist()?;
+    let definition_of_done_items = reader.checklist()?;
+    reader.skip_opt_string()?;
+    reader.skip_string_vec()?;
+    let priority = reader.opt_string()?;
+    reader.skip_opt_string()?;
+    reader.skip_opt_string()?;
+    let ordinal = match reader.u8()? {
+        0 => None,
+        1 => Some(reader.i64()?),
+        _ => return None,
+    };
+    reader.skip_opt_string()?;
+    let unknown_count = reader.u32()?;
+    for _ in 0..unknown_count {
+        reader.skip_string()?;
+        reader.skip_string()?;
+    }
+    reader.skip_string()?;
+    Some(Task {
+        id,
+        title,
+        status,
+        assignee,
+        completed_at,
+        archived_at,
+        restored_at,
+        labels,
+        acceptance_criteria_items,
+        definition_of_done_items,
+        priority,
+        ordinal,
+        ..Task::default()
+    })
+}
+
 /// Light counterpart of [`decode_cached_task`]: walks the same field order
 /// but only materializes the fields [`strip_to_view_light`] keeps, skipping
 /// the rest by length without allocating.
@@ -793,7 +925,7 @@ fn decode_cached_task_light(reader: &mut CacheReader<'_>) -> Option<Task> {
 }
 
 /// Decodes one entry blob, requiring exact consumption of the slice.
-fn decode_entry_blob(bytes: &[u8], light: bool) -> Option<(String, CacheEntry)> {
+fn decode_entry_blob(bytes: &[u8], mode: TaskLoadMode) -> Option<(String, CacheEntry)> {
     let mut reader = CacheReader::new(bytes);
     let name = reader.string()?;
     let stamp = FileStamp {
@@ -805,10 +937,10 @@ fn decode_entry_blob(bytes: &[u8], light: bool) -> Option<(String, CacheEntry)> 
     };
     let outcome = match reader.u8()? {
         0 => CacheOutcome::Skip,
-        1 => CacheOutcome::Loaded(if light {
-            decode_cached_task_light(&mut reader)?
-        } else {
-            decode_cached_task(&mut reader)?
+        1 => CacheOutcome::Loaded(match mode {
+            TaskLoadMode::Full => decode_cached_task(&mut reader)?,
+            TaskLoadMode::ViewLight => decode_cached_task_light(&mut reader)?,
+            TaskLoadMode::CardLight => decode_cached_task_card(&mut reader)?,
         }),
         _ => return None,
     };
@@ -835,7 +967,7 @@ pub(super) fn decode_task_cache(
     let (header, ranges, perm) = decode_task_cache_header(bytes, directory)?;
     let mut entries = Vec::new();
     for (start, end) in ranges {
-        entries.push(decode_entry_blob(bytes.get(start..end)?, false)?);
+        entries.push(decode_entry_blob(bytes.get(start..end)?, TaskLoadMode::Full)?);
     }
     Some((header, entries, perm))
 }
@@ -904,7 +1036,7 @@ fn decode_task_cache_header(
 pub(super) fn load_task_cache(
     path: &Path,
     directory: &Path,
-    light: bool,
+    mode: TaskLoadMode,
 ) -> Option<(Vec<(String, CacheEntry)>, Vec<u32>)> {
     let bytes = fs::read(path).ok()?;
     let (header, ranges, perm) = decode_task_cache_header(&bytes, directory)?;
@@ -917,7 +1049,7 @@ pub(super) fn load_task_cache(
     if workers <= 1 || header.count < PARALLEL_MIN_ENTRIES {
         let mut entries = Vec::new();
         for (start, end) in &ranges {
-            entries.push(decode_entry_blob(bytes.get(*start..*end)?, light)?);
+            entries.push(decode_entry_blob(bytes.get(*start..*end)?, mode)?);
         }
         return Some((entries, perm));
     }
@@ -930,7 +1062,7 @@ pub(super) fn load_task_cache(
             handles.push(scope.spawn(move || {
                 let mut part = Vec::new();
                 for &(start, end) in chunk {
-                    part.push(decode_entry_blob(bytes_arg.get(start..end)?, light)?);
+                    part.push(decode_entry_blob(bytes_arg.get(start..end)?, mode)?);
                 }
                 Some(part)
             }));

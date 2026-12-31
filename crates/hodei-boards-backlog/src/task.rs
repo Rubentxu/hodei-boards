@@ -46,9 +46,9 @@ pub(crate) use parse::normalize_due_date_value;
 
 use identity::sort_tasks_by_id;
 use serialize::{
-    encode_task_cache, load_task_cache, perm_is_valid, stat_entries, strip_to_view_light,
-    task_cache_path, write_task_cache_atomic, CacheEntry, CacheOutcome, FileStamp,
-    CACHE_MIN_ENTRIES,
+    encode_task_cache, load_task_cache, perm_is_valid, stat_entries, strip_to_card_light,
+    strip_to_view_light, task_cache_path, write_task_cache_atomic, CacheEntry, CacheOutcome,
+    FileStamp, CACHE_MIN_ENTRIES,
 };
 
 /// Typed task reading failures.
@@ -415,17 +415,71 @@ fn read_task_entries(entries: &[PathBuf]) -> Vec<TaskReadOutcome> {
     })
 }
 
+/// Projection depth of one directory load (HDB-359 generalizes the
+/// former boolean light flag so card reads can keep their own field
+/// set through the same cache machinery instead of a second loader).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TaskLoadMode {
+    /// Full documents, as [`load_tasks`] serves.
+    Full,
+    /// Relation fields only ([`strip_to_view_light`]).
+    ViewLight,
+    /// Card fields only ([`strip_to_card_light`]): identity, title,
+    /// status, assignee, labels, lifecycle stamps, checklists,
+    /// priority and ordinal. Bodies never survive this mode.
+    CardLight,
+}
+
+/// Measured cost of one counted directory load (HDB-359, AC2).
+///
+/// `entries_scanned` is the light-key scan: every Markdown entry in
+/// the directory, whether served from the rebuildable cache or not.
+/// `markdown_opens` counts files actually opened and parsed during
+/// the load — cache misses on the resolved path, every entry on the
+/// direct path (small directories below `CACHE_MIN_ENTRIES`, a cold
+/// or absent cache, and the hosted profile where the on-disk cache
+/// is disabled). `cache_hits` counts entries served from the cache
+/// without opening their Markdown. Separating the three is what lets
+/// a card page prove its enrichment grows with the page, not with
+/// the corpus: key scans may touch every entry's stamp and cached
+/// bytes, but Markdown opens must not.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TaskCardLoadStats {
+    /// Directory entries examined by the load.
+    pub entries_scanned: usize,
+    /// Markdown files opened and parsed by the load.
+    pub markdown_opens: usize,
+    /// Entries served from the rebuildable cache (no Markdown open).
+    pub cache_hits: usize,
+}
+
+impl TaskCardLoadStats {
+    fn absorb(&mut self, other: TaskCardLoadStats) {
+        self.entries_scanned += other.entries_scanned;
+        self.markdown_opens += other.markdown_opens;
+        self.cache_hits += other.cache_hits;
+    }
+}
+
 fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
-    read_task_dir_inner(directory, archived, false)
+    read_task_dir_inner(directory, archived, TaskLoadMode::Full)
 }
 
 fn read_task_dir_inner(
     directory: &Path,
     archived: bool,
-    light: bool,
+    mode: TaskLoadMode,
 ) -> Result<Vec<Task>, TaskError> {
+    Ok(read_task_dir_counted(directory, archived, mode)?.0)
+}
+
+fn read_task_dir_counted(
+    directory: &Path,
+    archived: bool,
+    mode: TaskLoadMode,
+) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
     if !directory.is_dir() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), TaskCardLoadStats::default()));
     }
     // Large directories go through the rebuildable on-disk cache so a hot
     // invocation validates stamps and decodes instead of reading and
@@ -434,10 +488,10 @@ fn read_task_dir_inner(
     // depends only on the directory path, so it starts before the listing
     // and overlaps it; small directories simply discard the result.
     let cache_path = task_cache_path(directory);
-    std::thread::scope(|scope| -> Result<Vec<Task>, TaskError> {
+    std::thread::scope(|scope| -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
         let decode_handle = cache_path
             .as_ref()
-            .map(|cache_path| scope.spawn(move || load_task_cache(cache_path, directory, light)));
+            .map(|cache_path| scope.spawn(move || load_task_cache(cache_path, directory, mode)));
         let mut entries: Vec<PathBuf> = fs::read_dir(directory)
             .map_err(|error| TaskError::Io {
                 path: directory.display().to_string(),
@@ -452,10 +506,14 @@ fn read_task_dir_inner(
         entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
         let direct = |entries: &[PathBuf]| {
             let mut outcomes = read_task_entries(entries);
-            if light {
-                strip_outcomes(&mut outcomes);
-            }
-            assemble_task_outcomes(outcomes, archived)
+            apply_load_mode_strip(&mut outcomes, mode);
+            let stats = TaskCardLoadStats {
+                entries_scanned: entries.len(),
+                // The direct path opens and parses every entry.
+                markdown_opens: entries.len(),
+                cache_hits: 0,
+            };
+            assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
         };
         if entries.len() < CACHE_MIN_ENTRIES {
             return direct(&entries);
@@ -472,18 +530,28 @@ fn read_task_dir_inner(
             archived,
             &entries,
             cache_path,
-            light,
+            mode,
             stamps,
             cached_entries,
         )
     })
 }
 
-fn strip_outcomes(outcomes: &mut [TaskReadOutcome]) {
+fn strip_outcomes(outcomes: &mut [TaskReadOutcome], mode: TaskLoadMode) {
     for outcome in outcomes {
         if let TaskReadOutcome::Loaded(task) = outcome {
-            strip_to_view_light(task);
+            match mode {
+                TaskLoadMode::Full => {}
+                TaskLoadMode::ViewLight => strip_to_view_light(task),
+                TaskLoadMode::CardLight => strip_to_card_light(task),
+            }
         }
+    }
+}
+
+fn apply_load_mode_strip(outcomes: &mut [TaskReadOutcome], mode: TaskLoadMode) {
+    if mode != TaskLoadMode::Full {
+        strip_outcomes(outcomes, mode);
     }
 }
 
@@ -531,15 +599,40 @@ pub fn load_all_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> 
 /// errors match [`load_all_tasks`]; the caller re-parses the viewed task
 /// in full with [`parse_task_file`].
 pub fn load_all_tasks_light(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
-    let mut tasks = read_task_dir_inner(&project.tasks_dir(), false, true)?;
+    let mut tasks = read_task_dir_inner(&project.tasks_dir(), false, TaskLoadMode::ViewLight)?;
     tasks.extend(read_task_dir_inner(
         &project.archived_tasks_dir(),
         true,
-        true,
+        TaskLoadMode::ViewLight,
     )?);
     let legacy = project.backlog_path.join("completed");
-    tasks.extend(read_task_dir_inner(&legacy, true, true)?);
+    tasks.extend(read_task_dir_inner(&legacy, true, TaskLoadMode::ViewLight)?);
     Ok(tasks)
+}
+
+/// Loads active tasks stripped to the fields a board card reads
+/// (HDB-359; see `strip_to_card_light`), with the measured cost of
+/// the load. Ordering and errors match [`load_tasks`].
+pub fn load_tasks_card_light(
+    project: &ProjectContext,
+) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
+    read_task_dir_counted(&project.tasks_dir(), false, TaskLoadMode::CardLight)
+}
+
+/// Loads archived tasks stripped to card fields (HDB-359), from
+/// `archive/tasks` and the legacy completed directory exactly like
+/// [`load_archived_tasks`], with the summed measured cost.
+pub fn load_archived_tasks_card_light(
+    project: &ProjectContext,
+) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
+    let (mut tasks, mut stats) =
+        read_task_dir_counted(&project.archived_tasks_dir(), true, TaskLoadMode::CardLight)?;
+    let legacy = project.backlog_path.join("completed");
+    let (legacy_tasks, legacy_stats) =
+        read_task_dir_counted(&legacy, true, TaskLoadMode::CardLight)?;
+    tasks.extend(legacy_tasks);
+    stats.absorb(legacy_stats);
+    Ok((tasks, stats))
 }
 
 /// Parses one task file in full, mirroring the directory reader: `Ok(None)`
@@ -566,26 +659,26 @@ fn read_task_dir_cached(
     archived: bool,
     entries: &[PathBuf],
     cache_path: &Path,
-    light: bool,
+    mode: TaskLoadMode,
 ) -> Result<Vec<Task>, TaskError> {
     // Stat validation and cache decode are independent: run them
     // concurrently (each keeps its own bounded workers) so syscall latency
     // overlaps decode CPU work instead of serializing behind it.
     let (stamps, cached_entries) = std::thread::scope(|scope| {
         let stat_handle = scope.spawn(|| stat_entries(entries));
-        let cached_entries = load_task_cache(cache_path, directory, light);
+        let cached_entries = load_task_cache(cache_path, directory, mode);
         let stamps = stat_handle.join().expect("task stat worker panicked");
         (stamps, cached_entries)
     });
-    read_task_dir_resolved(
+    Ok(read_task_dir_resolved(
         directory,
         archived,
         entries,
         cache_path,
-        light,
+        mode,
         stamps,
         cached_entries,
-    )
+    )?.0)
 }
 
 /// Resolves entries against already-statted stamps and already-decoded
@@ -596,10 +689,10 @@ fn read_task_dir_resolved(
     archived: bool,
     entries: &[PathBuf],
     cache_path: &Path,
-    light: bool,
+    mode: TaskLoadMode,
     stamps: Vec<Option<FileStamp>>,
     cached_entries: Option<(Vec<(String, CacheEntry)>, Vec<u32>)>,
-) -> Result<Vec<Task>, TaskError> {
+) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
     let timing = perf_timing_enabled();
     let cache_start = timing.then(Instant::now);
     let cache_absent = cached_entries.is_none();
@@ -680,10 +773,10 @@ fn read_task_dir_resolved(
     let has_io = outcomes
         .iter()
         .any(|outcome| matches!(outcome, TaskReadOutcome::Io(_)));
-    // On the light path, hits are stripped, so only a from-scratch build
+    // On a light path, hits are stripped, so only a from-scratch build
     // (every outcome freshly parsed in full) may be encoded back; a later
     // full load refreshes a manifest whose files changed meanwhile.
-    if dirty && !has_io && (!light || cache_absent) {
+    if dirty && !has_io && (mode == TaskLoadMode::Full || cache_absent) {
         let names: Option<Vec<String>> = entries
             .iter()
             .map(|path| {
@@ -699,12 +792,16 @@ fn read_task_dir_resolved(
             }
         }
     }
-    if light {
-        strip_outcomes(&mut outcomes);
-    }
+    apply_load_mode_strip(&mut outcomes, mode);
     if let Some(start) = cache_start {
         perf_add(&PERF_CACHE_NS, start);
     }
+    let stats = TaskCardLoadStats {
+        entries_scanned: entries.len(),
+        // Only misses open their Markdown; hits decode from the cache.
+        markdown_opens: miss_indexes.len(),
+        cache_hits: entries.len() - miss_indexes.len(),
+    };
     // Fully-hot loads reuse the stored ID permutation instead of sorting.
     if miss_indexes.is_empty() && perm_is_valid(&outcomes, &perm) {
         let mut slots: Vec<Option<Task>> = outcomes
@@ -722,9 +819,9 @@ fn read_task_dir_resolved(
             task.archived = archived;
             tasks.push(task);
         }
-        return Ok(tasks);
+        return Ok((tasks, stats));
     }
-    assemble_task_outcomes(outcomes, archived)
+    assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
 }
 
 /// Readiness verdict derived from dependencies and configured statuses.

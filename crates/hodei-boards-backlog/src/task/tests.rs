@@ -302,7 +302,12 @@ fn read_cached(tasks_dir: &Path, cache: &Path, light: bool) -> Vec<Task> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
         .collect();
     entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
-    read_task_dir_cached(tasks_dir, false, &entries, cache, light).expect("cached read")
+    let mode = if light {
+        TaskLoadMode::ViewLight
+    } else {
+        TaskLoadMode::Full
+    };
+    read_task_dir_cached(tasks_dir, false, &entries, cache, mode).expect("cached read")
 }
 
 fn titles(tasks: &[Task]) -> Vec<(String, String)> {
@@ -403,12 +408,56 @@ fn cache_hot_freshness_add_delete_rename_and_corruption() {
     let after_corruption = read_cached(&tasks_dir, &cache, false);
     assert_eq!(titles(&after_corruption), titles(&after_churn));
     assert!(
-        load_task_cache(&cache, &tasks_dir, false).is_some(),
+        load_task_cache(&cache, &tasks_dir, TaskLoadMode::Full).is_some(),
         "corrupt cache must be rebuilt"
     );
     fs::remove_file(&cache).expect("delete cache");
     let after_delete = read_cached(&tasks_dir, &cache, false);
     assert_eq!(titles(&after_delete), titles(&after_churn));
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// HDB-359: the card-light decode keeps exactly the card fields
+/// (identity, status, labels, stamps, checklists, ordinal) and drops
+/// bodies and relation fields, cold and hot alike.
+#[test]
+fn cache_card_light_keeps_card_fields_and_drops_bodies() {
+    let (root, tasks_dir, cache) = cache_test_dirs("card");
+    let content = "---\nid: TASK-7\ntitle: Carded\nstatus: Done\nassignee: [ana]\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one, two]\ndependencies: [TASK-1]\nordinal: 42\ncompleted_at: '2026-02-03T04:05:06Z'\ncompleted_at_origin: shared-write\ncustom_field: keepme\n---\n\n## Description\n\nBody for TASK-7\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n";
+    fs::write(tasks_dir.join("task-7 - Carded.md"), content).expect("write task");
+    let entries: Vec<PathBuf> = vec![tasks_dir.join("task-7 - Carded.md")];
+    for _ in 0..2 {
+        // First pass builds the cache from full parses; the second is
+        // served by the card-light cache decode. Both must agree.
+        let card = read_task_dir_cached(&tasks_dir, false, &entries, &cache, TaskLoadMode::CardLight)
+            .expect("card read");
+        assert_eq!(card.len(), 1);
+        let task = &card[0];
+        assert_eq!(task.id, "TASK-7");
+        assert_eq!(task.title, "Carded");
+        assert_eq!(task.status, "Done");
+        assert_eq!(task.assignee, vec!["ana".to_string()]);
+        assert_eq!(task.labels, vec!["one".to_string(), "two".to_string()]);
+        assert_eq!(task.ordinal, Some(42));
+        assert_eq!(
+            task.completed_at.as_ref().map(|stamp| stamp.at.as_str()),
+            Some("2026-02-03T04:05:06Z")
+        );
+        assert_eq!(task.acceptance_criteria_items.len(), 2);
+        assert_eq!(
+            task.acceptance_criteria_items
+                .iter()
+                .filter(|item| item.checked)
+                .count(),
+            1
+        );
+        assert!(task.description.is_empty(), "card light drops bodies");
+        assert!(task.raw_content.is_empty());
+        assert!(task.dependencies.is_empty());
+        assert!(task.created_date.is_empty());
+        assert!(task.unknown_fields.is_empty());
+        assert!(task.file_path.is_some());
+    }
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -442,7 +491,7 @@ fn cache_concurrent_writers_never_tear_the_cache_file() {
         }
     }
     assert!(
-        load_task_cache(&cache, &tasks_dir, false).is_some(),
+        load_task_cache(&cache, &tasks_dir, TaskLoadMode::Full).is_some(),
         "concurrent publishes must leave a whole cache file"
     );
     let _ = fs::remove_dir_all(&root);
