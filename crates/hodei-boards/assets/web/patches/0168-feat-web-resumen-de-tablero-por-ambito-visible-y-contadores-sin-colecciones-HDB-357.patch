@@ -1,0 +1,733 @@
+From 6c5101ed4927dbab264cab721ede8b8edbf23665 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Thu, 31 Dec 2026 21:24:12 +0100
+Subject: [PATCH] feat(web): resumen de tablero por ambito visible con
+ contadores del servidor (HDB-357)
+
+La navegacion pinta insignias y opciones de actor desde GET /api/board/summary: un solo documento de contadores y facetas por proyecto visible en vez de las cuatro colecciones de archivo, las tareas de cada proyecto y la firma de IDs local. El plan de duplicados se refresca cuando cambia el conteo del servidor, nunca por la pagina local. Un resumen parcial se muestra identificado (insignia no disponible y aviso en el selector, con las fuentes fallidas), nunca como cero. En exportacion estatica el resumen se deriva del snapshot publicado y las secciones no publicadas quedan nulas con fallos nombrados.
+---
+ src/test/web-board-summary.test.tsx   | 254 ++++++++++++++++++++++++++
+ src/web/App.tsx                       |  44 +++--
+ src/web/components/SideNavigation.tsx | 139 +++++++++-----
+ src/web/lib/api.ts                    | 152 +++++++++++++++
+ 4 files changed, 526 insertions(+), 63 deletions(-)
+ create mode 100644 src/test/web-board-summary.test.tsx
+
+diff --git a/src/test/web-board-summary.test.tsx b/src/test/web-board-summary.test.tsx
+new file mode 100644
+index 0000000..0e4e091
+--- /dev/null
++++ b/src/test/web-board-summary.test.tsx
+@@ -0,0 +1,254 @@
++import { afterEach, describe, expect, it } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import type { BacklogConfig, Task } from "../types/index.ts";
++import { ApiClient, type BoardSummary } from "../web/lib/api.ts";
++import type { BrowserSnapshot } from "../web/lib/browser-snapshot.ts";
++import { BrowserAccessProvider } from "../web/contexts/BrowserAccessContext.tsx";
++import { ThemeProvider } from "../web/contexts/ThemeContext.tsx";
++import SideNavigation from "../web/components/SideNavigation.tsx";
++
++let activeRoot: Root | null = null;
++let activeDom: JSDOM | null = null;
++const realFetch = globalThis.fetch;
++
++const setupDom = () => {
++	activeDom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
++		url: "http://localhost/board",
++	});
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = activeDom.window as unknown as Window & typeof globalThis;
++	globalThis.document = activeDom.window.document as Document;
++	globalThis.navigator = activeDom.window.navigator as Navigator;
++	globalThis.localStorage = activeDom.window.localStorage;
++	globalThis.Element = activeDom.window.Element;
++	globalThis.HTMLElement = activeDom.window.HTMLElement;
++	globalThis.Event = activeDom.window.Event as unknown as typeof Event;
++	globalThis.CustomEvent = activeDom.window.CustomEvent as unknown as typeof CustomEvent;
++	globalThis.MouseEvent = activeDom.window.MouseEvent as unknown as typeof MouseEvent;
++	globalThis.KeyboardEvent = activeDom.window.KeyboardEvent as unknown as typeof KeyboardEvent;
++	globalThis.HTMLInputElement = activeDom.window.HTMLInputElement;
++	globalThis.HTMLSelectElement = activeDom.window.HTMLSelectElement;
++	globalThis.HTMLTextAreaElement = activeDom.window.HTMLTextAreaElement;
++	globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => window.setTimeout(callback, 0);
++	globalThis.cancelAnimationFrame = (handle: number) => window.clearTimeout(handle);
++	window.matchMedia = () =>
++		({
++			matches: false,
++			media: "",
++			onchange: null,
++			addListener: () => {},
++			removeListener: () => {},
++			removeEventListener: () => {},
++			addEventListener: () => {},
++			dispatchEvent: () => false,
++		}) as MediaQueryList;
++	globalThis.localStorage.setItem("backlog-theme", "light");
++};
++
++const flush = async () => {
++	await act(async () => {
++		await new Promise((resolve) => setTimeout(resolve, 0));
++		await Promise.resolve();
++	});
++};
++
++afterEach(async () => {
++	if (activeRoot) {
++		const root = activeRoot;
++		activeRoot = null;
++		await act(async () => root.unmount());
++	}
++	globalThis.fetch = realFetch;
++});
++
++const task = (id: string, status: string, assignee: string[]): Task =>
++	({
++		id,
++		title: `Title ${id}`,
++		status,
++		assignee,
++		createdDate: "2026-01-01",
++		labels: ["backend"],
++		dependencies: [],
++		priority: "High",
++	}) as Task;
++
++const summaryDocument = (overrides: Partial<BoardSummary> = {}): BoardSummary => ({
++	schemaVersion: 1,
++	project: { id: null, name: "P", root: "/tmp/p", source: "local" },
++	counts: {
++		tasks: { active: 2, archived: 1, drafts: 0, terminal: 1, open: 1, duplicateIds: 0 },
++		documents: { active: 1, archived: 2 },
++		decisions: { active: 1, archived: 3 },
++		milestones: { active: 1, archived: 1 },
++		archivedTotal: 7,
++	},
++	statusCounts: [
++		{ status: "To Do", count: 1 },
++		{ status: "Done", count: 1 },
++	],
++	facets: {
++		assignees: [{ name: "ana", count: 2 }],
++		labels: [{ label: "backend", count: 2 }],
++		priorities: [{ priority: "high", count: 2 }],
++	},
++	partial: false,
++	failures: [],
++	...overrides,
++});
++
++describe("board summary client (HDB-357)", () => {
++	it("derives the snapshot summary locally and names what a static export cannot know", async () => {
++		const snapshot: BrowserSnapshot = {
++			version: "test",
++			config: {
++				projectName: "Snap",
++				statuses: ["To Do", "Done"],
++				labels: [],
++			} as unknown as BacklogConfig,
++			tasks: [
++				task("TASK-1", "To Do", ["ana"]),
++				task("TASK-1", "done", ["ana"]),
++				task("TASK-2", "Draft", ["carol"]),
++			],
++			docs: [],
++			decisions: [],
++			milestones: [],
++		};
++		const summary = await new ApiClient({}, snapshot).fetchBoardSummary();
++		expect(summary.counts.tasks.active).toBe(3);
++		expect(summary.counts.tasks.terminal).toBe(1);
++		expect(summary.counts.tasks.open).toBe(2);
++		expect(summary.counts.tasks.duplicateIds).toBe(1);
++		// Carried only by a draft-status task: offered with count 0.
++		expect(summary.facets.assignees).toEqual([
++			{ name: "ana", count: 2 },
++			{ name: "carol", count: 0 },
++		]);
++		// Archived, drafts and archived milestones are not published:
++		// null counts with named failures, never invented zeroes.
++		expect(summary.counts.archivedTotal).toBeNull();
++		expect(summary.counts.tasks.archived).toBeNull();
++		expect(summary.partial).toBe(true);
++		expect(summary.failures.map((failure) => failure.source)).toContain("archivedTasks");
++		expect(summary.failures.map((failure) => failure.source)).toContain("drafts");
++	});
++
++	it("fetches the live summary document from the board route", async () => {
++		const urls: string[] = [];
++		const document = summaryDocument();
++		globalThis.fetch = (async (input: unknown) => {
++			urls.push(String(input));
++			return {
++				ok: true,
++				status: 200,
++				json: async () => document,
++			} as Response;
++		}) as typeof fetch;
++		const summary = await new ApiClient().fetchBoardSummary();
++		expect(urls).toEqual(["/api/board/summary"]);
++		expect(summary.counts.archivedTotal).toBe(7);
++		expect(summary.project.root).toBe("/tmp/p");
++	});
++});
++
++describe("navigation badges from the summary (HDB-357)", () => {
++	const renderNavigation = async (studio: boolean) => {
++		setupDom();
++		globalThis.localStorage.setItem("hodei.studioNavigation", studio ? "true" : "false");
++		const container = document.createElement("div");
++		document.body.appendChild(container);
++		activeRoot = createRoot(container);
++		await act(async () => {
++			activeRoot!.render(
++				<ThemeProvider>
++					<MemoryRouter initialEntries={["/board"]}>
++						<BrowserAccessProvider>
++							<SideNavigation taskCount={2} docs={[]} decisions={[]} statuses={["To Do", "Done"]} />
++						</BrowserAccessProvider>
++					</MemoryRouter>
++				</ThemeProvider>,
++			);
++		});
++		await flush();
++		return container;
++	};
++
++	const stubSummaryFetch = (document: BoardSummary) => {
++		const urls: string[] = [];
++		globalThis.fetch = (async (input: unknown) => {
++			const url = String(input);
++			urls.push(url);
++			const body = url.includes("/api/board/summary") ? document : { proposals: [] };
++			return {
++				ok: true,
++				status: 200,
++				json: async () => body,
++			} as Response;
++		}) as typeof fetch;
++		return urls;
++	};
++
++	it("paints the archived badge from one summary request and reloads on drafts-updated", async () => {
++		const urls = stubSummaryFetch(summaryDocument());
++		const container = await renderNavigation(false);
++		const archivedLink = [...container.querySelectorAll("a")].find((link) =>
++			link.getAttribute("data-testid") === "archived-open",
++		);
++		expect(archivedLink).toBeDefined();
++		expect(archivedLink!.textContent).toContain("7");
++		// No whole-collection downloads for a badge number.
++		expect(urls.some((url) => url.includes("/archived"))).toBe(false);
++		expect(urls.filter((url) => url.includes("/api/board/summary")).length).toBe(1);
++
++		// The existing refresh event invalidates the summary.
++		await act(async () => {
++			window.dispatchEvent(new Event("drafts-updated"));
++		});
++		await flush();
++		expect(urls.filter((url) => url.includes("/api/board/summary")).length).toBe(2);
++	});
++
++	it("shows an identified unavailable archived badge instead of a silent zero on partial failure", async () => {
++		stubSummaryFetch(
++			summaryDocument({
++				partial: true,
++				counts: {
++					tasks: { active: 2, archived: null, drafts: 0, terminal: 1, open: 1, duplicateIds: 0 },
++					documents: { active: 1, archived: 2 },
++					decisions: { active: 1, archived: 3 },
++					milestones: { active: 1, archived: 1 },
++					archivedTotal: null,
++				},
++				failures: [{ source: "archivedTasks", error: "boom" }],
++			}),
++		);
++		const container = await renderNavigation(false);
++		const archivedLink = [...container.querySelectorAll("a")].find((link) =>
++			link.getAttribute("data-testid") === "archived-open",
++		);
++		expect(archivedLink).toBeDefined();
++		expect(archivedLink!.textContent).toContain("—");
++		expect(archivedLink!.textContent).not.toContain("0");
++		const badge = archivedLink!.querySelector("[title*='archivedTasks']");
++		expect(badge).not.toBeNull();
++		expect(badge!.getAttribute("title")).toContain("boom");
++	});
++
++	it("builds studio actor options from summary facets and names failed projects", async () => {
++		stubSummaryFetch(
++			summaryDocument({
++				partial: true,
++				facets: { assignees: null, labels: [], priorities: [] },
++				failures: [{ source: "tasks", error: "boom" }],
++			}),
++		);
++		const container = await renderNavigation(true);
++		const warning = container.querySelector("[data-testid='studio-actor-summary-failures']");
++		expect(warning).not.toBeNull();
++		expect(warning!.getAttribute("title")).toContain("boom");
++	});
++});
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 35503f4..844ce58 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -199,6 +199,9 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   const pendingScopeRankRef = useRef(0);
+   const loadErrorRef = useRef<Error | null>(null);
+   const duplicateRepairPlanRef = useRef<DuplicateRepairPlan | null>(null);
++  // Server-counted duplicated ids from the last board summary (HDB-357):
++  // the local page never decides duplicates, the summary does.
++  const summaryDuplicateIdsRef = useRef<number | null>(null);
+   const protocolOnlyLoadingRef = useRef(false);
+   const location = useLocation();
+   const navigate = useNavigate();
+@@ -314,6 +317,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       ]);
+       const searchResultsPromise = apiClient.search({ includeReadiness: true });
+       void searchResultsPromise.catch(() => {});
++      const summaryPromise = apiClient.fetchBoardSummary().catch(() => null);
+ 
+       const [statusesData, configData, milestonesData, archivedMilestonesData] = await shellDataPromise;
+ 
+@@ -336,6 +340,12 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       applySearchResults(searchResults);
+       hasLoadedDataRef.current = true;
+ 
++      const summary = await summaryPromise;
++      if (loadAllDataRequestRef.current !== requestId) {
++        return;
++      }
++      summaryDuplicateIdsRef.current = summary?.counts.tasks.duplicateIds ?? null;
++
+       if (canWrite) {
+         void apiClient.fetchDuplicateTaskRepairPlan().then((duplicatePlan) => {
+           if (loadAllDataRequestRef.current === requestId) applyDuplicateRepairPlan(duplicatePlan);
+@@ -482,9 +492,10 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     pendingDataRequestRef.current = requestId;
+     pendingScopeRankRef.current = withMilestones ? 1 : 0;
+     try {
+-      const [searchResults, milestoneLists] = await Promise.all([
++      const [searchResults, milestoneLists, summary] = await Promise.all([
+         apiClient.search({ includeReadiness: true }),
+         withMilestones ? Promise.all([apiClient.fetchMilestones(), apiClient.fetchArchivedMilestones()]) : null,
++        apiClient.fetchBoardSummary().catch(() => null),
+       ]);
+       if (loadAllDataRequestRef.current !== requestId) {
+         return;
+@@ -494,22 +505,25 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+         setMilestoneEntities(active);
+         setArchivedMilestones(archived);
+       }
+-      const idSignature = (list: Task[]) =>
+-        list
+-          .map((task) => task.id)
+-          .sort()
+-          .join("\n");
+-      const previousIdSignature = idSignature(tasksRef.current);
+-      const tasksList = applySearchResults(searchResults);
+-      // In the healthy steady state (an empty plan on record), duplicate IDs can
+-      // only appear when the set of task IDs changes, so edits and reorders skip
+-      // the plan's filesystem rescan. While duplicates exist their plan
+-      // fingerprint also covers content and references, and a still-null plan
+-      // means the initial read has not landed (or was superseded), so both keep
+-      // refreshing until the corpus is clean again.
++      applySearchResults(searchResults);
++      // Duplicates are decided by the server, never by the locally held
++      // page (HDB-357): the summary's duplicate count over the full
++      // visible corpus says whether the repair plan could have changed.
++      // In the healthy steady state (an empty plan on record and an
++      // unchanged count), edits and reorders skip the plan's filesystem
++      // rescan. While duplicates exist their plan fingerprint also
++      // covers content and references, and a still-null plan means the
++      // initial read has not landed (or was superseded), so both keep
++      // refreshing until the corpus is clean again. An unavailable
++      // summary counts as changed: rescan rather than risk a stale
++      // clean verdict.
++      const duplicateIds = summary?.counts.tasks.duplicateIds ?? null;
++      const duplicatesChanged =
++        duplicateIds === null || duplicateIds !== summaryDuplicateIdsRef.current;
++      summaryDuplicateIdsRef.current = duplicateIds;
+       const plan = duplicateRepairPlanRef.current;
+       const planUnsettled = plan === null || plan.groups.length > 0 || plan.crossBranchFindings.length > 0;
+-      if (canWrite && (planUnsettled || idSignature(tasksList) !== previousIdSignature)) {
++      if (canWrite && (planUnsettled || duplicatesChanged)) {
+         void apiClient.fetchDuplicateTaskRepairPlan().then((duplicatePlan) => {
+           if (loadAllDataRequestRef.current === requestId) applyDuplicateRepairPlan(duplicatePlan);
+         }).catch(() => {});
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index cb6c903..007b1d4 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -52,7 +52,7 @@ const NavigationCount = ({
+ 			/>
+ 		);
+ 	}
+-	return error ? <span aria-label={`${label} count unavailable`}>—</span> : <span className="font-mono">{count}</span>;
++	return error ? <span aria-label={`${label} count unavailable`} title={error.message}>—</span> : <span className="font-mono">{count}</span>;
+ };
+ 
+ // Icon components for better semantics and performance
+@@ -229,38 +229,58 @@ const SideNavigation = memo(function SideNavigation({
+ 		getWebVersion().then(setVersion).catch(() => setVersion(''));
+ 	}, []);
+ 
+-	// The Archived badge (HDB-60): total archived tasks, documents, decisions and milestones.
+-	// Reloaded on navigation and whenever the Archived page reports a change, like the
+-	// drafts badge data.
++	// The Archived badge (HDB-60, HDB-357): the server summary's archived
++	// total over tasks, documents, decisions and milestones — one small
++	// document instead of the four archived collections. Reloaded on
++	// navigation and whenever the Archived page or a data refresh reports
++	// a change. An unavailable total renders as an identified failure
++	// (the badge's error title names the failing sources), never as 0.
+ 	const [archivedCount, setArchivedCount] = useState<number | null>(null);
++	const [archivedSummaryError, setArchivedSummaryError] = useState<string | null>(null);
+ 	useEffect(() => {
+ 		let active = true;
+ 		const loadArchivedCount = () => {
+-			Promise.allSettled([
+-				apiClient.fetchArchivedTasks(),
+-				apiClient.fetchArchivedDocs(),
+-				apiClient.fetchArchivedDecisions(),
+-				apiClient.fetchArchivedMilestones(),
+-			]).then((results) => {
+-				if (!active || !results.some((result) => result.status === 'fulfilled')) return;
+-				setArchivedCount(results.reduce((sum, result) => sum + (result.status === 'fulfilled' ? result.value.length : 0), 0));
++			apiClient.fetchBoardSummary().then((summary) => {
++				if (!active) return;
++				const total = summary.counts.archivedTotal;
++				if (total === null) {
++					setArchivedCount(null);
++					setArchivedSummaryError(
++						summary.failures.length > 0
++							? `Archived count unavailable (${summary.failures.map((failure) => `${failure.source}: ${failure.error}`).join('; ')})`
++							: 'Archived count unavailable',
++					);
++					return;
++				}
++				setArchivedCount(total);
++				setArchivedSummaryError(null);
++			}).catch((loadError: unknown) => {
++				if (!active) return;
++				setArchivedCount(null);
++				setArchivedSummaryError(loadError instanceof Error ? loadError.message : String(loadError));
+ 			});
+ 		};
+ 		loadArchivedCount();
+ 		window.addEventListener(ARCHIVED_UPDATED_EVENT, loadArchivedCount);
++		window.addEventListener('drafts-updated', loadArchivedCount);
+ 		return () => {
+ 			active = false;
+ 			window.removeEventListener(ARCHIVED_UPDATED_EVENT, loadArchivedCount);
++			window.removeEventListener('drafts-updated', loadArchivedCount);
+ 		};
+ 	}, [apiClient, location.pathname]);
+ 
+-	// Studio frame data (HDB-309): the shared local actor, assignee options and
+-	// per-actor counts from the tasks API, the context project's draft count, and
+-	// workspace task prefixes for the project selector labels.
++	// Studio frame data (HDB-309, HDB-357): the shared local actor, assignee
++	// options and per-actor counts from each project's board summary (one
++	// small document per project instead of its whole task collection), the
++	// context project's draft count, and workspace task prefixes for the
++	// project selector labels. Projects whose summary fails are named in
++	// `actorSummaryFailures` instead of silently contributing nothing.
+ 	const pageOwner = usePageOwner();
+ 	const [storedActor, setStoredActor] = useState<string | null>(() => readStoredLocalActor());
+ 	const [actorOptions, setActorOptions] = useState<string[] | null>(null);
+ 	const [actorTaskCounts, setActorTaskCounts] = useState<Map<string, number>>(new Map());
++	const [actorSummaryFailures, setActorSummaryFailures] = useState<string[]>([]);
+ 	const [draftCountLoaded, setDraftCountLoaded] = useState<number | null>(null);
+ 	const [projectPrefixes, setProjectPrefixes] = useState<Record<string, string>>({});
+ 	const studioContextProjectId = inWorkspace ? (workspace?.selectedId ?? workspace?.projects[0]?.id) : undefined;
+@@ -282,40 +302,53 @@ const SideNavigation = memo(function SideNavigation({
+ 	useEffect(() => {
+ 		if (!studioEnabled) return;
+ 		let active = true;
+-		const targets: Array<string | undefined> = inWorkspace
+-			? workspace!.projects.filter((project) => !project.error).map((project) => project.id)
+-			: [undefined];
+-		const clients = targets.map((id) => (id ? new ApiClient({ projectId: id }) : apiClient));
+-		Promise.allSettled(clients.map((client) => client.fetchTasks())).then((results) => {
+-			if (!active) return;
+-			const options: string[] = [];
+-			const counts = new Map<string, number>();
+-			for (const result of results) {
+-				if (result.status !== 'fulfilled') continue;
+-				for (const task of result.value) {
+-					if (task.source === 'archived') continue;
+-					const isDraft = String(task.status ?? '').toLowerCase() === 'draft';
+-					for (const raw of task.assignee ?? []) {
+-						const name = String(raw ?? '').trim();
+-						if (!name) continue;
+-						if (!options.includes(name)) options.push(name);
+-						if (!isDraft) counts.set(name, (counts.get(name) ?? 0) + 1);
++		const loadActorFacets = () => {
++			const targets: Array<string | undefined> = inWorkspace
++				? workspace!.projects.filter((project) => !project.error).map((project) => project.id)
++				: [undefined];
++			const clients = targets.map((id) => (id ? new ApiClient({ projectId: id }) : apiClient));
++			Promise.allSettled(clients.map((client) => client.fetchBoardSummary())).then((results) => {
++				if (!active) return;
++				const options: string[] = [];
++				const counts = new Map<string, number>();
++				const failures: string[] = [];
++				const view = inWorkspace ? workspace!.projects.find((project) => project.id === studioContextProjectId) : undefined;
++				results.forEach((result, index) => {
++					const targetLabel = targets[index] ?? 'this project';
++					if (result.status !== 'fulfilled') {
++						failures.push(`${targetLabel}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
++						return;
++					}
++					const facets = result.value.facets.assignees;
++					if (facets === null) {
++						const sources = result.value.failures.map((failure) => `${failure.source}: ${failure.error}`).join('; ');
++						failures.push(`${targetLabel}: assignees unavailable${sources ? ` (${sources})` : ''}`);
++						return;
++					}
++					for (const facet of facets) {
++						if (!options.includes(facet.name)) options.push(facet.name);
++						counts.set(facet.name, (counts.get(facet.name) ?? 0) + facet.count);
++					}
++					if (targets[index] === studioContextProjectId && view?.draftCount === undefined && result.value.counts.tasks.drafts !== null) {
++						setDraftCountLoaded(result.value.counts.tasks.drafts);
+ 					}
++				});
++				setActorOptions(options);
++				setActorTaskCounts(counts);
++				setActorSummaryFailures(failures);
++				if (view?.draftCount !== undefined) {
++					setDraftCountLoaded(view.draftCount);
+ 				}
+-			}
+-			setActorOptions(options);
+-			setActorTaskCounts(counts);
+-		});
+-		const view = inWorkspace ? workspace!.projects.find((project) => project.id === studioContextProjectId) : undefined;
+-		if (view?.draftCount !== undefined) {
+-			setDraftCountLoaded(view.draftCount);
+-		} else {
+-			const contextClient = studioContextProjectId ? new ApiClient({ projectId: studioContextProjectId }) : apiClient;
+-			contextClient.fetchDrafts()
+-				.then((drafts) => { if (active) setDraftCountLoaded(drafts.length); })
+-				.catch(() => {});
+-		}
+-		return () => { active = false; };
++			});
++		};
++		loadActorFacets();
++		window.addEventListener(ARCHIVED_UPDATED_EVENT, loadActorFacets);
++		window.addEventListener('drafts-updated', loadActorFacets);
++		return () => {
++			active = false;
++			window.removeEventListener(ARCHIVED_UPDATED_EVENT, loadActorFacets);
++			window.removeEventListener('drafts-updated', loadActorFacets);
++		};
+ 		// eslint-disable-next-line react-hooks/exhaustive-deps
+ 	}, [studioEnabled, apiClient, inWorkspace, workspace?.selectedId, studioContextProjectId, location.pathname]);
+ 
+@@ -410,7 +443,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		{ ...APP_PAGES.documents, Icon: Icons.DocumentPage, visible: sections.docs, count: countBadge(docs.length, 'document') },
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
+ 		{ ...APP_PAGES.myWork, Icon: Icons.MyWork, visible: canWrite, testId: 'my-work-open' },
+-		{ ...APP_PAGES.archived, Icon: Icons.Trash, visible: canWrite, count: countBadge(archivedCount ?? undefined, 'archived items'), testId: 'archived-open' },
++		{ ...APP_PAGES.archived, Icon: Icons.Trash, visible: canWrite, count: archivedSummaryError ? <NavigationCount count={0} isLoading={false} error={new Error(archivedSummaryError)} label="archived items" /> : countBadge(archivedCount ?? undefined, 'archived items'), testId: 'archived-open' },
+ 		{ ...APP_PAGES.statistics, Icon: Icons.Statistics, visible: sections.tasks },
+ 		{ ...APP_PAGES.settings, Icon: Icons.DocumentSettings, visible: inWorkspace },
+ 	].filter(({ visible }) => visible);
+@@ -846,6 +879,16 @@ const SideNavigation = memo(function SideNavigation({
+ 											<option key={name} value={name}>{name}</option>
+ 										))}
+ 									</select>
++									{actorSummaryFailures.length > 0 && (
++										<span
++											data-testid="studio-actor-summary-failures"
++											role="status"
++											title={actorSummaryFailures.join('\n')}
++											className="studio-actor-summary-failures"
++										>
++											Some projects could not be counted
++										</span>
++									)}
+ 								</div>
+ 							</>
+ 						)}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index f2be030..860160b 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -933,6 +933,145 @@ export type BrowserStatistics = Omit<TaskStatistics, "statusCounts" | "priorityC
+ 	priorityCounts: Record<string, number>;
+ };
+ 
++/**
++ * Board summary document (HDB-357): counters and facets for the
++ * caller-visible scope, computed by the server. A `null` count
++ * means the source failed (see `failures`), never a measured zero;
++ * `partial` is true exactly when `failures` is non-empty. Project
++ * identity is `id` + `root` + `source`, never the visible `name`:
++ * two homonymous projects count and cache separately.
++ */
++export interface BoardSummaryFailure {
++	source: string;
++	error: string;
++}
++
++export interface BoardSummary {
++	schemaVersion: number;
++	project: {
++		id: string | null;
++		name: string;
++		root: string;
++		source: string;
++	};
++	counts: {
++		tasks: {
++			active: number | null;
++			archived: number | null;
++			drafts: number | null;
++			terminal: number | null;
++			open: number | null;
++			duplicateIds: number | null;
++		};
++		documents: { active: number | null; archived: number | null };
++		decisions: { active: number | null; archived: number | null };
++		milestones: { active: number | null; archived: number | null };
++		archivedTotal: number | null;
++	};
++	statusCounts: Array<{ status: string; count: number }> | null;
++	facets: {
++		assignees: Array<{ name: string; count: number }> | null;
++		labels: Array<{ label: string; count: number }> | null;
++		priorities: Array<{ priority: string; count: number }> | null;
++	};
++	partial: boolean;
++	failures: BoardSummaryFailure[];
++}
++
++/**
++ * Static-export counterpart of the server summary (HDB-357): the
++ * published snapshot carries no archived, draft or archived-
++ * milestone collections, so those counts stay `null` with named
++ * failures instead of pretending to be measured zeroes. Task
++ * facets mirror the server rules over the published corpus
++ * (terminal = last configured status; a draft-status assignee is
++ * offered with count 0).
++ */
++function snapshotBoardSummary(snapshot: BrowserSnapshot): BoardSummary {
++	const tasks = snapshot.tasks ?? [];
++	const configured = publishedStatuses(snapshot.config);
++	const terminalStatus = [...configured].reverse().find((status) => status.trim()).toLowerCase();
++	const buckets = new Map<string, number>(configured.map((status) => [status, 0]));
++	const unknowns = new Map<string, number>();
++	const assignees: Array<{ name: string; count: number }> = [];
++	const labels = new Map<string, number>();
++	const priorities = new Map<string, number>();
++	const idCounts = new Map<string, number>();
++	let terminal = 0;
++	for (const task of tasks) {
++		idCounts.set(task.id, (idCounts.get(task.id) ?? 0) + 1);
++		const status = String(task.status ?? "").trim();
++		if (status) {
++			const canonical = configured.find((candidate) => candidate.trim().toLowerCase() === status.toLowerCase());
++			if (canonical) buckets.set(canonical, (buckets.get(canonical) ?? 0) + 1);
++			else unknowns.set(status, (unknowns.get(status) ?? 0) + 1);
++		}
++		if (terminalStatus && status.toLowerCase() === terminalStatus) terminal += 1;
++		const isDraft = status.toLowerCase() === "draft";
++		for (const raw of task.assignee ?? []) {
++			const name = String(raw ?? "").trim();
++			if (!name) continue;
++			const entry = assignees.find((candidate) => candidate.name === name);
++			if (entry) {
++				if (!isDraft) entry.count += 1;
++			} else {
++				assignees.push({ name, count: isDraft ? 0 : 1 });
++			}
++		}
++		for (const raw of task.labels ?? []) {
++			const label = String(raw ?? "").trim();
++			if (label) labels.set(label, (labels.get(label) ?? 0) + 1);
++		}
++		const priority = String(task.priority ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
++		if (priority) priorities.set(priority, (priorities.get(priority) ?? 0) + 1);
++	}
++	const statusCounts = [
++		...[...buckets.entries()].map(([status, count]) => ({ status, count })),
++		...[...unknowns.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([status, count]) => ({ status, count })),
++	];
++	const unavailable = (source: string): BoardSummaryFailure => ({
++		source,
++		error: "Unavailable in a static export",
++	});
++	return {
++		schemaVersion: 1,
++		project: {
++			id: null,
++			name: snapshot.config.projectName ?? "",
++			root: "",
++			source: "local",
++		},
++		counts: {
++			tasks: {
++				active: tasks.length,
++				archived: null,
++				drafts: null,
++				terminal,
++				open: tasks.length - terminal,
++				duplicateIds: [...idCounts.values()].filter((count) => count > 1).length,
++			},
++			documents: { active: (snapshot.docs ?? []).length, archived: null },
++			decisions: { active: (snapshot.decisions ?? []).length, archived: null },
++			milestones: { active: (snapshot.milestones ?? []).length, archived: null },
++			archivedTotal: null,
++		},
++		statusCounts,
++		facets: {
++			assignees,
++			labels: [...labels.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([label, count]) => ({ label, count })),
++			priorities: [...priorities.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([priority, count]) => ({ priority, count })),
++		},
++		partial: true,
++		failures: [
++			unavailable("archivedTasks"),
++			unavailable("drafts"),
++			unavailable("archivedDocuments"),
++			unavailable("archivedDecisions"),
++			unavailable("archivedMilestones"),
++		],
++	};
++}
++
+ function searchValues(values: string | string[] = []): string[] {
+ 	return Array.isArray(values) ? values : [values];
+ }
+@@ -1181,6 +1320,19 @@ export class ApiClient {
+ 		return this.fetchJson<SearchResult[]>(`${API_BASE}/search${params.size ? `?${params}` : ""}`);
+ 	}
+ 
++	/**
++	 * Caller-visible counters and facets (HDB-357): one small
++	 * document instead of whole collections. In a static export the
++	 * summary derives from the published snapshot; sections the
++	 * snapshot does not carry stay `null` with named failures.
++	 */
++	async fetchBoardSummary(): Promise<BoardSummary> {
++		if (this.snapshot) {
++			return snapshotBoardSummary(this.snapshot);
++		}
++		return this.fetchJson<BoardSummary>(`${API_BASE}/board/summary`);
++	}
++
+ 	/** Reads one task through the detail path, so the response already carries its dependency graph. */
+ 	async fetchTask(id: string): Promise<TaskDetail> {
+ 		if (this.snapshot) {
+-- 
+2.56.1
+

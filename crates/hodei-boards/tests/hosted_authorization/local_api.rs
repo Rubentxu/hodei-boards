@@ -1610,3 +1610,53 @@ async fn hdb325_work_statistics_gated_scopes_corpus_and_ignores_actor_param() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// HDB-357 (R11-A): the board summary counts only the visible
+/// subset (authorization before counting), a principal of another
+/// account learns no counts at all, and an unauthenticated request
+/// fails closed at the guard before any handler runs.
+#[tokio::test]
+async fn board_summary_counts_only_visible_subset_and_hides_rest() {
+    let root = copy_fixture("board-summary");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY, "board-summary");
+
+    // Alice reads the source but only TASK-1, doc-1 and decision-1:
+    // every number below is computed over exactly that subset.
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/board/summary").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let summary: serde_json::Value = serde_json::from_str(&body).expect("summary json");
+    assert_eq!(summary["counts"]["tasks"]["active"], serde_json::json!(1), "{body}");
+    assert_eq!(summary["counts"]["tasks"]["open"], serde_json::json!(1), "{body}");
+    assert_eq!(summary["counts"]["tasks"]["terminal"], serde_json::json!(0), "{body}");
+    // The archived TASK-3 is withheld: it moves no count.
+    assert_eq!(summary["counts"]["tasks"]["archived"], serde_json::json!(0), "{body}");
+    assert_eq!(summary["counts"]["documents"]["active"], serde_json::json!(1), "{body}");
+    assert_eq!(summary["counts"]["decisions"]["active"], serde_json::json!(1), "{body}");
+    assert_eq!(
+        summary["facets"]["assignees"],
+        serde_json::json!([{"name": "ana", "count": 1}]),
+        "{body}"
+    );
+    assert_eq!(summary["partial"], serde_json::json!(false), "{body}");
+    assert!(
+        summary["project"]["source"].as_str().is_some_and(|s| s.contains("src-main")),
+        "{body}"
+    );
+    assert!(!body.contains("Beta") && !body.contains("TASK-2") && !body.contains("bruno"), "{body}");
+
+    // Cross-account principal: uniform 404, no counts, no existence hint.
+    let (status, body) = local_call(app.clone(), "GET", Some("carol"), "/api/board/summary").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("active"), "{body}");
+
+    // No ReadSource at all (bob under this policy): denied before counting.
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/api/board/summary").await;
+    assert_ne!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("\"counts\""), "{body}");
+
+    // No credentials: fail-closed at the guard.
+    let (status, _) = local_call(app.clone(), "GET", None, "/api/board/summary").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let _ = std::fs::remove_dir_all(&root);
+}
