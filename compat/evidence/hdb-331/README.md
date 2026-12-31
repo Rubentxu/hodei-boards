@@ -110,14 +110,18 @@ capturar (105 ficheros, declarado en
   casos R9-19 incumplen el presupuesto de píxeles (>32 RGB) que
   fija AC5 aunque cumplen bordes y colores planos. La tabla
   cita la **corrida persistida (run2)** de este recibo: las PNG
-  `console-*` guardadas aquí son la corrida 2, y run1 mide
-  idéntico en los tres (determinismo Δ 0,0 en el recibo). Las
-  PNG de run1 **no** están persistidas en esta carpeta: el
-  runner solo copia a la evidencia las PNG de run2, y las de
-  run1 quedaron en el directorio temporal de la corrida, ya
-  retirado. El Δ 0,0 descansa, por tanto, solo en el recibo
-  (`visual.determinism` de `receipt.json`), no en PNG
-  conservadas de run1; no se afirma lo contrario.
+  `console-*` guardadas aquí son la corrida 2 de la sesión
+  original, y run1 mide idéntico en los tres (determinismo
+  Δ 0,0 en el recibo). Las PNG de run1 de esa sesión **no** se
+  conservaron (el directorio temporal de la corrida se retiró);
+  en la corrección de HDB-331 el runner pasó a copiar también
+  las de run1 y una re-corrida con el mismo binario reprodujo
+  exactamente los seis porcentajes y conteos declarados
+  (2,158/2,109/3,280 %): esas PNG de run1 quedan aquí como
+  `console-*-run1.png`. El Δ 0,0 de la sesión original sigue
+  descansando en el recibo (`visual.determinism` de
+  `receipt.json`), ahora corroborado por la re-corrida; no se
+  afirma que las PNG `*-run1.png` sean las de aquella sesión.
 
 | Estado | 1440×900 | 1280×720 | 390×844 |
 | --- | --- | --- | --- |
@@ -130,9 +134,12 @@ FAIL en PASS: se descompone abajo y se declara tal cual, sin
 recomputar a otro veredicto.
 
 Bordes máximos: 1,0 px en los tres casos (tolerancia 4/6;
-alcance `CONSOLE_EDGE_KEYS`, con el borde inferior de la
-tarjeta de contrato fuera por la causa declarada en
-Excepciones). Planos: 0 en los tres. Slices con suma y resto
+alcance `CONSOLE_EDGE_KEYS`). El borde inferior de la tarjeta
+de contrato queda fuera de ese inventario por la causa
+declarada en Excepciones: el «bordes en tolerancia» aplica
+solo a los bordes inventariados, no a ese; si entrara, su
+delta horizontal equivalente sería 124,9 px a escritorio y
+200,9 px en móvil, no 1,0 px. Planos: 0 en los tres. Slices con suma y resto
 que cuadran en los tres casos (identidad del arnés). El suelo
 del rasterizador (prototipo local frente a referencia del kit)
 mide 0,098 % a 1440, 0,144 % a 1280 y 0,323 % a 390: el grueso
@@ -248,9 +255,13 @@ runtime (`code-mode-document.txt`).
   (texto completo en Catálogo) y las cuatro filas finales del
   prototipo omitidas por carecer de fuente servida — sus
   glifos se miden en el slice contrato y son la causa principal
-  declarada del FAIL numérico a escritorio. El borde inferior
-  de la tarjeta queda fuera de `CONSOLE_EDGE_KEYS` porque el
-  texto servido es más largo que el resumen del prototipo.
+  declarada del FAIL numérico a escritorio. Las filas servidas
+  son más largas que los resúmenes del prototipo, pero la
+  tarjeta neta es más corta (−124,94 px a escritorio y
+  −200,88 px en móvil en el borde inferior medido por
+  landmarks) porque faltan esas cuatro filas finales: filas
+  servidas más largas, tarjeta neta más corta. Por eso el
+  borde inferior queda fuera de `CONSOLE_EDGE_KEYS`.
 - **Textos honestos:** la ayuda y el marcador de salida dicen
   el transporte real (API local, confirmación o revisión,
   «Resultado de la ejecución») frente al «sin conexión» y la
