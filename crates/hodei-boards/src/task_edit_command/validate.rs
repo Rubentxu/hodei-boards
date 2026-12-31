@@ -3,6 +3,8 @@
 //! edit intention, and parses raw checklist indexes after target
 //! resolution.
 
+use hodei_boards_backlog::mutate::Patch;
+
 use crate::cli::{parse_positive_index_list, split_cli_list};
 
 use super::args::ParsedTaskEdit;
@@ -41,10 +43,10 @@ pub(crate) struct TaskEditIntent {
     pub(crate) task_type: Option<String>,
     /// Replacement project.
     pub(crate) project: Option<String>,
-    /// Due date update; `Some(None)` clears.
-    pub(crate) due_date: Option<Option<String>>,
-    /// Milestone update; `Some(None)` clears.
-    pub(crate) milestone: Option<Option<String>>,
+    /// Due date update as a tri-state patch.
+    pub(crate) due_date: Patch<String>,
+    /// Milestone update as a tri-state patch.
+    pub(crate) milestone: Patch<String>,
     /// Parsed non-negative ordinal.
     pub(crate) ordinal: Option<i64>,
     /// Replacement dependencies.
@@ -368,18 +370,18 @@ pub(crate) fn validate_task_edit(parsed: ParsedTaskEdit) -> Result<TaskEditInten
         task_type,
         project: project_value,
         due_date: if let Some(value) = due_date {
-            Some(Some(value))
+            Patch::Set(value)
         } else if clear_due_date {
-            Some(None)
+            Patch::Clear
         } else {
-            None
+            Patch::Keep
         },
         milestone: if let Some(value) = milestone {
-            Some(Some(value))
+            Patch::Set(value)
         } else if clear_milestone {
-            Some(None)
+            Patch::Clear
         } else {
-            None
+            Patch::Keep
         },
         ordinal,
         dependencies: if deps_seen {

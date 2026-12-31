@@ -60,7 +60,7 @@ use hodei_boards_backlog::milestones::{
 };
 use hodei_boards_backlog::mutate::{
     create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutatedTask,
-    MutationError, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
+    MutationError, Patch, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -11348,8 +11348,8 @@ fn empty_edit_input() -> EditTaskInput {
         priority: None,
         task_type: None,
         project: None,
-        due_date: None,
-        milestone: None,
+        due_date: Patch::Keep,
+        milestone: Patch::Keep,
         ordinal: None,
         dependencies: None,
         add_dependencies: Vec::new(),

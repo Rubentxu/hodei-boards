@@ -4,7 +4,7 @@
 //! resolution so reorder and move mutations rewrite the same ordinals with the
 //! same failures as the oracle.
 
-use crate::mutate::{self, EditTaskInput, MutationError};
+use crate::mutate::{self, EditTaskInput, MutationError, Patch};
 use crate::project::ProjectContext;
 use crate::task::{self, canonical_task_id, Task};
 
@@ -247,7 +247,7 @@ fn edit_input_for(
         input.ordinal = task.ordinal;
     }
     if has_target_milestone && original.is_none_or(|before| before.milestone != *target_milestone) {
-        input.milestone = Some(target_milestone.clone());
+        input.milestone = Patch::from(Some(target_milestone.clone()));
     }
     input
 }
@@ -263,7 +263,7 @@ fn apply_changes(
     for task in changed {
         let before = original.iter().find(|candidate| candidate.id == task.id);
         let input = edit_input_for(before, task, has_target_milestone, target_milestone);
-        if input.status.is_none() && input.ordinal.is_none() && input.milestone.is_none() {
+        if input.status.is_none() && input.ordinal.is_none() && input.milestone.is_keep() {
             written.push(task.clone());
             continue;
         }
