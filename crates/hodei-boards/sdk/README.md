@@ -93,7 +93,51 @@ const updated = await remote.editTask(
   código `CANCELLED`, distinguible de cualquier rechazo del
   servidor. En el transporte local síncrono la señal se honra
   antes de lanzar el proceso (no puede interrumpir un
-  `spawnSync` ya en curso).
+  `spawnSync` ya en curso); la lectura asíncrona acotada
+  (`CliTransport.runAsync` y los métodos `*Async` del cliente,
+  HDB-348) sí cancela en vuelo: termina el proceso, destruye
+  sus tuberías y solo rechaza tras su cierre, sin dejar
+  procesos ni descriptores abiertos.
+
+- Tamaño de respuesta (HDB-348): el transporte local admite
+  por defecto 16 MiB (`DEFAULT_MAX_RESPONSE_BYTES`, stdout más
+  stderr combinados), suficiente para el detalle de
+  1.201.390 bytes y la lista de 1.975.727 bytes verificados
+  contra la CLI con JSON idéntico. El límite se puede fijar
+  por transporte o por llamada (`maxResponseBytes`, entero
+  entre 1 y 1 GiB; exactamente el límite cabe, uno más no).
+  Al rebasarlo, el fallo es `RESPONSE_TOO_LARGE` con
+  `limitBytes`/`receivedBytes`: nunca un diagnóstico de
+  reinstalación, y la operación jamás se repite
+  automáticamente (si escribe estado, releer antes de
+  repetirla). Un ejecutable ausente sigue siendo
+  `CLI_NOT_FOUND`, distinguible de tamaño y de cancelación.
+- Paginación de la lista de tareas (HDB-348): `listTasks` y su
+  gemelo asíncrono `listTasksAsync` aceptan un segundo parámetro
+  opcional `{ maxCount, skip }` (junto a `signal` y
+  `maxResponseBytes`) y delegan la ventana real de la CLI,
+  `--max-count`/`--skip`, aplicada tras filtrar y ordenar:
+
+  ```ts
+  const first = client.listTasks({}, { maxCount: 2 });
+  // first.nextSkip === 2 mientras queden paginas (null al final)
+  const second = await client.listTasksAsync({}, { maxCount: 2, skip: 2 });
+  ```
+
+  Sin opciones la invocación es exactamente `task list --json`,
+  como antes. El documento devuelto es el de la CLI sin tocar:
+  `total` y `nextSkip` solo aparecen cuando la ventana recorta
+  el resultado (`nextSkip` es el desplazamiento de la página
+  siguiente, o `null` si ya no hay otra página); sin recorte,
+  ambos campos están ausentes. La vía declarativa acepta lo
+  mismo en el payload: `executeDeclarative({ op: "task.list",
+  payload: { maxCount: 2, skip: 2 } })`. Valores inválidos
+  (`maxCount` no entero positivo, `skip` no entero no negativo)
+  fallan con `INVALID_INPUT` antes de invocar la CLI.
+  `--limit`/`--skip` no es el contrato de ventana: `--limit`
+  trunca la lista antes de paginar y colapsa el `total`
+  (verificado contra la CLI real), así que el SDK nunca lo emite
+  para paginar.
 - Conflictos: `editTask` exige `expectedRevision` y emite
   exactamente un PUT. Si la revisión está obsoleta, el servidor
   responde 409 `TASK_CHANGED`; el SDK relee el registro (solo
@@ -202,6 +246,11 @@ Diagnósticos accionables (nunca escritura silenciosa):
   (instalar la CLI o fijar `HODEI_BOARDS_BIN`); el ejemplo sale
   con código 3. Otro fallo de arranque del proceso se reporta
   como `CLI_ERROR` con el detalle del sistema operativo.
+- Respuesta por encima del límite admitido: `BoardsError` con
+  código `RESPONSE_TOO_LARGE`, `limitBytes` y `receivedBytes`
+  (HDB-348); estrechar la consulta o subir `maxResponseBytes`.
+  Nunca lleva el remedio de reinstalación ni repite la
+  operación.
 - Versión de catálogo no soportada: `INCOMPATIBLE_VERSION` con
   la versión soportada, antes de tocar el transporte.
 - Node fuera de `engines.node`: npm lo rechaza con

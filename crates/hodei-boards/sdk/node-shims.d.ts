@@ -12,8 +12,29 @@ declare module "node:child_process" {
   export function spawnSync(
     command: string,
     args: string[],
-    options: { cwd: string; encoding: "utf8" },
+    options: { cwd: string; encoding: "utf8"; maxBuffer?: number },
   ): SpawnSyncResult;
+  export interface SpawnStdioLike {
+    on(event: "data", listener: (chunk: Uint8Array) => void): void;
+    on(event: "end", listener: () => void): void;
+    destroy?: () => void;
+  }
+  export interface ChildProcessLike {
+    pid?: number;
+    kill(signal?: string): boolean;
+    on(
+      event: "error",
+      listener: (error: Error & { code?: string }) => void,
+    ): void;
+    on(event: "close" | "exit", listener: (code: number | null) => void): void;
+    stdout: SpawnStdioLike;
+    stderr: SpawnStdioLike;
+  }
+  export function spawn(
+    command: string,
+    args: string[],
+    options: { cwd: string },
+  ): ChildProcessLike;
 }
 
 declare module "node:fs" {
