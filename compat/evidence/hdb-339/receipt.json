@@ -4,6 +4,7 @@
   "metodo": {
     "keyboard_tab_cycle": "Tab+Enter opens the sheet on the HOD-101 card (no pointer); Tab x30 recording document.activeElement after each real press; Escape immediately after Tab 30. Trap PASS requires Tab 29 = studio-task-save (last, as HDB-334), Tab 30 = Tab 1 key (wrap to first), 30/30 stops inside the panel and no BODY stop.",
     "keyboard_shift_tab_cycle": "fresh keyboard open; Shift+Tab x1 from the initial focus; Tab until studio-task-close (first); Shift+Tab x3 (first wraps to studio-task-save); Tab until studio-task-save; Tab x1 wraps to first; Escape. Every stop must stay inside the panel.",
+    "keyboard_nested_dialog": "fresh keyboard open; Tab until studio-task-archive; Enter opens task-archive-dialog with focus on its container; Tab x4 + Shift+Tab x2 recorded against the dialog subtree (Cancel reachable by Tab, no studio-task-close stop); Escape closes only the dialog, leaves the sheet open and returns focus to studio-task-archive. Patch 0160 makes the panel handler bail without preventDefault while another aria-modal dialog is open or focused, so the Modal capture trap owns Tab.",
     "escape_focus_return": "raw document.activeElement (tag/aria-label/testid) after Escape must be the opener card link (tag A, aria-label starting 'Open HOD-101:'); panel must be gone from the DOM.",
     "visual": "fresh detalle captures x3 sizes in 2 runs (determinism), kit-reference pixel budget (max RGB diff > 32, <= 1%) in the HDB-334 region (x=[234,W) desktop / x=[0,W) mobile, y=[0,H)); edges/flats inherited declared from HDB-314 receipt, never repainted",
     "visual_delta_vs_hdb334": "per-size pixel delta between the fresh run2 PNG and the persisted HDB-334 run2 PNG in the same region, plus pct_over_threshold delta in percentage points against the HDB-334 receipt; inherited DIFERENCIA verdicts are preserved as measured",
@@ -45,14 +46,14 @@
   },
   "binario": {
     "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
-    "sha256": "d9caa2a6a00c6b65d48ba2111a6c9b09296b3dc4e11b86fc7d18023cfd02743e",
-    "size_bytes": 38280664,
-    "version_line": "hodei-boards 0.1.0 (revision 341937e42f58, profile release)",
+    "sha256": "e386ca8a2c456bbb03df84f939126299c5d44645b5ad2dd2783fc20df5177457",
+    "size_bytes": 38284760,
+    "version_line": "hodei-boards 0.1.0 (revision 555d13db6d2c, profile release)",
     "build_once_receipt": {
       "file": "build-once-receipt.json",
-      "sha256": "11fa41c4f7d3287da1cd9d8211e20cc858fe3820c5bde28298015ba771f4a853",
-      "source_sha": "341937e42f58274688667ce5d97b9a3c41ac70b2",
-      "artifact_sha256": "d9caa2a6a00c6b65d48ba2111a6c9b09296b3dc4e11b86fc7d18023cfd02743e",
+      "sha256": "9c3f4c8571bac7dee30feae4a8aba4b6a3c86926b70802d46ea64f749d7f5172",
+      "source_sha": "555d13db6d2c2752c3fc509b4f5312b437a2d1a1",
+      "artifact_sha256": "e386ca8a2c456bbb03df84f939126299c5d44645b5ad2dd2783fc20df5177457",
       "artifact_matches": true
     }
   },
@@ -60,12 +61,12 @@
     "assets_dir": "crates/hodei-boards/assets/web",
     "files_sha256": {
       "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
-      "NOTICE.md": "bdfc0065a9e4138f3afb7f3962ccbd0f1a44b53b4efcb2719da480f3a7a7db0c",
-      "chunk-sv6qq5ky.js": "dc3775d14666f0faa995ae47d52855a5e4d4eb77608fbecaa77ad95b4ddecb24",
+      "NOTICE.md": "60daefd4d7e3859530f85911a07ea4711088b34e3d58273646ebb4aa369b67f6",
+      "chunk-sv6qq5ky.js": "bb1aac23324afb430e5833b3fe20c0a2ca78a69b7eada2259e96b6fe39d46662",
       "chunk-t03whq8k.css": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
       "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
       "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
-      "manifest.json": "c6cde0361de6936ed0f7a945dde3a11e5818dc69e200f4f82019cd0c5f2a5ebc",
+      "manifest.json": "78a89df686cd7de7abb78077ec08d016429d48f23afe73ad7641c1eb7fb9332d",
       "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
     }
   },
@@ -182,7 +183,7 @@
       "taskId": "HOD-101",
       "actor": "Ada",
       "proposedTitle": "Comparar original, propuesta y versión vigente",
-      "token": "hdbprev1-76dedb9ec99729b77ec5f377fb1a23c860f73a3f2cf799da84919930528aaa24",
+      "token": "hdbprev1-4219373cfa63876ff0f54504f403dc9af3ccca846199234b7d24ceb9f05b0037",
       "note": "pending proposal minted via CLI in the lab copy only (HDB-328/HDB-334 detalle capture condition: the sheet shows the Proponer cambio button); sidecar absent from the pristine seed"
     },
     "conditions": {
@@ -493,12 +494,12 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run1/detalle-1440.png",
-        "candidate_sha256": "a5120eb66b319c45228c8d13be1ca03916c792ca552ccc135fc59ee4bbdf203e",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run1/detalle-1440.png",
+        "candidate_sha256": "56683b8a0310862e7186f0fe2c423978929e79c22c4c1cb643c6004da6c083bf",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "DIFERENCIA",
-        "pct_over_threshold": 18.155,
-        "pixels_over": 197059,
+        "pct_over_threshold": 18.162,
+        "pixels_over": 197131,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -510,10 +511,10 @@
           "bbox_region": [
             234,
             0,
-            828,
+            832,
             899
           ],
-          "pixels": 197059
+          "pixels": 197131
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 4.0,
@@ -529,12 +530,12 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run1/detalle-1280.png",
-        "candidate_sha256": "149fe27908c7831f0567a0f1516994938a10a0e1a64f9216aa8827192a7102ff",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run1/detalle-1280.png",
+        "candidate_sha256": "5b55af351695691d9ccc745c1ec4c065b008efc1563b6cdf08060fa8f1186f87",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "DIFERENCIA",
-        "pct_over_threshold": 6.489,
-        "pixels_over": 48867,
+        "pct_over_threshold": 6.498,
+        "pixels_over": 48939,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -546,10 +547,10 @@
           "bbox_region": [
             234,
             0,
-            668,
+            672,
             719
           ],
-          "pixels": 48867
+          "pixels": 48939
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 4.0,
@@ -565,12 +566,12 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run1/detalle-390.png",
-        "candidate_sha256": "2bc4f9e0b229725d04fb901f59f66fe0f00cda1c04ec5000ff138540a31459d0",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run1/detalle-390.png",
+        "candidate_sha256": "4766b677aaecbf907716856da22bb651eba7916c7d6a9dc257895f810d8da718",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.915,
-        "pixels_over": 3011,
+        "pct_over_threshold": 0.937,
+        "pixels_over": 3083,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -582,10 +583,10 @@
           "bbox_region": [
             27,
             162,
-            362,
+            366,
             826
           ],
-          "pixels": 3011
+          "pixels": 3083
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 6.0,
@@ -603,12 +604,12 @@
         "width": 1440,
         "height": 900,
         "reference": "referencia/pantallas/detalle-1440.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run2/detalle-1440.png",
-        "candidate_sha256": "2fae75a6304ba791913c234a73e252f8c302c4a21a11e10cc13f0b0ca73a51e3",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run2/detalle-1440.png",
+        "candidate_sha256": "56683b8a0310862e7186f0fe2c423978929e79c22c4c1cb643c6004da6c083bf",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "DIFERENCIA",
-        "pct_over_threshold": 18.155,
-        "pixels_over": 197059,
+        "pct_over_threshold": 18.162,
+        "pixels_over": 197131,
         "region_pixels": 1085400,
         "region_box": [
           234,
@@ -620,10 +621,10 @@
           "bbox_region": [
             234,
             0,
-            828,
+            832,
             899
           ],
-          "pixels": 197059
+          "pixels": 197131
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 4.0,
@@ -639,12 +640,12 @@
         "width": 1280,
         "height": 720,
         "reference": "referencia/pantallas/detalle-1280.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run2/detalle-1280.png",
-        "candidate_sha256": "a6b65938ce9e1ef105b923add95a989194b566c2fce454f5702b73f8697ea6d9",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run2/detalle-1280.png",
+        "candidate_sha256": "5b55af351695691d9ccc745c1ec4c065b008efc1563b6cdf08060fa8f1186f87",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "DIFERENCIA",
-        "pct_over_threshold": 6.489,
-        "pixels_over": 48867,
+        "pct_over_threshold": 6.498,
+        "pixels_over": 48939,
         "region_pixels": 753120,
         "region_box": [
           234,
@@ -656,10 +657,10 @@
           "bbox_region": [
             234,
             0,
-            668,
+            672,
             719
           ],
-          "pixels": 48867
+          "pixels": 48939
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 4.0,
@@ -675,12 +676,12 @@
         "width": 390,
         "height": 844,
         "reference": "referencia/pantallas/detalle-390.png",
-        "candidate": "/var/mnt/DiscoAgentic/hdb339-fin-work/hdb339-run3/runs/run2/detalle-390.png",
-        "candidate_sha256": "2bc4f9e0b229725d04fb901f59f66fe0f00cda1c04ec5000ff138540a31459d0",
+        "candidate": "/var/mnt/DiscoAgentic/hdb339-0160-scratch/run-work/runs/run2/detalle-390.png",
+        "candidate_sha256": "4766b677aaecbf907716856da22bb651eba7916c7d6a9dc257895f810d8da718",
         "verdict": "DIFERENCIA",
         "pixel_verdict": "REQUIERE_REVISION",
-        "pct_over_threshold": 0.915,
-        "pixels_over": 3011,
+        "pct_over_threshold": 0.937,
+        "pixels_over": 3083,
         "region_pixels": 329160,
         "region_box": [
           0,
@@ -692,10 +693,10 @@
           "bbox_region": [
             27,
             162,
-            362,
+            366,
             826
           ],
-          "pixels": 3011
+          "pixels": 3083
         },
         "edge_max_delta_inherited": 59.0,
         "edge_tolerance_px": 6.0,
@@ -716,8 +717,8 @@
         "verdict_run1": "DIFERENCIA",
         "verdict_run2": "DIFERENCIA",
         "pct_delta": 0.0,
-        "sha_run1": "a5120eb66b319c45228c8d13be1ca03916c792ca552ccc135fc59ee4bbdf203e",
-        "sha_run2": "2fae75a6304ba791913c234a73e252f8c302c4a21a11e10cc13f0b0ca73a51e3"
+        "sha_run1": "56683b8a0310862e7186f0fe2c423978929e79c22c4c1cb643c6004da6c083bf",
+        "sha_run2": "56683b8a0310862e7186f0fe2c423978929e79c22c4c1cb643c6004da6c083bf"
       },
       {
         "case": "detalle-1280",
@@ -725,8 +726,8 @@
         "verdict_run1": "DIFERENCIA",
         "verdict_run2": "DIFERENCIA",
         "pct_delta": 0.0,
-        "sha_run1": "149fe27908c7831f0567a0f1516994938a10a0e1a64f9216aa8827192a7102ff",
-        "sha_run2": "a6b65938ce9e1ef105b923add95a989194b566c2fce454f5702b73f8697ea6d9"
+        "sha_run1": "5b55af351695691d9ccc745c1ec4c065b008efc1563b6cdf08060fa8f1186f87",
+        "sha_run2": "5b55af351695691d9ccc745c1ec4c065b008efc1563b6cdf08060fa8f1186f87"
       },
       {
         "case": "detalle-390",
@@ -734,23 +735,23 @@
         "verdict_run1": "DIFERENCIA",
         "verdict_run2": "DIFERENCIA",
         "pct_delta": 0.0,
-        "sha_run1": "2bc4f9e0b229725d04fb901f59f66fe0f00cda1c04ec5000ff138540a31459d0",
-        "sha_run2": "2bc4f9e0b229725d04fb901f59f66fe0f00cda1c04ec5000ff138540a31459d0"
+        "sha_run1": "4766b677aaecbf907716856da22bb651eba7916c7d6a9dc257895f810d8da718",
+        "sha_run2": "4766b677aaecbf907716856da22bb651eba7916c7d6a9dc257895f810d8da718"
       }
     ],
     "delta_vs_hdb334": {
       "1440": {
-        "pixels_over_32": 1252,
-        "pixels_any_difference": 1882,
+        "pixels_over_32": 1532,
+        "pixels_any_difference": 2243,
         "region_pixels": 1085400,
-        "pct_over_32": 0.1153,
+        "pct_over_32": 0.1411,
         "byte_identical": false,
         "before_sha256": "ed29312f6837460a69a5e73ba697f8517cf5743502fa9c44100a8d7dd9f9a754",
-        "after_sha256": "2fae75a6304ba791913c234a73e252f8c302c4a21a11e10cc13f0b0ca73a51e3",
-        "fresh_pct_over_threshold": 18.155,
+        "after_sha256": "56683b8a0310862e7186f0fe2c423978929e79c22c4c1cb643c6004da6c083bf",
+        "fresh_pct_over_threshold": 18.162,
         "hdb334_pct_over_threshold": 18.158,
-        "pct_delta_pp_vs_hdb334": 0.003,
-        "fresh_pixels_over": 197059,
+        "pct_delta_pp_vs_hdb334": 0.004,
+        "fresh_pixels_over": 197131,
         "hdb334_pixels_over": 197086,
         "fresh_verdict": "DIFERENCIA",
         "hdb334_verdict": "DIFERENCIA",
@@ -758,17 +759,17 @@
         "flat_max_delta_inherited_hdb314": 32
       },
       "1280": {
-        "pixels_over_32": 1252,
-        "pixels_any_difference": 1882,
+        "pixels_over_32": 1532,
+        "pixels_any_difference": 2243,
         "region_pixels": 753120,
-        "pct_over_32": 0.1662,
+        "pct_over_32": 0.2034,
         "byte_identical": false,
         "before_sha256": "211d2361d4cd410abf87716de13003c2609bf5424a947b653156b5845b912ebb",
-        "after_sha256": "a6b65938ce9e1ef105b923add95a989194b566c2fce454f5702b73f8697ea6d9",
-        "fresh_pct_over_threshold": 6.489,
+        "after_sha256": "5b55af351695691d9ccc745c1ec4c065b008efc1563b6cdf08060fa8f1186f87",
+        "fresh_pct_over_threshold": 6.498,
         "hdb334_pct_over_threshold": 6.492,
-        "pct_delta_pp_vs_hdb334": 0.003,
-        "fresh_pixels_over": 48867,
+        "pct_delta_pp_vs_hdb334": 0.006,
+        "fresh_pixels_over": 48939,
         "hdb334_pixels_over": 48894,
         "fresh_verdict": "DIFERENCIA",
         "hdb334_verdict": "DIFERENCIA",
@@ -776,17 +777,17 @@
         "flat_max_delta_inherited_hdb314": 32
       },
       "390": {
-        "pixels_over_32": 1252,
-        "pixels_any_difference": 1882,
+        "pixels_over_32": 1532,
+        "pixels_any_difference": 2243,
         "region_pixels": 329160,
-        "pct_over_32": 0.3804,
+        "pct_over_32": 0.4654,
         "byte_identical": false,
         "before_sha256": "2e55763a3cdfb53bd2401e7e72f96851dd9700725b8c34b684d7d1d24fa59d9a",
-        "after_sha256": "2bc4f9e0b229725d04fb901f59f66fe0f00cda1c04ec5000ff138540a31459d0",
-        "fresh_pct_over_threshold": 0.915,
+        "after_sha256": "4766b677aaecbf907716856da22bb651eba7916c7d6a9dc257895f810d8da718",
+        "fresh_pct_over_threshold": 0.937,
         "hdb334_pct_over_threshold": 0.923,
-        "pct_delta_pp_vs_hdb334": 0.008,
-        "fresh_pixels_over": 3011,
+        "pct_delta_pp_vs_hdb334": 0.014,
+        "fresh_pixels_over": 3083,
         "hdb334_pixels_over": 3038,
         "fresh_verdict": "DIFERENCIA",
         "hdb334_verdict": "DIFERENCIA",
@@ -820,7 +821,7 @@
         "id": null,
         "role": "dialog",
         "aria": "HOD-101 · Hodei Boards",
-        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 87fc25c",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b85087",
         "outlineStyle": "none",
         "outlineWidth": "3px",
         "outlineColor": "rgb(23, 34, 57)",
@@ -836,7 +837,7 @@
         "id": null,
         "role": "dialog",
         "aria": "HOD-101 · Hodei Boards",
-        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 87fc25c6Esc conserva la edición en es",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b850879Esc conserva la edición en es",
         "inPanel": true,
         "isPanelItself": true
       },
@@ -1443,7 +1444,7 @@
         "id": null,
         "role": "dialog",
         "aria": "HOD-101 · Hodei Boards",
-        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 87fc25c",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b85087",
         "outlineStyle": "none",
         "outlineWidth": "3px",
         "outlineColor": "rgb(23, 34, 57)",
@@ -1459,7 +1460,7 @@
         "id": null,
         "role": "dialog",
         "aria": "HOD-101 · Hodei Boards",
-        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 87fc25c6Esc conserva la edición en es",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b850879Esc conserva la edición en es",
         "inPanel": true,
         "isPanelItself": true
       },
@@ -1631,6 +1632,336 @@
       "shift_tab_from_first_wraps_to_last": true,
       "result": "PASS"
     },
+    "nested_dialog_cycle": {
+      "reached_by_tab": true,
+      "tabs_to_opener": 39,
+      "opener_key": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+      "opener_document_active_element": {
+        "tag": "A",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+        "text": "Validar el destino de cada propuesta",
+        "inPanel": false,
+        "isPanelItself": false
+      },
+      "opened_panel": true,
+      "initial_focus": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b85087",
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(23, 34, 57)",
+        "boxShadow": "rgba(20, 22, 46, 0.13) -8px 0px 50px 0px",
+        "inPanel": true,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "initial_document_active_element": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 3b850879Esc conserva la edición en es",
+        "inPanel": true,
+        "isPanelItself": true
+      },
+      "sequence": "fresh keyboard open; Tab until studio-task-archive; Enter opens task-archive-dialog (focus on its container); Tab x4 + Shift+Tab x2 must stay inside the dialog with Cancel reachable by Tab; Escape closes only the dialog and returns focus to studio-task-archive with the sheet still open",
+      "tab_until_archive": {
+        "found": true,
+        "tabs": 27,
+        "focused": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "seen": [
+          "studio-task-close",
+          "studio-task-title",
+          "studio-task-proposal",
+          "studio-tab-detalle",
+          "studio-tab-ejecución",
+          "studio-tab-relaciones",
+          "studio-tab-conversación",
+          "studio-tab-expediente",
+          "studio-task-status",
+          "studio-task-assignee",
+          "studio-task-priority",
+          "studio-task-milestone",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-labels",
+          "studio-task-description",
+          "studio-criteria-check-0",
+          "studio-criteria-input-0",
+          "studio-criteria-remove-0",
+          "studio-criteria-check-1",
+          "studio-criteria-input-1",
+          "studio-criteria-remove-1",
+          "studio-criteria-add",
+          "studio-task-discard",
+          "studio-task-archive"
+        ]
+      },
+      "archive_button_focused_before_enter": {
+        "tag": "BUTTON",
+        "testid": "studio-task-archive",
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Archivar",
+        "inPanel": true,
+        "isPanelItself": false
+      },
+      "dialog_opened": true,
+      "initial_dialog_state": {
+        "tag": "DIV",
+        "testid": "task-archive-dialog",
+        "aria": null,
+        "archiveDialogOpen": true,
+        "archiveDialogIsActive": true,
+        "inArchiveDialog": true,
+        "inPanel": false,
+        "panelOpen": true
+      },
+      "tab_stops": [
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": null,
+            "id": null,
+            "role": null,
+            "aria": "Close modal",
+            "text": "×",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": null,
+            "aria": "Close modal",
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Cancel",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Archive",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": null,
+            "id": null,
+            "role": null,
+            "aria": "Close modal",
+            "text": "×",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": null,
+            "aria": "Close modal",
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        }
+      ],
+      "tab_keys": [
+        "Close modal",
+        "task-archive-cancel",
+        "task-archive-confirm",
+        "Close modal"
+      ],
+      "shift_tab_stops": [
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Archive",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Cancel",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        }
+      ],
+      "shift_tab_keys": [
+        "task-archive-confirm",
+        "task-archive-cancel"
+      ],
+      "all_stops_inside_dialog": true,
+      "cancel_reached_by_tab": true,
+      "no_panel_close_stop": true,
+      "escape_after_dialog_cycle": {
+        "escape_closed_dialog": true,
+        "panel_still_open": true,
+        "focus_after_escape": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "document_active_element_after_escape": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "inPanel": true,
+          "isPanelItself": false
+        },
+        "focus_returned_to_archive": true
+      },
+      "result": "PASS"
+    },
     "page_errors": []
   },
   "keyboard_pass": true,
@@ -1652,21 +1983,21 @@
       "substitute": "Real Tab/Shift+Tab/Enter/Escape key events in Chromium headless (no pointer, no DOM .focus() shortcuts in the measured sequences)"
     },
     {
-      "item": "Revision independiente en frio (goldfish) de esta entrega",
-      "cause": "This receipt is the first evidence of HDB-339; the independent cold review that detected the defect in HDB-334 has not re-run on this patch.",
-      "substitute": "Exact detecting sequences from HDB-334 re-executed here and recorded stop by stop"
+      "item": "Revision independiente en frio (goldfish) del parche 0160",
+      "cause": "The cold review re-ran on patch 0159 and detected exactly one new defect (the nested archive dialog lost Tab to the panel); patch 0160 corrects it and is measured here, but no independent cold re-review of 0160 itself has run yet.",
+      "substitute": "Exact detecting sequences from HDB-334 plus the reviewer's nested-dialog probe (Tab to studio-task-archive, Enter, Tab x4 + Shift+Tab x2, Escape) re-executed here and recorded stop by stop"
     }
   ],
   "verdict": "PASS",
-  "verdict_detail": "HDB-339 ACs met: Tab x30 and Shift+Tab cycles stay inside the sheet (Tab 30 wraps from studio-task-save to the first control; Shift+Tab from the first control wraps to studio-task-save), Escape closes and returns focus to the opener card link measured on document.activeElement in both sequences; detalle visual percentages unchanged vs HDB-334 within 0.05pp (inherited DIFERENCIA preserved, delta measured per size).",
+  "verdict_detail": "HDB-339 ACs met: Tab x30 and Shift+Tab cycles stay inside the sheet (Tab 30 wraps from studio-task-save to the first control; Shift+Tab from the first control wraps to studio-task-save), Escape closes and returns focus to the opener card link measured on document.activeElement in both sequences, and the nested archive confirmation (patch 0160) keeps Tab/Shift+Tab inside task-archive-dialog with Cancel reachable by Tab and Escape returning focus to studio-task-archive with the sheet still open; detalle visual percentages unchanged vs HDB-334 within 0.05pp (inherited DIFERENCIA preserved, delta measured per size).",
   "seguridad_regresion": {
     "isolation": {
       "seed_only_in_temp_workdir": true,
       "workdir_removed": true,
       "user_backlog_unchanged": true,
       "repo_status_excluding_evidence_unchanged": true,
-      "repo_status_before_excluding_evidence": " M compat/runner/hdb339_receipt.py",
-      "repo_status_after_excluding_evidence": " M compat/runner/hdb339_receipt.py",
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
       "ok": true
     }
   },
@@ -1674,5 +2005,5 @@
     "status": "PASS",
     "failures": []
   },
-  "receipt_sha256": "e746d0ad4fd800498c1965e4565deeb7052bd6c33e56acd8c490ae72b4c415cb"
+  "receipt_sha256": "1e6d8f06c625d0c3aeea934e26ab62a9f2406c931c55debfa1f69dc7318c2726"
 }

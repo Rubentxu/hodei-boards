@@ -8,6 +8,9 @@ HDB339-SELFTEST opener-rejects-body: PASS
 HDB339-SELFTEST opener-rejects-other-card: PASS
 HDB339-SELFTEST opener-rejects-theme-button: PASS
 HDB339-SELFTEST focus-key-testid-first: PASS
+HDB339-SELFTEST nested-dialog-inside-accepts: PASS
+HDB339-SELFTEST nested-dialog-panel-stop-rejected: PASS
+HDB339-SELFTEST nested-dialog-closed-rejected: PASS
 HDB339-SELFTEST inherited-detalle-found: PASS {'owner_task': 'HDB-314', 'source': 'compat/evidence/hdb-314/receipt.json', 'edge_max_delta': 59.0, 'flat_max_delta': 32, 'found': True, 'owner_verdict': 'DIFERENCIA'}
 HDB339-SELFTEST baseline-334-detalle-3-sizes: PASS [390, 1280, 1440]
 HDB339-SELFTEST pixel-identical-passes: PASS 0.0

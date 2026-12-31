@@ -6,9 +6,9 @@
    Compiling cfg-if v1.0.5
    Compiling memchr v2.8.4
    Compiling syn v2.0.119
-   Compiling find-msvc-tools v0.1.18
    Compiling shlex v2.0.1
    Compiling itoa v1.0.19
+   Compiling find-msvc-tools v0.1.18
    Compiling cc v1.14.0
    Compiling serde_core v1.0.230
    Compiling log v0.4.35
@@ -30,8 +30,8 @@
    Compiling mio v1.2.6
    Compiling strsim v0.11.1
    Compiling ident_case v1.0.1
-   Compiling fixedbitset v0.5.9
    Compiling thiserror v2.0.21
+   Compiling fixedbitset v0.5.9
    Compiling thiserror-impl v2.0.21
    Compiling version_check v0.9.5
    Compiling futures-core v0.3.34
@@ -39,59 +39,59 @@
    Compiling regex v1.13.2
    Compiling tokio-macros v2.7.2
    Compiling socket2 v0.6.7
-   Compiling object v0.39.1
-   Compiling serde_json v1.0.157
    Compiling cpufeatures v0.3.2
    Compiling typenum v1.20.1
+   Compiling serde_json v1.0.157
+   Compiling object v0.39.1
    Compiling tokio v1.54.2
    Compiling hybrid-array v0.4.16
    Compiling http v1.6.0
    Compiling smallvec v1.16.6
-   Compiling scopeguard v1.2.0
    Compiling foldhash v0.2.0
+   Compiling scopeguard v1.2.0
    Compiling lock_api v0.4.14
    Compiling crypto-common v0.2.2
-   Compiling foldhash v0.1.5
    Compiling siphasher v1.0.5
    Compiling lalrpop-util v0.23.2
    Compiling futures-sink v0.3.34
-   Compiling phf_shared v0.14.0
+   Compiling foldhash v0.1.5
    Compiling hashbrown v0.15.5
-   Compiling keccak v0.2.4
+   Compiling phf_shared v0.14.0
    Compiling digest v0.11.3
-   Compiling ar_archive_writer v0.5.5
+   Compiling keccak v0.2.4
    Compiling parking_lot v0.12.5
+   Compiling ar_archive_writer v0.5.5
    Compiling darling_core v0.24.1
    Compiling tracing-attributes v0.1.32
-   Compiling tracing-core v0.1.37
-   Compiling rustversion v1.0.23
    Compiling anyhow v1.0.105
+   Compiling httparse v1.10.1
    Compiling getrandom v0.3.4
    Compiling term v1.2.1
-   Compiling httparse v1.10.1
    Compiling slab v0.4.12
    Compiling precomputed-hash v0.1.1
    Compiling new_debug_unreachable v1.0.6
+   Compiling zerocopy v0.8.66
    Compiling bit-vec v0.10.2
    Compiling same-file v1.0.6
-   Compiling zerocopy v0.8.66
    Compiling sponge-cursor v0.1.0
+   Compiling rustversion v1.0.23
+   Compiling tracing-core v0.1.37
    Compiling sha3 v0.12.0
-   Compiling bit-set v0.11.1
    Compiling walkdir v2.5.1
+   Compiling tracing v0.1.45
+   Compiling bit-set v0.11.1
    Compiling string_cache v0.11.0
    Compiling ascii-canvas v4.0.0
    Compiling darling_macro v0.24.1
-   Compiling tracing v0.1.45
    Compiling psm v0.1.32
    Compiling petgraph v0.8.3
    Compiling block-buffer v0.10.4
    Compiling crypto-common v0.1.7
    Compiling ena v0.14.4
    Compiling itertools v0.15.0
-   Compiling unicode-xid v0.2.6
    Compiling unicode-width v0.1.14
    Compiling pico-args v0.5.0
+   Compiling unicode-xid v0.2.6
    Compiling lalrpop v0.23.2
    Compiling digest v0.10.7
    Compiling darling v0.24.1
@@ -100,17 +100,17 @@
    Compiling stacker v0.1.25
    Compiling ring v0.17.14
    Compiling enum-ordinalize-derive v4.4.2
-   Compiling ref-cast v1.0.27
-   Compiling heck v0.5.0
    Compiling tinyvec v1.13.3
+   Compiling heck v0.5.0
    Compiling cpufeatures v0.2.17
-   Compiling rustix v1.1.6
    Compiling fnv v1.0.7
+   Compiling rustix v1.1.6
+   Compiling ref-cast v1.0.27
    Compiling logos-codegen v0.16.2
    Compiling unicode-normalization v0.1.26
    Compiling enum-ordinalize v4.4.2
-   Compiling ppv-lite86 v0.2.21
    Compiling prost-derive v0.13.5
+   Compiling ppv-lite86 v0.2.21
    Compiling cedar-policy-core v4.16.0
    Compiling rand_core v0.9.5
    Compiling serde_with_macros v3.25.0
@@ -119,16 +119,16 @@
    Compiling miette-derive v7.6.0
    Compiling ref-cast-impl v1.0.27
    Compiling prettyplease v0.2.37
-   Compiling linux-raw-sys v0.12.1
    Compiling unicode-script v0.5.9
    Compiling unicode-width v0.2.0
    Compiling bitflags v2.13.2
    Compiling tower-service v0.3.3
-   Compiling atomic-waker v1.1.2
    Compiling zeroize v1.9.2
-   Compiling rustls-pki-types v1.16.0
+   Compiling atomic-waker v1.1.2
+   Compiling linux-raw-sys v0.12.1
    Compiling prost v0.13.5
    Compiling h2 v0.4.20
+   Compiling rustls-pki-types v1.16.0
    Compiling unicode-security v0.1.3
    Compiling miette v7.6.0
    Compiling linked_hash_set v0.1.6
@@ -142,20 +142,20 @@
    Compiling smol_str v0.3.7
    Compiling futures-macro v0.3.34
    Compiling getrandom v0.2.17
-   Compiling ryu v1.0.23
-   Compiling vcpkg v0.2.15
    Compiling signal-hook v0.3.18
-   Compiling arrayvec v0.5.2
    Compiling httpdate v1.0.4
-   Compiling once_cell v1.21.4
-   Compiling futures-task v0.3.34
-   Compiling fastrand v2.5.0
    Compiling pkg-config v0.3.34
+   Compiling once_cell v1.21.4
    Compiling untrusted v0.9.0
+   Compiling futures-task v0.3.34
    Compiling typed-arena v2.0.2
+   Compiling fastrand v2.5.0
+   Compiling vcpkg v0.2.15
    Compiling rustc-literal-escaper v0.0.8
-   Compiling pretty v0.12.5
+   Compiling ryu v1.0.23
+   Compiling arrayvec v0.5.2
    Compiling libsqlite3-sys v0.39.1
+   Compiling pretty v0.12.5
    Compiling tempfile v3.27.0
    Compiling futures-util v0.3.34
    Compiling hyper v1.13.1
@@ -165,59 +165,59 @@
    Compiling sha1 v0.10.7
    Compiling petgraph v0.7.1
    Compiling darling_core v0.23.0
-   Compiling sync_wrapper v1.0.3
-   Compiling percent-encoding v2.3.2
-   Compiling rustls v0.23.49
-   Compiling data-encoding v2.11.1
    Compiling multimap v0.10.1
    Compiling rustix v0.38.44
    Compiling cedar-policy v4.16.0
-   Compiling tower-layer v0.3.3
    Compiling autocfg v1.5.2
-   Compiling fs-err v3.3.2
-   Compiling prost-build v0.13.5
-   Compiling cedar-policy-formatter v4.16.0
+   Compiling tower-layer v0.3.3
+   Compiling rustls v0.23.49
+   Compiling sync_wrapper v1.0.3
+   Compiling percent-encoding v2.3.2
+   Compiling data-encoding v2.11.1
    Compiling tungstenite v0.29.0
    Compiling form_urlencoded v1.2.3
+   Compiling fs-err v3.3.2
+   Compiling cedar-policy-formatter v4.16.0
+   Compiling prost-build v0.13.5
    Compiling darling_macro v0.23.0
    Compiling hyper-util v0.1.22
    Compiling rustls-webpki v0.103.17
    Compiling http-body-util v0.1.5
    Compiling async-trait v0.1.92
-   Compiling cfg_aliases v0.2.2
    Compiling mime v0.3.18
-   Compiling allocator-api2 v0.2.22
+   Compiling instability v0.3.12
    Compiling subtle v2.6.1
+   Compiling paste v1.0.15
+   Compiling cfg_aliases v0.2.2
    Compiling semver v1.0.28
    Compiling linux-raw-sys v0.4.15
-   Compiling instability v0.3.12
-   Compiling paste v1.0.15
-   Compiling axum-core v0.5.6
+   Compiling allocator-api2 v0.2.22
    Compiling nix v0.31.4
-   Compiling signal-hook-mio v0.2.5
+   Compiling axum-core v0.5.6
    Compiling hodei-derive v0.1.0
+   Compiling signal-hook-mio v0.2.5
    Compiling darling v0.23.0
+   Compiling tonic-build v0.13.1
    Compiling serde_urlencoded v0.7.1
    Compiling tokio-tungstenite v0.29.0
-   Compiling tonic-build v0.13.1
    Compiling tower v0.5.3
    Compiling hodei-boards-core v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/crates/hodei-boards-core)
    Compiling strum_macros v0.26.4
    Compiling castaway v0.2.4
    Compiling serde_path_to_error v0.1.20
    Compiling axum-macros v0.5.1
-   Compiling fallible-streaming-iterator v0.1.9 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/vendor/fallible-streaming-iterator)
-   Compiling matchit v0.8.4
-   Compiling base64 v0.22.1
    Compiling indoc v2.0.7
-   Compiling inventory v0.3.26
    Compiling fallible-iterator v0.3.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/vendor/fallible-iterator)
+   Compiling base64 v0.22.1
+   Compiling matchit v0.8.4
    Compiling static_assertions v1.1.0
    Compiling unicode-segmentation v1.13.3
-   Compiling unicode-truncate v1.1.0
-   Compiling compact_str v0.8.2
+   Compiling inventory v0.3.26
+   Compiling fallible-streaming-iterator v0.1.9 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/vendor/fallible-streaming-iterator)
    Compiling rusqlite v0.41.1
    Compiling hodei-authz v0.1.2
+   Compiling unicode-truncate v1.1.0
+   Compiling compact_str v0.8.2
    Compiling axum v0.8.9
    Compiling strum v0.26.3
    Compiling hodei-boards v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/crates/hodei-boards)
@@ -227,12 +227,12 @@
    Compiling rustls-pemfile v2.2.0
    Compiling sha2 v0.10.9
    Compiling arc-swap v1.9.5
-   Compiling cassowary v0.3.0
    Compiling hodei-boards-fs v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/crates/hodei-boards-fs)
+   Compiling cassowary v0.3.0
    Compiling hodei-boards-backlog v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/crates/hodei-boards-backlog)
    Compiling ratatui v0.29.0
-   Compiling axum-server v0.7.3
    Compiling hodei-boards-store v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/lab/worktrees/hdb-339/crates/hodei-boards-store)
+   Compiling axum-server v0.7.3
    Compiling hodei-authz-axum v0.2.1
 warning: unnecessary parentheses around pattern
    --> crates/hodei-boards-backlog/src/extension/planning_patch.rs:630:13
@@ -543,8 +543,8 @@ warning: missing documentation for an enum
     = note: requested on the command line with `-W missing-docs`
 
 warning: `hodei-boards` (lib) generated 25 warnings (run `cargo fix --lib -p hodei-boards` to apply 17 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 05s
-     Running tests/capability_traversal.rs (/var/mnt/DiscoAgentic/hdb339-fin-target/debug/deps/capability_traversal-f15d66aa355db505)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 18s
+     Running tests/capability_traversal.rs (/var/mnt/DiscoAgentic/hdb339-0160-scratch/cargo-target/debug/deps/capability_traversal-f15d66aa355db505)
 
 running 9 tests
 test coordination_absent_is_not_announced_and_unexecuted_fails_by_name ... ok
@@ -557,5 +557,5 @@ test pilot_list_and_edit_persist_across_adapters ... ok
 test coordination_reserve_read_release_persists_across_adapters ... ok
 test s24_studio_continuity_52_catalog_and_negative_controls ... ok
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
 
