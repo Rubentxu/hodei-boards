@@ -1,6 +1,6 @@
 # HDB-344 — Tabla v3 R9-28 sobre el artefacto corregido (bundle 163)
 
-Artefacto sha256 `907583f1805fff1d07a3739c79496cc60463105c3e5fb278626a444f9cd8ccbd` (build-once fuente `9048c10d`, bundle 163). Recibo `receipt.json` sha256 `f45426043070d33c9b1a787892f3f927f114dcd4d1c37a5d490b96f5528b4940`. Kit verificado por SHA: 138/138.
+Artefacto sha256 `907583f1805fff1d07a3739c79496cc60463105c3e5fb278626a444f9cd8ccbd` (build-once fuente `9048c10d`, bundle 163). Recibo `receipt.json` sha256 `fddf6efe842279539132c406dcfd26569318f1799d535a3a96dbfb6b5b9bd87b`. Kit verificado por SHA: 138/138.
 
 Resumen: REQUIERE_REVISION 81 · DIFERENCIA 57 · NOT_RUN 0 (presupuestos en fallo: 57). Veredicto global: **FAIL**.
 
@@ -82,7 +82,7 @@ Región entregada x=[234,W) escritorio / x=[0,W) móvil; % = píxeles con dif. R
 - `responder-1280`: DIFERENCIA (6.409 %) → REQUIERE_REVISION (0.205 %).
 - `responder-1440`: DIFERENCIA (18.601 %) → REQUIERE_REVISION (0.143 %).
 
-Nota `detalle-390`: en HDB-341 figuraba REQUIERE_REVISION por su clase A (conforme en dictamen), pero el presupuesto heredado de borde/plano de HDB-314 (59,0 px / 32 RGB) ya lo marcaba DIFERENCIA en la lógica de HDB-335; aquí sigue DIFERENCIA con 0,922 % de píxel fresco. Sin volteo real frente a 335.
+Nota `detalle-390`: en HDB-341 figuraba REQUIERE_REVISION por su clase A (conforme en dictamen), pero el presupuesto heredado de borde/plano de HDB-314 (59,0 px / 32 RGB) ya lo marcaba DIFERENCIA en la lógica de HDB-335; aquí sigue DIFERENCIA con 0,928 % de píxel fresco. Sin volteo real frente a 335.
 
-Nota `relaciones-1440`: la remedida de HDB-342 lo midió en 1,048 % (sigue DIFERENCIA); en esta recaptura con semilla propia mide 0,893 % (REQUIERE_REVISION). Es el único caso junto al umbral cuyo lado cambia entre remedidas; se declara medido en cada corrida, sin forzar el conteo esperado.
+Nota `relaciones-1440`: el lado no cambia entre remedidas; cambia el criterio aplicado a la misma medición. Recomputo sobre las dos PNG persistidas frente al kit: HDB-342, región x=[234,1440) 9.716 px = 0,895 %, franja x=[234,460) 477 px = 0,235 %, hoja x=[460,1440) 9.239 px = 1,048 %; HDB-344, región 9.714 px = 0,895 %, franja 477 px idénticos (0,235 %), hoja 9.237 px = 1,047 %. Las dos PNG difieren en solo 254 px >32 (una línea de texto), sin diferencia de estado que explique un volteo. La corrida global aplica el presupuesto R9-28 de región (0,895 % ≤ 1 % ⇒ REQUIERE_REVISION); la remedida focal de HDB-342 aplicaba además el criterio de hoja (1,048 % ⇒ DIFERENCIA en su recibo). Bajo el criterio de hoja serían 58 DIFERENCIA (80 REQUIERE_REVISION) y el FAIL global no cambia en ningún criterio.
 

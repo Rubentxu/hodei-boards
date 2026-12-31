@@ -26,24 +26,31 @@ Veredicto global: **FAIL bloqueante** (57 presupuestos de
 región en fallo + 5 NOT_RUN de paridad). Tabla v3 completa por
 estado/tamaño/propietaria enlazada al SHA del artefacto en
 [`tabla-v3.md`](tabla-v3.md); recibo en [`receipt.json`](receipt.json)
-(sha256 `f4542604…`, auto-hash verificado).
+(sha256 `fddf6efe…`, auto-hash verificado).
 
 Volteos frente a HDB-335 (10, todos DIFERENCIA → REQUIERE_REVISION, la
 clase B del velo de HDB-342 en escritorio): `conversacion-1440`
-(18,011 → 0,174 %), `conversacion-1280` (6,280 → 0,199 %),
+(18,011 → 0,176 %), `conversacion-1280` (6,280 → 0,201 %),
 `ejecucion-1440/1280` (los mismos valores: misma pantalla servida),
-`expediente-1440` (18,111 → 0,272 %), `expediente-1280` (6,425 →
-0,340 %), `relaciones-1440` (18,730 → 0,893 %), `relaciones-1280`
-(6,461 → 0,380 %), `responder-1440` (18,612 → 0,151 %) y
-`responder-1280` (6,424 → 0,218 %).
+`expediente-1440` (18,111 → 0,280 %), `expediente-1280` (6,425 →
+0,351 %), `relaciones-1440` (18,730 → 0,895 %), `relaciones-1280`
+(6,461 → 0,383 %), `responder-1440` (18,612 → 0,143 %) y
+`responder-1280` (6,424 → 0,205 %).
 
-- `relaciones-1440` junto al umbral: la remedida focal de HDB-342 lo
-  midió en 1,048 % (DIFERENCIA); esta recaptura R9-28 con semilla
-  propia lo mide en 0,893 % (REQUIERE_REVISION). Es el único caso cuyo
-  lado cambia entre remedidas; se declara medido en cada corrida.
-  Por eso el total honesto es 57 y no los 55 que saldrían de sumar los
-  volteos de las remedidas focales (66 − 11) sin recomputar.
-- `detalle-390` sigue DIFERENCIA (0,922 % de píxel fresco): su
+- `relaciones-1440` junto al umbral: el lado no cambia entre
+  remedidas; cambia el criterio aplicado a la misma medición.
+  Recomputo sobre las dos PNG persistidas frente al kit: HDB-342,
+  región x=[234,1440) 9.716 px = 0,895 %, franja x=[234,460) 477 px =
+  0,235 %, hoja x=[460,1440) 9.239 px = 1,048 %; HDB-344, región
+  9.714 px = 0,895 %, franja 477 px idénticos (0,235 %), hoja
+  9.237 px = 1,047 %. Las dos PNG difieren en solo 254 px >32 (una
+  línea de texto): no hay diferencia de estado que explique un
+  volteo. Esta corrida global aplica el presupuesto R9-28 de región
+  (0,895 % ≤ 1 % ⇒ REQUIERE_REVISION); la remedida focal de HDB-342
+  aplicaba además el criterio de hoja (1,048 % ⇒ DIFERENCIA en su
+  recibo). Bajo el criterio de hoja serían 58 DIFERENCIA (y 80
+  REQUIERE_REVISION); el FAIL global no cambia en ningún criterio.
+- `detalle-390` sigue DIFERENCIA (0,928 % de píxel fresco): su
   presupuesto heredado de borde/plano de HDB-314 (59,0 px / 32 RGB)
   ya lo marcaba DIFERENCIA en la lógica de HDB-335; en la tabla de
   HDB-341 figuraba REQUIERE_REVISION por la clase A conforme del

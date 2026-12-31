@@ -1249,7 +1249,7 @@ def full_run(args: argparse.Namespace) -> int:
         base.mkdir(parents=True, exist_ok=True)
         work_root = Path(tempfile.mkdtemp(prefix="hdb344-", dir=str(base)))
     receipt: dict[str, Any] = {
-        "tarea": "HDB-335",
+        "tarea": "HDB-344",
         "alcance": (
             "R9-28 control de aceptacion global sobre el lote completo: las 138 "
             "referencias de Visual.csv (46 estados x 3 tamanos) comparadas en fresco "

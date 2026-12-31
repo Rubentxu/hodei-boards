@@ -1,5 +1,5 @@
 {
-  "tarea": "HDB-335",
+  "tarea": "HDB-344",
   "alcance": "R9-28 control de aceptacion global sobre el lote completo: las 138 referencias de Visual.csv (46 estados x 3 tamanos) comparadas en fresco sobre UN artefacto Rust (build-once), sin regenerar ninguna referencia desde el candidato; ciclo real de dos agentes (Ada crea/propone por CLI, Ane reserva por API y documenta en GUI) y una persona (Ilargia revisa y aplica en GUI) con correlacion proyecto/ID/revision/recibos entre GUI, CLI, SDK (API y BoardsClient), MCP (descubrimiento), WebMCP (sonda) y Code Mode (sonda+ping) segun contrato servido, con reapertura tras reiniciar el servidor; los cinco negativos de AC3 ejecutados contra el control; veredicto global computado desde los recibos, nunca repintado. Re-ejecucion HDB-344 sobre el artefacto corregido bundle 163 (base 9048c10d): las 138 capturas son frescas de esta corrida; el ciclo de dos agentes + persona y los cinco negativos se re-ejecutan en vivo con el arnes heredado de HDB-335 (que los contiene integrales); los NOT_RUN por superficie se heredan de HDB-335 con la misma causa y siguen bloqueando el PASS por regla",
   "metodo": {
     "references": "kit matrices/Visual.csv R9-28 (138 rows, 138 unique references) verified by SHA against referencia files and SHA256SUMS; the oracle is never regenerated from the candidate",
@@ -8899,5 +8899,5 @@
     "repo_status_before_excluding_evidence": "",
     "repo_status_after_excluding_evidence": ""
   },
-  "receipt_sha256": "f45426043070d33c9b1a787892f3f927f114dcd4d1c37a5d490b96f5528b4940"
+  "receipt_sha256": "fddf6efe842279539132c406dcfd26569318f1799d535a3a96dbfb6b5b9bd87b"
 }
