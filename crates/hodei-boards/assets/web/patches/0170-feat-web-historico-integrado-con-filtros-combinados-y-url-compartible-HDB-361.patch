@@ -1,0 +1,2127 @@
+From b5165800f94a0caa0debc2662e71a8531087392b Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Fri, 1 Jan 2027 00:14:18 +0100
+Subject: [PATCH] feat(web): historico integrado con filtros combinados y URL
+ compartible (HDB-361)
+
+La vista Historico reune en una sola lista las tareas terminadas vigentes y las archivadas sin duplicar registros, leyendo paginas por cursor de GET /api/history/tasks con los filtros combinados del contrato (alcance, texto/ID, responsable, etiqueta, hito, rango natural o fecha desconocida), una peticion en vuelo con AbortController, reinicio anunciado ante reanchored o 409 y estados de carga, vacio, error recuperable y fin distinguidos. Todos los filtros y la posicion de lectura (cursor, fila visible y desplazamiento) viven en la query: abrir el enlace reproduce la vista y volver de un detalle la restaura. Los dias naturales se cuentan en la zona declarada en la propia vista (la configuracion del proyecto no define zona propia: se usa la del navegador como desplazamiento fijo y el servidor sin parametro usa UTC). Restaurar desde Archivo reinicia la lista por el evento existente y el resumen invalida los contadores. En exportacion estatica la paginacion es local sobre el snapshot y lo declara. La auditoria de eventos queda fuera por falta de diario de transiciones: cada fila muestra su sello vigente, declarado en la interfaz.
+---
+ src/test/web-history.test.tsx         | 628 ++++++++++++++++++++++
+ src/test/web-studio-frame.test.tsx    |   7 +-
+ src/web/App.tsx                       |   2 +
+ src/web/components/Board.tsx          |   6 +-
+ src/web/components/HistoryView.tsx    | 742 ++++++++++++++++++++++++++
+ src/web/components/SideNavigation.tsx |  11 +-
+ src/web/components/StudioIcons.tsx    |   7 +
+ src/web/lib/api.ts                    | 263 +++++++++
+ src/web/lib/app-pages.ts              |   1 +
+ src/web/lib/history-view.ts           | 238 +++++++++
+ src/web/lib/studio-frame.ts           |   7 +-
+ 11 files changed, 1900 insertions(+), 12 deletions(-)
+ create mode 100644 src/test/web-history.test.tsx
+ create mode 100644 src/web/components/HistoryView.tsx
+ create mode 100644 src/web/lib/history-view.ts
+
+diff --git a/src/test/web-history.test.tsx b/src/test/web-history.test.tsx
+new file mode 100644
+index 0000000..bfeb8e7
+--- /dev/null
++++ b/src/test/web-history.test.tsx
+@@ -0,0 +1,628 @@
++import { afterEach, beforeEach, describe, expect, it } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import type { BacklogConfig, Task } from "../types/index.ts";
++import { ApiClient } from "../web/lib/api.ts";
++import type { BrowserSnapshot } from "../web/lib/browser-snapshot.ts";
++import HistoryView from "../web/components/HistoryView.tsx";
++import {
++	buildHistoryParams,
++	derivePreset,
++	formatUtcOffset,
++	parseHistoryState,
++	presetRange,
++} from "../web/lib/history-view.ts";
++
++// Integrated history (HDB-361): the view reads cursor pages of
++// GET /api/history/tasks with combined filters and a shareable
++// URL. This suite drives the real component against an in-memory
++// stand-in mirroring the server contract (scope groups, text
++// filters, zone-expanded natural days, Unknown last, offset
++// cursors, reanchored/409 restart signals), plus the static
++// snapshot branch of the client.
++
++interface FixtureRow {
++	id: string;
++	title: string;
++	status: string;
++	source: "local" | "archived";
++	assignee: string[];
++	tags: string[];
++	milestone: string | null;
++	eventTime: string | null;
++}
++
++interface RecordedRequest {
++	method: string;
++	pathname: string;
++	search: string;
++}
++
++const baseFixture = (): FixtureRow[] => [
++	{ id: "TASK-1", title: "Alpha fix", status: "Done", source: "local", assignee: ["ana"], tags: ["backend"], milestone: "launch", eventTime: "2026-01-31T23:30:00Z" },
++	{ id: "TASK-2", title: "Beta feature", status: "Done", source: "local", assignee: ["bob"], tags: ["frontend"], milestone: "Launch", eventTime: "2026-02-01T00:30:00Z" },
++	{ id: "TASK-3", title: "Gamma alpha", status: "Done", source: "local", assignee: ["ana"], tags: ["backend"], milestone: null, eventTime: "2026-01-15T10:00:00Z" },
++	{ id: "TASK-4", title: "Delta hidden", status: "Done", source: "local", assignee: ["ana"], tags: ["backend"], milestone: "launch", eventTime: null },
++	{ id: "TASK-5", title: "Epsilon alpha", status: "Done", source: "archived", assignee: ["ana"], tags: ["ops"], milestone: "launch", eventTime: "2026-01-31T23:45:00Z" },
++	{ id: "TASK-6", title: "Zeta legacy", status: "Done", source: "archived", assignee: ["bob"], tags: ["frontend"], milestone: null, eventTime: null },
++];
++
++/** Twenty-five completed rows, newest first (TASK-201..225), for page-size walks. */
++const bulkFixture = (count = 25): FixtureRow[] =>
++	Array.from({ length: count }, (_, index) => ({
++		id: `TASK-${201 + index}`,
++		title: `Bulk ${index + 1}`,
++		status: "Done",
++		source: "local" as const,
++		assignee: ["ana"],
++		tags: ["backend"],
++		milestone: null,
++		eventTime: new Date(Date.UTC(2026, 1, 20) - index * 86_400_000).toISOString(),
++	}));
++
++let fixture: FixtureRow[] = [];
++let requests: RecordedRequest[] = [];
++let failNextHistory = false;
++let reanchorNextAppend = false;
++let conflictNextAppend = false;
++let activeRoot: Root | null = null;
++let activeDom: JSDOM | null = null;
++const realFetch = globalThis.fetch;
++const realWebSocket = globalThis.WebSocket;
++
++const resetFixture = () => {
++	fixture = baseFixture();
++	requests = [];
++	failNextHistory = false;
++	reanchorNextAppend = false;
++	conflictNextAppend = false;
++};
++
++const jsonResponse = (data: unknown, status = 200) =>
++	new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
++
++const exactNorm = (value: string, stripAt: boolean) =>
++	(stripAt ? value.trim().replace(/^@+/, "").trim() : value.trim()).toLowerCase();
++
++const boundMicros = (raw: string, tzOffsetMinutes: number): number => {
++	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
++	if (dateOnly) {
++		return Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])) * 1000 - tzOffsetMinutes * 60_000_000;
++	}
++	return Date.parse(raw) * 1000;
++};
++
++const historyUniverse = (params: URLSearchParams): FixtureRow[] => {
++	const scope = params.get("scope") ?? "all";
++	const q = params.get("q")?.trim().toLowerCase() || null;
++	const assignee = params.get("assignee") ? exactNorm(params.get("assignee") as string, true) : null;
++	const tag = params.get("tag") ? exactNorm(params.get("tag") as string, false) : null;
++	const milestone = params.get("milestone") ? exactNorm(params.get("milestone") as string, false) : null;
++	const tz = Number(params.get("tzOffsetMinutes") ?? 0);
++	const from = params.get("from");
++	const until = params.get("until");
++	const unknownOnly = params.get("unknownDate") === "1";
++	return fixture
++		.filter((row) => (scope === "all" ? true : scope === "archived" ? row.source === "archived" : row.source === "local"))
++		.filter((row) => !q || row.id.toLowerCase().includes(q) || row.title.toLowerCase().includes(q))
++		.filter((row) => !assignee || row.assignee.some((value) => exactNorm(value, true) === assignee))
++		.filter((row) => !tag || row.tags.some((value) => exactNorm(value, false) === tag))
++		.filter((row) => !milestone || exactNorm(row.milestone ?? "", false) === milestone)
++		.filter((row) => {
++			const micros = row.eventTime === null ? null : Date.parse(row.eventTime) * 1000;
++			if (unknownOnly) return micros === null;
++			if (!from && !until) return true;
++			if (micros === null) return false;
++			if (from && micros < boundMicros(from, tz)) return false;
++			if (until) {
++				const hi = boundMicros(until, tz);
++				if (/^\d{4}-\d{2}-\d{2}$/.test(until.trim())) {
++					if (micros >= hi + 86_400_000_000) return false;
++				} else if (micros > hi) return false;
++			}
++			return true;
++		})
++		.sort((left, right) => {
++			const a = left.eventTime === null ? null : Date.parse(left.eventTime);
++			const b = right.eventTime === null ? null : Date.parse(right.eventTime);
++			if (a !== null && b !== null) return b - a || left.id.localeCompare(right.id);
++			if (a !== null) return -1;
++			if (b !== null) return 1;
++			return left.id.localeCompare(right.id);
++		});
++};
++
++const cardOf = (row: FixtureRow) => ({
++	taskRef: { project: "local", source: row.source, id: row.id },
++	title: row.title,
++	status: row.status,
++	assignee: row.assignee,
++	tags: row.tags,
++	milestone: row.milestone,
++	checklistCounts: { done: 1, total: 2 },
++	claimSummary: null,
++	eventTime: row.eventTime,
++});
++
++const respond = async (url: URL, method: string): Promise<Response> => {
++	requests.push({ method, pathname: url.pathname, search: url.search });
++	if (url.pathname === "/api/history/tasks") {
++		const params = url.searchParams;
++		const limit = Number(params.get("limit") ?? "20");
++		const after = params.get("after");
++		const offset = after?.startsWith("off:") ? Number(after.slice(4)) : 0;
++		if (offset > 0 && failNextHistory) {
++			failNextHistory = false;
++			return jsonResponse({ error: "boom" }, 500);
++		}
++		if (offset > 0 && conflictNextAppend) {
++			conflictNextAppend = false;
++			return jsonResponse({ error: "stale cursor" }, 409);
++		}
++		const universe = historyUniverse(params);
++		const items = universe.slice(offset, offset + limit).map(cardOf);
++		const nextOffset = offset + items.length;
++		const reanchored = offset > 0 && reanchorNextAppend;
++		if (reanchored) reanchorNextAppend = false;
++		return jsonResponse({
++			items,
++			totalVisible: universe.length,
++			nextCursor: nextOffset < universe.length ? `off:${nextOffset}` : null,
++			snapshotRevision: "rev-1",
++			reanchored,
++		});
++	}
++	if (url.pathname === "/api/board/summary") {
++		return jsonResponse({
++			schemaVersion: 1,
++			project: { id: null, name: "History Fixture", root: "/tmp/history", source: "local" },
++			counts: {
++				tasks: { active: 4, archived: 2, drafts: 0, terminal: 4, open: 0, duplicateIds: 0 },
++				documents: { active: 0, archived: 0 },
++				decisions: { active: 0, archived: 0 },
++				milestones: { active: 1, archived: 0 },
++				archivedTotal: 2,
++			},
++			statusCounts: [{ status: "Done", count: 4 }],
++			facets: {
++				assignees: [
++					{ name: "ana", count: 4 },
++					{ name: "bob", count: 2 },
++				],
++				labels: [
++					{ label: "backend", count: 3 },
++					{ label: "frontend", count: 2 },
++				],
++				priorities: [],
++			},
++			partial: false,
++			failures: [],
++		});
++	}
++	return jsonResponse({ error: "not found" }, 404);
++};
++
++const installFetchMock = () => {
++	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
++		const value = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
++		const url = new URL(value, "http://localhost");
++		return respond(url, init?.method ?? "GET");
++	}) as typeof fetch;
++};
++
++class FakeWebSocket {
++	static readonly CONNECTING = 0;
++	static readonly OPEN = 1;
++	static readonly CLOSED = 3;
++	readyState = FakeWebSocket.OPEN;
++	onopen: (() => void) | null = null;
++	onclose: (() => void) | null = null;
++	onerror: (() => void) | null = null;
++	onmessage: ((event: { data: string }) => void) | null = null;
++	constructor(readonly url: string) {}
++	close() { this.readyState = FakeWebSocket.CLOSED; }
++}
++
++const setupDom = (path = "/history") => {
++	activeDom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
++		url: `http://localhost${path}`,
++	});
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = activeDom.window as unknown as Window & typeof globalThis;
++	globalThis.document = activeDom.window.document as Document;
++	globalThis.navigator = activeDom.window.navigator as unknown as Navigator;
++	globalThis.localStorage = activeDom.window.localStorage;
++	globalThis.sessionStorage = activeDom.window.sessionStorage;
++	globalThis.Element = activeDom.window.Element;
++	globalThis.HTMLElement = activeDom.window.HTMLElement;
++	globalThis.Event = activeDom.window.Event as unknown as typeof Event;
++	globalThis.CustomEvent = activeDom.window.CustomEvent as unknown as typeof CustomEvent;
++	globalThis.MouseEvent = activeDom.window.MouseEvent as unknown as typeof MouseEvent;
++	globalThis.HTMLInputElement = activeDom.window.HTMLInputElement;
++	globalThis.HTMLSelectElement = activeDom.window.HTMLSelectElement;
++	globalThis.HTMLTextAreaElement = activeDom.window.HTMLTextAreaElement;
++	globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => window.setTimeout(callback, 0);
++	globalThis.cancelAnimationFrame = (handle: number) => window.clearTimeout(handle);
++	(globalThis as { WebSocket: unknown }).WebSocket = FakeWebSocket;
++	(globalThis as { ResizeObserver: unknown }).ResizeObserver = class {
++		disconnect() {}
++		observe() {}
++		unobserve() {}
++	};
++	window.matchMedia = () =>
++		({
++			matches: false,
++			media: "",
++			onchange: null,
++			addListener: () => {},
++			removeListener: () => {},
++			removeEventListener: () => {},
++			addEventListener: () => {},
++			dispatchEvent: () => false,
++		}) as MediaQueryList;
++};
++
++const flush = async () => {
++	await act(async () => {
++		for (let turn = 0; turn < 6; turn += 1) {
++			await new Promise((resolve) => setTimeout(resolve, 5));
++			await Promise.resolve();
++		}
++	});
++};
++
++const waitFor = async (check: () => boolean, description: string) => {
++	for (let attempt = 0; attempt < 120; attempt += 1) {
++		if (check()) return;
++		await flush();
++	}
++	throw new Error(`Timed out waiting for ${description}`);
++};
++
++let openedCards: Array<{ id: string; title: string }> = [];
++
++const renderHistory = async (path = "/history"): Promise<HTMLElement> => {
++	setupDom(path.split("?")[0]);
++	installFetchMock();
++	const container = document.getElementById("root") as HTMLElement;
++	activeRoot = createRoot(container);
++	await act(async () => {
++		activeRoot?.render(
++			<MemoryRouter initialEntries={[path]}>
++				<HistoryView onOpenTask={(task) => openedCards.push(task)} milestones={["launch"]} />
++			</MemoryRouter>,
++		);
++	});
++	return container;
++};
++
++const unmountActiveRoot = async () => {
++	if (!activeRoot) return;
++	const root = activeRoot;
++	activeRoot = null;
++	await act(async () => root.unmount());
++};
++
++const historyRequests = () => requests.filter((request) => request.pathname === "/api/history/tasks");
++const lastHistoryParams = (): URLSearchParams => {
++	const list = historyRequests();
++	return new URLSearchParams(list[list.length - 1]?.search ?? "");
++};
++const rowIds = (container: HTMLElement): string[] =>
++	Array.from(container.querySelectorAll<HTMLElement>("[data-task-id]")).map((row) => row.dataset.taskId ?? "");
++
++const setNativeValue = async (element: HTMLElement, value: string) => {
++	const prototype = element instanceof window.HTMLSelectElement ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype;
++	const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
++	await act(async () => {
++		setter?.call(element, value);
++		element.dispatchEvent(new window.Event("input", { bubbles: true }));
++		element.dispatchEvent(new window.Event("change", { bubbles: true }));
++		await Promise.resolve();
++	});
++	await flush();
++};
++
++const byTestId = (container: HTMLElement, testId: string): HTMLElement => {
++	const element = container.querySelector(`[data-testid="${testId}"]`);
++	expect(element, testId).toBeTruthy();
++	return element as HTMLElement;
++};
++
++beforeEach(() => {
++	resetFixture();
++	openedCards = [];
++});
++
++afterEach(async () => {
++	await unmountActiveRoot();
++	globalThis.fetch = realFetch;
++	globalThis.WebSocket = realWebSocket;
++});
++
++describe("history URL helpers", () => {
++	it("round-trips filters, position and zone, and derives presets", () => {
++		const params = new URLSearchParams(
++			"scope=completed&preset=custom&from=2026-01-01&until=2026-01-31&tz=120&q=alpha&assignee=ana&tag=backend&milestone=launch&limit=40&after=off:40&at=TASK-3&scroll=152",
++		);
++		const state = parseHistoryState(params, "2026-02-15");
++		expect(state.scope).toBe("completed");
++		expect(state.from).toBe("2026-01-01");
++		expect(state.tzOffsetMinutes).toBe(120);
++		expect(state.limit).toBe(40);
++		expect(state.preset).toBe("custom");
++		const rebuilt = buildHistoryParams(state, { after: "off:40", at: "TASK-3", scroll: 152 });
++		expect(rebuilt.get("after")).toBe("off:40");
++		expect(rebuilt.get("at")).toBe("TASK-3");
++		expect(rebuilt.get("tz")).toBe("120");
++
++		const seven = presetRange("7", "2026-02-15");
++		expect(seven).toEqual({ from: "2026-02-09", until: "2026-02-15", unknownDate: false });
++		expect(derivePreset(seven, "2026-02-15")).toBe("7");
++		expect(derivePreset(seven, "2026-02-20")).toBe("custom");
++		expect(derivePreset({ from: null, until: null, unknownDate: true })).toBe("unknown");
++		expect(formatUtcOffset(0)).toBe("UTC");
++		expect(formatUtcOffset(120)).toBe("UTC+02:00");
++		expect(formatUtcOffset(-330)).toBe("UTC-05:30");
++
++		// A bare preset expands against today in the named zone.
++		const bare = parseHistoryState(new URLSearchParams("preset=30&tz=-300"), "2026-02-15");
++		expect(bare.from).toBe("2026-01-17");
++		expect(bare.until).toBe("2026-02-15");
++		expect(bare.tzOffsetMinutes).toBe(-300);
++	});
++});
++
++describe("integrated history view", () => {
++	it("renders completed and archived once, newest first, Unknown last, with zone and stamp notes", async () => {
++		const container = await renderHistory("/history");
++		await waitFor(() => rowIds(container).length === 6, "six rows");
++		expect(rowIds(container)).toEqual(["TASK-2", "TASK-5", "TASK-1", "TASK-3", "TASK-4", "TASK-6"]);
++		expect(byTestId(container, "history-total").textContent).toContain("6 resultados");
++		expect(byTestId(container, "history-project").textContent).toBe("History Fixture");
++		expect(byTestId(container, "history-zone-note").textContent).toContain("no define zona propia");
++		expect(byTestId(container, "history-stamps-note").textContent).toContain("sellos vigentes");
++		expect(byTestId(container, "history-row-TASK-4").textContent).toContain("Fecha desconocida");
++		expect(byTestId(container, "history-row-TASK-5").textContent).toContain("Archivada");
++		expect(byTestId(container, "history-row-TASK-5").textContent).toContain("launch");
++		expect(byTestId(container, "history-end")).toBeTruthy();
++		// Facets from the summary feed the datalists.
++		await waitFor(
++			() => container.querySelectorAll("#history-assignees option").length === 2,
++			"assignee datalist",
++		);
++	});
++
++	it("commits scope and combined text filters to the URL and the request", async () => {
++		const container = await renderHistory("/history?scope=completed");
++		await waitFor(() => rowIds(container).length > 0, "completed rows");
++		expect(rowIds(container)).not.toContain("TASK-5");
++
++		await setNativeValue(byTestId(container, "history-scope") as HTMLSelectElement, "all");
++		await waitFor(() => rowIds(container).includes("TASK-5"), "archived back in all");
++		expect(lastHistoryParams().get("scope")).toBe("all");
++
++		await setNativeValue(byTestId(container, "history-q") as HTMLInputElement, "alpha");
++		await waitFor(() => lastHistoryParams().get("q") === "alpha", "q committed");
++		await waitFor(
++			() => rowIds(container).join(",") === "TASK-5,TASK-1,TASK-3",
++			"alpha rows in event order",
++		);
++
++		await setNativeValue(byTestId(container, "history-assignee") as HTMLInputElement, "@ANA");
++		await waitFor(() => lastHistoryParams().get("assignee") === "@ANA", "assignee committed");
++		await setNativeValue(byTestId(container, "history-tag") as HTMLInputElement, "backend");
++		await waitFor(() => lastHistoryParams().get("tag") === "backend", "tag committed");
++		await setNativeValue(byTestId(container, "history-milestone") as HTMLInputElement, "LAUNCH");
++		await waitFor(() => lastHistoryParams().get("milestone") === "LAUNCH", "milestone committed");
++		await waitFor(() => rowIds(container).join(",") === "TASK-1", "combined filters narrow to TASK-1");
++	});
++
++	it("preset 7 sends a seven-natural-day window ending today with the browser zone", async () => {
++		const container = await renderHistory("/history");
++		await waitFor(() => rowIds(container).length === 6, "rows");
++		await setNativeValue(byTestId(container, "history-preset") as HTMLSelectElement, "7");
++		await waitFor(() => lastHistoryParams().has("from"), "preset request");
++		const params = lastHistoryParams();
++		const from = params.get("from") ?? "";
++		const until = params.get("until") ?? "";
++		const parse = (value: string) => {
++			const [y, m, d] = value.split("-").map(Number);
++			return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1);
++		};
++		expect(Math.round((parse(until) - parse(from)) / 86_400_000)).toBe(6);
++		const today = new Date();
++		const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
++		expect(until).toBe(todayString);
++		expect(params.get("tzOffsetMinutes")).toBe(String(-today.getTimezoneOffset()));
++	});
++
++	it("unknown period selects only unstamped rows; an empty result is declared", async () => {
++		const container = await renderHistory("/history?unknownDate=1");
++		await waitFor(() => rowIds(container).length === 2, "unknown rows");
++		expect(rowIds(container)).toEqual(["TASK-4", "TASK-6"]);
++		expect(lastHistoryParams().get("unknownDate")).toBe("1");
++
++		await setNativeValue(byTestId(container, "history-q") as HTMLInputElement, "zzz");
++		await waitFor(() => container.querySelector('[data-testid="history-empty"]') !== null, "empty state");
++	});
++
++	it("deep link walks to the saved depth and a remount reproduces the view", async () => {
++		fixture = bulkFixture();
++		const path = "/history?scope=all&limit=10&after=off:20&at=TASK-218&scroll=1700";
++		const container = await renderHistory(path);
++		await waitFor(() => rowIds(container).length === 20, "restored depth");
++		expect(rowIds(container)[0]).toBe("TASK-201");
++		expect(rowIds(container)[19]).toBe("TASK-220");
++		const afters = historyRequests().map((request) => new URLSearchParams(request.search).get("after"));
++		expect(afters).toContain(null);
++		expect(afters).toContain("off:10");
++		expect(byTestId(container, "history-load-more")).toBeTruthy();
++
++		// Opening a detail and coming back remounts from the same URL.
++		const firstIds = rowIds(container);
++		await unmountActiveRoot();
++		const again = await renderHistory(path);
++		await waitFor(() => rowIds(again).length === 20, "remount depth");
++		expect(rowIds(again)).toEqual(firstIds);
++	});
++
++	it("row click opens the task detail with the same id and title", async () => {
++		const container = await renderHistory("/history?scope=archived");
++		await waitFor(() => rowIds(container).length === 2, "archived rows");
++		await act(async () => {
++			byTestId(container, "history-row-TASK-5").dispatchEvent(
++				new window.MouseEvent("click", { bubbles: true, cancelable: true }),
++			);
++			await Promise.resolve();
++		});
++		await flush();
++		expect(openedCards).toEqual([{ id: "TASK-5", title: "Epsilon alpha" }]);
++	});
++
++	it("reanchored append restarts the traversal announced, without duplicates", async () => {
++		fixture = bulkFixture();
++		const container = await renderHistory("/history?limit=10");
++		await waitFor(() => rowIds(container).length === 10, "first page");
++		reanchorNextAppend = true;
++		await act(async () => {
++			byTestId(container, "history-load-more").dispatchEvent(
++				new window.MouseEvent("click", { bubbles: true, cancelable: true }),
++			);
++			await Promise.resolve();
++		});
++		await waitFor(
++			() => (byTestId(container, "history-notice").textContent ?? "").includes("reiniciado"),
++			"restart notice",
++		);
++		await waitFor(() => rowIds(container).length === 10, "restarted to first page");
++		expect(rowIds(container)[0]).toBe("TASK-201");
++		expect(rowIds(container)[9]).toBe("TASK-210");
++		expect(new Set(rowIds(container)).size).toBe(rowIds(container).length);
++	});
++
++	it("409 on append restarts the traversal announced", async () => {
++		fixture = bulkFixture();
++		const container = await renderHistory("/history?limit=10");
++		await waitFor(() => rowIds(container).length === 10, "first page");
++		conflictNextAppend = true;
++		await act(async () => {
++			byTestId(container, "history-load-more").dispatchEvent(
++				new window.MouseEvent("click", { bubbles: true, cancelable: true }),
++			);
++			await Promise.resolve();
++		});
++		await waitFor(
++			() => (byTestId(container, "history-notice").textContent ?? "").includes("reiniciado"),
++			"restart notice after 409",
++		);
++		await waitFor(() => rowIds(container).length === 10, "restarted after 409");
++	});
++
++	it("archived-updated restarts the list so a restored task leaves the archived scope", async () => {
++		const container = await renderHistory("/history?scope=archived");
++		await waitFor(() => rowIds(container).length === 2, "archived rows");
++		fixture = fixture.filter((row) => row.id !== "TASK-5");
++		await act(async () => {
++			window.dispatchEvent(new window.Event("archived-updated"));
++			await Promise.resolve();
++		});
++		await waitFor(() => rowIds(container).join(",") === "TASK-6", "restored task leaves archived scope");
++		expect(byTestId(container, "history-notice").textContent).toContain("Archivo");
++	});
++
++	it("load failure shows a recoverable error with retry, no ghost rows", async () => {
++		fixture = bulkFixture();
++		// The restore walk lands its first page; the next append fails.
++		const container = await renderHistory("/history?limit=10&after=off:10");
++		await waitFor(() => rowIds(container).length === 10, "first page before failure");
++		failNextHistory = true;
++		await act(async () => {
++			byTestId(container, "history-load-more").dispatchEvent(
++				new window.MouseEvent("click", { bubbles: true, cancelable: true }),
++			);
++			await Promise.resolve();
++		});
++		await waitFor(() => container.querySelector('[data-testid="history-error"]') !== null, "error state");
++		expect(rowIds(container).length).toBe(10);
++		expect(rowIds(container)[0]).toBe("TASK-201");
++		await act(async () => {
++			byTestId(container, "history-retry").dispatchEvent(
++				new window.MouseEvent("click", { bubbles: true, cancelable: true }),
++			);
++			await Promise.resolve();
++		});
++		await waitFor(() => container.querySelector('[data-testid="history-error"]') === null, "recovered");
++		await waitFor(() => rowIds(container).length === 10, "retry reloads first page");
++	});
++});
++
++describe("static snapshot history", () => {
++	it("applies scope, combined filters, zone days and Unknown locally", async () => {
++		const task = (overrides: Record<string, unknown>): Task =>
++			({
++				id: "TASK-0",
++				title: "Snap",
++				status: "Done",
++				assignee: ["ana"],
++				labels: ["backend"],
++				milestone: "launch",
++				dependencies: [],
++				createdDate: "2026-01-01",
++				acceptanceCriteriaItems: [],
++				...overrides,
++			}) as unknown as Task;
++		const snapshot: BrowserSnapshot = {
++			version: "1",
++			config: {
++				projectName: "Snap",
++				statuses: ["Todo", "Done"],
++				labels: [],
++				dateFormat: "yyyy-mm-dd",
++			} as unknown as BacklogConfig,
++			tasks: [
++				task({ id: "TASK-1", title: "Alpha", completedAt: "2026-01-31T23:30:00Z" }),
++				task({ id: "TASK-2", title: "Beta", assignee: ["bob"], labels: ["frontend"], completedAt: "2026-02-01T00:30:00Z" }),
++				task({ id: "TASK-3", title: "Gamma", completedAt: undefined }),
++				task({ id: "TASK-4", title: "Todo", status: "Todo", completedAt: "2026-02-01T00:00:00Z" }),
++			],
++		};
++		const client = new ApiClient({}, snapshot);
++
++		const all = await client.fetchHistoryTasks({ limit: 10 });
++		expect(all.localPagination).toBe(true);
++		expect(all.items.map((item) => item.taskRef.id)).toEqual(["TASK-2", "TASK-1", "TASK-3"]);
++
++		const east = await client.fetchHistoryTasks({
++			scope: "completed",
++			from: "2026-02-01",
++			until: "2026-02-01",
++			tzOffsetMinutes: 120,
++			limit: 10,
++		});
++		expect(east.items.map((item) => item.taskRef.id)).toEqual(["TASK-2", "TASK-1"]);
++		const west = await client.fetchHistoryTasks({
++			scope: "completed",
++			from: "2026-02-01",
++			until: "2026-02-01",
++			tzOffsetMinutes: 0,
++			limit: 10,
++		});
++		expect(west.items.map((item) => item.taskRef.id)).toEqual(["TASK-2"]);
++
++		const unknown = await client.fetchHistoryTasks({ unknownDate: true, limit: 10 });
++		expect(unknown.items.map((item) => item.taskRef.id)).toEqual(["TASK-3"]);
++
++		const combined = await client.fetchHistoryTasks({
++			q: "alpha",
++			assignee: "@ANA",
++			tag: "Backend",
++			milestone: "LAUNCH",
++			limit: 10,
++		});
++		expect(combined.items.map((item) => item.taskRef.id)).toEqual(["TASK-1"]);
++		expect(combined.items[0]?.milestone).toBe("launch");
++	});
++});
+diff --git a/src/test/web-studio-frame.test.tsx b/src/test/web-studio-frame.test.tsx
+index 96ba31a..3a9604f 100644
+--- a/src/test/web-studio-frame.test.tsx
++++ b/src/test/web-studio-frame.test.tsx
+@@ -36,7 +36,7 @@ describe("Studio frame (HDB-309 / R9-02)", () => {
+ 		storage.set("backlog-theme", "light");
+ 	});
+ 
+-	it("renders the 18 destinations in reference order with groups, selectors and actor footer", () => {
++	it("renders the 19 destinations in reference order with groups, selectors and actor footer", () => {
+ 		const dom = new JSDOM(renderSidebar("/board"));
+ 		const doc = dom.window.document;
+ 		const rail = doc.querySelector('[data-testid="studio-rail"]');
+@@ -49,14 +49,15 @@ describe("Studio frame (HDB-309 / R9-02)", () => {
+ 		expect(order).toEqual([
+ 			"portfolio", "library", "mine",
+ 			"board", "plan", "feedback", "drafts", "docs", "adr",
+-			"agents", "recipes", "execution", "review", "sync", "stats", "archive", "settings",
++			"agents", "recipes", "execution", "review", "sync", "stats", "archive", "history", "settings",
+ 			"guide",
+ 		]);
+ 		const labels = Array.from(doc.querySelectorAll("[data-studio-destination]")).map((el) => (el.getAttribute("aria-label") ?? el.textContent ?? "").trim());
+ 		expect(labels[0]).toContain("Cartera");
+ 		expect(labels[3]).toContain("Tareas");
+ 		expect(labels[9]).toContain("Agentes");
+-		expect(labels[17]).toContain("Recorridos");
++		expect(labels[16]).toContain("Histórico");
++		expect(labels[18]).toContain("Recorridos");
+ 
+ 		const groups = Array.from(doc.querySelectorAll(".studio-nav-group")).map((el) => el.textContent?.trim());
+ 		expect(groups).toEqual(["PROYECTO ACTIVO", "COORDINACIÓN"]);
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index d678d00..b15d261 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -9,6 +9,7 @@ import StudioExecutions from './components/StudioExecutions';
+ import StudioRecipes from './components/StudioRecipes';
+ import StudioGuide, { StudioGuideBar } from './components/StudioGuide';
+ import StudioDrafts from './components/StudioDrafts';
++import HistoryView from './components/HistoryView';
+ import StudioArchive from './components/StudioArchive';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+@@ -868,6 +869,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       <Route path="tasks" element={tasksPage('list')} />
+       <Route path="tasks/*" element={invalidTaskLink} />
+       <Route path="statistics" element={<StudioStatistics tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} isLoading={isLoading} dateFormat={config?.dateFormat} onOpenTask={handleOpenTask} />} />
++      <Route path="history" element={<HistoryView onOpenTask={handleOpenTask} milestones={[...new Set(milestoneEntities.flatMap((milestone) => [milestone.title, milestone.id]))]} />} />
+     </>
+   );
+ 
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 6eb875d..a9d19bd 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -161,8 +161,8 @@ const Board: React.FC<BoardProps> = ({
+     setMoveNotice(`Vista guardada: máximo ${next.doneCap} en Hecho y ${next.pageSize} tarjetas por página.`);
+   };
+   const historyPath = location.pathname.includes('/board')
+-    ? location.pathname.replace(/\/board(\/.*)?$/, '/archived')
+-    : '/archived';
++    ? location.pathname.replace(/\/board(\/.*)?$/, '/history')
++    : '/history';
+   const viewSettingsBar = pagedActive ? (
+     <form
+       data-testid="board-view-settings"
+@@ -207,7 +207,7 @@ const Board: React.FC<BoardProps> = ({
+       </span>
+       <Link
+         data-testid="board-history-link"
+-        to={historyPath}
++        to={{ pathname: historyPath, search: '?scope=completed' }}
+         className="ml-auto text-sm font-medium text-accent-text hover:underline focus-ring"
+       >
+         Ver histórico
+diff --git a/src/web/components/HistoryView.tsx b/src/web/components/HistoryView.tsx
+new file mode 100644
+index 0000000..907aef2
+--- /dev/null
++++ b/src/web/components/HistoryView.tsx
+@@ -0,0 +1,742 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { useSearchParams } from "react-router-dom";
++import type { Task } from "../../types";
++import {
++	ApiError,
++	type BoardCardSummary,
++} from "../lib/api";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import { ARCHIVED_UPDATED_EVENT } from "./ArchivedPage";
++import {
++	buildHistoryParams,
++	browserTzOffsetMinutes,
++	derivePreset,
++	formatUtcOffset,
++	HISTORY_PAGE_SIZES,
++	HISTORY_RESTORE_MAX_PAGES,
++	historyZoneLabel,
++	localDayString,
++	parseHistoryState,
++	presetRange,
++	type HistoryPreset,
++	type HistoryScope,
++	type HistoryViewState,
++} from "../lib/history-view";
++
++/**
++ * Integrated task history (HDB-361, R11 delivery E): terminal
++ * completions and archived tasks in one newest-first list fed by
++ * `GET /api/history/tasks` cursor pages — never by the board's
++ * terminal window, whose caps and anchors belong to another
++ * contract. A closure later archived appears once, in the archived
++ * group dated by its archive stamp; Unknown stamps sort last and
++ * are selectable through the "Fecha desconocida" period.
++ *
++ * Every filter and the reading position (last loaded cursor, first
++ * visible row, scroll offset) live in the URL query, so a shared
++ * link reproduces the view and returning from a task detail — the
++ * detail overlays this page, and a direct link to a task outside
++ * the current range opens through the existing task route — keeps
++ * filters and position. Pages are appended as the reader advances
++ * (auto-load near the bottom plus a button); only a window of rows
++ * around the viewport is mounted. One request flies at a time
++ * under an AbortController; a `reanchored: true` page or a 409
++ * restarts the traversal announced instead of mixing snapshots.
++ * The bounded page cache and virtual window discipline follow
++ * HDB-360's paged board, but this view owns its own list state
++ * because its filters, order identity and URL differ from the
++ * board columns'.
++ *
++ * Zone: the project defines no timezone of its own, so natural
++ * days are counted in the fixed offset the URL names (default:
++ * this browser's). That choice is declared in the subtitle. The
++ * audit note states the evidence limit honestly: rows carry the
++ * vigente lifecycle stamps only, and no transition journal exists
++ * to audit every closure.
++ */
++
++const ROW_HEIGHT = 76;
++const OVERSCAN_ROWS = 3;
++const ROWS_LOADING_MESSAGE = "Cargando histórico…";
++
++interface HistoryViewProps {
++	onOpenTask: (task: Pick<Task, "id" | "title">) => void;
++	/** Milestone names for the hito datalist (ids/titles as stored). */
++	milestones?: string[];
++}
++
++interface Facets {
++	assignees: string[];
++	labels: string[];
++	projectName: string | null;
++}
++
++function eventDayLabel(eventTime: string | null, tzOffsetMinutes: number): string {
++	if (!eventTime) return "Fecha desconocida";
++	const parsed = Date.parse(eventTime);
++	if (Number.isNaN(parsed)) return eventTime.slice(0, 10);
++	// The natural day in the view's declared zone (fixed offset).
++	return new Date(parsed + tzOffsetMinutes * 60_000).toISOString().slice(0, 10);
++}
++
++export default function HistoryView({ onOpenTask, milestones = [] }: HistoryViewProps) {
++	const { apiClient } = useBrowserAccess();
++	const [searchParams, setSearchParams] = useSearchParams();
++	const searchParamsRef = useRef(searchParams);
++	searchParamsRef.current = searchParams;
++	const state = useMemo(() => parseHistoryState(searchParams), [searchParams]);
++	const stateRef = useRef(state);
++	stateRef.current = state;
++	const filterKey = useMemo(() => buildHistoryParams(state).toString(), [state]);
++
++	const [items, setItems] = useState<BoardCardSummary[]>([]);
++	const itemsRef = useRef<BoardCardSummary[]>([]);
++	const [totalVisible, setTotalVisible] = useState<number | null>(null);
++	const [nextCursor, setNextCursor] = useState<string | null>(null);
++	const nextCursorRef = useRef<string | null>(null);
++	const [phase, setPhase] = useState<"loading" | "ready" | "error">("loading");
++	const [errorMessage, setErrorMessage] = useState<string | null>(null);
++	const [notice, setNotice] = useState<string | null>(null);
++	const [localPagination, setLocalPagination] = useState(false);
++	const [restoreTruncated, setRestoreTruncated] = useState(false);
++	const [facets, setFacets] = useState<Facets>({ assignees: [], labels: [], projectName: null });
++
++	const [qDraft, setQDraft] = useState(state.q);
++	const [assigneeDraft, setAssigneeDraft] = useState(state.assignee);
++	const [tagDraft, setTagDraft] = useState(state.tag);
++	const [milestoneDraft, setMilestoneDraft] = useState(state.milestone);
++
++	const [scrollTop, setScrollTop] = useState(0);
++	const [viewportHeight, setViewportHeight] = useState(0);
++	const containerRef = useRef<HTMLDivElement | null>(null);
++	const generationRef = useRef(0);
++	const flyingRef = useRef<AbortController | null>(null);
++	const abortRef = useRef<AbortController | null>(null);
++	const restoredOnceRef = useRef(false);
++	const positionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
++
++	useEffect(() => {
++		setQDraft(state.q);
++		setAssigneeDraft(state.assignee);
++		setTagDraft(state.tag);
++		setMilestoneDraft(state.milestone);
++	}, [state.q, state.assignee, state.tag, state.milestone]);
++
++	const commit = useCallback(
++		(patch: Partial<HistoryViewState>) => {
++			const next: HistoryViewState = { ...stateRef.current, ...patch };
++			next.preset = derivePreset(next);
++			setSearchParams(buildHistoryParams(next), { replace: true });
++		},
++		[setSearchParams],
++	);
++
++	// Debounced text commits: drafts reach the URL (and restart the
++	// traversal) only once typing pauses, never per keystroke.
++	useEffect(() => {
++		const current = stateRef.current;
++		if (
++			qDraft === current.q &&
++			assigneeDraft === current.assignee &&
++			tagDraft === current.tag &&
++			milestoneDraft === current.milestone
++		) {
++			return;
++		}
++		const timer = setTimeout(() => {
++			commit({ q: qDraft, assignee: assigneeDraft, tag: tagDraft, milestone: milestoneDraft });
++		}, 300);
++		return () => clearTimeout(timer);
++	}, [qDraft, assigneeDraft, tagDraft, milestoneDraft, commit]);
++
++	const writePosition = useCallback(
++		(scroll: number) => {
++			const atIndex = Math.max(0, Math.floor(scroll / ROW_HEIGHT));
++			const at = itemsRef.current[atIndex]?.taskRef.id ?? null;
++			const params = buildHistoryParams(stateRef.current, {
++				after: nextCursorRef.current,
++				at,
++				scroll,
++			});
++			setSearchParams(params, { replace: true });
++		},
++		[setSearchParams],
++	);
++
++	const schedulePositionWrite = useCallback(
++		(scroll: number) => {
++			if (positionTimerRef.current) clearTimeout(positionTimerRef.current);
++			positionTimerRef.current = setTimeout(() => writePosition(scroll), 250);
++		},
++		[writePosition],
++	);
++
++	/**
++	 * One traversal walk: fresh (first page, optionally walking to a
++	 * restored `after` cursor) or append (next page after the current
++	 * tail). `reanchored` pages and 409s restart the walk from the
++	 * first page, announced — a walk never mixes two snapshots.
++	 * Returns the collected rows, or null when superseded/failed.
++	 */
++	const walk = useCallback(
++		async (options: {
++			append?: boolean;
++			targetAfter?: string | null;
++			notice?: string | null;
++		}): Promise<BoardCardSummary[] | null> => {
++			const append = options.append ?? false;
++			if (append && flyingRef.current) return null;
++			const generation = append ? generationRef.current : ++generationRef.current;
++			if (!append) {
++				abortRef.current?.abort();
++				setItems([]);
++				itemsRef.current = [];
++				setTotalVisible(null);
++				setNextCursor(null);
++				nextCursorRef.current = null;
++				setRestoreTruncated(false);
++				setErrorMessage(null);
++				if (containerRef.current) containerRef.current.scrollTop = 0;
++				setScrollTop(0);
++			}
++			setNotice(options.notice ?? null);
++			setPhase("loading");
++			const controller = new AbortController();
++			abortRef.current = controller;
++			flyingRef.current = controller;
++			const current = stateRef.current;
++			const requestBase = {
++				scope: current.scope,
++				from: current.unknownDate ? null : current.from,
++				until: current.unknownDate ? null : current.until,
++				q: current.q.trim() || null,
++				assignee: current.assignee.trim() || null,
++				tag: current.tag.trim() || null,
++				milestone: current.milestone.trim() || null,
++				unknownDate: current.unknownDate,
++				tzOffsetMinutes: current.from || current.until ? current.tzOffsetMinutes : undefined,
++				limit: current.limit,
++			};
++			let collected: BoardCardSummary[] = append ? [...itemsRef.current] : [];
++			let after: string | null = append ? nextCursorRef.current : null;
++			let restarted = false;
++			let pagesWalked = 0;
++			try {
++				for (;;) {
++					let page;
++					try {
++						page = await apiClient.fetchHistoryTasks({
++							...requestBase,
++							after,
++							signal: controller.signal,
++						});
++					} catch (error) {
++						if (generation !== generationRef.current || controller.signal.aborted) return null;
++						if (error instanceof ApiError && error.status === 409 && after !== null && !restarted) {
++							restarted = true;
++							collected = [];
++							after = null;
++							pagesWalked = 0;
++							setItems([]);
++							itemsRef.current = [];
++							setNotice("La lista ha cambiado; se ha reiniciado el recorrido para no mezclar revisiones.");
++							continue;
++						}
++						setPhase("error");
++						setErrorMessage(
++							error instanceof Error
++								? error.message
++								: "No se pudo cargar el histórico.",
++						);
++						return null;
++					}
++					if (generation !== generationRef.current || controller.signal.aborted) return null;
++					if (page.reanchored && after !== null) {
++						if (restarted) {
++							setPhase("error");
++							setErrorMessage("La lista no deja de cambiar; vuelve a intentarlo.");
++							return null;
++						}
++						restarted = true;
++						collected = [];
++						after = null;
++						pagesWalked = 0;
++						setItems([]);
++						itemsRef.current = [];
++						setNotice("La lista ha cambiado; se ha reiniciado el recorrido para no mezclar revisiones.");
++						continue;
++					}
++					collected = [...collected, ...page.items];
++					itemsRef.current = collected;
++					setItems(collected);
++					setTotalVisible(page.totalVisible);
++					setLocalPagination(Boolean(page.localPagination));
++					nextCursorRef.current = page.nextCursor;
++					setNextCursor(page.nextCursor);
++					pagesWalked++;
++					const cursor = page.nextCursor;
++					if (append || !options.targetAfter || !cursor) break;
++					if (cursor === options.targetAfter) break;
++					if (pagesWalked >= HISTORY_RESTORE_MAX_PAGES) {
++						setRestoreTruncated(true);
++						break;
++					}
++					after = cursor;
++				}
++				setPhase("ready");
++				return collected;
++			} finally {
++				if (flyingRef.current === controller) flyingRef.current = null;
++				if (abortRef.current === controller) abortRef.current = null;
++			}
++		},
++		[apiClient],
++	);
++	const walkRef = useRef(walk);
++	walkRef.current = walk;
++
++	const restoreScrollPosition = useCallback((collected: BoardCardSummary[]) => {
++		const params = searchParamsRef.current;
++		const at = params.get("at");
++		const scroll = Number(params.get("scroll") ?? 0);
++		const container = containerRef.current;
++		if (!container) return;
++		if (at) {
++			const index = collected.findIndex((item) => item.taskRef.id === at);
++			if (index >= 0) {
++				container.scrollTop = index * ROW_HEIGHT;
++				setScrollTop(index * ROW_HEIGHT);
++				return;
++			}
++			setNotice(
++				"La posición guardada ya no está en esta lista; se muestra el principio del recorrido restaurado.",
++			);
++		}
++		if (scroll > 0) {
++			container.scrollTop = scroll;
++			setScrollTop(scroll);
++		}
++	}, []);
++
++	// Fresh traversal whenever the committed filters change. The
++	// first run also honors a deep-link `after` (walk to the same
++	// depth) and restores scroll afterwards; later runs start at
++	// the top because filter commits drop the position params.
++	useEffect(() => {
++		const isFirst = !restoredOnceRef.current;
++		restoredOnceRef.current = true;
++		const targetAfter = isFirst ? searchParamsRef.current.get("after") : null;
++		let cancelled = false;
++		void walkRef.current({ targetAfter }).then((collected) => {
++			if (!cancelled && collected && (targetAfter || searchParamsRef.current.get("at") || searchParamsRef.current.get("scroll"))) {
++				restoreScrollPosition(collected);
++			}
++		});
++		return () => {
++			cancelled = true;
++		};
++	}, [filterKey, restoreScrollPosition]);
++
++	// Facets for the datalists and the visible-project context come
++	// from the summary (HDB-357); suggestion-only, so a failure
++	// leaves free-text inputs instead of blocking the history.
++	const loadFacets = useCallback(() => {
++		apiClient
++			.fetchBoardSummary()
++			.then((summary) => {
++				setFacets({
++					assignees: (summary.facets?.assignees ?? []).map((entry) => entry.name),
++					labels: (summary.facets?.labels ?? []).map((entry) => entry.label),
++					projectName: summary.project?.name ?? null,
++				});
++			})
++			.catch(() => {});
++	}, [apiClient]);
++
++	useEffect(() => {
++		loadFacets();
++	}, [loadFacets]);
++
++	// Restoring from Archivo (or any archived-updated change)
++	// restarts this traversal announced; the summary badge listens
++	// to the same event for its counters (HDB-357).
++	useEffect(() => {
++		const onArchivedUpdated = () => {
++			void walkRef.current({
++				notice: "El histórico se ha actualizado tras el cambio en Archivo.",
++			});
++			loadFacets();
++		};
++		window.addEventListener(ARCHIVED_UPDATED_EVENT, onArchivedUpdated);
++		return () => window.removeEventListener(ARCHIVED_UPDATED_EVENT, onArchivedUpdated);
++	}, [loadFacets]);
++
++	useEffect(() => {
++		return () => {
++			abortRef.current?.abort();
++			if (positionTimerRef.current) clearTimeout(positionTimerRef.current);
++		};
++	}, []);
++
++	// Viewport measurement (jsdom reports 0: render every loaded row).
++	useEffect(() => {
++		const container = containerRef.current;
++		if (!container) return;
++		const measure = () => setViewportHeight(container.clientHeight);
++		measure();
++		if (typeof ResizeObserver !== "undefined") {
++			const observer = new ResizeObserver(measure);
++			observer.observe(container);
++			return () => observer.disconnect();
++		}
++		return undefined;
++	}, []);
++
++	const loadMore = useCallback(() => {
++		if (!nextCursorRef.current || flyingRef.current) return;
++		void walkRef.current({ append: true });
++	}, []);
++
++	const retry = useCallback(() => {
++		void walkRef.current({});
++	}, []);
++
++	const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
++		const container = event.currentTarget;
++		setScrollTop(container.scrollTop);
++		schedulePositionWrite(container.scrollTop);
++		const remaining = container.scrollHeight - container.scrollTop - container.clientHeight;
++		if (remaining < 400) loadMore();
++	};
++
++	const applyPreset = (preset: HistoryPreset) => {
++		const today = localDayString(new Date());
++		if (preset === "custom") {
++			const current = stateRef.current;
++			commit({
++				preset,
++				unknownDate: false,
++				from: current.from ?? today,
++				until: current.until ?? today,
++				tzOffsetMinutes: current.tzOffsetMinutes,
++			});
++			return;
++		}
++		const range = presetRange(preset, today);
++		commit({
++			preset,
++			from: range.from,
++			until: range.until,
++			unknownDate: range.unknownDate,
++			tzOffsetMinutes: browserTzOffsetMinutes(),
++		});
++	};
++
++	const totalHeight = items.length * ROW_HEIGHT;
++	let startIndex = 0;
++	let endIndex = items.length;
++	if (viewportHeight > 0) {
++		startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS);
++		endIndex = Math.min(
++			items.length,
++			Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN_ROWS,
++		);
++	}
++	const visibleItems = items.slice(startIndex, endIndex);
++	const zoneLabel = historyZoneLabel(state.tzOffsetMinutes);
++	const bounded = Boolean(state.from || state.until);
++
++	return (
++		<section data-testid="history-view" className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-4">
++			<div>
++				<h1 className="text-xl font-semibold text-ink">Histórico</h1>
++				<p className="text-sm text-ink-3">
++					Por fecha de finalización o archivo ·{" "}
++					<span data-testid="history-total">
++						{totalVisible === null ? "…" : `${totalVisible} resultados`}
++					</span>
++					{facets.projectName && (
++						<>
++							{" · Proyecto: "}
++							<span data-testid="history-project">{facets.projectName}</span>
++						</>
++					)}
++				</p>
++				<p data-testid="history-zone-note" className="text-xs text-ink-3">
++					El proyecto no define zona propia: los días naturales se interpretan en {zoneLabel}
++					{bounded ? ` (${formatUtcOffset(state.tzOffsetMinutes)})` : ""}; el servidor sin
++					parámetro de zona usa UTC.
++				</p>
++				<p data-testid="history-stamps-note" className="text-xs text-ink-3">
++					Se muestran los sellos vigentes de cierre o archivo de cada tarea; un recierre
++					sobrescribe el anterior y no hay diario de transiciones que consultar.
++				</p>
++			</div>
++
++			<form
++				data-testid="history-filters"
++				className="flex flex-wrap items-end gap-2"
++				onSubmit={(event) => event.preventDefault()}
++			>
++				<label className="text-sm text-ink">
++					Tipo{" "}
++					<select
++						data-testid="history-scope"
++						aria-label="Tipo"
++						className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={state.scope}
++						onChange={(event) => commit({ scope: event.target.value as HistoryScope })}
++					>
++						<option value="all">Todo el histórico</option>
++						<option value="completed">Hechas</option>
++						<option value="archived">Archivadas</option>
++					</select>
++				</label>
++				<label className="text-sm text-ink">
++					Periodo{" "}
++					<select
++						data-testid="history-preset"
++						aria-label="Periodo"
++						className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={state.preset}
++						onChange={(event) => applyPreset(event.target.value as HistoryPreset)}
++					>
++						<option value="all">Todo el periodo</option>
++						<option value="7">7 días</option>
++						<option value="30">30 días</option>
++						<option value="90">90 días</option>
++						<option value="custom">Personalizado</option>
++						<option value="unknown">Fecha desconocida</option>
++					</select>
++				</label>
++				{state.preset === "custom" && (
++					<>
++						<label className="text-sm text-ink">
++							Desde{" "}
++							<input
++								data-testid="history-from"
++								aria-label="Desde"
++								type="date"
++								className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++								value={state.from ?? ""}
++								onChange={(event) => commit({ from: event.target.value || null })}
++							/>
++						</label>
++						<label className="text-sm text-ink">
++							Hasta{" "}
++							<input
++								data-testid="history-until"
++								aria-label="Hasta"
++								type="date"
++								className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++								value={state.until ?? ""}
++								onChange={(event) => commit({ until: event.target.value || null })}
++							/>
++						</label>
++					</>
++				)}
++				<label className="text-sm text-ink">
++					Buscar{" "}
++					<input
++						data-testid="history-q"
++						aria-label="Buscar por texto o ID"
++						type="search"
++						placeholder="Texto o ID"
++						className="w-44 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={qDraft}
++						onChange={(event) => setQDraft(event.target.value)}
++					/>
++				</label>
++				<label className="text-sm text-ink">
++					Responsable{" "}
++					<input
++						data-testid="history-assignee"
++						aria-label="Responsable"
++						type="text"
++						placeholder="Todo el equipo"
++						list="history-assignees"
++						className="w-36 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={assigneeDraft}
++						onChange={(event) => setAssigneeDraft(event.target.value)}
++					/>
++					<datalist id="history-assignees">
++						{facets.assignees.map((name) => (
++							<option key={name} value={name} />
++						))}
++					</datalist>
++				</label>
++				<label className="text-sm text-ink">
++					Etiqueta{" "}
++					<input
++						data-testid="history-tag"
++						aria-label="Etiqueta"
++						type="text"
++						placeholder="Etiqueta"
++						list="history-tags"
++						className="w-32 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={tagDraft}
++						onChange={(event) => setTagDraft(event.target.value)}
++					/>
++					<datalist id="history-tags">
++						{facets.labels.map((label) => (
++							<option key={label} value={label} />
++						))}
++					</datalist>
++				</label>
++				<label className="text-sm text-ink">
++					Hito{" "}
++					<input
++						data-testid="history-milestone"
++						aria-label="Hito"
++						type="text"
++						placeholder="Hito"
++						list="history-milestones"
++						className="w-32 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={milestoneDraft}
++						onChange={(event) => setMilestoneDraft(event.target.value)}
++					/>
++					<datalist id="history-milestones">
++						{milestones.map((name) => (
++							<option key={name} value={name} />
++						))}
++					</datalist>
++				</label>
++				<label className="text-sm text-ink">
++					Por página{" "}
++					<select
++						data-testid="history-page-size"
++						aria-label="Tarjetas por página"
++						className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++						value={state.limit}
++						onChange={(event) => commit({ limit: Number(event.target.value) })}
++					>
++						{HISTORY_PAGE_SIZES.map((size) => (
++							<option key={size} value={size}>
++								{size}
++							</option>
++						))}
++					</select>
++				</label>
++			</form>
++
++			{notice && (
++				<p data-testid="history-notice" role="status" className="text-sm text-accent-text">
++					{notice}
++				</p>
++			)}
++			{restoreTruncated && (
++				<p data-testid="history-truncated" role="status" className="text-sm text-ink-3">
++					Se ha restaurado una parte del recorrido guardado; sigue bajando para cargar el resto.
++				</p>
++			)}
++			{localPagination && (
++				<p data-testid="history-static-note" className="text-xs text-ink-3">
++					Exportación estática: la paginación es local sobre el snapshot ya descargado y no
++					reduce su tamaño.
++				</p>
++			)}
++			{phase === "error" && (
++				<div data-testid="history-error" role="alert" className="flex items-center gap-3 text-sm text-error-text">
++					<span>{errorMessage ?? "No se pudo cargar el histórico."}</span>
++					<button
++						type="button"
++						data-testid="history-retry"
++						className="rounded-control border border-line bg-surface px-2.5 py-1 font-medium text-ink hover:bg-hover focus-ring"
++						onClick={retry}
++					>
++						Reintentar
++					</button>
++				</div>
++			)}
++
++			{phase === "loading" && items.length === 0 ? (
++				<p data-testid="history-loading" className="text-sm text-ink-3">
++					{ROWS_LOADING_MESSAGE}
++				</p>
++			) : (
++				<div
++					ref={containerRef}
++					data-testid="history-list"
++					className="min-h-0 flex-1 overflow-y-auto"
++					onScroll={handleScroll}
++				>
++					{phase === "ready" && totalVisible === 0 ? (
++						<p data-testid="history-empty" className="py-8 text-center text-sm text-ink-3">
++							Sin resultados para estos filtros.
++						</p>
++					) : (
++						<>
++							<div style={{ height: startIndex * ROW_HEIGHT }} />
++							{visibleItems.map((item) => {
++								const archived = item.taskRef.source === "archived";
++								return (
++									<button
++										key={`${item.taskRef.source}-${item.taskRef.id}-${item.title}`}
++										type="button"
++										data-testid={`history-row-${item.taskRef.id}`}
++										data-task-id={item.taskRef.id}
++										className="flex w-full items-center gap-3 border-b border-line px-2 text-left hover:bg-hover focus-ring"
++										style={{ height: ROW_HEIGHT }}
++										onClick={() => onOpenTask({ id: item.taskRef.id, title: item.title })}
++									>
++										<span className="min-w-0 flex-1">
++											<span className="block truncate text-sm font-medium text-ink">
++												{item.title}
++											</span>
++											<span className="block truncate text-xs text-ink-3">
++												{item.taskRef.id} · {item.status}
++												{item.assignee.length > 0 ? ` · @${item.assignee.join(", @")}` : ""}
++												{` · ${item.checklistCounts.done}/${item.checklistCounts.total}`}
++											</span>
++										</span>
++										<span className="shrink-0 text-xs text-ink-3">
++											{archived ? "Archivada" : "Hecha"}
++										</span>
++										<span className="shrink-0 text-xs font-medium text-ink">
++											{eventDayLabel(item.eventTime, state.tzOffsetMinutes)}
++										</span>
++										<span className="flex shrink-0 flex-wrap justify-end gap-1">
++											{item.tags.map((tag) => (
++												<span
++													key={tag}
++													className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink-3"
++												>
++													{tag}
++												</span>
++											))}
++											{item.milestone && (
++												<span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-ink">
++													{item.milestone}
++												</span>
++											)}
++										</span>
++									</button>
++								);
++							})}
++							<div style={{ height: Math.max(0, totalHeight - endIndex * ROW_HEIGHT) }} />
++						</>
++					)}
++				</div>
++			)}
++
++			<div className="flex items-center gap-3">
++				{nextCursor && phase === "ready" && (
++					<button
++						type="button"
++						data-testid="history-load-more"
++						className="rounded-control border border-line bg-surface px-2.5 py-1 text-sm font-medium text-ink hover:bg-hover focus-ring"
++						onClick={loadMore}
++					>
++						Cargar más
++					</button>
++				)}
++				{phase === "ready" && !nextCursor && items.length > 0 && (
++					<span data-testid="history-end" className="text-xs text-ink-3">
++						Fin del histórico · {totalVisible ?? items.length} resultados
++					</span>
++				)}
++			</div>
++		</section>
++	);
++}
++
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index b725eaa..106ddc1 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -446,6 +446,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
+ 		{ ...APP_PAGES.myWork, Icon: Icons.MyWork, visible: canWrite, testId: 'my-work-open' },
+ 		{ ...APP_PAGES.archived, Icon: Icons.Trash, visible: canWrite, count: archivedSummaryError ? <NavigationCount count={0} isLoading={false} error={new Error(archivedSummaryError)} label="archived items" /> : countBadge(archivedCount ?? undefined, 'archived items'), testId: 'archived-open' },
++		{ ...APP_PAGES.history, Icon: Icons.DecisionProcess, visible: sections.tasks, testId: 'history-open' },
+ 		{ ...APP_PAGES.statistics, Icon: Icons.Statistics, visible: sections.tasks },
+ 		{ ...APP_PAGES.settings, Icon: Icons.DocumentSettings, visible: inWorkspace },
+ 	].filter(({ visible }) => visible);
+@@ -481,9 +482,10 @@ const SideNavigation = memo(function SideNavigation({
+ 	const sidebarHeight = onCloseDrawer || studioEnabled ? 'h-full min-h-0' : 'min-h-full';
+ 	const sidebarSize = onCloseDrawer ? 'h-full min-h-0 w-full' : `${sidebarHeight} transition-all duration-300 motion-reduce:transition-none ${desktopSidebarSize}`;
+ 
+-	// Studio frame (HDB-309): the reference rail with its 18 destinations, project
+-	// selector and actor footer. Classic rendering below is untouched for the
+-	// opt-out preference; both modes serve the same routes.
++	// Studio frame (HDB-309): the reference rail with its destinations (18 of
++	// the reference plus Histórico since HDB-361), project selector and actor
++	// footer. Classic rendering below is untouched for the opt-out
++	// preference; both modes serve the same routes.
+ 	if (studioEnabled) {
+ 		const studioActor = storedActor ?? actorOptions?.[0] ?? null;
+ 		const studioActorOptionList = actorOptions ?? [];
+@@ -537,6 +539,7 @@ const SideNavigation = memo(function SideNavigation({
+ 			sync: true,
+ 			stats: sections.tasks,
+ 			archive: canWrite,
++			history: sections.tasks,
+ 			settings: true,
+ 			guide: true,
+ 		};
+@@ -612,7 +615,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		// section order, with the same paths (or anchor hrefs) the rail items use.
+ 		const studioSectionOrder: StudioDestinationKey[] = [
+ 			'execution', 'library', 'recipes', 'portfolio', 'mine', 'review', 'agents', 'board',
+-			'plan', 'feedback', 'drafts', 'docs', 'adr', 'stats', 'archive', 'settings', 'guide', 'sync',
++			'plan', 'feedback', 'drafts', 'docs', 'adr', 'stats', 'archive', 'history', 'settings', 'guide', 'sync',
+ 		];
+ 		const studioDestinationsByKey = new Map<string, StudioDestination>([
+ 			...STUDIO_TOP_DESTINATIONS,
+diff --git a/src/web/components/StudioIcons.tsx b/src/web/components/StudioIcons.tsx
+index b5e8d45..ec7b64b 100644
+--- a/src/web/components/StudioIcons.tsx
++++ b/src/web/components/StudioIcons.tsx
+@@ -149,6 +149,13 @@ export const StudioIcons: Record<string, ComponentType<IconProps>> = {
+ 			<path d="M10 12h4" />
+ 		</Svg>
+ 	),
++	history: ({ className }: IconProps) => (
++		<Svg className={className}>
++			<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
++			<path d="M3 3v5h5" />
++			<path d="M12 7v5l4 2" />
++		</Svg>
++	),
+ 	settings: ({ className }: IconProps) => (
+ 		<Svg className={className}>
+ 			<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 752746f..db8c0bf 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1083,6 +1083,8 @@ export interface BoardCardSummary {
+ 	status: string;
+ 	assignee: string[];
+ 	tags: string[];
++	/** Milestone scalar retained by the card-light projection (HDB-361). */
++	milestone?: string | null;
+ 	checklistCounts: { done: number; total: number };
+ 	claimSummary: {
+ 		claimState: string;
+@@ -1200,6 +1202,7 @@ function snapshotBoardCards(
+ 			status: task.status,
+ 			assignee: task.assignee ?? [],
+ 			tags: task.labels ?? [],
++			milestone: task.milestone ?? null,
+ 			checklistCounts: {
+ 				done: criteria.filter((item) => item.checked).length,
+ 				total: criteria.length,
+@@ -1224,6 +1227,196 @@ function snapshotBoardCards(
+ 	};
+ }
+ 
++/** One history page request (HDB-361): scope plus the combined filters. */
++export interface HistoryPageRequest {
++	scope?: "all" | "completed" | "archived";
++	from?: string | null;
++	until?: string | null;
++	q?: string | null;
++	assignee?: string | null;
++	tag?: string | null;
++	milestone?: string | null;
++	unknownDate?: boolean;
++	/** Fixed offset east of UTC in minutes for date-only bounds; default 0. */
++	tzOffsetMinutes?: number;
++	limit: number;
++	after?: string | null;
++	signal?: AbortSignal;
++}
++
++const HISTORY_DAY_MICROS = 86_400_000_000;
++
++/**
++ * Resolves one history bound to epoch microseconds under the
++ * request's fixed zone offset, mirroring the server: a date-only
++ * bound names a natural day in that offset (local midnight in UTC
++ * microseconds), an instant bound is absolute. Returns null for an
++ * unparseable bound.
++ */
++function historyBoundMicros(raw: string, tzOffsetMinutes: number): number | null {
++	const text = raw.trim();
++	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
++	if (dateOnly) {
++		const year = Number(dateOnly[1]);
++		const month = Number(dateOnly[2]);
++		const day = Number(dateOnly[3]);
++		const utcMidnight = Date.UTC(year, month - 1, day);
++		if (Number.isNaN(utcMidnight)) return null;
++		return utcMidnight * 1000 - tzOffsetMinutes * 60_000_000;
++	}
++	const parsed = Date.parse(text);
++	return Number.isNaN(parsed) ? null : parsed * 1000;
++}
++
++function historyBoundIsDateOnly(raw: string): boolean {
++	return /^\d{4}-\d{2}-\d{2}$/.test(raw.trim());
++}
++
++function normalizedHistoryExact(value: string, stripAt: boolean): string {
++	const trimmed = value.trim();
++	return (stripAt ? trimmed.replace(/^@+/, "").trim() : trimmed).toLowerCase();
++}
++
++/**
++ * Static-export counterpart of `GET /api/history/tasks` (HDB-361):
++ * the same filter semantics over the published snapshot, paged
++ * locally and marked `localPagination` — the snapshot was already
++ * downloaded whole, so this never pretends the transfer shrank.
++ * Archived rows exist only when the snapshot carries archived
++ * tasks; otherwise the archived group is honestly empty here and
++ * the live endpoint is the source. Order mirrors the server:
++ * event instant descending, Unknown last, identity tiebreak.
++ */
++function snapshotHistoryTasks(snapshot: BrowserSnapshot, request: HistoryPageRequest): BoardCardPage {
++	const configured = publishedStatuses(snapshot.config);
++	const terminalStatus = [...configured].reverse().find((status) => status.trim())?.trim().toLowerCase();
++	const scope = request.scope ?? "all";
++	const tzOffsetMinutes = request.tzOffsetMinutes ?? 0;
++	const stampOf = (task: Task, field: string): string | null => {
++		const stamped = task as unknown as Record<string, unknown>;
++		const value = stamped[field];
++		return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
++	};
++	interface LocalRow {
++		task: Task;
++		group: "completed" | "archived";
++		eventTime: string | null;
++	}
++	const rows: LocalRow[] = [];
++	for (const task of snapshot.tasks ?? []) {
++		const archived = task.source === "archived";
++		const group: LocalRow["group"] | null = archived
++			? "archived"
++			: terminalStatus && String(task.status ?? "").trim().toLowerCase() === terminalStatus
++				? "completed"
++				: null;
++		if (!group) continue;
++		if (scope !== "all" && scope !== group) continue;
++		rows.push({
++			task,
++			group,
++			eventTime: group === "archived" ? stampOf(task, "archivedAt") ?? stampOf(task, "archived_at") : stampOf(task, "completedAt") ?? stampOf(task, "completed_at"),
++		});
++	}
++	const query = request.q?.trim().toLowerCase() || null;
++	const assignee = request.assignee ? normalizedHistoryExact(request.assignee, true) : null;
++	const tag = request.tag ? normalizedHistoryExact(request.tag, false) : null;
++	const milestone = request.milestone ? normalizedHistoryExact(request.milestone, false) : null;
++	const fromMicros = request.from ? historyBoundMicros(request.from, tzOffsetMinutes) : null;
++	const untilRaw = request.until?.trim() || null;
++	const untilMicros = untilRaw ? historyBoundMicros(untilRaw, tzOffsetMinutes) : null;
++	const untilExclusive = untilRaw !== null && historyBoundIsDateOnly(untilRaw);
++	const microsOf = (row: LocalRow): number | null =>
++		row.eventTime === null ? null : Date.parse(row.eventTime) * 1000;
++	const filtered = rows.filter((row) => {
++		const task = row.task;
++		if (query && !String(task.id).toLowerCase().includes(query) && !String(task.title ?? "").toLowerCase().includes(query)) {
++			return false;
++		}
++		if (assignee && !(task.assignee ?? []).some((value) => normalizedHistoryExact(String(value), true) === assignee)) return false;
++		if (tag && !(task.labels ?? []).some((value) => normalizedHistoryExact(String(value), false) === tag)) return false;
++		if (milestone && normalizedHistoryExact(String(task.milestone ?? ""), false) !== milestone) return false;
++		const micros = microsOf(row);
++		if (request.unknownDate) return micros === null;
++		if (fromMicros !== null || untilMicros !== null) {
++			if (micros === null) return false;
++			if (fromMicros !== null && micros < fromMicros) return false;
++			if (untilMicros !== null) {
++				if (untilExclusive) {
++					if (micros >= untilMicros + HISTORY_DAY_MICROS) return false;
++				} else if (micros > untilMicros) return false;
++			}
++		}
++		return true;
++	});
++	const byIdentity = (left: LocalRow, right: LocalRow) =>
++		String(left.task.id).localeCompare(String(right.task.id)) || String(left.task.filePath ?? "").localeCompare(String(right.task.filePath ?? ""));
++	const sorted = [...filtered].sort((left, right) => {
++		const a = microsOf(left);
++		const b = microsOf(right);
++		if (a !== null && b !== null) return b - a || byIdentity(left, right);
++		if (a !== null) return -1;
++		if (b !== null) return 1;
++		return byIdentity(left, right);
++	});
++	let revision = 5381;
++	for (const row of sorted) {
++		const seed = `${row.task.id}|${row.task.status}|${row.group}|${row.eventTime ?? ""}`;
++		for (let at = 0; at < seed.length; at++) revision = ((revision * 33) ^ seed.charCodeAt(at)) >>> 0;
++	}
++	const snapshotRevision = `local-history-${revision.toString(16)}`;
++	let offset = 0;
++	if (request.after) {
++		const match = /^local:(\d+)$/.exec(request.after);
++		if (!match) throw new ApiError("Invalid local history cursor", 400);
++		offset = Number(match[1]);
++	}
++	const pageRows = sorted.slice(offset, offset + request.limit);
++	const items: BoardCardSummary[] = pageRows.map((row) => {
++		const task = row.task;
++		const criteria = [...(task.acceptanceCriteriaItems ?? []), ...(task.definitionOfDoneItems ?? [])];
++		return {
++			taskRef: {
++				project: snapshot.config.projectName ?? "",
++				source: row.group === "archived" ? "archived" : "local",
++				id: task.id,
++			},
++			title: task.title,
++			status: String(task.status ?? ""),
++			assignee: task.assignee ?? [],
++			tags: task.labels ?? [],
++			milestone: task.milestone ?? null,
++			checklistCounts: {
++				done: criteria.filter((item) => item.checked).length,
++				total: criteria.length,
++			},
++			claimSummary: null,
++			eventTime: row.eventTime,
++		};
++	});
++	const nextOffset = offset + pageRows.length;
++	return {
++		items,
++		totalVisible: sorted.length,
++		nextCursor: nextOffset < sorted.length ? `local:${nextOffset}` : null,
++		snapshotRevision,
++		reanchored: false,
++		localPagination: true,
++	};
++}
++
++/**
++ * The history endpoint is absent (older server, 404/405) or answered
++ * something that is not a card page. The history view shows the
++ * declared error instead of stranding the reader on silent emptiness.
++ */
++export class HistoryUnavailableError extends Error {
++	constructor(message = "History tasks endpoint unavailable") {
++		super(message);
++		this.name = "HistoryUnavailableError";
++	}
++}
++
+ function searchValues(values: string | string[] = []): string[] {
+ 	return Array.isArray(values) ? values : [values];
+ }
+@@ -1555,6 +1748,76 @@ export class ApiClient {
+ 		};
+ 	}
+ 
++	/**
++	 * One cursor page of the integrated task history (HDB-359
++	 * contract, HDB-361 consumption): scope plus combined text,
++	 * assignee, tag, milestone, date-range, Unknown-only and zone
++	 * offset filters. A single attempt under the caller's
++	 * AbortSignal; a 409 surfaces as ApiError for the caller's
++	 * announced restart, a missing endpoint as
++	 * HistoryUnavailableError. In a static export the page is
++	 * computed locally from the published snapshot and marked
++	 * `localPagination`.
++	 */
++	async fetchHistoryTasks(request: HistoryPageRequest): Promise<BoardCardPage> {
++		if (this.snapshot) {
++			return snapshotHistoryTasks(this.snapshot, request);
++		}
++		const params = new URLSearchParams();
++		params.set("scope", request.scope ?? "all");
++		if (request.from) params.set("from", request.from);
++		if (request.until) params.set("until", request.until);
++		if (request.q) params.set("q", request.q);
++		if (request.assignee) params.set("assignee", request.assignee);
++		if (request.tag) params.set("tag", request.tag);
++		if (request.milestone) params.set("milestone", request.milestone);
++		if (request.unknownDate) params.set("unknownDate", "1");
++		if (request.tzOffsetMinutes !== undefined) {
++			params.set("tzOffsetMinutes", String(Math.trunc(request.tzOffsetMinutes)));
++		}
++		params.set("limit", String(request.limit));
++		if (request.after) params.set("after", request.after);
++		const response = await this.fetchLive(`${API_BASE}/history/tasks?${params}`, {
++			signal: request.signal,
++		});
++		if (!response.ok) {
++			if (response.status === 404 || response.status === 405) {
++				throw new HistoryUnavailableError(
++					`History tasks endpoint unavailable (HTTP ${response.status})`,
++				);
++			}
++			let errorData: unknown = null;
++			try {
++				errorData = await response.json();
++			} catch {
++				// Status alone remains as evidence.
++			}
++			throw ApiError.fromResponse(response, errorData);
++		}
++		let data: unknown;
++		try {
++			data = await response.json();
++		} catch {
++			throw new HistoryUnavailableError("History tasks endpoint answered a non-JSON page");
++		}
++		const page = data as Partial<BoardCardPage> | null;
++		if (
++			!page ||
++			!Array.isArray(page.items) ||
++			typeof page.totalVisible !== "number" ||
++			typeof page.snapshotRevision !== "string"
++		) {
++			throw new HistoryUnavailableError("History tasks endpoint answered an unrecognized page");
++		}
++		return {
++			items: page.items,
++			totalVisible: page.totalVisible,
++			nextCursor: page.nextCursor ?? null,
++			snapshotRevision: page.snapshotRevision,
++			reanchored: page.reanchored ?? false,
++		};
++	}
++
+ 	/** Reads one task through the detail path, so the response already carries its dependency graph. */
+ 	async fetchTask(id: string): Promise<TaskDetail> {
+ 		if (this.snapshot) {
+diff --git a/src/web/lib/app-pages.ts b/src/web/lib/app-pages.ts
+index 28f9b3b..a1731a3 100644
+--- a/src/web/lib/app-pages.ts
++++ b/src/web/lib/app-pages.ts
+@@ -15,6 +15,7 @@ export const APP_PAGES = {
+ 	documents: { path: "/documentation", label: "Docs" },
+ 	decisions: { path: "/decisions", label: "Decisions" },
+ 	archived: { path: "/archived", label: "Archived" },
++	history: { path: "/history", label: "History" },
+ 	settings: { path: "/settings", label: "Settings" },
+ } as const;
+ 
+diff --git a/src/web/lib/history-view.ts b/src/web/lib/history-view.ts
+new file mode 100644
+index 0000000..a96ce35
+--- /dev/null
++++ b/src/web/lib/history-view.ts
+@@ -0,0 +1,238 @@
++/**
++ * Shareable URL state of the integrated history view (HDB-361):
++ * every filter plus the reading position live in the query string,
++ * so opening a link reproduces the view and returning from a task
++ * detail restores it. Pure helpers only — the component owns the
++ * fetching; these own parsing, defaults and the natural-day math.
++ *
++ * Zone: the project configuration carries no timezone of its own,
++ * so natural days are counted in the fixed offset the URL itself
++ * names (`tz`), defaulting to this browser's offset. A shared link
++ * therefore reproduces the same calendar window wherever it is
++ * opened, and the UI declares the zone in use.
++ */
++
++export type HistoryScope = "all" | "completed" | "archived";
++export type HistoryPreset = "all" | "7" | "30" | "90" | "custom" | "unknown";
++
++export interface HistoryViewState {
++	scope: HistoryScope;
++	preset: HistoryPreset;
++	/** Inclusive natural-day bounds (YYYY-MM-DD in the named zone). */
++	from: string | null;
++	until: string | null;
++	unknownDate: boolean;
++	q: string;
++	assignee: string;
++	tag: string;
++	milestone: string;
++	/** Cards per page: 10, 20 or 40. */
++	limit: number;
++	/** Fixed zone offset east of UTC in minutes for date-only bounds. */
++	tzOffsetMinutes: number;
++}
++
++export const HISTORY_PAGE_SIZES = [10, 20, 40] as const;
++export const DEFAULT_HISTORY_LIMIT = 20;
++/** Pages a deep-link restore may walk before announcing truncation. */
++export const HISTORY_RESTORE_MAX_PAGES = 200;
++const HISTORY_DAY_MS = 86_400_000;
++
++/** This browser's current fixed offset east of UTC, in minutes. */
++export function browserTzOffsetMinutes(now: Date = new Date()): number {
++	return -now.getTimezoneOffset();
++}
++
++/** The local calendar day of `date` as YYYY-MM-DD. */
++export function localDayString(date: Date): string {
++	const year = date.getFullYear();
++	const month = String(date.getMonth() + 1).padStart(2, "0");
++	const day = String(date.getDate()).padStart(2, "0");
++	return `${year}-${month}-${day}`;
++}
++
++function shiftLocalDay(day: string, deltaDays: number): string {
++	const [year, month, date] = day.split("-").map(Number);
++	const shifted = new Date(year ?? 1970, (month ?? 1) - 1, (date ?? 1) + deltaDays);
++	return localDayString(shifted);
++}
++
++/**
++ * Inclusive natural-day window of a preset ending today (local):
++ * 7 means today and the six days before it. `unknown` and `all`
++ * carry no date bounds.
++ */
++export function presetRange(
++	preset: HistoryPreset,
++	today: string = localDayString(new Date()),
++): { from: string | null; until: string | null; unknownDate: boolean } {
++	switch (preset) {
++		case "7":
++			return { from: shiftLocalDay(today, -6), until: today, unknownDate: false };
++		case "30":
++			return { from: shiftLocalDay(today, -29), until: today, unknownDate: false };
++		case "90":
++			return { from: shiftLocalDay(today, -89), until: today, unknownDate: false };
++		case "unknown":
++			return { from: null, until: null, unknownDate: true };
++		default:
++			return { from: null, until: null, unknownDate: false };
++	}
++}
++
++/** Whole days from `from` to `until` (0 for the same day); null when unparseable. */
++function daySpan(from: string, until: string): number | null {
++	const parse = (value: string): number | null => {
++		const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
++		if (!match) return null;
++		return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
++	};
++	const start = parse(from);
++	const end = parse(until);
++	if (start === null || end === null) return null;
++	return Math.round((end - start) / HISTORY_DAY_MS);
++}
++
++/**
++ * The preset a concrete state corresponds to today: unknown when
++ * only Unknown rows are selected, a counted preset when the bounds
++ * are exactly its window ending today, `all` with no bounds, and
++ * `custom` otherwise (a shared link opened on a later day keeps its
++ * concrete dates and reads as a custom range).
++ */
++export function derivePreset(
++	state: Pick<HistoryViewState, "from" | "until" | "unknownDate">,
++	today: string = localDayString(new Date()),
++): HistoryPreset {
++	if (state.unknownDate) return "unknown";
++	if (!state.from && !state.until) return "all";
++	for (const preset of ["7", "30", "90"] as const) {
++		const range = presetRange(preset, today);
++		if (state.from === range.from && state.until === range.until) return preset;
++	}
++	return "custom";
++}
++
++function parseLimit(raw: string | null): number {
++	const value = Number(raw);
++	return (HISTORY_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_HISTORY_LIMIT;
++}
++
++function parseTz(raw: string | null): number {
++	if (raw === null || raw.trim() === "") return browserTzOffsetMinutes();
++	const value = Math.trunc(Number(raw));
++	if (!Number.isFinite(value) || value < -840 || value > 840) return browserTzOffsetMinutes();
++	return value;
++}
++
++function isDayString(value: string | null): value is string {
++	return value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
++}
++
++/**
++ * Reads the view state from query params. Concrete `from`/`until`
++ * win; a bare `preset=7|30|90` (no dates) expands against today in
++ * the named zone; `unknownDate=1` selects the Unknown-only universe
++ * and drops any bounds.
++ */
++export function parseHistoryState(
++	params: URLSearchParams,
++	today: string = localDayString(new Date()),
++): HistoryViewState {
++	const scopeRaw = params.get("scope");
++	const scope: HistoryScope = scopeRaw === "completed" || scopeRaw === "archived" ? scopeRaw : "all";
++	const tzOffsetMinutes = parseTz(params.get("tz"));
++	const unknownDate = params.get("unknownDate") === "1";
++	let from = isDayString(params.get("from")) ? params.get("from") : null;
++	let until = isDayString(params.get("until")) ? params.get("until") : null;
++	const presetRaw = params.get("preset");
++	if (!unknownDate && !from && !until && (presetRaw === "7" || presetRaw === "30" || presetRaw === "90")) {
++		const range = presetRange(presetRaw, today);
++		from = range.from;
++		until = range.until;
++	}
++	const state: HistoryViewState = {
++		scope,
++		preset: "all",
++		from: unknownDate ? null : from,
++		until: unknownDate ? null : until,
++		unknownDate,
++		q: params.get("q") ?? "",
++		assignee: params.get("assignee") ?? "",
++		tag: params.get("tag") ?? "",
++		milestone: params.get("milestone") ?? "",
++		limit: parseLimit(params.get("limit")),
++		tzOffsetMinutes,
++	};
++	state.preset = derivePreset(state, today);
++	return state;
++}
++
++/**
++ * Serializes the view state plus the reading position (`after`
++ * cursor of the last loaded page, `at` first visible row id,
++ * `scroll` pixel offset) into query params. Defaults are omitted
++ * so the common link stays short; a bounded range always carries
++ * its zone so the window reproduces anywhere.
++ */
++export function buildHistoryParams(
++	state: HistoryViewState,
++	position?: { after?: string | null; at?: string | null; scroll?: number | null },
++): URLSearchParams {
++	const params = new URLSearchParams();
++	if (state.scope !== "all") params.set("scope", state.scope);
++	if (state.preset !== "all" && state.preset !== "custom") params.set("preset", state.preset);
++	if (state.unknownDate) {
++		params.set("unknownDate", "1");
++	} else {
++		if (state.from) params.set("from", state.from);
++		if (state.until) params.set("until", state.until);
++	}
++	if (state.from || state.until) params.set("tz", String(state.tzOffsetMinutes));
++	if (state.q.trim()) params.set("q", state.q.trim());
++	if (state.assignee.trim()) params.set("assignee", state.assignee.trim());
++	if (state.tag.trim()) params.set("tag", state.tag.trim());
++	if (state.milestone.trim()) params.set("milestone", state.milestone.trim());
++	if (state.limit !== DEFAULT_HISTORY_LIMIT) params.set("limit", String(state.limit));
++	if (position?.after) params.set("after", position.after);
++	if (position?.at) params.set("at", position.at);
++	if (position?.scroll !== null && position?.scroll !== undefined && position.scroll > 0) {
++		params.set("scroll", String(Math.round(position.scroll)));
++	}
++	return params;
++}
++
++/** "UTC+02:00" / "UTC" / "UTC-05:30" for a fixed offset in minutes. */
++export function formatUtcOffset(minutes: number): string {
++	if (minutes === 0) return "UTC";
++	const sign = minutes > 0 ? "+" : "-";
++	const absolute = Math.abs(minutes);
++	const hours = String(Math.floor(absolute / 60)).padStart(2, "0");
++	const rest = String(absolute % 60).padStart(2, "0");
++	return `UTC${sign}${hours}:${rest}`;
++}
++
++/** IANA zone name of this browser when available, else empty. */
++export function browserZoneName(): string {
++	try {
++		return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
++	} catch {
++		return "";
++	}
++}
++
++/**
++ * Human label of the zone natural days are counted in: the named
++ * IANA zone plus its current fixed offset. The project defines no
++ * zone of its own (HDB-361), so the browser's is the declared one.
++ */
++export function historyZoneLabel(tzOffsetMinutes: number): string {
++	const name = browserZoneName();
++	const offset = formatUtcOffset(tzOffsetMinutes);
++	return name ? `${name} (${offset})` : offset;
++}
++
++/** Days between two YYYY-MM-DD values, for range validation in tests/UI. */
++export function historyDaySpan(from: string, until: string): number | null {
++	return daySpan(from, until);
++}
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index 64ac498..797d524 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -1,7 +1,8 @@
+ /**
+  * The Studio navigation frame (HDB-309 / R9-02): the 18 destinations of the
+- * reference rail in their reference order, with the real Rust route each one
+- * opens. Destinations whose screen belongs to a later R9 task keep a
++ * reference rail in their reference order, plus Histórico (HDB-361)
++ * after Archivo, with the real Rust route each one opens.
++ * Destinations whose screen belongs to a later R9 task keep a
+  * declared route path until their real screen lands; every other
+  * destination keeps its pre-existing route. Agentes (HDB-353) is a
+  * real screen in both shell frames, so it carries its projectPath.
+@@ -24,6 +25,7 @@ export type StudioDestinationKey =
+ 	| 'sync'
+ 	| 'stats'
+ 	| 'archive'
++	| 'history'
+ 	| 'settings'
+ 	| 'guide';
+ 
+@@ -59,6 +61,7 @@ export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
+ 	{ key: 'sync', label: 'Sincronización', projectPath: null, declaredTask: 'R9-23' },
+ 	{ key: 'stats', label: 'Estadísticas', projectPath: '/statistics', declaredTask: null },
+ 	{ key: 'archive', label: 'Archivo', projectPath: '/archived', declaredTask: null },
++	{ key: 'history', label: 'Histórico', projectPath: '/history', declaredTask: null },
+ 	{ key: 'settings', label: 'Ajustes', projectPath: '/settings', declaredTask: null },
+ ];
+ 
+-- 
+2.56.1
+
