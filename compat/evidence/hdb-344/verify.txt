@@ -1,0 +1,3 @@
+HDB344 VERIFY self-hash: PASS receipt_sha256 ok
+HDB344 VERIFY recomputed-verdict=FAIL recorded=FAIL match=True blockers=["visual: 57 region budgets fail: ['adr-1440', 'agents-1440', 'alta-1440', 'api-1440', 'catalogo-1440', 'compacto-1440', 'consola-1440', 'detalle-1440', 'docs-1440', 'editar-1440', 'lote-1440', 'multi-1440']", 'surface/mcp_discover: NOT_RUN is not parity', 'surface/code_mode: NOT_RUN is not parity', 'surface/webmcp_probe: NOT_RUN is not parity']
+HDB344 VERIFY cases=138 kit_checked=138

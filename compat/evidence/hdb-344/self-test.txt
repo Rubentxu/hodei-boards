@@ -1,0 +1,22 @@
+HDB344 SELFTEST receipt-self-hash: PASS 
+HDB344 SELFTEST forged-receipt-detected: PASS 
+HDB344 SELFTEST evaluate-pass-base: PASS 
+HDB344 SELFTEST negative-otra_gui_mismo_api-blocks: PASS 
+HDB344 SELFTEST negative-boton_desconectado-blocks: PASS 
+HDB344 SELFTEST negative-acuse_sin_persistencia-blocks: PASS 
+HDB344 SELFTEST negative-duplicado-blocks: PASS 
+HDB344 SELFTEST negative-agente_ausente-blocks: PASS 
+HDB344 SELFTEST pixel-over-budget-blocks: PASS 
+HDB344 SELFTEST missing-inherited-blocks: PASS 
+HDB344 SELFTEST not-run-not-parity: PASS 
+HDB344 SELFTEST cycle-fail-blocks: PASS 
+HDB344 SELFTEST inventory-drift-blocks: PASS 
+HDB344 SELFTEST tamper-a-expected_cases-137-caught: PASS verify_rc=1 assert_rc=1
+HDB344 SELFTEST tamper-b-negative-key-deleted-caught: PASS verify_rc=1 assert_rc=1
+HDB344 SELFTEST tamper-c-not_run_parity_blocks_pass-false-caught: PASS verify_rc=1 assert_rc=1
+HDB344 SELFTEST tamper-d-failing_cases-altered-caught: PASS verify_rc=1 assert_rc=1
+HDB344 SELFTEST region-desktop: PASS 
+HDB344 SELFTEST region-mobile: PASS 
+HDB344 SELFTEST identical-pixels-zero: PASS {'verdict': 'REQUIERE_REVISION', 'pct_over_threshold': 0.0, 'pixels_over': 0, 'region_pixels': 13200, 'region_box': [234, 0, 300, 200], 'outlier_bbox': None}
+HDB344 SELFTEST inventory-46x3: PASS states=46
+HDB344 SELFTEST failures=[]
