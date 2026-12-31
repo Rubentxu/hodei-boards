@@ -1,0 +1,47 @@
+From d5f087d763d9822457574f8d5bbd2f57d2f4977b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 06:23:24 +0100
+Subject: [PATCH] fix(web): devuelve el foco al boton Buscar al cerrar la
+ busqueda
+
+Con la busqueda abierta por Ctrl+K sin foco previo usable, el abridor
+registrado era <body> y closeSearch enfocaba body (un no-op): Escape
+dejaba activeElement en BODY en vez de en el boton Buscar. Ahora un
+abridor body o desconectado cuenta como sin abridor (misma regla que
+el retorno de la ficha en el parche 0040) y el foco vuelve al boton
+Buscar de la cabecera Studio. Todas las vias de cierre (Escape,
+Cerrar, overlay, resultado) pasan por closeSearch, asi que el
+retorno cubre cada cierre; el trigger clasico y un abridor real
+conservan su prioridad de los parches 0013/0015. (HDB-340)
+---
+ src/web/components/SideNavigation.tsx | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index d736094..cb6c903 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -348,8 +348,19 @@ const SideNavigation = memo(function SideNavigation({
+ 		setSearchOpen(false);
+ 		if (searchTriggerRef.current?.isConnected) {
+ 			searchTriggerRef.current.focus();
+-		} else if (searchOpenerRef.current?.isConnected) {
++		} else if (
++			searchOpenerRef.current?.isConnected &&
++			searchOpenerRef.current !== document.body
++		) {
+ 			searchOpenerRef.current.focus();
++		} else {
++			// Opened by Ctrl+K with no usable opener (focus sat on <body>, whose
++			// focus() is a no-op): every close path (Escape, Cerrar, overlay,
++			// result) funnels here, so return focus to the Studio topbar's
++			// Search button instead of stranding it on <body>. The Modal's own
++			// restore targets that same <body> and stays a no-op, so this focus
++			// stands. Same body rule as the task sheet's return (patch 0040).
++			document.querySelector<HTMLElement>('[data-testid="studio-search-open"]')?.focus();
+ 		}
+ 	}, []);
+ 
+-- 
+2.56.1
+
