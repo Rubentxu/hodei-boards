@@ -2,23 +2,23 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 118224,
+      "built_bytes": 119066,
       "built_name": "NOTICE.md",
-      "built_sha256": "ade359febdb9437dc9affbbd2d110bc4a1e28d5b6c93c1ac18582e44f01c16bb",
+      "built_sha256": "b2d4307a2e17f3a86317d8a9b5bf95e99b054b338dd6e124d6527663deb58264",
       "byte_identical": true,
-      "embedded_bytes": 118224,
-      "embedded_sha256": "ade359febdb9437dc9affbbd2d110bc4a1e28d5b6c93c1ac18582e44f01c16bb",
+      "embedded_bytes": 119066,
+      "embedded_sha256": "b2d4307a2e17f3a86317d8a9b5bf95e99b054b338dd6e124d6527663deb58264",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7859721,
-      "built_name": "chunk-g2zh4dwq.js",
-      "built_sha256": "b8b356282c41658b8a583d3469e0f9d197f9231575b8a631372e4d704d479ef1",
+      "built_bytes": 7861668,
+      "built_name": "chunk-kpffw3tp.js",
+      "built_sha256": "641edc7fbf7ddb8a6bdef6e853e0480a01e2490bbbed13d22357998640631b50",
       "byte_identical": true,
-      "embedded_bytes": 7859721,
-      "embedded_sha256": "b8b356282c41658b8a583d3469e0f9d197f9231575b8a631372e4d704d479ef1",
+      "embedded_bytes": 7861668,
+      "embedded_sha256": "641edc7fbf7ddb8a6bdef6e853e0480a01e2490bbbed13d22357998640631b50",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 483466,
+      "oracle_ref_delta_bytes": 485413,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
@@ -1869,9 +1869,9 @@
       "sha256": "7d690d1a69585b434bff1ae0bc7fd4f055713241e2d44fdad3dc1b2f62b90504"
     },
     {
-      "bytes": 121775,
+      "bytes": 136703,
       "file": "0169-feat-web-tablero-paginado-por-columna-con-tope-de-Hecho-y-ventana-virtualizada-HDB-360.patch",
-      "sha256": "4c6e05516fd39eca0e12c4bac3dc27256340dc7f9b9eeb818b31fb45e0bf78f7"
+      "sha256": "c14ba8c7ddeee3266f79c3bbe34717b6cae31b075e3f19ab59bd922dd94c0fb0"
     }
   ],
   "patches_count": 169,

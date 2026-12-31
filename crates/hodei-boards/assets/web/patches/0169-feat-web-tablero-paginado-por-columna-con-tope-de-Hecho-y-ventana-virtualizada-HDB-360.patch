@@ -1,4 +1,4 @@
-From 33ae1891a76fc81f85f0e1525adf9c995143ec92 Mon Sep 17 00:00:00 2001
+From 6df6249026235f595bd612326c759654ecf8f90b Mon Sep 17 00:00:00 2001
 From: t <t@t>
 Date: Thu, 31 Dec 2026 23:34:30 +0100
 Subject: [PATCH] feat(web): tablero paginado por columna con tope de Hecho y
@@ -6,16 +6,17 @@ Subject: [PATCH] feat(web): tablero paginado por columna con tope de Hecho y
 
 El tablero sin filtros deja de descargar el corpus completo al entrar: App carga solo el cascaron y el resumen, y cada columna lee paginas por cursor de GET /api/board/cards con una peticion en vuelo, AbortController, rechazo de respuestas obsoletas por revision y reinicio ante reanchored o 409. La columna terminal muestra las ultimas N por fecha de cierre (30 por defecto, preferencia personal por proyecto en localStorage entre 1 y 500) sin pedir nunca mas alla del tope restante y sin mover archivos; las paginas son 10, 20 o 40. La ventana monta lo visible mas dos filas por lado con foco, arrastre y posicion retenidos, cache acotada de tres paginas por columna con tope global, boton Cargar mas y estados vacio, error, carga y fin distinguidos. Arrastrar a Hecho confirma la transicion por el camino de escritura existente; las activas reordenan por vecino before/after; los intervalos mayores que una pagina se resuelven en el servidor anunciando su alcance. En exportacion estatica la paginacion es local y lo declara.
 ---
- src/test/web-board-paged.test.tsx      | 805 ++++++++++++++++++++++
+ src/test/web-board-paged.test.tsx      | 956 ++++++++++++++++++++++++
  src/web/App.tsx                        | 105 ++-
  src/web/components/Board.tsx           | 212 +++++-
  src/web/components/Layout.tsx          |  10 +-
- src/web/components/PagedTaskColumn.tsx | 918 +++++++++++++++++++++++++
+ src/web/components/PagedTaskColumn.tsx | 997 +++++++++++++++++++++++++
+ src/web/components/SideNavigation.tsx  |  13 +-
  src/web/components/TasksPage.tsx       |  53 +-
  src/web/lib/api.ts                     | 222 ++++++
  src/web/lib/board-page-cache.ts        | 104 +++
  src/web/lib/board-view-prefs.ts        |  91 +++
- 9 files changed, 2496 insertions(+), 24 deletions(-)
+ 10 files changed, 2735 insertions(+), 28 deletions(-)
  create mode 100644 src/test/web-board-paged.test.tsx
  create mode 100644 src/web/components/PagedTaskColumn.tsx
  create mode 100644 src/web/lib/board-page-cache.ts
@@ -23,10 +24,10 @@ El tablero sin filtros deja de descargar el corpus completo al entrar: App carga
 
 diff --git a/src/test/web-board-paged.test.tsx b/src/test/web-board-paged.test.tsx
 new file mode 100644
-index 0000000..c922a1e
+index 0000000..44028ec
 --- /dev/null
 +++ b/src/test/web-board-paged.test.tsx
-@@ -0,0 +1,805 @@
+@@ -0,0 +1,956 @@
 +import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 +import { JSDOM } from "jsdom";
 +import { act } from "react";
@@ -36,6 +37,7 @@ index 0000000..c922a1e
 +import { ApiClient } from "../web/lib/api.ts";
 +import {
 +	clearBoardPageCache,
++	putBoardPage,
 +} from "../web/lib/board-page-cache.ts";
 +import {
 +	clampDoneCap,
@@ -64,6 +66,7 @@ index 0000000..c922a1e
 +	status: string;
 +	ordinal?: number;
 +	completedAt?: string;
++	needsFeedback?: boolean;
 +}
 +
 +interface RecordedRequest {
@@ -132,6 +135,7 @@ index 0000000..c922a1e
 +		{ text: "first", checked: true, index: 0 },
 +		{ text: "second", checked: false, index: 1 },
 +	],
++	...(task.needsFeedback ? { questions: [{ index: 1, text: "¿Necesita feedback?", answer: "" }] } : {}),
 +} as unknown as Task);
 +
 +const sortedColumn = (status: string): FixtureTask[] => {
@@ -408,6 +412,47 @@ index 0000000..c922a1e
 +		await Promise.resolve();
 +	});
 +	await flush();
++};
++
++const unmountActiveRoot = async () => {
++	if (!activeRoot) return;
++	const root = activeRoot;
++	activeRoot = null;
++	await act(async () => root.unmount());
++};
++
++const renderAppEntry = async (path: string, studio: boolean | null): Promise<HTMLElement> => {
++	setupDom(path);
++	if (studio !== null) globalThis.localStorage.setItem("hodei.studioNavigation", studio ? "true" : "false");
++	installFetchMock();
++	const container = document.getElementById("root") as HTMLElement;
++	activeRoot = createRoot(container);
++	await act(async () => {
++		activeRoot?.render(<App />);
++		await Promise.resolve();
++	});
++	return container;
++};
++
++const loadTodoToForty = async (column: HTMLElement) => {
++	await waitFor(() => rowsOf(column).length > 0, "first Todo page");
++	for (let round = 0; round < 6; round += 1) {
++		const button = column.querySelector('[data-testid="board-load-more"]');
++		if (!button || (button.textContent ?? "").includes("40 de 45")) break;
++		await clickLoadMore(column);
++	}
++	await waitFor(
++		() => (column.querySelector('[data-testid="board-load-more"]')?.textContent ?? "").includes("40 de 45"),
++		"forty Todo rows loaded",
++	);
++};
++
++// Force every resident Todo page body out of the shared cache: the
++// per-column cap keeps only the three dummy pages.
++const evictTodoPages = () => {
++	putBoardPage("local|To Do", 90, []);
++	putBoardPage("local|To Do", 91, []);
++	putBoardPage("local|To Do", 92, []);
 +};
 +
 +const clickLoadMore = async (column: HTMLElement) => {
@@ -785,6 +830,66 @@ index 0000000..c922a1e
 +		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
 +	});
 +
++	it("evicted page re-read after a revision change restarts announced and never mixes snapshots", async () => {
++		const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize: 10 }));
++		const todoColumn = columnOf(container, "To Do");
++		await loadTodoToForty(todoColumn);
++		evictTodoPages();
++		// The server snapshot moves (new revision, new titles) while
++		// the evicted page is needed again: the re-read walk must hit
++		// the revision gate and restart announced instead of applying
++		// a new-snapshot page over the retained old cursor.
++		revision = "rev-2";
++		for (const task of fixture) {
++			if (task.status === "To Do") task.title = task.title.replace("Todo", "Todo v2");
++		}
++		const firstPagesBefore = cardsRequests("To Do").filter((request) => !new URLSearchParams(request.search).get("after")).length;
++		await scrollColumnTo(todoColumn, 18 * 118);
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("recarga desde la primera página"),
++			"announced restart after evicted re-read",
++		);
++		await flush();
++		// The walk asked page 0 and the announced restart asked it
++		// again: no page was applied across the revision change.
++		expect(cardsRequests("To Do").filter((request) => !new URLSearchParams(request.search).get("after")).length).toBeGreaterThan(firstPagesBefore + 1);
++		await scrollColumnTo(todoColumn, 0);
++		const texts = rowsOf(todoColumn).map((row) => row.textContent ?? "");
++		expect(texts.length).toBeGreaterThan(0);
++		expect(texts.every((text) => text.includes("Todo v2"))).toBe(true);
++		expect(rowsOf(todoColumn)[0]?.getAttribute("data-task-id")).toBe("TASK-1");
++		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
++	});
++
++	it("failed evicted-page re-read marks its rows and recovers through the announced restart", async () => {
++		const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize: 10 }));
++		const todoColumn = columnOf(container, "To Do");
++		await loadTodoToForty(todoColumn);
++		evictTodoPages();
++		// Same revision, but the walk's second page fails: the column
++		// must land in a visible recoverable error, never a silent
++		// row of placeholders.
++		failNextPageFor = "To Do";
++		await scrollColumnTo(todoColumn, 18 * 118);
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') !== null, "re-read error banner");
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("No se pudo recargar la página expulsada"),
++			"re-read error announcement",
++		);
++		expect(todoColumn.querySelector('[data-testid="board-row-unavailable"]')).toBeTruthy();
++		const retry = Array.from(todoColumn.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Reintentar") as HTMLButtonElement;
++		expect(retry).toBeTruthy();
++		await act(async () => {
++			retry.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
++			await Promise.resolve();
++		});
++		await flush();
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') === null, "error cleared after retry");
++		await scrollColumnTo(todoColumn, 0);
++		expect(rowsOf(todoColumn).length).toBeGreaterThan(0);
++		expect(todoColumn.querySelector('[data-testid="board-row-unavailable"]')).toBeNull();
++	});
++
 +	it("a failed page shows a recoverable error, keeps loaded rows and retries cleanly", async () => {
 +		failNextPageFor = "To Do";
 +		const container = await renderPagedBoard();
@@ -804,6 +909,53 @@ index 0000000..c922a1e
 +		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
 +		const label = todoColumn.querySelector('[data-testid="board-load-more"]')?.textContent ?? "";
 +		expect(label).toContain("40 de 45");
++	});
++});
++
++describe("feedback badge with deferred corpus", () => {
++	it("shows unknown (never 0) in both frames while the corpus is deferred", async () => {
++		// Studio frame (the default preference).
++		const studioContainer = await renderAppEntry("/board", true);
++		await waitFor(
++			() => studioContainer.querySelector('[data-testid="board-done-cap-note"]') !== null,
++			"deferred board in Studio frame",
++		);
++		await flush();
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(false);
++		const chip = studioContainer.querySelector('[data-testid="studio-nav-feedback"]');
++		expect(chip).toBeTruthy();
++		expect(chip?.textContent ?? "").toContain("—");
++		expect(chip?.querySelector('[aria-label$="count unavailable"]')?.textContent ?? "").toContain("—");
++		await unmountActiveRoot();
++		// Classic frame, where the deferred count used to paint 0.
++		const classicContainer = await renderAppEntry("/board", false);
++		await waitFor(
++			() => classicContainer.querySelector('[data-testid="board-done-cap-note"]') !== null,
++			"deferred board in classic frame",
++		);
++		await flush();
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(false);
++		const link = Array.from(classicContainer.querySelectorAll("a")).find((anchor) => (anchor.textContent ?? "").includes("Needs feedback"));
++		expect(link).toBeTruthy();
++		expect(link?.textContent ?? "").toContain("—");
++		expect(link?.textContent ?? "").not.toContain("0");
++		expect(link?.querySelector('[aria-label="tasks needing feedback count unavailable"]')).toBeTruthy();
++	});
++
++	it("shows the real feedback count once the corpus loads", async () => {
++		const first = fixture[0] as FixtureTask;
++		const second = fixture[1] as FixtureTask;
++		first.needsFeedback = true;
++		second.needsFeedback = true;
++		const container = await renderAppEntry("/documentation", false);
++		const feedbackText = () =>
++			Array.from(container.querySelectorAll("a")).find((anchor) => (anchor.textContent ?? "").includes("Needs feedback"))?.textContent ?? "";
++		await waitFor(
++			() => feedbackText().includes("Needs feedback") && feedbackText().includes("2") && !feedbackText().includes("—"),
++			"real feedback count after corpus load",
++		);
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(true);
++		expect(feedbackText()).toContain("2");
 +	});
 +});
 +
@@ -1353,7 +1505,7 @@ index 6259c22..6eb875d 100644
              Move
            </button>
 diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
-index 5accceb..502ede5 100644
+index 5accceb..2c9f4ee 100644
 --- a/src/web/components/Layout.tsx
 +++ b/src/web/components/Layout.tsx
 @@ -13,6 +13,10 @@ import { needsFeedback } from '../../utils/task-questions';
@@ -1383,16 +1535,16 @@ index 5accceb..502ede5 100644
 -			taskCount={tasks.length}
 -			feedbackCount={tasks.filter(task => task.source !== "archived" && needsFeedback(task)).length}
 +			taskCount={corpusLoaded ? tasks.length : summaryTaskCount ?? 0}
-+			feedbackCount={corpusLoaded ? tasks.filter(task => task.source !== "archived" && needsFeedback(task)).length : 0}
++			feedbackCount={corpusLoaded ? tasks.filter(task => task.source !== "archived" && needsFeedback(task)).length : null}
  			milestoneCount={milestoneCount}
  			docs={docs}
  			decisions={decisions}
 diff --git a/src/web/components/PagedTaskColumn.tsx b/src/web/components/PagedTaskColumn.tsx
 new file mode 100644
-index 0000000..d6519d2
+index 0000000..b1db5ee
 --- /dev/null
 +++ b/src/web/components/PagedTaskColumn.tsx
-@@ -0,0 +1,918 @@
+@@ -0,0 +1,997 @@
 +import React, { useCallback, useEffect, useRef, useState } from 'react';
 +import type { Task } from '../../types';
 +import {
@@ -1424,7 +1576,10 @@ index 0000000..d6519d2
 + * - Page bodies live in the shared bounded cache (three pages per
 + *   column, global cap); this column keeps only light anchors —
 + *   identity, title, status, event time and boundary cursors — so
-+ *   returning to an evicted page refetches it by cursor.
++ *   returning to an evicted page refetches it through the same
++ *   revision gate: a moved snapshot restarts the traversal
++ *   announced instead of mixing pages, and a failed re-read lands
++ *   in the recoverable error phase with its rows marked.
 + * - The terminal (Done) column requests at most the remaining
 + *   cap (`doneCap`), reads by completion recency, and offers no
 + *   manual reorder: dropping a card there confirms the status
@@ -1469,6 +1624,9 @@ index 0000000..d6519d2
 +
 +const ESTIMATED_ROW_HEIGHT = 118;
 +const OVERSCAN_ROWS = 2;
++/** Server pages a cross-page range resolution may walk before it
++ *  must announce the cap instead of pretending completeness. */
++const RANGE_RESOLUTION_MAX_PAGES = 200;
 +
 +const anchorOf = (card: BoardCardSummary): AnchorRow => ({
 +	id: card.taskRef.id,
@@ -1537,6 +1695,8 @@ index 0000000..d6519d2
 +	const [draggingId, setDraggingId] = useState<string | null>(null);
 +	const [dropPosition, setDropPosition] = useState<{ index: number; position: 'before' | 'after' } | null>(null);
 +	const [columnAnnouncement, setColumnAnnouncement] = useState<string | null>(null);
++	const [pageReloadFailed, setPageReloadFailed] = useState(false);
++	const [restartOnRetry, setRestartOnRetry] = useState(false);
 +
 +	const scrollRef = useRef<HTMLDivElement>(null);
 +	const generationRef = useRef(0);
@@ -1587,6 +1747,8 @@ index 0000000..d6519d2
 +		revisionRef.current = revision;
 +		nextCursorRef.current = cursorAfter;
 +		setNextCursor(cursorAfter);
++		setPageReloadFailed(false);
++		setRestartOnRetry(false);
 +		setPhase('ready');
 +	}, [columnKey, pageSize]);
 +
@@ -1610,7 +1772,20 @@ index 0000000..d6519d2
 +			});
 +			if (generation !== generationRef.current) return 'failed';
 +			if (pageIndex > 0 && page.reanchored) return 'restart';
-+			if (pageIndex > 0 && revisionRef.current !== null && page.snapshotRevision !== revisionRef.current) {
++			if (revisionRef.current !== null && page.snapshotRevision !== revisionRef.current) {
++				// Same revision gate as every other path: a page from
++				// another snapshot never lands on a walk anchored to
++				// the old revision. Page 0 is re-read only mid-walk
++				// (a fresh traversal clears the known revision), so
++				// a mismatch there restarts announced; a later page
++				// that changed revision without reanchored breaks
++				// the server contract, so it lands in a recoverable
++				// error phase instead of stranding the column.
++				if (pageIndex === 0) return 'restart';
++				setRestartOnRetry(true);
++				setPhase('error');
++				setErrorMessage('La página recibida pertenece a otra vista que las ya cargadas.');
++				setColumnAnnouncement('La vista cambió sin marcar reanclaje: la columna quedó en error recuperable. Reintentar recarga la columna desde la primera página.');
 +				return 'failed';
 +			}
 +			if (page.localPagination) setLocalPagination(true);
@@ -1639,7 +1814,7 @@ index 0000000..d6519d2
 +		}
 +	}, [apiClient, applyPage, doneCap, isTerminalColumn, onUnavailable, pageSize, status]);
 +
-+	const restart = useCallback(async (reason: 'mount' | 'refresh' | 'reanchored' | 'stale') => {
++	const restart = useCallback(async (reason: 'mount' | 'refresh' | 'reanchored' | 'stale' | 'reload') => {
 +		const generation = generationRef.current + 1;
 +		generationRef.current = generation;
 +		abortRef.current?.abort();
@@ -1654,11 +1829,15 @@ index 0000000..d6519d2
 +		setNextCursor(null);
 +		setPagesFetched(0);
 +		setErrorMessage(null);
++		setPageReloadFailed(false);
++		setRestartOnRetry(false);
 +		setPhase('loading');
 +		if (reason === 'reanchored') {
 +			setColumnAnnouncement('La vista cambió mientras se cargaba: la columna se recarga desde la primera página.');
 +		} else if (reason === 'stale') {
 +			setColumnAnnouncement('El cursor quedó obsoleto porque la vista cambió: la columna se recarga desde la primera página.');
++		} else if (reason === 'reload') {
++			setColumnAnnouncement('La página expulsada no se pudo recargar: la columna se recarga desde la primera página.');
 +		}
 +		const outcome = await fetchPage(0, null, generation);
 +		if (outcome === 'restart') {
@@ -1772,41 +1951,72 @@ index 0000000..d6519d2
 +				return;
 +			}
 +			if (boundary === null && pagesFetchedRef.current > missingPage + 1) {
-+				void restart('refresh');
++				void restart('reload');
 +				return;
 +			}
 +			// Walk from the retained next cursor is impossible backwards,
 +			// so refetch by restarting the walk up to the missing page:
-+			// fetch sequentially with fresh cursors until it lands.
++			// fetch sequentially with fresh cursors until it lands. The
++			// walk passes the same revision gate as the main path: a
++			// reanchored page, a revision mismatch against the column
++			// snapshot (or between walk pages) or a 409 restarts the
++			// traversal announced, and a page from another snapshot is
++			// never applied over the retained end-of-walk cursor. A
++			// network/server failure lands in the recoverable error
++			// phase with the affected rows marked, never in silence.
 +			let cursor: string | null = null;
-+			for (let pageIndex = 0; pageIndex <= missingPage; pageIndex += 1) {
-+				const page = await (async () => {
-+					try {
-+						return await apiClient.fetchBoardCards({
-+							statusId: status,
-+							limit: pageIndex === missingPage && isTerminalColumn
-+								? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
-+								: pageSize,
-+							after: pageIndex === 0 ? null : cursor,
-+						});
-+					} catch {
-+						return null;
++			let walkRevision: string | null = null;
++			try {
++				for (let pageIndex = 0; pageIndex <= missingPage; pageIndex += 1) {
++					const page = await apiClient.fetchBoardCards({
++						statusId: status,
++						limit: pageIndex === missingPage && isTerminalColumn
++							? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
++							: pageSize,
++						after: pageIndex === 0 ? null : cursor,
++					});
++					if (generation !== generationRef.current) return;
++					const snapshotMoved = page.reanchored
++						|| (revisionRef.current !== null && page.snapshotRevision !== revisionRef.current)
++						|| (walkRevision !== null && page.snapshotRevision !== walkRevision);
++					if (snapshotMoved) {
++						void restart('reanchored');
++						return;
 +					}
-+				})();
++					walkRevision = page.snapshotRevision;
++					if (page.localPagination) setLocalPagination(true);
++					if (pageIndex === missingPage) {
++						applyPage(pageIndex, page.items, nextCursorRef.current, page.totalVisible, page.snapshotRevision);
++					} else if (getBoardPage(columnKey, pageIndex) === undefined) {
++						putBoardPage(columnKey, pageIndex, page.items);
++					}
++					cursor = page.nextCursor;
++					if (cursor === null && pageIndex < missingPage) {
++						void restart('reload');
++						return;
++					}
++				}
++			} catch (error) {
 +				if (generation !== generationRef.current) return;
-+				if (!page) {
-+					fetchingRef.current = false;
++				if (error instanceof DOMException && error.name === 'AbortError') return;
++				if (error instanceof ApiError && error.status === 409) {
++					void restart('reanchored');
 +					return;
 +				}
-+				if (pageIndex === missingPage) {
-+					applyPage(pageIndex, page.items, nextCursorRef.current, page.totalVisible, page.snapshotRevision);
-+				} else if (getBoardPage(columnKey, pageIndex) === undefined) {
-+					putBoardPage(columnKey, pageIndex, page.items);
-+				}
-+				cursor = page.nextCursor;
-+				if (cursor === null && pageIndex < missingPage) break;
++				setPageReloadFailed(true);
++				setRestartOnRetry(true);
++				setPhase('error');
++				setErrorMessage(
++					error instanceof BoardCardsUnavailableError
++						? 'No se pudo recargar la página expulsada de esta columna.'
++						: error instanceof Error
++							? error.message
++							: 'No se pudo recargar la página expulsada de esta columna.',
++				);
++				setColumnAnnouncement(`No se pudo recargar la página expulsada de ${status}: las filas afectadas quedan marcadas y Reintentar recarga la columna desde la primera página.`);
++			} finally {
++				if (generation === generationRef.current) fetchingRef.current = false;
 +			}
-+			fetchingRef.current = false;
 +		})();
 +		// renderedIndices is derived; the concrete deps are its inputs.
 +		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1873,13 +2083,19 @@ index 0000000..d6519d2
 +	// Range selection beyond one page is resolved against the
 +	// server pages themselves (same column filter, one snapshot),
 +	// never inferred from identities held locally.
-+	const resolveRangeViaServer = async (fromId: string, toId: string): Promise<string[]> => {
++	const resolveRangeViaServer = async (
++		fromId: string,
++		toId: string,
++	): Promise<{ ids: string[]; hitCap: boolean; resolvedRows: number }> => {
++		let hitCap = false;
++		let resolvedRows = 0;
 +		for (let attempt = 0; attempt < 2; attempt += 1) {
 +			const collected: BoardCardSummary[] = [];
 +			let cursor: string | null = null;
 +			let revision: string | null = null;
 +			let moved = false;
-+			for (let pageIndex = 0; pageIndex < 200; pageIndex += 1) {
++			let pagesWalked = 0;
++			for (let pageIndex = 0; pageIndex < RANGE_RESOLUTION_MAX_PAGES; pageIndex += 1) {
 +				const limit = isTerminalColumn
 +					? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
 +					: pageSize;
@@ -1891,23 +2107,26 @@ index 0000000..d6519d2
 +					break;
 +				}
 +				collected.push(...page.items);
++				pagesWalked += 1;
 +				const fromAt = collected.findIndex((card) => card.taskRef.id === fromId);
 +				const toAt = collected.findIndex((card) => card.taskRef.id === toId);
 +				if (fromAt !== -1 && toAt !== -1) {
 +					const [lo, hi] = fromAt <= toAt ? [fromAt, toAt] : [toAt, fromAt];
-+					return collected.slice(lo, hi + 1).map((card) => card.taskRef.id);
++					return { ids: collected.slice(lo, hi + 1).map((card) => card.taskRef.id), hitCap: false, resolvedRows: collected.length };
 +				}
 +				cursor = page.nextCursor;
 +				if (cursor === null) break;
 +			}
++			hitCap = pagesWalked >= RANGE_RESOLUTION_MAX_PAGES && cursor !== null;
++			resolvedRows = collected.length;
 +			if (moved) continue;
 +			const fromAt = collected.findIndex((card) => card.taskRef.id === fromId);
 +			const toAt = collected.findIndex((card) => card.taskRef.id === toId);
-+			if (fromAt === -1 || toAt === -1) return [];
++			if (fromAt === -1 || toAt === -1) return { ids: [], hitCap, resolvedRows };
 +			const [lo, hi] = fromAt <= toAt ? [fromAt, toAt] : [toAt, fromAt];
-+			return collected.slice(lo, hi + 1).map((card) => card.taskRef.id);
++			return { ids: collected.slice(lo, hi + 1).map((card) => card.taskRef.id), hitCap: false, resolvedRows: collected.length };
 +		}
-+		return [];
++		return { ids: [], hitCap, resolvedRows };
 +	};
 +
 +	const handleRangeSelection = async (targetId: string) => {
@@ -1924,9 +2143,14 @@ index 0000000..d6519d2
 +			return;
 +		}
 +		try {
-+			const ids = await resolveRangeViaServer(selectionAnchorId, targetId);
++			const range = await resolveRangeViaServer(selectionAnchorId, targetId);
++			const ids = range.ids;
 +			if (ids.length === 0) {
-+				setColumnAnnouncement('El intervalo ya no está completo en la vista actual; recarga la columna antes de actuar.');
++				setColumnAnnouncement(
++					range.hitCap
++						? `Tope de resolución por rango alcanzado en ${status}: se recorrieron ${range.resolvedRows} filas (${RANGE_RESOLUTION_MAX_PAGES} páginas) y el rango quedó incompleto; recarga la columna antes de actuar.`
++						: 'El intervalo ya no está completo en la vista actual; recarga la columna antes de actuar.',
++				);
 +				return;
 +			}
 +			onSelectTaskRange(ids);
@@ -2159,7 +2383,9 @@ index 0000000..d6519d2
 +								<span>{card.claimSummary.claimState}{card.claimSummary.claimHolderSubject ? ` · ${card.claimSummary.claimHolderSubject}` : ''}</span>
 +							)}
 +							{isTerminalColumn && <span>{formatEventDay(anchor.eventTime)}</span>}
-+							{!card && <span>…</span>}
++							{!card && (pageReloadFailed
++								? <span data-testid="board-row-unavailable" className="font-medium text-blocked">No cargada · error en la columna</span>
++								: <span>…</span>)}
 +						</div>
 +					</div>
 +					{isTerminalColumn && <span aria-hidden="true" className="text-accent-text">✓</span>}
@@ -2262,6 +2488,11 @@ index 0000000..d6519d2
 +						type="button"
 +						className="font-medium underline decoration-blocked underline-offset-2 hover:no-underline focus-ring"
 +						onClick={() => {
++							if (restartOnRetry) {
++								setRestartOnRetry(false);
++								void restart('reload');
++								return;
++							}
 +							setPhase(anchors.length === 0 ? 'loading' : 'ready');
 +							setErrorMessage(null);
 +							if (anchors.length === 0) void restart('refresh');
@@ -2311,6 +2542,58 @@ index 0000000..d6519d2
 +
 +
 +
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 007b1d4..b725eaa 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -173,7 +173,9 @@ const navItemClass = (isActive: boolean) =>
+ 
+ interface SideNavigationProps {
+ 	taskCount?: number;
+-	feedbackCount?: number;
++	/** `null` while the task corpus is deferred (HDB-360): the count
++	 *  is unknown, never zero, and renders as unavailable. */
++	feedbackCount?: number | null;
+ 	milestoneCount?: number;
+ 	docs?: Document[];
+ 	decisions?: Decision[];
+@@ -187,7 +189,7 @@ interface SideNavigationProps {
+ 
+ const SideNavigation = memo(function SideNavigation({ 
+ 	taskCount = 0,
+-	feedbackCount = 0,
++	feedbackCount,
+ 	milestoneCount,
+ 	docs = [],
+ 	decisions = [],
+@@ -438,7 +440,7 @@ const SideNavigation = memo(function SideNavigation({
+ 	};
+ 	const pageLinks: Array<{ path: string; label: string; Icon: ComponentType; visible: boolean; count?: ReactNode; testId?: string }> = [
+ 		{ path: tasksPath, label: APP_PAGES.tasks.label, Icon: Icons.Tasks, visible: sections.tasks, count: countBadge(taskCount, 'task') },
+-		{ path: feedbackPath, label: "Needs feedback", Icon: Icons.Feedback, visible: sections.tasks, count: countBadge(feedbackCount, "tasks needing feedback") },
++		{ path: feedbackPath, label: "Needs feedback", Icon: Icons.Feedback, visible: sections.tasks, count: feedbackCount === null ? <NavigationCount count={0} isLoading={false} error={new Error('Feedback count unavailable until the task corpus loads')} label="tasks needing feedback" /> : countBadge(feedbackCount ?? undefined, "tasks needing feedback") },
+ 		...(isCollapsed && !inWorkspace ? [draftLink, milestoneLink] : [milestoneLink, draftLink]),
+ 		{ ...APP_PAGES.documents, Icon: Icons.DocumentPage, visible: sections.docs, count: countBadge(docs.length, 'document') },
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
+@@ -559,7 +561,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		};
+ 	}, [studioEnabled, apiClient, storedActor, location.pathname]);
+ 
+-	const studioCounts: Partial<Record<StudioDestinationKey, number | undefined>> = {
++	const studioCounts: Partial<Record<StudioDestinationKey, number | null | undefined>> = {
+ 			portfolio: inWorkspace ? workspace!.projects.length : 1,
+ 			mine: studioMineCount,
+ 			board: taskCount,
+@@ -601,6 +603,9 @@ const SideNavigation = memo(function SideNavigation({
+ 			const label = `${dest.label} count`;
+ 			if (isLoading) return <span className="studio-nav-count studio-nav-count-loading" aria-label={`Loading ${label}`} />;
+ 			if (error) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
++			// Deferred corpus (HDB-360): unknown is shown as unavailable,
++			// never as the prototype's hidden zero.
++			if (value === null) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
+ 			return <span className="studio-nav-count">{value ?? 0}</span>;
+ 		};
+ 		// The side search panel's suggestions (HDB-310): the visible destinations in the prototype's
 diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
 index 0a91a35..86140d2 100644
 --- a/src/web/components/TasksPage.tsx
