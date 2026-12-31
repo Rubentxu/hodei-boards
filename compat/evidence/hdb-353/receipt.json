@@ -1,0 +1,34 @@
+{
+  "task": "HDB-353",
+  "base": "2d22506d (origin/main, cadena web en el parche 0165)",
+  "candidate_commit": "94bd9a6f97792c7235adf4c86ba13feeeab99e6a",
+  "patch": "0166-fix-web-la-pantalla-real-de-Agentes-en-ambos-marcos-HDB-353.patch",
+  "bundle_js_sha256": "b2fd54a8abf9e4393a9528ee9d87e644b59396b0a86ac6636cd759d85942ccd9",
+  "binary_sha256": "e73dc0c95b000f486d800b8fb13a66ea6863097028b89313dabe634796fa1aa7",
+  "binary_identity_reported": "hodei-boards 0.1.0 (revision 2d22506d527d-dirty, profile debug)",
+  "binary_note": "El binario se compilo con el arbol ya parcheado (bundle 0166 embebido, verificado por comportamiento en las capturas); su sello de revision conserva el base 2d22506d con sufijo -dirty porque el target compartido reutilizo la huella del build-script. No se recompilo tras el commit; las fuentes servidas son las del commit 94bd9a6.",
+  "manifest": { "patches_count": 166, "all_match": true },
+  "measurements_pct_maxRGB_gt_32": {
+    "method": "Porcentaje de pixeles con diferencia maxima RGB > 32 (mismo umbral que el comparador del propietario R9/HDB-341). Region = lienzo sin los primeros 234 px en escritorio; lateral = franja de 234 px; completa = lienzo entero. En 390 no hay lateral separado en la base (region=completa).",
+    "studio_1280_vs_kit_ref": { "region": 2.2330, "completa": 1.8398, "lateral": 0.0825, "baseline_region": 2.1325, "baseline_completa": 1.7577, "baseline_lateral": 0.0825, "verdict": "DIFERENCIA preexistente (propietario HDB-324); sin DIFERENCIA nueva" },
+    "studio_390_vs_kit_ref": { "region": 1.8128, "completa": 1.8128, "baseline_region": 1.6056, "baseline_completa": 1.6056, "verdict": "DIFERENCIA preexistente (propietario HDB-324); sin DIFERENCIA nueva" },
+    "classic_1280_vs_kit_ref": { "region": 11.2654, "completa": 27.1490, "lateral": 98.1499, "verdict": "Sin oraculo de kit para el marco clasico: la referencia R9 es el marco Studio. La diferencia es el marco por diseno (sidebar clasica y desplazamiento del panel), no el contenido, verificado identico por testids y datos." },
+    "classic_390_vs_kit_ref": { "region": 18.2252, "completa": 18.2252, "lateral_56px": 14.2794, "verdict": "Idem: diferencia de marco (cabecera clasica frente a topbar Studio); contenido identico por testids y datos." }
+  },
+  "functional_evidence": {
+    "both_modes_catalog_52_rows": true,
+    "both_modes_spanish_labels": true,
+    "empty_storage_default_studio_frame": true,
+    "focus_return_to_agents_detail_after_task_close_classic": true,
+    "studio_project_change_keeps_agents_section": "/projects/hod/agents -> /projects/pk/agents",
+    "classic_project_change_via_sidebar_link": "/projects/hod/agents -> /projects/pk/board (semantica clasica: el proyecto enlaza a Tareas; la ruta /projects/pk/agents sirve la pantalla real, verificada por enlace directo en ambos proyectos)",
+    "read_profile_explicit_denial_both_modes": "task.create -> No disponible en este perfil (permission-denied, HTTP 403) con motivo y alternativa",
+    "snapshot_noserver_explicit_denial_both_modes": "studio-agents-denied visible en sitio exportado (canWrite=false) con studioNavigation por defecto y en falso",
+    "declared_view_absent_both_modes": true
+  },
+  "tests": {
+    "capability_traversal": "9 passed (cargo test -j2 -p hodei-boards --test capability_traversal)",
+    "bun_web_studio_frame": "4 pass (bun test src/test/web-studio-frame.test.tsx sobre las fuentes del parche 0166)",
+    "rebuild_verify": "patches 166, all_match true (sin --write-assets, tras el commit)"
+  }
+}
