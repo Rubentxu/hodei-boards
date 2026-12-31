@@ -99,9 +99,14 @@ build-once real de esta evidencia: revisión
 `b1505282a6f44f4b6d7bc7fbd744e556db55722cd1bfa1338e636bfbaecb67a4`,
 recibo build-once sha256
 `ce0d7a5e6240f3ab06ec655ea3cbd4c58029cae75df8391389a08a828407c57a`
-con `artifact_matches: true`). La evidencia commit posterior a
-`d257a04a` solo añade esta carpeta y el arnés ya commiteado, igual
-que en HDB-332.
+con `artifact_matches: true`). El fichero se persiste junto a
+esta evidencia en
+[`build-once-receipt.json`](build-once-receipt.json) (mismo
+sha256 citado; su `artifact.sha256` coincide con el
+`binario.sha256` del recibo). Las correcciones posteriores a
+`d257a04a` solo ajustan el arnés y esta carpeta, sin tocar
+producto ni bundle: el binario probado sigue siendo el de esa
+revisión, igual que en HDB-332.
 
 Notas de semilla: la semilla compartida archiva placeholders de
 numeración (`R9-01 placeholder N`) que el prototipo no tiene; el
@@ -149,10 +154,10 @@ idéntico):
   el prototipo alineó el glifo de cada título de tarjeta, que
   antes desplazaba ~1300 px por tarjeta y dejaba los tres casos
   en 1,036–1,241 %).
-- **Resto:** 804 px a escritorio y 148 px en móvil fuera de todo
-  rect elemental medido (el rótulo compartido del topbar servido
-  frente al del prototipo y las filas segunda y tercera de la
-  rejilla bajo los rects medidos).
+- **Resto:** 804 px a escritorio (y 24–36) y 148 px en móvil
+  (y 23–75), íntegros en la franja del rótulo compartido del
+  topbar (servido frente al del prototipo); las bandas de intro,
+  tarjetas y resto miden 0 px fuera de los rects elementales.
 
 ## Recorridos reales (teclado en el arnés, cadenas con Rust)
 
@@ -181,8 +186,18 @@ antes/después desde los ficheros de registro en disco
    | 09 | Seguir una ejecución | `/execution` | Ejecuciones |
    | 10 | Recuperar elementos | `/archived` | Archivo |
 
-   En la tarjeta 05 la consola de Agentes cargada menciona
-   `task.create` (ejemplo visible sin ejecutar). En la 09 se
+   En la tarjeta 05 el arnés abre realmente la pestaña de
+   consola de Agentes (`studio-agents-tab-console`) y comprueba
+   ahí el editor JSON (`studio-console-input`, un `textarea`
+   dentro de `studio-console-editor`) y la presencia de
+   `task.create` en el área de consola excluyendo el texto de
+   la barra contextual (campos `console_tab_opened`,
+   `console_editor_present` y
+   `console_task_create_excluding_bar` —más
+   `console_area_mentions_task_create`— de
+   `journeys.keyboard-test-a-tool` en el recibo), sin ejecutar
+   nada: el snapshot de registros que prueba las cero
+   escrituras se toma tras abrir la pestaña. En la 09 se
    registran destino, encabezado y controles reales del centro de
    ejecuciones conservando su FAIL visual de HDB-329 en
    1280/390, sin repintarlo a PASS.
@@ -200,10 +215,17 @@ antes/después desde los ficheros de registro en disco
    laboratorio con criterios; HOD-117 se crea como reserva y
    queda intacta en lo atribuido): `task claim` como
    `example-agent`, `task evidence add` con resultado declarado
-   (ev-d3e21a14…), `task evidence accept` con `--accept-by
-   Ilargia` (ev-b196f795…), listado de evidencias, y ejecución
-   `exec-8740099498bed3bb4e676284`: `request` + `deliver` +
-   `state` con recibos `…:receipt:1/2` y resultado `pass` releído.
+   (ev-f7735721…), `task evidence accept` con `--accept-by
+   Ilargia` (ev-cc0d51db…), listado de evidencias, y ejecución
+   `exec-b052a49a1ccfb7a06f6c9c42`: `request` + `deliver` +
+   `state` con recibos
+   `exec-b052a49a1ccfb7a06f6c9c42:receipt:1` y
+   `exec-b052a49a1ccfb7a06f6c9c42:receipt:2` persistidos como
+   campos propios (`execution_receipt_ids`,
+   `execution_receipt_ids_deliver` y
+   `execution_receipt_ids_state` de `journeys.agente-a-recibo`,
+   con `execution_result_pass_deliver/state` en `true`) y
+   resultado `pass` releído.
    Aceptar el criterio 99 se niega sin cambiar el listado.
 4. **Denegación y ausencia con Rust** — `capabilities describe`
    con permiso de lectura: `task.promote-answer` queda `denied`

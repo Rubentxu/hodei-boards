@@ -1,0 +1,23 @@
+{
+  "artifact": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "b1505282a6f44f4b6d7bc7fbd744e556db55722cd1bfa1338e636bfbaecb67a4",
+    "size_bytes": 38280536
+  },
+  "built_at": "2026-12-31T01:34:58Z",
+  "cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+  "cargo_lock_sha256": "771e51fbe62c06153f65b26ec23f3e09083cfc7c0da20da4aed972e2b3d272f8",
+  "dirty": false,
+  "expect_sha": null,
+  "glibc_build_env": "2.44",
+  "glibc_required": "2.39",
+  "glibc_required_basis": "symbol-versions",
+  "glibc_runtime_probes": [],
+  "profile": "release",
+  "rustc_release": "1.99.0",
+  "source_sha": "d257a04a66dc0e11a18b61220b209b9bec55dc79",
+  "target": "x86_64-unknown-linux-gnu",
+  "task": "HDB-279",
+  "toolchain_pin": "1.99.0",
+  "version": "0.1.0"
+}
