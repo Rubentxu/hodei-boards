@@ -61,7 +61,7 @@ use hodei_boards_backlog::milestones::{
 use hodei_boards_backlog::mutate::{
     create_task, create_task_with_intent, edit_task, resolve_task_strict, CreateTaskInput,
     CreateTaskIntent, EditTaskInput, MutatedTask, MutationError, Patch, TaskResolution,
-    TASK_CREATE_INTENT_OPERATION, LOCAL_TASK_LOOKUP_HINT,
+    LOCAL_TASK_LOOKUP_HINT, TASK_CREATE_INTENT_OPERATION,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,

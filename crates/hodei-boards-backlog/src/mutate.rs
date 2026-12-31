@@ -1564,7 +1564,11 @@ pub struct CreateTaskIntent {
 
 impl CreateTaskIntent {
     /// Builds an intent from its already-resolved parts.
-    pub fn new(key: impl Into<String>, actor: impl Into<String>, operation: impl Into<String>) -> Self {
+    pub fn new(
+        key: impl Into<String>,
+        actor: impl Into<String>,
+        operation: impl Into<String>,
+    ) -> Self {
         Self {
             key: key.into(),
             actor: actor.into(),
@@ -1926,9 +1930,10 @@ fn create_task_with_extra_corpus_and_intent(
     if let (Some(state), Some(fingerprint)) = (&intent_state, &intent_fingerprint) {
         let mut matches = find_create_intent_matches(project, &state.digest, visible_ids)?;
         if !matches.is_empty() {
-            if matches.iter().any(|task| {
-                task.unknown_fields.get(INTENT_FINGERPRINT_KEY) != Some(fingerprint)
-            }) {
+            if matches
+                .iter()
+                .any(|task| task.unknown_fields.get(INTENT_FINGERPRINT_KEY) != Some(fingerprint))
+            {
                 return Err(MutationError::IntentConflict {
                     operation: state.operation.clone(),
                 });
