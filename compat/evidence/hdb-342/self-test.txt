@@ -1,0 +1,11 @@
+HDB342 SELFTEST receipt-self-hash: PASS 
+HDB342 SELFTEST forged-receipt-detected: PASS 
+HDB342 SELFTEST synthetic-product-pass-with-residual: PASS 
+HDB342 SELFTEST synthetic-structural-clean: PASS []
+HDB342 SELFTEST sheet-breach-detected: PASS 
+HDB342 SELFTEST double-veil-composition-rejected: PASS 
+HDB342 SELFTEST single-veil-composition-accepted: PASS 
+HDB342 SELFTEST repainted-failing-list-detected: PASS 
+HDB342 SELFTEST pixel-rederive-faithful-pass: PASS []
+HDB342 SELFTEST pixel-rederive-tampered-pct-detected: PASS 
+HDB342 SELFTEST overall: PASS
