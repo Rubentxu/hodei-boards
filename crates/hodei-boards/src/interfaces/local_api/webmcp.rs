@@ -343,7 +343,8 @@ pub fn tool_descriptors() -> Vec<Value> {
                     "description": { "type": "string" },
                     "status": { "type": "string" },
                     "assignee": { "type": "array", "items": { "type": "string" } },
-                    "labels": { "type": "array", "items": { "type": "string" } }
+                    "labels": { "type": "array", "items": { "type": "string" } },
+                    "intentKey": { "type": "string", "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. Mint a fresh key for a deliberate new creation." }
                 },
                 "required": ["title"]
             },
@@ -643,6 +644,19 @@ async fn execute_create_task(
     if let Err(message) = crate::capabilities::validate_webmcp_create_title(&title) {
         return error_response(StatusCode::BAD_REQUEST, message);
     }
+    // Optional create intent (HDB-346): same contract as the GUI
+    // route — the caller mints one key per attempt and reuses it
+    // only to retry that attempt.
+    let intent_key = match arguments.get("intentKey") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Create intent key must be a string.",
+            )
+        }
+    };
     let status = arguments
         .get("status")
         .and_then(Value::as_str)
@@ -696,13 +710,28 @@ async fn execute_create_task(
     } else {
         None
     };
+    let intent = intent_key.map(|key| {
+        let actor = webmcp_principal(state, context);
+        let actor = if actor.trim().is_empty() {
+            "local-single-user".to_string()
+        } else {
+            actor
+        };
+        hodei_boards_backlog::mutate::CreateTaskIntent::new(
+            key,
+            actor,
+            hodei_boards_backlog::mutate::TASK_CREATE_INTENT_OPERATION,
+        )
+    });
     let project = std::sync::Arc::clone(&state.project);
     let outcome = tokio::task::spawn_blocking(move || {
         let guard = project.read().expect("project lock");
-        hodei_boards_backlog::mutate::create_task_with_visible_ids(
+        hodei_boards_backlog::mutate::create_task_with_intent(
             &guard,
             input,
             visible_ids.as_ref(),
+            &[],
+            intent.as_ref(),
         )
     })
     .await;
@@ -752,6 +781,7 @@ async fn execute_create_task(
                         "confirmed": reread.title == created.task.title,
                         "taskId": reread.id,
                         "title": reread.title,
+                        "intentReplayed": created.intent_replayed,
                     },
                     "generation": state.webmcp.generation(),
                 }),

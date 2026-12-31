@@ -65,8 +65,9 @@ use crate::capabilities::{DescribeStatus, DiscoveryRequest, Permission, Surface}
 use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
 use hodei_boards_backlog::mutate::{
-    self, create_task_with_visible_ids, publish_task_document, render_task_document,
-    CreateTaskInput, EditTaskInput, MutationError, Patch,
+    self, create_task_with_intent, create_task_with_visible_ids, publish_task_document,
+    render_task_document, CreateTaskInput, CreateTaskIntent, EditTaskInput, MutationError,
+    Patch, TASK_CREATE_INTENT_OPERATION,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::proposals::{
@@ -6517,7 +6518,17 @@ pub fn apply_plan(
                 now_unix,
             )?;
             let input = create.to_create_input(resolved_deps, resolved_parent);
-            match create_task_with_visible_ids(project, input, visible_ids) {
+            // The plan operation identity doubles as the create
+            // intent key (HDB-346): if confirmation persisted the
+            // task but crashed before its receipt, the replayed
+            // batch finds the intent in the task document itself
+            // and reuses that task instead of duplicating it.
+            let intent = CreateTaskIntent::new(
+                operation_id.clone(),
+                presented.actor.clone(),
+                TASK_CREATE_INTENT_OPERATION,
+            );
+            match create_task_with_intent(project, input, visible_ids, &[], Some(&intent)) {
                 Ok(created) => {
                     let resulting_revision = std::fs::read(&created.file_path)
                         .map(|bytes| sha256_hex(&bytes))

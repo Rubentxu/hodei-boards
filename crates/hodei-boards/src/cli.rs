@@ -59,8 +59,9 @@ use hodei_boards_backlog::milestones::{
     restore_milestone, DueDateChange, MilestoneBucket, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
-    create_task, edit_task, resolve_task_strict, CreateTaskInput, EditTaskInput, MutatedTask,
-    MutationError, Patch, TaskResolution, LOCAL_TASK_LOOKUP_HINT,
+    create_task, create_task_with_intent, edit_task, resolve_task_strict, CreateTaskInput,
+    CreateTaskIntent, EditTaskInput, MutatedTask, MutationError, Patch, TaskResolution,
+    TASK_CREATE_INTENT_OPERATION, LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{
     has_git_repository, initialize_project, normalize_project_backlog_directory,
@@ -5587,7 +5588,7 @@ fn task_evidence_cmd(args: &[String]) -> ExitCode {
     }
 }
 
-const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\nCreate one task in the local working copy. The ID is allocated under the\nproject create lock and the file is written atomically.\n\nOptions:\n  -d, --description <text>      Task description\n  -a, --assignee <names>        Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>         Project status (case-insensitive)\n  -l, --labels <labels>         Labels (comma-separated or repeatable)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type\n  --project <project>           Configured project\n  --due-date <date>             Due date (YYYY-MM-DD)\n  --ac <criteria>               Acceptance criterion (repeatable, single-line)\n  --dod <item>                  Definition of Done item (repeatable)\n  --no-dod-defaults             Disable configured Definition of Done defaults\n  --plan <text>                 Implementation plan body\n  --notes <text>                Implementation notes body\n  --final-summary <text>        Final summary body\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  -p, --parent <taskId>         Existing parent task for subtasks\n  --depends-on, --dep <ids>     Existing dependency IDs\n  --ref <reference>             Reference URL or path (repeatable)\n  --doc <documentation>         Documentation link (repeatable)\n  --modified-file <path>        Modified file path (repeatable)\n  --plain                       Plain text output after creating\n  -h, --help                    Display this help\n\nExit 1 on validation errors, missing title, unknown options or contention.\n";
+const CREATE_HELP: &str = "Usage: hodei-boards task create <title> [options]\n\nCreate one task in the local working copy. The ID is allocated under the\nproject create lock and the file is written atomically.\n\nOptions:\n  -d, --description <text>      Task description\n  -a, --assignee <names>        Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>         Project status (case-insensitive)\n  -l, --labels <labels>         Labels (comma-separated or repeatable)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type\n  --project <project>           Configured project\n  --due-date <date>             Due date (YYYY-MM-DD)\n  --ac <criteria>               Acceptance criterion (repeatable, single-line)\n  --dod <item>                  Definition of Done item (repeatable)\n  --no-dod-defaults             Disable configured Definition of Done defaults\n  --plan <text>                 Implementation plan body\n  --notes <text>                Implementation notes body\n  --final-summary <text>        Final summary body\n  --ordinal <number>            Non-negative ordering ordinal\n  --intent-key <key>            Idempotency key for this one attempt (HDB-346); reuse only to retry the same attempt\n  -m, --milestone <value>       Milestone ID or title\n  -p, --parent <taskId>         Existing parent task for subtasks\n  --depends-on, --dep <ids>     Existing dependency IDs\n  --ref <reference>             Reference URL or path (repeatable)\n  --doc <documentation>         Documentation link (repeatable)\n  --modified-file <path>        Modified file path (repeatable)\n  --plain                       Plain text output after creating\n  -h, --help                    Display this help\n\nExit 1 on validation errors, missing title, unknown options or contention.\n";
 
 const EDIT_HELP: &str = "Usage: hodei-boards task edit <id>... [options]\n\nEdit one or more tasks with preserving, locked writes. Unknown frontmatter is\nkept as raw source and untouched body sections keep their bytes. Several IDs\napply the same shared-field change to every task and report per-task results;\nper-task flags are rejected for more than one ID.\n\nOptions:\n  -t, --title <title>           New title (renames the file)\n  -d, --description <text>      Replacement description\n  --desc <text>                 Alias for --description\n  -s, --status <status>         Project status (case-insensitive)\n  --priority <priority>         Configured priority\n  --type <type>                 Configured task type (\"\" clears)\n  --project <project>           Configured project (\"\" clears)\n  -a, --assignee <names>        Replace assignees (comma-separated or repeatable; \"\" clears)\n  -l, --label <labels>          Replace labels (\"\" clears)\n  --add-label <labels>          Add labels\n  --remove-label <labels>       Remove labels\n  --clear-labels                Remove all labels\n  --due-date <date>             Set due date (YYYY-MM-DD)\n  --clear-due-date              Clear due date\n  --ordinal <number>            Non-negative ordering ordinal\n  -m, --milestone <value>       Milestone ID or title\n  --clear-milestone             Clear milestone\n  --depends-on, --dep <ids>     Replace dependencies\n  --clear-deps                  Clear dependencies\n  --ref <reference>             Replace references\n  --add-ref <reference>         Add references\n  --remove-ref <reference>      Remove references\n  --clear-refs                  Clear references\n  --doc <documentation>         Replace documentation\n  --add-doc <documentation>     Add documentation\n  --remove-doc <documentation>  Remove documentation\n  --clear-docs                  Clear documentation\n  --modified-file <path>        Replace modified files\n  --ac <criteria>               Add single-line acceptance criteria\n  --acceptance-criteria <crit>  Replace acceptance criteria (matching text keeps checks)\n  --clear-ac                    Clear acceptance criteria\n  --remove-ac <index>           Remove acceptance criterion by 1-based index (repeatable)\n  --check-ac <index>            Check acceptance criterion by 1-based index (repeatable)\n  --uncheck-ac <index>          Uncheck acceptance criterion by 1-based index (repeatable)\n  --dod <item>                  Add Definition of Done items\n  --remove-dod <index>          Remove Definition of Done item by 1-based index (repeatable)\n  --check-dod <index>           Check Definition of Done item by 1-based index (repeatable)\n  --uncheck-dod <index>         Uncheck Definition of Done item by 1-based index (repeatable)\n  --plan <text>                 Replacement implementation plan\n  --append-plan <text>          Append to implementation plan\n  --notes <text>                Replacement implementation notes\n  --append-notes <text>         Append to implementation notes\n  --comment <text>              Append a task comment (repeatable)\n  --comment-author <author>     Author recorded for appended comments\n  --final-summary <text>        Replacement final summary\n  --append-final-summary <text> Append to final summary\n  --clear-final-summary         Clear final summary\n  --expected-revision <sha256>  Reject when the reread file bytes differ\n  --plain                       Plain text output after editing one task\n  -h, --help                    Display this help\n\nExit 1 on validation errors, lookup failures, lock contention or a stale\nexpected revision; failed edits leave the tree unchanged.\n";
 
@@ -5761,6 +5762,7 @@ fn task_create(args: &[String]) -> ExitCode {
     let mut documentation: Vec<String> = Vec::new();
     let mut modified_files: Vec<String> = Vec::new();
     let mut ordinal_raw: Option<String> = None;
+    let mut intent_key: Option<String> = None;
     let mut acceptance: Vec<String> = Vec::new();
     let mut dod: Vec<String> = Vec::new();
     let mut no_dod_defaults = false;
@@ -5812,6 +5814,7 @@ fn task_create(args: &[String]) -> ExitCode {
             "--notes" => notes = Some(value!("--notes <text>")),
             "--final-summary" => final_summary = Some(value!("--final-summary <text>")),
             "--ordinal" => ordinal_raw = Some(value!("--ordinal <number>")),
+            "--intent-key" => intent_key = Some(value!("--intent-key <key>")),
             "-m" | "--milestone" => milestone = Some(value!("--milestone <value>")),
             "-p" | "--parent" => parent = Some(value!("--parent <taskId>")),
             "--depends-on" | "--dep" => dependencies.push(value!("--depends-on <taskIds>")),
@@ -5889,7 +5892,10 @@ fn task_create(args: &[String]) -> ExitCode {
         implementation_notes: notes,
         final_summary,
     };
-    let result = match create_task(&project, input) {
+    let intent = intent_key.map(|key| {
+        CreateTaskIntent::new(key, "local-single-user", TASK_CREATE_INTENT_OPERATION)
+    });
+    let result = match create_task_with_intent(&project, input, None, &[], intent.as_ref()) {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
     };
@@ -6284,7 +6290,7 @@ fn task_edit_with_mode(args: &[String], draft_mode: bool) -> ExitCode {
 
 const DRAFT_HELP: &str = "Usage: hodei-boards draft <command> [options]\n\nManage local drafts by ID.\n\nOptions:\n  --plain                   Use plain text output\n  -h, --help                Display this help\n\nCommands:\n  list [options]            List all drafts\n  create <title> [options]  Create a draft\n  edit <draftId> [options]  Edit an existing draft\n  archive <draftId>         Archive a draft\n  promote <draftId>         Promote a draft to a task\n  view <draftId>            Display draft details\n";
 const DRAFT_LIST_HELP: &str = "Usage: hodei-boards draft list [options]\n\nList all drafts.\n\nOptions:\n  --sort <field>   Sort drafts by field (priority, id, ordinal)\n  --max-count <n>  Print at most n items after filtering and sorting\n  --skip <n>       Leave out the first n items after filtering and sorting\n  --count          Print only the number of matching drafts\n  --plain          Use plain text output\n  --json           Print versioned machine-readable JSON output\n  -h, --help       Display this help\n";
-const DRAFT_CREATE_HELP: &str = "Usage: hodei-boards draft create [options] <title>\n\nCreate a draft in the drafts folder.\n\nOptions:\n  -d, --description <text>    Draft description\n  --desc <text>               Alias for --description\n  -a, --assignee <names>      Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>       Accepted for parity; drafts are always Draft\n  -l, --labels <labels>       Labels (comma-separated or repeatable)\n  -h, --help                  Display this help\n";
+const DRAFT_CREATE_HELP: &str = "Usage: hodei-boards draft create [options] <title>\n\nCreate a draft in the drafts folder.\n\nOptions:\n  -d, --description <text>    Draft description\n  --desc <text>               Alias for --description\n  -a, --assignee <names>      Assignees (comma-separated or repeatable; \"\" clears)\n  -s, --status <status>       Accepted for parity; drafts are always Draft\n  -l, --labels <labels>       Labels (comma-separated or repeatable)\n  --intent-key <key>          Idempotency key for this one attempt (HDB-346); reuse only to retry the same attempt\n  -h, --help                  Display this help\n";
 const DRAFT_VIEW_HELP: &str = "Usage: hodei-boards draft view <draftId>\n\nDisplay draft details.\n\nOptions:\n  --plain     Use plain text output\n  -h, --help  Display this help\n";
 const DRAFT_ARCHIVE_HELP: &str = "Usage: hodei-boards draft archive <draftId>\n\nArchive a draft, moving its file to archive/drafts.\n\nOptions:\n  -h, --help  Display this help\n";
 const DRAFT_PROMOTE_HELP: &str = "Usage: hodei-boards draft promote <draftId>\n\nPromote a draft to a task with the next task ID.\n\nOptions:\n  -h, --help  Display this help\n";
@@ -7294,6 +7300,7 @@ fn draft_list(args: &[String], command_args: &[String]) -> ExitCode {
 }
 
 fn draft_create(args: &[String]) -> ExitCode {
+    let mut intent_key: Option<String> = None;
     let mut description: Option<String> = None;
     let mut assignee_values: Vec<String> = Vec::new();
     let mut assignee_seen = false;
@@ -7339,6 +7346,13 @@ fn draft_create(args: &[String]) -> ExitCode {
                     Err(message) => return draft_usage_error(&message),
                 }
             }
+            "--intent-key" => {
+                match take_option_value(args, &mut index, inline.as_deref(), "--intent-key <key>")
+                {
+                    Ok(value) => intent_key = Some(value),
+                    Err(message) => return draft_usage_error(&message),
+                }
+            }
             other if other.starts_with('-') => {
                 return draft_usage_error(&format!("error: unknown option '{other}'"));
             }
@@ -7376,7 +7390,10 @@ fn draft_create(args: &[String]) -> ExitCode {
         labels: split_cli_list(&label_values),
         ..CreateTaskInput::default()
     };
-    let result = match create_task(&project, input) {
+    let intent = intent_key.map(|key| {
+        CreateTaskIntent::new(key, "local-single-user", TASK_CREATE_INTENT_OPERATION)
+    });
+    let result = match create_task_with_intent(&project, input, None, &[], intent.as_ref()) {
         Ok(result) => result,
         Err(error) => return fail(&error.to_string()),
     };

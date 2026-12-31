@@ -4384,6 +4384,20 @@ async fn create_task(
             return error_response(StatusCode::BAD_REQUEST, "Due date must be a string.");
         }
     }
+    // Create intent (HDB-346): the sender mints one key per attempt
+    // and reuses it only to retry that attempt after a lost
+    // response; the server persists its scoped digest with the
+    // created task so the retry replays instead of duplicating.
+    let create_intent_key = match object.get("createIntentKey") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => Some(value.clone()),
+        Some(_) => {
+            return error_response(
+                StatusCode::BAD_REQUEST,
+                "Create intent key must be a string.",
+            )
+        }
+    };
     let acceptance_items = object
         .get("acceptanceCriteriaItems")
         .map(acceptance_criteria_items_from_value)
@@ -4529,14 +4543,26 @@ async fn create_task(
             .clone();
         workspace_sibling_tasks(&state, &own_root)
     };
+    let intent = create_intent_key.map(|key| {
+        let actor = LocalApiState::hosted_context(&context)
+            .map(|ctx| ctx.principal().subject().as_str().to_string())
+            .filter(|subject| !subject.trim().is_empty())
+            .unwrap_or_else(|| "local-single-user".to_string());
+        hodei_boards_backlog::mutate::CreateTaskIntent::new(
+            key,
+            actor,
+            hodei_boards_backlog::mutate::TASK_CREATE_INTENT_OPERATION,
+        )
+    });
     let project = Arc::clone(&state.project);
     let outcome = tokio::task::spawn_blocking(move || {
         let guard = project.read().expect("project lock");
-        hodei_boards_backlog::mutate::create_task_with_extra_corpus(
+        hodei_boards_backlog::mutate::create_task_with_intent(
             &guard,
             input,
             visible_ids.as_ref(),
             &extra_tasks,
+            intent.as_ref(),
         )
     })
     .await;
@@ -4561,7 +4587,14 @@ async fn create_task(
                     &prefix,
                 );
             }
-            json_response(StatusCode::CREATED, value)
+            let mut response = json_response(StatusCode::CREATED, value);
+            if created.intent_replayed {
+                response.headers_mut().insert(
+                    "x-hodei-intent-replayed".parse().expect("header name"),
+                    "true".parse().expect("header value"),
+                );
+            }
+            response
         }
         Ok(Err(error)) => mutation_response(&error),
         Err(error) => error_response(
@@ -15233,6 +15266,10 @@ fn mutation_response(error: &MutationError) -> Response {
         MutationError::TaskChanged { .. } => json_response(
             StatusCode::CONFLICT,
             json!({ "error": message, "code": "TASK_CHANGED" }),
+        ),
+        MutationError::IntentConflict { .. } => json_response(
+            StatusCode::CONFLICT,
+            json!({ "error": message, "code": "CREATE_INTENT_CONFLICT" }),
         ),
         MutationError::Ambiguous { .. } | MutationError::Lock(_) => {
             error_response(StatusCode::CONFLICT, &message)
