@@ -1,0 +1,4169 @@
+{
+  "tarea": "HDB-331",
+  "alcance": "R9-19 consola JSON: pestana Consola JSON de Agentes Studio servida por Rust sobre la API local existente y los contratos declarativos del SDK (HDB-241/HDB-228), sin sandbox nuevo ni ejecucion de codigo en el cliente; ejemplos generados desde los contratos servidos, validacion previa, previsualizacion de solo lectura, confirmacion explicita y unica para las escrituras y salida estructurada enlazada a la tarea; el perfil de lectura, el JSON invalido y el runtime ausente no escriben ni se sustituyen por ejecucion local, y Code Mode solo se expone con el ejecutor disponible (sonda GET /api/code-mode/environment)",
+  "metodo": {
+    "regions": "console content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
+    "bands": "console: cabecera/editor_contrato/resto cut at the editor and contract box bottoms, at DOM landmarks measured on the locally rendered prototype",
+    "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is CONSOLE_EDGE_KEYS only (contract card bottom excluded: served contract texts are longer than the prototype summaries; see exceptions)",
+    "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
+    "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: create a task from the agent CLI and open it on the board; create through the console (pending confirmation writes nothing, confirming applies once) and open the created task from the linked output; edit through the console and re-read the title from disk frontmatter, the CLI (task view --json) and the SDK BoardsClient over its CLI transport; read task.view and preview task.next without confirmation and without writes; prove invalid JSON, missing fields, unknown operation, unadmitted parameter and the read-only catalog profile all reject without writing; prove Code Mode matches the real executor probe (HTTP environment plus code-mode-worker ping, digest pinned) with no recipe controls in the console; restart the server with an empty PATH and prove the runtime-absent console declares Code Mode unexposed, rejects invalid JSON and still serves declarative reads with no writes; API negatives for describe/create/environment; the tree diff proves every write stays inside the HOD lab copy"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "00d3fee68fb622c81746c85e25ffcf019f68d3af9ca8c201431a1f8eecbbb6f5"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "b4f9222a3ee47af16b9145d7b449da118feefc00e76d527ffa11c93e3113a89e",
+    "size_bytes": 38253656,
+    "version_line": "hodei-boards 0.1.0 (revision 1a5301b20d5e, profile release)",
+    "build_once_receipt": "NOT_FOUND"
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "d359ee8f3b7c04469ce4cd5435935dc784cf3f1b3f78eec54affc89066e66788",
+      "chunk-sv6qq5ky.js": "0e3cdfc0530e3ca654e0ea6b7e5b063b3c1ce911156117c064b4ee372d5d58d9",
+      "chunk-t03whq8k.css": "b2602d317432f2610c173de544936843716c0b511851a6991c74410bbd2fd537",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "84a5d10791f8b0ad2691e2b935273299fe5ed686fc41eee16a223a34d8cd61af",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "placeholder_alignment": {
+      "run1": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      },
+      "run2": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      }
+    }
+  },
+  "visual": {
+    "landmarks_prototype": {
+      "console-1440": {
+        "title": {
+          "x": 262.796875,
+          "y": 83,
+          "w": 100.453125,
+          "h": 38.46875
+        },
+        "example_select": {
+          "x": 279.796875,
+          "y": 231.546875,
+          "w": 534.203125,
+          "h": 36
+        },
+        "input": {
+          "x": 279.796875,
+          "y": 332.984375,
+          "w": 534.203125,
+          "h": 210.9375
+        },
+        "run_btn": {
+          "x": 279.796875,
+          "y": 555.921875,
+          "w": 101,
+          "h": 36.84375
+        },
+        "reset_btn": {
+          "x": 388.796875,
+          "y": 555.921875,
+          "w": 124,
+          "h": 36.84375
+        },
+        "output": {
+          "x": 279.796875,
+          "y": 616.765625,
+          "w": 534.203125,
+          "h": 47.796875
+        },
+        "contract_title": {
+          "x": 860,
+          "y": 207.3125,
+          "w": 534.203125,
+          "h": 20.71875
+        },
+        "contract_box": {
+          "x": 843,
+          "y": 190.3125,
+          "w": 568.203125,
+          "h": 523.234375
+        },
+        "box": {
+          "x": 262.796875,
+          "y": 190.3125,
+          "w": 568.203125,
+          "h": 491.25
+        }
+      },
+      "console-1280": {
+        "title": {
+          "x": 259.59375,
+          "y": 83,
+          "w": 100.453125,
+          "h": 38.46875
+        },
+        "example_select": {
+          "x": 276.59375,
+          "y": 231.546875,
+          "w": 457.40625,
+          "h": 36
+        },
+        "input": {
+          "x": 276.59375,
+          "y": 353.703125,
+          "w": 457.40625,
+          "h": 210.9375
+        },
+        "run_btn": {
+          "x": 276.59375,
+          "y": 576.640625,
+          "w": 101,
+          "h": 36.84375
+        },
+        "reset_btn": {
+          "x": 385.59375,
+          "y": 576.640625,
+          "w": 124,
+          "h": 36.84375
+        },
+        "output": {
+          "x": 276.59375,
+          "y": 637.484375,
+          "w": 457.40625,
+          "h": 47.796875
+        },
+        "contract_title": {
+          "x": 780,
+          "y": 207.3125,
+          "w": 457.40625,
+          "h": 20.71875
+        },
+        "contract_box": {
+          "x": 763,
+          "y": 190.3125,
+          "w": 491.40625,
+          "h": 523.234375
+        },
+        "box": {
+          "x": 259.59375,
+          "y": 190.3125,
+          "w": 491.40625,
+          "h": 511.96875
+        }
+      },
+      "console-390": {
+        "title": {
+          "x": 14,
+          "y": 112.6875,
+          "w": 85.15625,
+          "h": 32.546875
+        },
+        "example_select": {
+          "x": 31,
+          "y": 290.15625,
+          "w": 328,
+          "h": 36
+        },
+        "input": {
+          "x": 31,
+          "y": 412.3125,
+          "w": 328,
+          "h": 210.9375
+        },
+        "run_btn": {
+          "x": 31,
+          "y": 635.25,
+          "w": 101,
+          "h": 36.84375
+        },
+        "reset_btn": {
+          "x": 140,
+          "y": 635.25,
+          "w": 124,
+          "h": 36.84375
+        },
+        "output": {
+          "x": 31,
+          "y": 696.09375,
+          "w": 328,
+          "h": 47.796875
+        },
+        "contract_title": {
+          "x": 31,
+          "y": 789.890625,
+          "w": 328,
+          "h": 20.71875
+        },
+        "contract_box": {
+          "x": 14,
+          "y": 772.890625,
+          "w": 362,
+          "h": 619.40625
+        },
+        "box": {
+          "x": 14,
+          "y": 248.921875,
+          "w": 362,
+          "h": 511.96875
+        }
+      }
+    },
+    "same_rasterizer_kit_vs_local": {
+      "console-1440": {
+        "pct_over_threshold": 0.098,
+        "pixels_over": 1065,
+        "region_pixels": 1085400
+      },
+      "console-1280": {
+        "pct_over_threshold": 0.144,
+        "pixels_over": 1087,
+        "region_pixels": 753120
+      },
+      "console-390": {
+        "pct_over_threshold": 0.323,
+        "pixels_over": 1062,
+        "region_pixels": 329160
+      }
+    },
+    "font_isolation": {
+      "prototype_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084
+      },
+      "served_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084,
+        "css_asset": "chunk-t03whq8k.css",
+        "css_sha256": "b2602d317432f2610c173de544936843716c0b511851a6991c74410bbd2fd537"
+      }
+    },
+    "run1": [
+      {
+        "state": "console",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/estados/consola-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run1/console-1440.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 2.158,
+        "pixels_over": 23426,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 190,
+            "pct_over_threshold": 0.217,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 190,
+            "y1": 714,
+            "pct_over_threshold": 2.45,
+            "pixels_over": 15484
+          },
+          "resto": {
+            "y0": 714,
+            "y1": 900,
+            "pct_over_threshold": 3.319,
+            "pixels_over": 7445
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 100.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    363,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 231.546875,
+                    "w": 534.203125,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    280,
+                    232,
+                    814,
+                    268
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 232.546875,
+                  "w": 534.203125,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 332.984375,
+                    "w": 534.203125,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    280,
+                    333,
+                    814,
+                    544
+                  ],
+                  "pixels_over": 504,
+                  "pixels_over_raw": 504
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 333.984375,
+                  "w": 534.203125,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 504,
+              "pixels_over_raw": 504
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 555.921875,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    280,
+                    556,
+                    381,
+                    593
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 388.796875,
+                    "y": 555.921875,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    389,
+                    556,
+                    513,
+                    593
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 556.921875,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 388.796875,
+                  "y": 556.921875,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 616.765625,
+                    "w": 534.203125,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    280,
+                    617,
+                    814,
+                    665
+                  ],
+                  "pixels_over": 904,
+                  "pixels_over_raw": 904
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 617.765625,
+                  "w": 534.203125,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 904,
+              "pixels_over_raw": 904
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 843,
+                    "y": 190.3125,
+                    "w": 568.203125,
+                    "h": 523.234375
+                  },
+                  "pixel_box": [
+                    843,
+                    190,
+                    1411,
+                    714
+                  ],
+                  "pixels_over": 7281,
+                  "pixels_over_raw": 7281
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 843,
+                  "y": 190.3125,
+                  "w": 568.203125,
+                  "h": 398.296875
+                }
+              ],
+              "pixels_over": 7281,
+              "pixels_over_raw": 7281
+            }
+          },
+          "sum_pixels_over": 9851,
+          "region_pixels_over": 23426,
+          "remainder_pixels_over": 13575,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1386,
+            792
+          ],
+          "pixels": 23426
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "example_select": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              801.0,
+              202.3125
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              287.796875,
+              563.921875
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              798.0,
+              624.765625
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              202.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 100.453125,
+            "h": 38.46875
+          },
+          "example_select": {
+            "x": 279.796875,
+            "y": 232.546875,
+            "w": 534.203125,
+            "h": 36
+          },
+          "input": {
+            "x": 279.796875,
+            "y": 333.984375,
+            "w": 534.203125,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 279.796875,
+            "y": 556.921875,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 388.796875,
+            "y": 556.921875,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 279.796875,
+            "y": 617.765625,
+            "w": 534.203125,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 860,
+            "y": 207.3125,
+            "w": 534.203125,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 843,
+            "y": 190.3125,
+            "w": 568.203125,
+            "h": 398.296875
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 190.3125,
+            "w": 568.203125,
+            "h": 492.25
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "console",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/estados/consola-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run1/console-1280.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 2.109,
+        "pixels_over": 15882,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 190,
+            "pct_over_threshold": 0.25,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 190,
+            "y1": 714,
+            "pct_over_threshold": 2.807,
+            "pixels_over": 15385
+          },
+          "resto": {
+            "y0": 714,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 100.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    360,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 231.546875,
+                    "w": 457.40625,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    277,
+                    232,
+                    734,
+                    268
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 232.546875,
+                  "w": 457.40625,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 353.703125,
+                    "w": 457.40625,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    277,
+                    354,
+                    734,
+                    565
+                  ],
+                  "pixels_over": 527,
+                  "pixels_over_raw": 527
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 354.703125,
+                  "w": 457.40625,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 527,
+              "pixels_over_raw": 527
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 576.640625,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    277,
+                    577,
+                    378,
+                    613
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 385.59375,
+                    "y": 576.640625,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    386,
+                    577,
+                    510,
+                    613
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 577.640625,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 385.59375,
+                  "y": 577.640625,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 637.484375,
+                    "w": 457.40625,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    277,
+                    637,
+                    734,
+                    685
+                  ],
+                  "pixels_over": 887,
+                  "pixels_over_raw": 887
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 638.484375,
+                  "w": 457.40625,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 887,
+              "pixels_over_raw": 887
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 763,
+                    "y": 190.3125,
+                    "w": 491.40625,
+                    "h": 523.234375
+                  },
+                  "pixel_box": [
+                    763,
+                    190,
+                    1254,
+                    714
+                  ],
+                  "pixels_over": 7072,
+                  "pixels_over_raw": 7072
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 763,
+                  "y": 190.3125,
+                  "w": 491.40625,
+                  "h": 398.296875
+                }
+              ],
+              "pixels_over": 7072,
+              "pixels_over_raw": 7072
+            }
+          },
+          "sum_pixels_over": 9648,
+          "region_pixels_over": 15882,
+          "remainder_pixels_over": 6234,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1233,
+            693
+          ],
+          "pixels": 15882
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "example_select": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              721.0,
+              202.3125
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              284.59375,
+              584.640625
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              718.0,
+              645.484375
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              202.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 100.453125,
+            "h": 38.46875
+          },
+          "example_select": {
+            "x": 276.59375,
+            "y": 232.546875,
+            "w": 457.40625,
+            "h": 36
+          },
+          "input": {
+            "x": 276.59375,
+            "y": 354.703125,
+            "w": 457.40625,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 276.59375,
+            "y": 577.640625,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 385.59375,
+            "y": 577.640625,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 276.59375,
+            "y": 638.484375,
+            "w": 457.40625,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 780,
+            "y": 207.3125,
+            "w": 457.40625,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 763,
+            "y": 190.3125,
+            "w": 491.40625,
+            "h": 398.296875
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 190.3125,
+            "w": 491.40625,
+            "h": 512.96875
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "console",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/estados/consola-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run1/console-390.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.28,
+        "pixels_over": 10797,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 249,
+            "pct_over_threshold": 0.512,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 249,
+            "y1": 1392,
+            "pct_over_threshold": 4.439,
+            "pixels_over": 10300
+          },
+          "resto": {
+            "y0": 1392,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 85.15625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    99,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 85.15625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 290.15625,
+                    "w": 328,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    31,
+                    290,
+                    359,
+                    326
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 291.15625,
+                  "w": 328,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 412.3125,
+                    "w": 328,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    31,
+                    412,
+                    359,
+                    623
+                  ],
+                  "pixels_over": 499,
+                  "pixels_over_raw": 499
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 413.3125,
+                  "w": 328,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 499,
+              "pixels_over_raw": 499
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 635.25,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    31,
+                    635,
+                    132,
+                    672
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 140,
+                    "y": 635.25,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    140,
+                    635,
+                    264,
+                    672
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 636.25,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 140,
+                  "y": 636.25,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 696.09375,
+                    "w": 328,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    31,
+                    696,
+                    359,
+                    744
+                  ],
+                  "pixels_over": 903,
+                  "pixels_over_raw": 903
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 697.09375,
+                  "w": 328,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 903,
+              "pixels_over_raw": 903
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 772.890625,
+                    "w": 362,
+                    "h": 619.40625
+                  },
+                  "pixel_box": [
+                    14,
+                    773,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 2061,
+                  "pixels_over_raw": 2061
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 773.890625,
+                  "w": 362,
+                  "h": 417.53125
+                }
+              ],
+              "pixels_over": 2061,
+              "pixels_over_raw": 2061
+            }
+          },
+          "sum_pixels_over": 4625,
+          "region_pixels_over": 10797,
+          "remainder_pixels_over": 6172,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            26,
+            23,
+            356,
+            838
+          ],
+          "pixels": 10797
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "example_select": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              260.921875
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              39.0,
+              643.25
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              343.0,
+              704.09375
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              784.890625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 85.15625,
+            "h": 32.546875
+          },
+          "example_select": {
+            "x": 31,
+            "y": 291.15625,
+            "w": 328,
+            "h": 36
+          },
+          "input": {
+            "x": 31,
+            "y": 413.3125,
+            "w": 328,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 31,
+            "y": 636.25,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 140,
+            "y": 636.25,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 31,
+            "y": 697.09375,
+            "w": 328,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 31,
+            "y": 790.890625,
+            "w": 328,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 14,
+            "y": 773.890625,
+            "w": 362,
+            "h": 417.53125
+          },
+          "box": {
+            "x": 14,
+            "y": 248.921875,
+            "w": 362,
+            "h": 512.96875
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "contract_box"
+          ]
+        }
+      }
+    ],
+    "run2": [
+      {
+        "state": "console",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/estados/consola-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run2/console-1440.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 2.158,
+        "pixels_over": 23426,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 190,
+            "pct_over_threshold": 0.217,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 190,
+            "y1": 714,
+            "pct_over_threshold": 2.45,
+            "pixels_over": 15484
+          },
+          "resto": {
+            "y0": 714,
+            "y1": 900,
+            "pct_over_threshold": 3.319,
+            "pixels_over": 7445
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 100.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    363,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 231.546875,
+                    "w": 534.203125,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    280,
+                    232,
+                    814,
+                    268
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 232.546875,
+                  "w": 534.203125,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 332.984375,
+                    "w": 534.203125,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    280,
+                    333,
+                    814,
+                    544
+                  ],
+                  "pixels_over": 504,
+                  "pixels_over_raw": 504
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 333.984375,
+                  "w": 534.203125,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 504,
+              "pixels_over_raw": 504
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 555.921875,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    280,
+                    556,
+                    381,
+                    593
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 388.796875,
+                    "y": 555.921875,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    389,
+                    556,
+                    513,
+                    593
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 556.921875,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 388.796875,
+                  "y": 556.921875,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 616.765625,
+                    "w": 534.203125,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    280,
+                    617,
+                    814,
+                    665
+                  ],
+                  "pixels_over": 904,
+                  "pixels_over_raw": 904
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 617.765625,
+                  "w": 534.203125,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 904,
+              "pixels_over_raw": 904
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 843,
+                    "y": 190.3125,
+                    "w": 568.203125,
+                    "h": 523.234375
+                  },
+                  "pixel_box": [
+                    843,
+                    190,
+                    1411,
+                    714
+                  ],
+                  "pixels_over": 7281,
+                  "pixels_over_raw": 7281
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 843,
+                  "y": 190.3125,
+                  "w": 568.203125,
+                  "h": 398.296875
+                }
+              ],
+              "pixels_over": 7281,
+              "pixels_over_raw": 7281
+            }
+          },
+          "sum_pixels_over": 9851,
+          "region_pixels_over": 23426,
+          "remainder_pixels_over": 13575,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1386,
+            792
+          ],
+          "pixels": 23426
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "example_select": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              801.0,
+              202.3125
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              287.796875,
+              563.921875
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              798.0,
+              624.765625
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1381.203125,
+              202.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 100.453125,
+            "h": 38.46875
+          },
+          "example_select": {
+            "x": 279.796875,
+            "y": 232.546875,
+            "w": 534.203125,
+            "h": 36
+          },
+          "input": {
+            "x": 279.796875,
+            "y": 333.984375,
+            "w": 534.203125,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 279.796875,
+            "y": 556.921875,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 388.796875,
+            "y": 556.921875,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 279.796875,
+            "y": 617.765625,
+            "w": 534.203125,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 860,
+            "y": 207.3125,
+            "w": 534.203125,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 843,
+            "y": 190.3125,
+            "w": 568.203125,
+            "h": 398.296875
+          },
+          "box": {
+            "x": 262.796875,
+            "y": 190.3125,
+            "w": 568.203125,
+            "h": 492.25
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "console",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/estados/consola-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run2/console-1280.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 2.109,
+        "pixels_over": 15882,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 190,
+            "pct_over_threshold": 0.25,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 190,
+            "y1": 714,
+            "pct_over_threshold": 2.807,
+            "pixels_over": 15385
+          },
+          "resto": {
+            "y0": 714,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 100.453125,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    360,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 231.546875,
+                    "w": 457.40625,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    277,
+                    232,
+                    734,
+                    268
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 232.546875,
+                  "w": 457.40625,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 353.703125,
+                    "w": 457.40625,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    277,
+                    354,
+                    734,
+                    565
+                  ],
+                  "pixels_over": 527,
+                  "pixels_over_raw": 527
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 354.703125,
+                  "w": 457.40625,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 527,
+              "pixels_over_raw": 527
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 576.640625,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    277,
+                    577,
+                    378,
+                    613
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 385.59375,
+                    "y": 576.640625,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    386,
+                    577,
+                    510,
+                    613
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 577.640625,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 385.59375,
+                  "y": 577.640625,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 637.484375,
+                    "w": 457.40625,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    277,
+                    637,
+                    734,
+                    685
+                  ],
+                  "pixels_over": 887,
+                  "pixels_over_raw": 887
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 638.484375,
+                  "w": 457.40625,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 887,
+              "pixels_over_raw": 887
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 763,
+                    "y": 190.3125,
+                    "w": 491.40625,
+                    "h": 523.234375
+                  },
+                  "pixel_box": [
+                    763,
+                    190,
+                    1254,
+                    714
+                  ],
+                  "pixels_over": 7072,
+                  "pixels_over_raw": 7072
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 763,
+                  "y": 190.3125,
+                  "w": 491.40625,
+                  "h": 398.296875
+                }
+              ],
+              "pixels_over": 7072,
+              "pixels_over_raw": 7072
+            }
+          },
+          "sum_pixels_over": 9648,
+          "region_pixels_over": 15882,
+          "remainder_pixels_over": 6234,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1233,
+            693
+          ],
+          "pixels": 15882
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "example_select": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0.0,
+            "dy": 1.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              721.0,
+              202.3125
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              284.59375,
+              584.640625
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              718.0,
+              645.484375
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              1224.40625,
+              202.3125
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 100.453125,
+            "h": 38.46875
+          },
+          "example_select": {
+            "x": 276.59375,
+            "y": 232.546875,
+            "w": 457.40625,
+            "h": 36
+          },
+          "input": {
+            "x": 276.59375,
+            "y": 354.703125,
+            "w": 457.40625,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 276.59375,
+            "y": 577.640625,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 385.59375,
+            "y": 577.640625,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 276.59375,
+            "y": 638.484375,
+            "w": 457.40625,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 780,
+            "y": 207.3125,
+            "w": 457.40625,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 763,
+            "y": 190.3125,
+            "w": 491.40625,
+            "h": 398.296875
+          },
+          "box": {
+            "x": 259.59375,
+            "y": 190.3125,
+            "w": 491.40625,
+            "h": 512.96875
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "console",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/estados/consola-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb331-zf7qrojt/runs/run2/console-390.png",
+        "verdict": "DIFERENCIA",
+        "pct_over_threshold": 3.28,
+        "pixels_over": 10797,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 249,
+            "pct_over_threshold": 0.512,
+            "pixels_over": 497
+          },
+          "editor_contrato": {
+            "y0": 249,
+            "y1": 1392,
+            "pct_over_threshold": 4.439,
+            "pixels_over": 10300
+          },
+          "resto": {
+            "y0": 1392,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 85.15625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    99,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 85.15625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "ejemplo": {
+              "rects": [
+                {
+                  "key": "example_select",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 290.15625,
+                    "w": 328,
+                    "h": 36
+                  },
+                  "pixel_box": [
+                    31,
+                    290,
+                    359,
+                    326
+                  ],
+                  "pixels_over": 255,
+                  "pixels_over_raw": 255
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 291.15625,
+                  "w": 328,
+                  "h": 36
+                }
+              ],
+              "pixels_over": 255,
+              "pixels_over_raw": 255
+            },
+            "editor": {
+              "rects": [
+                {
+                  "key": "input",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 412.3125,
+                    "w": 328,
+                    "h": 210.9375
+                  },
+                  "pixel_box": [
+                    31,
+                    412,
+                    359,
+                    623
+                  ],
+                  "pixels_over": 499,
+                  "pixels_over_raw": 499
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 413.3125,
+                  "w": 328,
+                  "h": 210.9375
+                }
+              ],
+              "pixels_over": 499,
+              "pixels_over_raw": 499
+            },
+            "botones": {
+              "rects": [
+                {
+                  "key": "run_btn",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 635.25,
+                    "w": 101,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    31,
+                    635,
+                    132,
+                    672
+                  ],
+                  "pixels_over": 440,
+                  "pixels_over_raw": 440
+                },
+                {
+                  "key": "reset_btn",
+                  "prototype_rect": {
+                    "x": 140,
+                    "y": 635.25,
+                    "w": 124,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    140,
+                    635,
+                    264,
+                    672
+                  ],
+                  "pixels_over": 467,
+                  "pixels_over_raw": 467
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 636.25,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                {
+                  "x": 140,
+                  "y": 636.25,
+                  "w": 124,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 907,
+              "pixels_over_raw": 907
+            },
+            "salida": {
+              "rects": [
+                {
+                  "key": "output",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 696.09375,
+                    "w": 328,
+                    "h": 47.796875
+                  },
+                  "pixel_box": [
+                    31,
+                    696,
+                    359,
+                    744
+                  ],
+                  "pixels_over": 903,
+                  "pixels_over_raw": 903
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 697.09375,
+                  "w": 328,
+                  "h": 47.796875
+                }
+              ],
+              "pixels_over": 903,
+              "pixels_over_raw": 903
+            },
+            "contrato": {
+              "rects": [
+                {
+                  "key": "contract_box",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 772.890625,
+                    "w": 362,
+                    "h": 619.40625
+                  },
+                  "pixel_box": [
+                    14,
+                    773,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 2061,
+                  "pixels_over_raw": 2061
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 773.890625,
+                  "w": 362,
+                  "h": 417.53125
+                }
+              ],
+              "pixels_over": 2061,
+              "pixels_over_raw": 2061
+            }
+          },
+          "sum_pixels_over": 4625,
+          "region_pixels_over": 10797,
+          "remainder_pixels_over": 6172,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            26,
+            23,
+            356,
+            838
+          ],
+          "pixels": 10797
+        },
+        "edge_max_delta": 1.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "example_select": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0,
+            "max": 1.0
+          },
+          "input": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "run_btn": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "reset_btn": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "output": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          },
+          "contract_title": {
+            "dx": 0,
+            "dy": 1.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 1.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "box_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              260.921875
+            ]
+          },
+          "run_btn_main": {
+            "ref": [
+              86,
+              70,
+              215
+            ],
+            "cand": [
+              86,
+              70,
+              215
+            ],
+            "max_delta": 0,
+            "point": [
+              39.0,
+              643.25
+            ]
+          },
+          "output_bg": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              343.0,
+              704.09375
+            ]
+          },
+          "contract_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              346.0,
+              784.890625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 85.15625,
+            "h": 32.546875
+          },
+          "example_select": {
+            "x": 31,
+            "y": 291.15625,
+            "w": 328,
+            "h": 36
+          },
+          "input": {
+            "x": 31,
+            "y": 413.3125,
+            "w": 328,
+            "h": 210.9375
+          },
+          "run_btn": {
+            "x": 31,
+            "y": 636.25,
+            "w": 101,
+            "h": 36.84375
+          },
+          "reset_btn": {
+            "x": 140,
+            "y": 636.25,
+            "w": 124,
+            "h": 36.84375
+          },
+          "output": {
+            "x": 31,
+            "y": 697.09375,
+            "w": 328,
+            "h": 47.796875
+          },
+          "contract_title": {
+            "x": 31,
+            "y": 790.890625,
+            "w": 328,
+            "h": 20.71875
+          },
+          "contract_box": {
+            "x": 14,
+            "y": 773.890625,
+            "w": 362,
+            "h": 417.53125
+          },
+          "box": {
+            "x": 14,
+            "y": 248.921875,
+            "w": 362,
+            "h": 512.96875
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "contract_box"
+          ]
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "case": "console-1440",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "console-1280",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "console-390",
+        "ok": true,
+        "verdict_run1": "DIFERENCIA",
+        "verdict_run2": "DIFERENCIA",
+        "pct_delta": 0.0
+      }
+    ],
+    "element_slices_run1": {
+      "console-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  263,
+                  83,
+                  363,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 83,
+                "w": 100.453125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "ejemplo": {
+            "rects": [
+              {
+                "key": "example_select",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 231.546875,
+                  "w": 534.203125,
+                  "h": 36
+                },
+                "pixel_box": [
+                  280,
+                  232,
+                  814,
+                  268
+                ],
+                "pixels_over": 255,
+                "pixels_over_raw": 255
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 232.546875,
+                "w": 534.203125,
+                "h": 36
+              }
+            ],
+            "pixels_over": 255,
+            "pixels_over_raw": 255
+          },
+          "editor": {
+            "rects": [
+              {
+                "key": "input",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 332.984375,
+                  "w": 534.203125,
+                  "h": 210.9375
+                },
+                "pixel_box": [
+                  280,
+                  333,
+                  814,
+                  544
+                ],
+                "pixels_over": 504,
+                "pixels_over_raw": 504
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 333.984375,
+                "w": 534.203125,
+                "h": 210.9375
+              }
+            ],
+            "pixels_over": 504,
+            "pixels_over_raw": 504
+          },
+          "botones": {
+            "rects": [
+              {
+                "key": "run_btn",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 555.921875,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  280,
+                  556,
+                  381,
+                  593
+                ],
+                "pixels_over": 440,
+                "pixels_over_raw": 440
+              },
+              {
+                "key": "reset_btn",
+                "prototype_rect": {
+                  "x": 388.796875,
+                  "y": 555.921875,
+                  "w": 124,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  389,
+                  556,
+                  513,
+                  593
+                ],
+                "pixels_over": 467,
+                "pixels_over_raw": 467
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 556.921875,
+                "w": 101,
+                "h": 36.84375
+              },
+              {
+                "x": 388.796875,
+                "y": 556.921875,
+                "w": 124,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 907,
+            "pixels_over_raw": 907
+          },
+          "salida": {
+            "rects": [
+              {
+                "key": "output",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 616.765625,
+                  "w": 534.203125,
+                  "h": 47.796875
+                },
+                "pixel_box": [
+                  280,
+                  617,
+                  814,
+                  665
+                ],
+                "pixels_over": 904,
+                "pixels_over_raw": 904
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 617.765625,
+                "w": 534.203125,
+                "h": 47.796875
+              }
+            ],
+            "pixels_over": 904,
+            "pixels_over_raw": 904
+          },
+          "contrato": {
+            "rects": [
+              {
+                "key": "contract_box",
+                "prototype_rect": {
+                  "x": 843,
+                  "y": 190.3125,
+                  "w": 568.203125,
+                  "h": 523.234375
+                },
+                "pixel_box": [
+                  843,
+                  190,
+                  1411,
+                  714
+                ],
+                "pixels_over": 7281,
+                "pixels_over_raw": 7281
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 843,
+                "y": 190.3125,
+                "w": 568.203125,
+                "h": 398.296875
+              }
+            ],
+            "pixels_over": 7281,
+            "pixels_over_raw": 7281
+          }
+        },
+        "sum_pixels_over": 9851,
+        "region_pixels_over": 23426,
+        "remainder_pixels_over": 13575,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "console-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 100.453125,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  260,
+                  83,
+                  360,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 83,
+                "w": 100.453125,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "ejemplo": {
+            "rects": [
+              {
+                "key": "example_select",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 231.546875,
+                  "w": 457.40625,
+                  "h": 36
+                },
+                "pixel_box": [
+                  277,
+                  232,
+                  734,
+                  268
+                ],
+                "pixels_over": 255,
+                "pixels_over_raw": 255
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 232.546875,
+                "w": 457.40625,
+                "h": 36
+              }
+            ],
+            "pixels_over": 255,
+            "pixels_over_raw": 255
+          },
+          "editor": {
+            "rects": [
+              {
+                "key": "input",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 353.703125,
+                  "w": 457.40625,
+                  "h": 210.9375
+                },
+                "pixel_box": [
+                  277,
+                  354,
+                  734,
+                  565
+                ],
+                "pixels_over": 527,
+                "pixels_over_raw": 527
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 354.703125,
+                "w": 457.40625,
+                "h": 210.9375
+              }
+            ],
+            "pixels_over": 527,
+            "pixels_over_raw": 527
+          },
+          "botones": {
+            "rects": [
+              {
+                "key": "run_btn",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 576.640625,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  277,
+                  577,
+                  378,
+                  613
+                ],
+                "pixels_over": 440,
+                "pixels_over_raw": 440
+              },
+              {
+                "key": "reset_btn",
+                "prototype_rect": {
+                  "x": 385.59375,
+                  "y": 576.640625,
+                  "w": 124,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  386,
+                  577,
+                  510,
+                  613
+                ],
+                "pixels_over": 467,
+                "pixels_over_raw": 467
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 577.640625,
+                "w": 101,
+                "h": 36.84375
+              },
+              {
+                "x": 385.59375,
+                "y": 577.640625,
+                "w": 124,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 907,
+            "pixels_over_raw": 907
+          },
+          "salida": {
+            "rects": [
+              {
+                "key": "output",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 637.484375,
+                  "w": 457.40625,
+                  "h": 47.796875
+                },
+                "pixel_box": [
+                  277,
+                  637,
+                  734,
+                  685
+                ],
+                "pixels_over": 887,
+                "pixels_over_raw": 887
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 638.484375,
+                "w": 457.40625,
+                "h": 47.796875
+              }
+            ],
+            "pixels_over": 887,
+            "pixels_over_raw": 887
+          },
+          "contrato": {
+            "rects": [
+              {
+                "key": "contract_box",
+                "prototype_rect": {
+                  "x": 763,
+                  "y": 190.3125,
+                  "w": 491.40625,
+                  "h": 523.234375
+                },
+                "pixel_box": [
+                  763,
+                  190,
+                  1254,
+                  714
+                ],
+                "pixels_over": 7072,
+                "pixels_over_raw": 7072
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 763,
+                "y": 190.3125,
+                "w": 491.40625,
+                "h": 398.296875
+              }
+            ],
+            "pixels_over": 7072,
+            "pixels_over_raw": 7072
+          }
+        },
+        "sum_pixels_over": 9648,
+        "region_pixels_over": 15882,
+        "remainder_pixels_over": 6234,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "console-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 85.15625,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  14,
+                  113,
+                  99,
+                  145
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 112.6875,
+                "w": 85.15625,
+                "h": 32.546875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "ejemplo": {
+            "rects": [
+              {
+                "key": "example_select",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 290.15625,
+                  "w": 328,
+                  "h": 36
+                },
+                "pixel_box": [
+                  31,
+                  290,
+                  359,
+                  326
+                ],
+                "pixels_over": 255,
+                "pixels_over_raw": 255
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 291.15625,
+                "w": 328,
+                "h": 36
+              }
+            ],
+            "pixels_over": 255,
+            "pixels_over_raw": 255
+          },
+          "editor": {
+            "rects": [
+              {
+                "key": "input",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 412.3125,
+                  "w": 328,
+                  "h": 210.9375
+                },
+                "pixel_box": [
+                  31,
+                  412,
+                  359,
+                  623
+                ],
+                "pixels_over": 499,
+                "pixels_over_raw": 499
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 413.3125,
+                "w": 328,
+                "h": 210.9375
+              }
+            ],
+            "pixels_over": 499,
+            "pixels_over_raw": 499
+          },
+          "botones": {
+            "rects": [
+              {
+                "key": "run_btn",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 635.25,
+                  "w": 101,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  31,
+                  635,
+                  132,
+                  672
+                ],
+                "pixels_over": 440,
+                "pixels_over_raw": 440
+              },
+              {
+                "key": "reset_btn",
+                "prototype_rect": {
+                  "x": 140,
+                  "y": 635.25,
+                  "w": 124,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  140,
+                  635,
+                  264,
+                  672
+                ],
+                "pixels_over": 467,
+                "pixels_over_raw": 467
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 636.25,
+                "w": 101,
+                "h": 36.84375
+              },
+              {
+                "x": 140,
+                "y": 636.25,
+                "w": 124,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 907,
+            "pixels_over_raw": 907
+          },
+          "salida": {
+            "rects": [
+              {
+                "key": "output",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 696.09375,
+                  "w": 328,
+                  "h": 47.796875
+                },
+                "pixel_box": [
+                  31,
+                  696,
+                  359,
+                  744
+                ],
+                "pixels_over": 903,
+                "pixels_over_raw": 903
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 697.09375,
+                "w": 328,
+                "h": 47.796875
+              }
+            ],
+            "pixels_over": 903,
+            "pixels_over_raw": 903
+          },
+          "contrato": {
+            "rects": [
+              {
+                "key": "contract_box",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 772.890625,
+                  "w": 362,
+                  "h": 619.40625
+                },
+                "pixel_box": [
+                  14,
+                  773,
+                  376,
+                  844
+                ],
+                "pixels_over": 2061,
+                "pixels_over_raw": 2061
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 773.890625,
+                "w": 362,
+                "h": 417.53125
+              }
+            ],
+            "pixels_over": 2061,
+            "pixels_over_raw": 2061
+          }
+        },
+        "sum_pixels_over": 4625,
+        "region_pixels_over": 10797,
+        "remainder_pixels_over": 6172,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: la tarjeta exterior contiene a los grupos interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      }
+    }
+  },
+  "journeys": {
+    "crear-agente-abrir-gui": {
+      "result": "PASS",
+      "id": "HOD-116",
+      "cli_exit": 0,
+      "visible_on_board": true,
+      "detail": "Created task HOD-116\nFile: /tmp/muse-811dc235fc1b/hdb331-zf7qrojt/run-seed/project-hod/backlog/tasks/hod-116 - Tarea-agente-HDB-331.md"
+    },
+    "consola-crear-confirmar-abrir": {
+      "result": "PASS",
+      "pending_output": {
+        "op": "task.create",
+        "status": "pending_confirmation",
+        "code": "CONFIRMATION_REQUIRED",
+        "mutated": false,
+        "previsualizacion": {
+          "permiso": "write",
+          "efecto": "write",
+          "payload": {
+            "op": "task.create",
+            "title": "Tarea consola HDB-331"
+          }
+        },
+        "message": "Las escrituras requieren confirmación: pulsa «Confirmar ejecución» para aplicar una sola vez."
+      },
+      "confirmed_output_status": "succeeded",
+      "id": "HOD-117",
+      "disk_title": "Tarea consola HDB-331",
+      "disk_status": "Pendiente",
+      "opened_in_gui": true,
+      "unchanged_while_pending": true
+    },
+    "editar-gui-releer-sdk-cli": {
+      "result": "PASS",
+      "id": "HOD-117",
+      "disk_title": "Tarea consola HDB-331 editada",
+      "cli_title": "Tarea consola HDB-331 editada",
+      "sdk": {
+        "status": "succeeded",
+        "code": "OK",
+        "id": "HOD-117",
+        "title": "Tarea consola HDB-331 editada",
+        "dataKeys": [
+          "schemaVersion",
+          "kind",
+          "task"
+        ]
+      },
+      "sdk_exit": 0,
+      "sdk_stderr_tail": ""
+    },
+    "consola-lecturas-sin-confirmacion": {
+      "result": "PASS",
+      "view_id": "HOD-101",
+      "view_title": "Validar el destino de cada propuesta",
+      "next_selected": "HOD-101",
+      "confirm_buttons_after_reads": [
+        0,
+        0
+      ],
+      "unchanged": true
+    },
+    "consola-invalidos-sin-escritura": {
+      "result": "PASS",
+      "invalid_json": {
+        "op": null,
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "mutated": false,
+        "message": "JSON inválido: Expected property name or '}' in JSON at position 1 (line 1 column 2). Nada se ha ejecutado."
+      },
+      "missing": {
+        "op": "task.create",
+        "status": "rejected",
+        "code": "INVALID_INPUT",
+        "mutated": false,
+        "missingFields": [
+          "title"
+        ],
+        "message": "Entrada inválida (faltan title). Nada se ha ejecutado."
+      },
+      "unknown": {
+        "op": "task.nope",
+        "status": "rejected",
+        "code": "UNKNOWN_CAPABILITY",
+        "mutated": false,
+        "message": "Capacidad desconocida: «task.nope». Elige un ejemplo del catálogo servido; nada se ha ejecutado."
+      },
+      "extra": {
+        "op": "task.view",
+        "status": "rejected",
+        "code": "UNADMITTED_PARAMETER",
+        "mutated": false,
+        "message": "Parámetro no admitido: bogus. Comprueba el ejemplo; nada se ha ejecutado."
+      },
+      "unchanged": true
+    },
+    "consola-perfil-lectura-sin-escritura": {
+      "result": "PASS",
+      "output": {
+        "op": "task.create",
+        "status": "rejected",
+        "code": "READ_ONLY_PROFILE",
+        "mutated": false,
+        "message": "El perfil de solo lectura no concede la escritura de «task.create». Cambia el perfil en la pestaña Catálogo o elige una operación de lectura; nada se ha escrito."
+      },
+      "confirm_buttons": 0,
+      "unchanged": true
+    },
+    "codemode-solo-con-ejecutor": {
+      "result": "PASS",
+      "http": {
+        "status": 200,
+        "ready": true,
+        "reasons": [],
+        "podmanVersion": "6.2.1",
+        "imageVerified": true
+      },
+      "worker": {
+        "op": "pong",
+        "ready": true,
+        "environment_ready": true,
+        "stderr_tail": ""
+      },
+      "gui_block_has_digest": true,
+      "recipe_controls_in_console": 0
+    },
+    "codemode-runtime-ausente-sin-sustituto": {
+      "result": "PASS",
+      "environment": {
+        "ready": false,
+        "reasons": [
+          "podman_missing"
+        ]
+      },
+      "gui_declares_unexposed": true,
+      "exposed_blocks": 0,
+      "invalid_json_code": "INVALID_JSON",
+      "read_status": "succeeded",
+      "unchanged": true
+    },
+    "_tree_diff": {
+      "ok": true,
+      "changed": [
+        "project-hod/backlog/tasks/hod-116 - Tarea-agente-HDB-331.md",
+        "project-hod/backlog/tasks/hod-117 - Tarea-consola-HDB-331-editada.md"
+      ],
+      "unexpected": []
+    },
+    "_page_errors": []
+  },
+  "negatives_api": {
+    "checks": {
+      "describe_unknown_absent_404": true,
+      "create_without_title_rejected": true,
+      "create_without_title_no_write": true,
+      "codemode_environment_shape": true,
+      "describe_write_denied_under_read": true
+    },
+    "detail": {
+      "describe_unknown": {
+        "http": 404,
+        "status": "absent",
+        "reason": "unknown-capability"
+      },
+      "create_without_title_http": 400,
+      "codemode_environment": {
+        "http": 200,
+        "ready": true,
+        "executor": "podman",
+        "reasons": []
+      },
+      "describe_write_under_read": {
+        "http": 403,
+        "status": "denied",
+        "reason": "permission-denied"
+      }
+    }
+  },
+  "tree_diff": {
+    "ok": true,
+    "changed": [
+      "project-hod/backlog/tasks/hod-116 - Tarea-agente-HDB-331.md",
+      "project-hod/backlog/tasks/hod-117 - Tarea-consola-HDB-331-editada.md"
+    ],
+    "unexpected": []
+  },
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "exceptions": {
+    "region": "consola en recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H), para las tres filas R9-19 (Visual.csv y Recorridos.csv); el rail (R9-02) queda fuera y el topbar compartido entra en el recorte, con su residuo en el resto medido (13575 px a 1440, 6234 px a 1280, 6172 px a 390). Bordes en tolerancia (max 1,0 px escritorio / 1,0 px movil, tolerancia 4/6) y planos a 0 (el suelo del rasterizador del kit sin candidato es 0,098-0,323 %). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto se lee de los casos, con el exceso descompuesto en bandas y en elementos.",
+    "contract_card": "slice contrato enmascarado de 7281 px a 1440 (7072 px a 1280, 2061 px a 390): la tarjeta muestra once filas servidas (salida literal recortada a una linea; el texto completo esta en la pestana Catalogo) y omite las cuatro filas finales del prototipo (Requisitos, Prueba negativa, Recuperacion y Verificacion), que no tienen fuente servida: los glifos de esas filas del prototipo viven en el slice medido y no se sustituyen por textos inventados. Frente a ello, frente a los resumenes cortos del prototipo; las filas SDK y API salen de los adaptadores reales de la consola (metodos del SDK y rutas locales), y los booleanos se formatean True/False como en la referencia. El contrato servido es mas largo que el resumen del prototipo: la tarjeta crece y su borde inferior queda fuera de CONSOLE_EDGE_KEYS por causa declarada aqui, no por ajuste al alza del veredicto. Rust conserva la autoridad del texto servido.",
+    "editor_texts": "slice ejemplo 255 px, editor 504 px, botones 907 px y salida 904 px a 1440: la ayuda y el marcador de salida dicen la verdad del transporte real (API local, confirmacion) en lugar del «sin conexion» y la «simulacion» del prototipo, con longitud y saltos equivalentes medidos.",
+    "codemode_block": "El bloque Code Mode bajo las tarjetas (solo presente con el ejecutor disponible) y la linea de declaracion sin ejecutor viven fuera de los rects elementales: su coste se mide en el resto de las bandas y en los recorridos codemode-solo-con-ejecutor y codemode-runtime-ausente-sin-sustituto. Sin controles de ejecucion de recetas en la consola en ningun caso."
+  },
+  "not_run": [
+    "Lector de pantalla real y pintura en pixeles del anillo de foco (roles, estados ARIA, foco y teclado ejercitados por DOM en los recorridos).",
+    "Navegador real de la persona fuera del Chromium headless del arnes (no se afirma Safari, Firefox ni el navegador instalado).",
+    "Ejecucion de recetas Code Mode desde la consola: el servidor local no compone el servicio hospedado ni el trabajador de equipo; la disponibilidad del ejecutor se prueba con la sonda real GET /api/code-mode/environment y el ping del trabajador code-mode-worker, sin ejecutar ninguna receta y sin sustituirla por ejecucion local (declarado, nunca PASS fingido).",
+    "Recorridos en perfil hospedado (la consola es superficie del perfil local; con HODEI_BOARDS_HOSTED_MODE=1 el binario local ni arranca y no hay cobertura hospedada ejecutable sobre el).",
+    "Correccion independiente (primera evidencia de R9-19)."
+  ],
+  "risks": [
+    "La validacion admite los campos declarados por el contrato servido (properties y condicionales) y, solo para task.next, el campo claim que la semantica del SDK ya admite (preview por defecto, reserva solo con claim y confirmacion).",
+    "task.next en la consola es preview por defecto (GET /api/work/next): reservar exige claim:true y la confirmacion de escritura, una sola aplicacion.",
+    "Las operaciones sin adaptador de consola (escrituras de documentos y decisiones, preguntas, evidencias de escritura, sync y similares) se rechazan con UNSUPPORTED_OPERATION: el select las ejemplifica y describe, pero ejecutarlas aqui seria inventar una ruta; siguen disponibles por CLI y SDK.",
+    "El actor de las acciones es el actor local autodeclarado del perfil local, el mismo de la ficha y de las demas paginas Studio; la seleccion del perfil de solo lectura vive en la pestana Catalogo y la consola la aplica antes de emitir peticion alguna (el rechazo lo declara con la alternativa).",
+    "La tarjeta de contrato servido es mas alta que el resumen del prototipo (textos literales del catalogo): a 720 y en movil crece bajo el pliegue y se consulta con desplazamiento de pagina; ningun control queda recortado en el DOM (inventario medido por caso)."
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "console region diverges from Studio or a journey failed; see visual cases, journeys, negatives_api, tree_diff and exceptions (excess decomposed in bands and element_slices)",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "5ee3e7ee2d65b4f7ef0e0662085206049cc440a63505b78df66f2e052da164e8"
+}
