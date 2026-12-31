@@ -1,0 +1,15 @@
+HDB343 SELFTEST receipt-self-hash: PASS 
+HDB343 SELFTEST forged-receipt-detected: PASS 
+HDB343 SELFTEST synthetic-product-pass-with-residual: PASS 
+HDB343 SELFTEST synthetic-structural-clean: PASS []
+HDB343 SELFTEST dark-probe-accepted: PASS 
+HDB343 SELFTEST white-probe-rejected: PASS 
+HDB343 SELFTEST light-probe-accepted: PASS 
+HDB343 SELFTEST light-short-hex-accepted: PASS 
+HDB343 SELFTEST dark-as-light-rejected: PASS 
+HDB343 SELFTEST white-topbar-detected: PASS 
+HDB343 SELFTEST open-strip-detected: PASS 
+HDB343 SELFTEST repainted-failing-list-detected: PASS 
+HDB343 SELFTEST pixel-rederive-faithful-pass: PASS []
+HDB343 SELFTEST pixel-rederive-tampered-pct-detected: PASS 
+HDB343 SELFTEST overall: PASS

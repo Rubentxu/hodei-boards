@@ -173,7 +173,7 @@ TOPBAR_PROBE_JS = """() => {
     htmlThemeAttr: html.getAttribute('data-theme')};
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
-  const btn = el.querySelector('.studio-topbar-settings') || el.querySelector('button');
+  const btn = el.querySelector('button:not(.studio-topbar-flat)') || el.querySelector('.studio-topbar-settings') || el.querySelector('button');
   const bcs = btn ? getComputedStyle(btn) : null;
   return {present: true, htmlClass: html.className,
     htmlThemeAttr: html.getAttribute('data-theme'),
@@ -196,8 +196,10 @@ def _norm_color(value: Any) -> str:
 
 
 def _paper_is(token: Any, expected_hex: str, expected_rgb: str) -> bool:
-    norm = _norm_color(token)
-    return norm in (_norm_color(expected_hex), _norm_color(expected_rgb))
+    def canon(value: str) -> str:
+        norm = _norm_color(value)
+        return "#ffffff" if norm == "#fff" else norm
+    return canon(str(token or "")) in {canon(expected_hex), canon(expected_rgb)}
 
 
 def topbar_dark_ok(probe: dict[str, Any]) -> bool:
@@ -903,6 +905,9 @@ def self_test() -> int:
     expect("dark-probe-accepted", topbar_dark_ok(_dark_probe()))
     expect("white-probe-rejected", not topbar_dark_ok(_dark_probe(bg=LIGHT_BG, paper=LIGHT_PAPER)))
     expect("light-probe-accepted", topbar_light_ok(_light_probe()))
+    short_hex = _light_probe()
+    short_hex["paperToken"] = "#fff"
+    expect("light-short-hex-accepted", topbar_light_ok(short_hex))
     expect("dark-as-light-rejected", not topbar_light_ok(_dark_probe()))
     # White topbar in dark must fail the product.
     cases = [_synthetic_oscuro(w, RESIDUAL_EXPECTED_PP[w] + 0.1, 0.1) for w, _ in VIEWPORTS]

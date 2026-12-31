@@ -1,0 +1,1 @@
+HDB343 VERIFY PASS oscuro=3 rederived-pixels=4 product=PASS light=PASS extra=PASS
