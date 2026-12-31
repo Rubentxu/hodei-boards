@@ -1,0 +1,88 @@
+From 6de618c5720cc8a566053758a0030e7b32d4a20d Mon Sep 17 00:00:00 2001
+From: HDB-333 <hdb333@local>
+Date: Thu, 31 Dec 2026 02:30:15 +0100
+Subject: [PATCH] fix(web): ritmo medido de la rejilla de recorridos (HDB-333)
+
+---
+ src/web/styles/studio-guide.css | 22 ++++++++++------------
+ 1 file changed, 10 insertions(+), 12 deletions(-)
+
+diff --git a/src/web/styles/studio-guide.css b/src/web/styles/studio-guide.css
+index 0504e14..21baa08 100644
+--- a/src/web/styles/studio-guide.css
++++ b/src/web/styles/studio-guide.css
+@@ -9,7 +9,7 @@
+ }
+ 
+ .studio-guide-head {
+-	margin-bottom: 20px;
++	margin-bottom: 0;
+ }
+ 
+ .studio-guide-title {
+@@ -26,7 +26,7 @@
+ 	font-size: 14px;
+ 	line-height: 1.48;
+ 	color: var(--studio-ink);
+-	margin: 6px 0 12px;
++	margin: 20px 0 12px;
+ }
+ 
+ .studio-guide-grid {
+@@ -44,30 +44,28 @@
+ 
+ .studio-guide-number {
+ 	font-size: 14px;
+-	line-height: 1.45;
++	line-height: 1.48;
+ 	color: var(--studio-muted);
+ }
+ 
+ .studio-guide-card-title {
+ 	font-size: 16px;
+ 	font-weight: 700;
+-	line-height: 1.35;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+ 	margin: 0;
+ }
+ 
+ .studio-guide-card-summary {
+ 	font-size: 14px;
+-	line-height: 1.45;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+-	margin: 0;
+-	flex: 1 1 auto;
++	margin: 6px 0 12px;
+ }
+ 
+ .studio-board-root button.studio-guide-start {
+ 	width: 100%;
+ 	justify-content: center;
+-	margin-top: auto;
+ }
+ 
+ .studio-guide-bar {
+@@ -118,14 +116,14 @@
+ }
+ 
+ @media (max-width: 760px) {
+-	.studio-guide-head {
+-		margin-bottom: 12px;
+-	}
+-
+ 	.studio-guide-title {
+ 		font-size: 22px;
+ 	}
+ 
++	.studio-guide-intro {
++		margin-top: 12px;
++	}
++
+ 	.studio-guide-grid {
+ 		grid-template-columns: minmax(0, 1fr);
+ 		gap: 10px;
+-- 
+2.56.1
+

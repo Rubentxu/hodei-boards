@@ -2,12 +2,12 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 111599,
+      "built_bytes": 111955,
       "built_name": "NOTICE.md",
-      "built_sha256": "d90c0aa6f0c0687c8fdd717f8b34172121ec5952a89e47a19ee85a94c94655f2",
+      "built_sha256": "9598c4675904c1d109eeb19ddbcfb7de2ffdc330daf8f966312eb769a4ca093f",
       "byte_identical": true,
-      "embedded_bytes": 111599,
-      "embedded_sha256": "d90c0aa6f0c0687c8fdd717f8b34172121ec5952a89e47a19ee85a94c94655f2",
+      "embedded_bytes": 111955,
+      "embedded_sha256": "9598c4675904c1d109eeb19ddbcfb7de2ffdc330daf8f966312eb769a4ca093f",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 502604,
-      "built_name": "chunk-58ys7j3g.css",
-      "built_sha256": "84e0b41be65c390c15514a62306165fc9e59bb32ecc22b597a45dd4ec709d742",
+      "built_bytes": 502583,
+      "built_name": "chunk-nfqt0ymd.css",
+      "built_sha256": "908f9f89bb53a5e0c6dbfac73cbf912fa0a8fc1bef4777314cae99c99ebe5e51",
       "byte_identical": true,
-      "embedded_bytes": 502604,
-      "embedded_sha256": "84e0b41be65c390c15514a62306165fc9e59bb32ecc22b597a45dd4ec709d742",
+      "embedded_bytes": 502583,
+      "embedded_sha256": "908f9f89bb53a5e0c6dbfac73cbf912fa0a8fc1bef4777314cae99c99ebe5e51",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1807,9 +1807,14 @@
       "bytes": 18865,
       "file": "0156-feat-web-pagina-Recorridos-Studio-con-guia-contextual-HDB-333.patch",
       "sha256": "f806ceac90bc53e4a3f6be740b1a19c94cb4b2ffa5130c7e0f25ac8c46e89bfb"
+    },
+    {
+      "bytes": 1702,
+      "file": "0157-fix-web-ritmo-medido-de-la-rejilla-de-recorridos-HDB-333.patch",
+      "sha256": "882fb85b2530879ef16dc89da48cb19a5702c7cad221fc4d3f3348cc874ed3f9"
     }
   ],
-  "patches_count": 156,
+  "patches_count": 157,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
