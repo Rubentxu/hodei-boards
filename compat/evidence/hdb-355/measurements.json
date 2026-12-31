@@ -1,0 +1,106 @@
+{
+  "task": "HDB-355",
+  "seed_cache_measurement": {
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/hodei-boards/hodei-boards/target/debug/hodei-boards",
+    "binary_sha256": "bf6f2f4f052ae69e001a50f8ddb2a0e09bb214bef39869a7fc5909113aa6d973",
+    "seed_sha256": "66308d65d21ac7d28bf567e40aba9d4afc8ac9b2f81fbb6d7bcb06b0fafa4203",
+    "builder_version": "hdb308-seed-1",
+    "fingerprint": "78f529a6cbe98630b37b1de3cc131265cf4beb127c7802fbe00aa8950f4f0e86",
+    "fingerprint_binary_changed": "595a53476476e2fbbedf3ab832e0315ce7aec5e2e10b56b17be4249df1b3378f",
+    "cold_hit": false,
+    "hot_hit": true,
+    "cold_s": 29.864,
+    "hot_s": 0.804,
+    "copy_a_s": 0.044,
+    "copy_b_s": 0.045,
+    "master_files": 336,
+    "master_bytes": 67745,
+    "tree_fp_before": "58fecb8c12fe55865b0f812b0531933e5869793d19f88e57e4506b365b9d13b8",
+    "master_unchanged_after_copy_mutation": true,
+    "copy_b_matches_master_on_mutated_path": true,
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "method": "ensure_seed_cache cold (build_seed via admitted CLI ops) then hot (cache hit with binary+seed hash and tree-fingerprint verification) and two copy_seed_cache copies; copy A mutated afterwards",
+    "binary_note": "existing debug binary from main checkout target (hodei-boards 0.1.0 revision b91d050ade34-dirty profile debug); release build-once NOT_RUN in this delivery",
+    "kit": "/tmp/muse-r9-85Tbsb (referencia/pantallas/semilla.json)"
+  },
+  "impact_selection_vs_full_control": {
+    "full_control_suites": [
+      "compat",
+      "contracts",
+      "workspace-tests",
+      "release-build",
+      "binary-identity",
+      "ops-chart",
+      "ops-image"
+    ],
+    "compat_only_change_set": {
+      "mode": "targeted",
+      "selected": [
+        "compat",
+        "contracts"
+      ],
+      "plan_omitted": [
+        "workspace-tests",
+        "release-build",
+        "binary-identity",
+        "ops-chart",
+        "ops-image"
+      ],
+      "command": "python3 scripts/impact_select.py plan --files compat/runner/hdb308_seed.py,compat/runner/hdb344_receipt.py --json"
+    },
+    "actual_change_set_with_pipeline_kts": {
+      "mode": "broad",
+      "broad_trigger": "config:pipeline.kts",
+      "selected": "all 7 suites",
+      "command": "python3 scripts/impact_select.py plan --files compat/runner/hdb308_seed.py,compat/runner/hdb344_receipt.py,pipeline.kts --json"
+    },
+    "note": "r9-28 collection and the final promotion stage are not impact-gated (identity never omitted); plan omission is shadow-advisory, the pipeline gate decides per suite"
+  },
+  "focal_executions": [
+    {
+      "command": "python3 compat/runner/hdb308_seed.py --self-test",
+      "result": "PASS failures=[]",
+      "wall_s": 0.09
+    },
+    {
+      "command": "python3 compat/runner/hdb344_receipt.py --self-test",
+      "result": "PASS failures=[] (incl. hdb355-red-collects-but-promotion-blocks verify_rc=0 assert_rc=1)",
+      "wall_s": 0.71
+    },
+    {
+      "command": "python3 compat/runner/hdb344_receipt.py --verify compat/evidence/hdb-344/receipt.json",
+      "result": "exit 0 recomputed FAIL recorded FAIL (honest red receipt, collection)",
+      "wall_s": null
+    },
+    {
+      "command": "python3 compat/runner/hdb344_receipt.py --assert-pass compat/evidence/hdb-344/receipt.json",
+      "result": "exit 1 BLOCKED global=FAIL (promotion decision)",
+      "wall_s": null
+    },
+    {
+      "command": "pipelinek validate pipeline.kts",
+      "result": "VALIDATION SUCCESSFUL exit 0",
+      "wall_s": null
+    },
+    {
+      "command": "python3 scripts/test_impact_select.py",
+      "result": "Ran 90 tests OK (35.071 s)",
+      "wall_s": 35.071
+    },
+    {
+      "command": "python3 compat/runner/hdb308_receipt.py --self-test",
+      "result": "HDB308-SELFTEST result: PASS",
+      "wall_s": null
+    }
+  ],
+  "not_run": [
+    "Full 138-capture control run (hdb344 full_run with browser): NOT_RUN, proportional scale; committed receipt re-verified by hash/recomputation instead",
+    "cargo build release / build-once lane: NOT_RUN (memory discipline, -j2 serial only; seed measured with existing debug binary)",
+    "cargo test --workspace: NOT_RUN (prohibited in this delivery; focal python suites only)",
+    "Full pipelinek run of pipeline.kts: NOT_RUN (validate only; lane would execute the full control)"
+  ]
+}

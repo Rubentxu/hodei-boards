@@ -30,20 +30,188 @@ the map as cross-project links, while same-project dependencies
 (HOD-116 -> HOD-101) are created as real CLI dependencies. Optional
 seed facets with no R9-01 contract (proposals, dossier evidence) are
 recorded as ``NOT_IMPORTED`` notes, never silently dropped.
+
+Shared immutable cache by fingerprint (HDB-355): building the seed
+costs hundreds of admitted CLI operations (the placeholder fills up
+to HOD-101 per project), so ``ensure_seed_cache`` publishes the
+pristine ``build_seed`` output once under a fingerprint of the tested
+binary bytes, the kit seed file bytes and ``SEED_BUILDER_VERSION``.
+Changing the binary or the seed file changes the fingerprint and
+therefore misses the cache; a hit re-verifies the published tree
+fingerprint before reuse. Consumers never write into the cached
+master: ``copy_seed_cache`` makes a full independent copy (no shared
+files), so two copies never share writes and harness alignments
+always land on the per-run copy. The cache root is
+``$HDB355_SEED_CACHE_DIR`` or ``target/hdb355-seed-cache``.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 STATUSES_ES = ["Pendiente", "En curso", "Terminada"]
 PRIORITIES_ES = ["Alta", "Media", "Baja"]
+
+# Bump when the import logic below changes what a built seed contains;
+# the version is part of the cache fingerprint, so a logic change can
+# never reuse a template built by the previous logic.
+SEED_BUILDER_VERSION = "hdb308-seed-1"
+SEED_CACHE_ENV = "HDB355_SEED_CACHE_DIR"
+SEED_CACHE_DIRNAME = "hdb355-seed-cache"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def seed_cache_dir(cache_dir: Path | None = None) -> Path:
+    """Cache root: explicit argument, else env, else target/ (gitignored)."""
+    if cache_dir is not None:
+        return Path(cache_dir)
+    override = os.environ.get(SEED_CACHE_ENV, "").strip()
+    if override:
+        return Path(override)
+    return REPO_ROOT / "target" / SEED_CACHE_DIRNAME
+
+
+def seed_fingerprint(
+    binary: Path,
+    kit_root: Path,
+    builder_version: str = SEED_BUILDER_VERSION,
+) -> dict[str, str]:
+    """Fingerprint binding a cached seed to binary + seed-file bytes.
+
+    The digest is canonical JSON over the binary SHA-256, the kit
+    ``semilla.json`` SHA-256 and the builder version: changing the
+    tested binary or the seed model invalidates the cache by
+    construction (a different fingerprint addresses a different
+    entry), and a builder-logic change does the same via its version.
+    """
+    binary_sha = _sha256_file(Path(binary))
+    seed_path = Path(kit_root) / "referencia" / "pantallas" / "semilla.json"
+    seed_sha = _sha256_file(seed_path)
+    payload = {
+        "binary_sha256": binary_sha,
+        "seed_sha256": seed_sha,
+        "builder_version": builder_version,
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {"fingerprint": digest, **payload}
+
+
+def tree_fingerprint(root: Path) -> str:
+    """SHA-256 over the sorted (file hash, relative path) pairs of a tree."""
+    root = Path(root)
+    lines: list[str] = []
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        rel = path.relative_to(root).as_posix()
+        lines.append(f"{_sha256_file(path)}  {rel}\n")
+    return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+
+
+def _cache_entry_valid(entry: Path, info: dict[str, str]) -> dict[str, Any] | None:
+    """Return the stored id-map iff the entry matches info and its tree.
+
+    Any drift -- manifest fields, tree fingerprint or a missing file --
+    makes the entry a miss (the caller rebuilds), never a silent reuse
+    of a mutated template.
+    """
+    manifest_path = entry / "manifest.json"
+    master = entry / "master"
+    id_map_path = entry / "id-map.json"
+    if not (manifest_path.is_file() and master.is_dir() and id_map_path.is_file()):
+        return None
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        id_map = json.loads(id_map_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    for field in ("fingerprint", "binary_sha256", "seed_sha256", "builder_version"):
+        if manifest.get(field) != info[field]:
+            return None
+    if tree_fingerprint(master) != manifest.get("tree_fingerprint"):
+        return None
+    return id_map
+
+
+def ensure_seed_cache(
+    binary: Path,
+    kit_root: Path,
+    cache_dir: Path | None = None,
+    builder: Any = None,
+) -> dict[str, Any]:
+    """Return the shared pristine seed for this binary+seed fingerprint.
+
+    On a miss the seed is built once into a staging directory, sealed
+    with a manifest (tree fingerprint last) and published by rename, so
+    an interrupted build never leaves a half entry. The returned
+    ``master`` is read-only by contract: consumers must copy it with
+    :func:`copy_seed_cache` and mutate only their copy. ``builder`` is
+    injectable for tests; production passes ``build_seed``.
+    """
+    info = seed_fingerprint(Path(binary), Path(kit_root))
+    base = seed_cache_dir(cache_dir)
+    base.mkdir(parents=True, exist_ok=True)
+    entry = base / info["fingerprint"]
+    hit_map = _cache_entry_valid(entry, info)
+    if hit_map is not None:
+        return {"master": entry / "master", "id_map": hit_map,
+                "fingerprint_info": info, "cache_hit": True, "entry": entry}
+    build = builder if builder is not None else build_seed
+    staging = base / f".tmp-{info['fingerprint']}-{os.getpid()}"
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    try:
+        master_tmp = staging / "master"
+        master_tmp.mkdir()
+        id_map = build(Path(binary), Path(kit_root), master_tmp)
+        (staging / "id-map.json").write_text(
+            json.dumps(id_map, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        manifest = {**info, "tree_fingerprint": tree_fingerprint(master_tmp),
+                    "file_count": sum(1 for p in master_tmp.rglob("*") if p.is_file())}
+        (staging / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        raced_map = _cache_entry_valid(entry, info)
+        if raced_map is not None:
+            return {"master": entry / "master", "id_map": raced_map,
+                    "fingerprint_info": info, "cache_hit": True, "entry": entry}
+        if entry.exists():
+            shutil.rmtree(entry)
+        os.rename(staging, entry)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+    return {"master": entry / "master", "id_map": id_map,
+            "fingerprint_info": info, "cache_hit": False, "entry": entry}
+
+
+def copy_seed_cache(master: Path, dest: Path) -> Path:
+    """Full independent copy of a cached master into a per-run dest.
+
+    ``shutil.copytree`` copies bytes (no hardlinks), so writes in one
+    copy can never appear in the cached master or in another copy.
+    """
+    dest = Path(dest)
+    if dest.exists() and any(dest.iterdir()):
+        raise FileExistsError(f"copy dest must not exist or be empty: {dest}")
+    if dest.exists():
+        dest.rmdir()
+    shutil.copytree(Path(master), dest)
+    return dest
 
 
 def run_cli(binary: Path, cwd: Path, args: list[str]) -> tuple[int, str]:
@@ -397,12 +565,91 @@ def build_seed(binary: Path, kit_root: Path, work_root: Path) -> dict[str, Any]:
     return id_map
 
 
+def self_test() -> int:
+    """Offline HDB-355 cache negatives with a fake builder (no kit/binary).
+
+    Proves fingerprint invalidation (binary or seed bytes change ->
+    different fingerprint), cold-miss/hot-hit reuse, copy isolation
+    (writes in one copy never reach the master or another copy) and
+    tamper repair (a mutated cached master rebuilds instead of being
+    silently reused).
+    """
+    failures: list[str] = []
+
+    def expect(name: str, ok: bool, detail: str = "") -> None:
+        print(f"HDB308-SEED SELFTEST {name}: {'PASS' if ok else 'FAIL'} {detail}")
+        if not ok:
+            failures.append(name)
+
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        kit = base / "kit"
+        seed_path = kit / "referencia" / "pantallas" / "semilla.json"
+        seed_path.parent.mkdir(parents=True)
+        seed_path.write_text('{"projects": []}\n', encoding="utf-8")
+        binary = base / "hodei-boards-fake"
+        binary.write_bytes(b"binary-v1")
+        calls: list[int] = []
+
+        def fake_builder(_binary: Path, _kit: Path, work_root: Path) -> dict[str, Any]:
+            calls.append(1)
+            task = work_root / "project-hod" / "backlog" / "tasks" / "HOD-101.md"
+            task.parent.mkdir(parents=True, exist_ok=True)
+            task.write_text("seed content\n", encoding="utf-8")
+            return {"projects": {"HOD": {"dir": "project-hod"}}, "tasks": []}
+
+        cache = base / "cache"
+        fp1 = seed_fingerprint(binary, kit)
+        expect("fingerprint-stable", fp1 == seed_fingerprint(binary, kit))
+        binary_v2 = base / "hodei-boards-fake2"
+        binary_v2.write_bytes(b"binary-v2")
+        expect("binary-change-invalidates",
+               seed_fingerprint(binary_v2, kit)["fingerprint"] != fp1["fingerprint"])
+        seed_path.write_text('{"projects": [], "extra": 1}\n', encoding="utf-8")
+        expect("seed-change-invalidates",
+               seed_fingerprint(binary, kit)["fingerprint"] != fp1["fingerprint"])
+        seed_path.write_text('{"projects": []}\n', encoding="utf-8")
+
+        cold = ensure_seed_cache(binary, kit, cache, builder=fake_builder)
+        expect("cold-miss-builds-once", not cold["cache_hit"] and len(calls) == 1)
+        hot = ensure_seed_cache(binary, kit, cache, builder=fake_builder)
+        expect("hot-hit-reuses", hot["cache_hit"] and len(calls) == 1
+               and hot["master"] == cold["master"])
+        master_fp = tree_fingerprint(cold["master"])
+        copy_a = copy_seed_cache(cold["master"], base / "copy-a")
+        copy_b = copy_seed_cache(cold["master"], base / "copy-b")
+        (copy_a / "project-hod" / "backlog" / "tasks" / "HOD-101.md").write_text(
+            "mutated in copy A\n", encoding="utf-8")
+        expect("copies-do-not-share-writes",
+               tree_fingerprint(cold["master"]) == master_fp
+               and (copy_b / "project-hod" / "backlog" / "tasks" / "HOD-101.md")
+               .read_text(encoding="utf-8") == "seed content\n")
+        (cold["master"] / "project-hod" / "backlog" / "tasks" / "HOD-101.md").write_text(
+            "tampered master\n", encoding="utf-8")
+        repaired = ensure_seed_cache(binary, kit, cache, builder=fake_builder)
+        expect("tampered-master-rebuilds",
+               not repaired["cache_hit"] and len(calls) == 2
+               and tree_fingerprint(repaired["master"]) == master_fp)
+        other = ensure_seed_cache(binary_v2, kit, cache, builder=fake_builder)
+        expect("new-binary-new-entry",
+               not other["cache_hit"] and other["entry"] != cold["entry"]
+               and len(calls) == 3)
+    print(f"HDB308-SEED SELFTEST failures={failures}")
+    return 1 if failures else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the R9-01 synthetic seed (HDB-308).")
-    parser.add_argument("--binary", required=True, type=Path)
-    parser.add_argument("--kit", required=True, type=Path, help="Extracted Studio R9 kit root")
-    parser.add_argument("--out", required=True, type=Path, help="Empty work directory for the seed")
+    parser.add_argument("--binary", required=False, type=Path, default=None)
+    parser.add_argument("--kit", required=False, type=Path, default=None, help="Extracted Studio R9 kit root")
+    parser.add_argument("--out", required=False, type=Path, default=None, help="Empty work directory for the seed")
+    parser.add_argument("--self-test", action="store_true",
+                        help="Offline HDB-355 seed-cache negatives (fake builder)")
     args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if args.binary is None or args.kit is None or args.out is None:
+        parser.error("--binary, --kit and --out are required unless --self-test")
     if args.out.exists() and any(args.out.iterdir()):
         parser.error("--out must be empty or not exist")
     args.out.mkdir(parents=True, exist_ok=True)

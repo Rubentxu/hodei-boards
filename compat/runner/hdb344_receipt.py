@@ -40,6 +40,22 @@ and over-budget is FAIL; a FAIL is never converted to PASS. Legacy
 v1 receipts (no ``format_version``) stay readable but are never
 eligible for promotion.
 
+Versioned evaluator and split collection/promotion (HDB-355):
+``evaluate_global(receipt, evaluator_version=...)`` and the
+``--evaluator-version`` CLI flag select the required receipt format
+explicitly; the default stays the current writing version (2), so
+historical receipts evaluate exactly as before and promotion
+rejection is conserved under every supported version. Version 3 is
+admitted as the next evaluator (same derivation until its own deltas
+land); an unsupported version is INVALID, never PASS. Collection
+(``--verify``) and promotion (``--assert-pass``) are separate modes:
+an honest red receipt verifies with exit 0 so change-test results
+remain obtainable, while ``--assert-pass`` -- run as the final
+pipeline stage -- still blocks the lane on any non-PASS verdict.
+The pristine seed is reused through the fingerprint cache in
+``hdb308_seed.ensure_seed_cache`` (binary + seed bytes) and copied
+per run; alignments mutate only the run copy.
+
 Exit-code contract (no false successes):
 
 - ``0`` -- harness integrity holds (kit references verify, seed/CLI
@@ -93,7 +109,7 @@ from hdb308_receipt import (  # noqa: E402
     verify_receipt_object,
     verify_references,
 )
-from hdb308_seed import build_seed  # noqa: E402
+from hdb308_seed import copy_seed_cache, ensure_seed_cache  # noqa: E402
 from hdb309_receipt import WsServer, free_port  # noqa: E402,F401
 from hdb322_receipt import _seed_library_folders  # noqa: E402
 from hdb326_receipt import _seed_adr_body  # noqa: E402
@@ -124,6 +140,11 @@ MALFORMED_LABEL = "MALFORMED-REPAINTED EVIDENCE"
 # over-budget = FAIL). Legacy v1 receipts (no format_version) stay readable
 # but are never eligible for promotion.
 RECEIPT_FORMAT_VERSION = 2
+# Evaluator versions admitted by evaluate_global (HDB-355): the default
+# is the current writing version (2); 3 is the next evaluator, admitted
+# with the same derivation until its own deltas land. Any other version
+# is INVALID (unsupported), never a silent fallback to current rules.
+SUPPORTED_EVALUATOR_VERSIONS = frozenset({2, 3})
 CASE_WIDTHS = (1440, 1280, 390)
 CASE_VERDICTS = frozenset({"REQUIERE_REVISION", "DIFERENCIA", "NOT_RUN"})
 STEP_RESULTS = frozenset({"PASS", "FAIL", "NOT_RUN"})
@@ -378,18 +399,31 @@ def structural_errors(receipt: dict[str, Any]) -> list[str]:
     return errors
 
 
-def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
+def evaluate_global(
+    receipt: dict[str, Any],
+    evaluator_version: int | None = None,
+) -> dict[str, Any]:
     """Compute the global verdict from validated measurements (never painted).
 
-    The single verdict derivation (HDB-347). Inventories are exact sets
-    with multiplicity (cases, cycle steps, surfaces, negatives); limits
-    are recomputed from raw measurements; evidence must link to the
-    tested binary and seed. Each blocker carries a kind: absent evidence
-    is NOT_RUN, malformed/ineligible evidence is INVALID, and a measured
-    excess over budget is FAIL. ``verdict`` stays PASS/FAIL for existing
+    The single verdict derivation (HDB-347), parametrized by evaluator
+    version (HDB-355). Inventories are exact sets with multiplicity
+    (cases, cycle steps, surfaces, negatives); limits are recomputed
+    from raw measurements; evidence must link to the tested binary and
+    seed. Each blocker carries a kind: absent evidence is NOT_RUN,
+    malformed/ineligible evidence is INVALID, and a measured excess
+    over budget is FAIL. ``verdict`` stays PASS/FAIL for existing
     consumers; ``classification`` refines a FAIL by its dominant kind
     (INVALID > NOT_RUN > FAIL). No blocker kind ever derives PASS.
+
+    ``evaluator_version=None`` selects the current writing version
+    (``RECEIPT_FORMAT_VERSION``), so historical receipts evaluate
+    exactly as before. An explicit version requires receipts of
+    exactly that format to be promotion-eligible; an unsupported
+    version is INVALID. Promotion rejection is conserved: no version
+    admits a FAIL, INVALID or NOT_RUN receipt as PASS.
     """
+    required_version = (RECEIPT_FORMAT_VERSION if evaluator_version is None
+                        else evaluator_version)
     details: list[dict[str, str]] = []
 
     def block(kind: str, message: str) -> None:
@@ -398,6 +432,7 @@ def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(receipt, dict):
         block("INVALID", f"receipt: expected object, got {type(receipt).__name__}")
         return {"verdict": "FAIL", "classification": "INVALID",
+                "evaluator_version": required_version,
                 "blockers": [d["message"] for d in details],
                 "blocker_details": details,
                 "structural_errors": ["receipt is not an object"],
@@ -405,12 +440,20 @@ def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
     malformed = structural_errors(receipt)
     for err in malformed:
         block("INVALID", f"malformed: {err}")
-    # Format version: legacy v1 stays readable but never promotion-eligible.
-    fmt = receipt.get("format_version")
-    if fmt != RECEIPT_FORMAT_VERSION or isinstance(fmt, bool):
+    # Evaluator version: unsupported selections never fall back silently.
+    if (isinstance(required_version, bool) or not isinstance(required_version, int)
+            or required_version not in SUPPORTED_EVALUATOR_VERSIONS):
         block("INVALID",
-              f"format_version={fmt!r}: format {RECEIPT_FORMAT_VERSION} required "
-              "for promotion; legacy receipt readable, not eligible")
+              f"evaluator_version={required_version!r}: unsupported evaluator "
+              f"version; supported={sorted(SUPPORTED_EVALUATOR_VERSIONS)}")
+    # Format version: legacy/other-version receipts stay readable but
+    # are never promotion-eligible under this evaluator version.
+    fmt = receipt.get("format_version")
+    if fmt != required_version or isinstance(fmt, bool):
+        block("INVALID",
+              f"format_version={fmt!r}: format {required_version} required "
+              "for promotion under this evaluator version; receipt "
+              "readable, not eligible")
     # Evidence linkage to the tested binary and the seed.
     binario = receipt.get("binario")
     if not isinstance(binario, dict):
@@ -565,6 +608,7 @@ def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
                       "NOT_RUN" if "NOT_RUN" in kinds else "FAIL")
     return {"verdict": "PASS" if not details else "FAIL",
             "classification": classification,
+            "evaluator_version": required_version,
             "blockers": [d["message"] for d in details],
             "blocker_details": details,
             "structural_errors": malformed, "malformed": bool(malformed)}
@@ -1573,9 +1617,12 @@ def full_run(args: argparse.Namespace) -> int:
             integrity_failures.append("build-once receipt not provided (HDB344_BUILD_ONCE)")
         receipt["bundle"] = bundle_fingerprint()
         seed_data = json.loads((kit_root / "referencia" / "pantallas" / "semilla.json").read_text(encoding="utf-8"))
+        # HDB-355: pristine seed from the fingerprint cache (binary +
+        # seed bytes); alignments below mutate only this run's copy.
+        seed_cache = ensure_seed_cache(Path(binary), kit_root)
         master = work_root / "master-seed"
-        master.mkdir(parents=True, exist_ok=True)
-        id_map = build_seed(Path(binary), kit_root, master)
+        copy_seed_cache(Path(seed_cache["master"]), master)
+        id_map = seed_cache["id_map"]
         (master / "id-map.json").write_text(json.dumps(id_map, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         ws_lines = ["projects:"] + [f"  {p.lower()}: {{path: {id_map['projects'][p]['dir']}}}" for p in ("HOD", "PK", "ND")]
         (master / "backlog-workspace.yml").write_text("\n".join(ws_lines) + "\n", encoding="utf-8")
@@ -1595,6 +1642,8 @@ def full_run(args: argparse.Namespace) -> int:
             "board_counts_ok": counts_ok,
             "allocated": {r["seed_key"]: r.get("allocated_id") for r in id_map["tasks"]},
             "conditions": align_conditions,
+            "cache": {**seed_cache["fingerprint_info"],
+                      "cache_hit": bool(seed_cache["cache_hit"])},
         }
         allocated = receipt["seed"]["allocated"]
         run_dir = work_root / "run-seed"
@@ -1879,6 +1928,48 @@ def self_test() -> int:
     expect("r10-legacy-not-eligible", ev_legacy["verdict"] != "PASS"
            and ev_legacy["classification"] == "INVALID"
            and not ev_legacy["malformed"])
+    # HDB-355: version-parametrized evaluator. Default stays at the
+    # current writing version (historical receipts unchanged); an
+    # explicit next version requires its own format; an unsupported
+    # version is INVALID. Promotion rejection holds at every version.
+    ev_v3_on_v2 = evaluate_global(base, evaluator_version=3)
+    expect("hdb355-v3-evaluator-rejects-v2-receipt",
+           ev_v3_on_v2["verdict"] != "PASS"
+           and ev_v3_on_v2["classification"] == "INVALID"
+           and ev_v3_on_v2["evaluator_version"] == 3)
+    mutant_v3 = copy.deepcopy(base)
+    mutant_v3["format_version"] = 3
+    expect("hdb355-v3-receipt-passes-under-v3",
+           evaluate_global(mutant_v3, evaluator_version=3)["verdict"] == "PASS")
+    expect("hdb355-v3-receipt-rejected-by-default",
+           evaluate_global(mutant_v3)["verdict"] != "PASS")
+    ev_unknown = evaluate_global(base, evaluator_version=99)
+    expect("hdb355-unknown-evaluator-invalid",
+           ev_unknown["verdict"] != "PASS"
+           and ev_unknown["classification"] == "INVALID")
+    expect("hdb355-default-version-is-current",
+           evaluate_global(base)["evaluator_version"] == RECEIPT_FORMAT_VERSION)
+    # HDB-355: an honest RED receipt separates collection from
+    # promotion -- --verify exits 0 (results obtainable) while
+    # --assert-pass exits 1 (promotion blocked). Temp copy only.
+    import contextlib as _ctx
+    import io as _io
+    red = copy.deepcopy(base)
+    red["visual"]["cases"][0]["pct_over_threshold"] = 2.5
+    red["visual"]["failing_cases"] = recomputed_failing_cases(red["visual"]["cases"])
+    red["verdict"] = "FAIL"
+    red["receipt_sha256"] = receipt_digest(red)
+    with tempfile.TemporaryDirectory() as _td:
+        _red_path = Path(_td) / "receipt.json"
+        _red_path.write_text(json.dumps(red, ensure_ascii=False, indent=2) + "\n",
+                             encoding="utf-8")
+        _captured = _io.StringIO()
+        with _ctx.redirect_stdout(_captured):
+            _verify_rc = verify_mode(_red_path)
+            _assert_rc = assert_pass_mode(_red_path)
+        expect("hdb355-red-collects-but-promotion-blocks",
+               _verify_rc == 0 and _assert_rc == 1,
+               f"verify_rc={_verify_rc} assert_rc={_assert_rc}")
     # Tampering a TEMPORARY COPY of the persisted evidence + rehash must
     # be caught as MALFORMED-REPAINTED in both modes (the self-hash over
     # the rewritten body verifies again, so shape assertions decide).
@@ -1950,7 +2041,15 @@ def self_test() -> int:
     return 1 if failures else 0
 
 
-def verify_mode(receipt_path: Path) -> int:
+def verify_mode(receipt_path: Path, evaluator_version: int | None = None) -> int:
+    """Collection mode (HDB-355): exit 0 on an honest receipt, red or green.
+
+    Results remain obtainable when the product verdict is FAIL; only
+    integrity failures (self-hash, structural repaint, recorded vs
+    recomputed mismatch) exit 1. The promotion decision is
+    :func:`assert_pass_mode`, kept separate so a red receipt blocks
+    promotion without blocking change-test collection.
+    """
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     ok, detail = verify_receipt_object(receipt)
     print(f"HDB344 VERIFY self-hash: {'PASS' if ok else 'FAIL'} {detail}")
@@ -1960,7 +2059,7 @@ def verify_mode(receipt_path: Path) -> int:
     if malformed:
         print(f"HDB344 VERIFY {MALFORMED_LABEL}: structural assertions violated: {malformed}")
         return 1
-    recomputed = evaluate_global(receipt)
+    recomputed = evaluate_global(receipt, evaluator_version=evaluator_version)
     recorded = receipt.get("verdict")
     matches = recomputed["verdict"] == recorded
     print(f"HDB344 VERIFY recomputed-verdict={recomputed['verdict']} recorded={recorded} "
@@ -1973,8 +2072,14 @@ def verify_mode(receipt_path: Path) -> int:
     return 0
 
 
-def assert_pass_mode(receipt_path: Path) -> int:
-    """PipelineK blocking form: exit 1 while the global verdict is FAIL."""
+def assert_pass_mode(receipt_path: Path, evaluator_version: int | None = None) -> int:
+    """Promotion decision (HDB-355): exit 1 while the verdict is not PASS.
+
+    This is the blocking form, run as the final pipeline stage after
+    every change-test stage has collected its results. It conserves
+    the HDB-347 rejection: FAIL, INVALID (including an ineligible
+    format version) and NOT_RUN all block promotion.
+    """
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     ok, detail = verify_receipt_object(receipt)
     if not ok:
@@ -1984,7 +2089,7 @@ def assert_pass_mode(receipt_path: Path) -> int:
     if malformed:
         print(f"HDB344 R9-28 {MALFORMED_LABEL} blocked: structural assertions violated: {malformed}")
         return 1
-    recomputed = evaluate_global(receipt)
+    recomputed = evaluate_global(receipt, evaluator_version=evaluator_version)
     if recomputed["verdict"] != "PASS":
         print(f"HDB344 R9-28 BLOCKED global={recomputed['verdict']} blockers={recomputed['blockers'][:6]}")
         return 1
@@ -2004,13 +2109,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--verify", type=Path, default=None, metavar="RECEIPT")
     parser.add_argument("--assert-pass", type=Path, default=None, metavar="RECEIPT")
+    parser.add_argument("--evaluator-version", type=int, default=None,
+                        help="Required receipt format for --verify/--assert-pass "
+                        "(default: current writing version 2; supported: 2, 3)")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
     if args.verify:
-        return verify_mode(args.verify)
+        return verify_mode(args.verify, evaluator_version=args.evaluator_version)
     if args.assert_pass:
-        return assert_pass_mode(args.assert_pass)
+        return assert_pass_mode(args.assert_pass, evaluator_version=args.evaluator_version)
     return full_run(args)
 
 
