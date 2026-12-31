@@ -158,20 +158,25 @@ pipeline {
             sh("python3 compat/runner/hdb309_receipt.py --self-test")
             sh("python3 compat/runner/hdb309_receipt.py --verify compat/evidence/hdb-309/receipt.json")
         }
-        // HDB-335 (R9-28): global acceptance gate over the complete
-        // lot. Offline integrity first (self-test negatives: forged
-        // receipt, each AC3 negative uncaught, pixel budget break,
-        // missing inherited edge/flat, NOT_RUN counted as parity, all
-        // must flip the computed verdict to FAIL), then the committed
-        // receipt self-hash plus verdict recomputation, and finally
-        // --assert-pass: the lane BLOCKS global acceptance (exit 1)
-        // while the computed verdict is FAIL. The committed receipt
-        // verdict is FAIL by measurement (documented lot deviations
-        // recomputed fresh over the single build-once artifact), so
-        // this stage is expected RED until those deviations are
-        // closed by their owners and the 138-case run is refreshed;
-        // that block is the R9-28 contract ("bloquear la aceptacion
-        // global si falla el recorrido real"), never a repainted PASS.
+        // HDB-335 (R9-28): global acceptance evidence over the
+        // complete lot, COLLECTION only since HDB-355. Offline
+        // integrity first (self-test negatives: forged receipt, each
+        // AC3 negative uncaught, pixel budget break, missing inherited
+        // edge/flat, NOT_RUN counted as parity, plus the HDB-347/HDB-355
+        // evaluator negatives; all must flip the computed verdict to
+        // FAIL), then the committed receipt self-hash plus verdict
+        // recomputation. --verify exits 0 on an honest receipt even
+        // when its verdict is FAIL, so a red receipt never blocks the
+        // change-test stages below from collecting their results: the
+        // promotion DECISION is the final "promotion" stage, which
+        // runs --assert-pass and still BLOCKS the lane (exit 1) while
+        // the computed verdict is not PASS. That block conserves the
+        // R9-28 contract ("bloquear la aceptacion global si falla el
+        // recorrido real"), never a repainted PASS. The committed
+        // receipt verdict is FAIL by measurement (documented lot
+        // deviations recomputed fresh over the single build-once
+        // artifact), so promotion stays RED until those deviations
+        // are closed by their owners and the 138-case run is refreshed.
         // The full 138-capture run is executed by the harness with
         // HDB344_BUILD_ONCE pointing at the build-once receipt; this
         // stage re-verifies its evidence by hash and recomputation.
@@ -182,7 +187,6 @@ pipeline {
         stage("r9-28") {
             sh("python3 compat/runner/hdb344_receipt.py --self-test")
             sh("python3 compat/runner/hdb344_receipt.py --verify compat/evidence/hdb-344/receipt.json")
-            sh("python3 compat/runner/hdb344_receipt.py --assert-pass compat/evidence/hdb-344/receipt.json")
         }
         stage("contracts") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite contracts)\" || decision=\"HDB141-GATE suite=contracts decision=run-full reason=gate-command-failed\"; echo \"HDB141 contracts: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=contracts decision=omit-justified reason=\"*) echo \"OMITTED contracts: accredited pilot evidence already covers this suite\";; *) cargo test --locked --offline --quiet -p hodei-boards-core compat;; esac")
@@ -216,6 +220,18 @@ pipeline {
         // the same Dockerfile builds unchanged with Docker.
         stage("ops-image") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite ops-image)\" || decision=\"HDB141-GATE suite=ops-image decision=run-full reason=gate-command-failed\"; echo \"HDB141 ops-image: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=ops-image decision=omit-justified reason=\"*) echo \"OMITTED ops-image: accredited pilot evidence already covers this suite\";; *) set -eu; bin=\"\$(cargo metadata --locked --offline --format-version 1 --no-deps | jq -r .target_directory)/x86_64-unknown-linux-gnu/release/hodei-boards\"; python3 scripts/oci_image_check.py --binary \"\$bin\" --runner podman --tag hodei-boards:0.1.0;; esac")
+        }
+        // HDB-355: promotion DECISION, last by construction. Every
+        // collection and change-test stage above has already run and
+        // recorded its results; only now does --assert-pass block the
+        // lane (exit 1) while the recomputed global verdict is not
+        // PASS (FAIL budgets, INVALID/ineligible format or NOT_RUN
+        // parity all block, HDB-347 rejection conserved). A red
+        // receipt therefore blocks promotion without ever hiding
+        // change-test results behind it. No impact gate: identity is
+        // never omitted, exactly as the former r9-28 assert behaved.
+        stage("promotion") {
+            sh("python3 compat/runner/hdb344_receipt.py --assert-pass compat/evidence/hdb-344/receipt.json")
         }
     }
 }
