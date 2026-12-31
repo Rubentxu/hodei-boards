@@ -304,6 +304,44 @@ pub struct AnswerQuestionInput {
     pub author: Option<String>,
 }
 
+/// Tri-state update of one optional field (HDB-351): keep the
+/// current value, set a replacement, or clear it. A contradictory
+/// set-and-clear combination is unrepresentable in this type;
+/// surfaces that receive the legacy value-plus-clear-flag pair
+/// convert it once at their border and reject the contradiction
+/// there instead of silently picking a precedence.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Patch<T> {
+    /// Leave the current value untouched.
+    #[default]
+    Keep,
+    /// Replace the current value.
+    Set(T),
+    /// Remove the current value.
+    Clear,
+}
+
+impl<T> Patch<T> {
+    /// Whether this patch leaves the field untouched.
+    #[must_use]
+    pub fn is_keep(&self) -> bool {
+        matches!(self, Self::Keep)
+    }
+}
+
+impl<T> From<Option<Option<T>>> for Patch<T> {
+    /// Maps the legacy double-option spelling onto the patch:
+    /// outer `None` keeps, `Some(None)` clears, `Some(Some(value))`
+    /// sets.
+    fn from(value: Option<Option<T>>) -> Self {
+        match value {
+            None => Self::Keep,
+            Some(None) => Self::Clear,
+            Some(Some(value)) => Self::Set(value),
+        }
+    }
+}
+
 /// Input accepted by task editing; absent fields leave the current value.
 #[derive(Debug, Clone, Default)]
 pub struct EditTaskInput {
@@ -327,10 +365,10 @@ pub struct EditTaskInput {
     pub task_type: Option<String>,
     /// Replacement project (empty clears).
     pub project: Option<String>,
-    /// Due date update; `Some(None)` clears.
-    pub due_date: Option<Option<String>>,
-    /// Milestone update; `Some(None)` clears.
-    pub milestone: Option<Option<String>>,
+    /// Due date update as a tri-state patch.
+    pub due_date: Patch<String>,
+    /// Milestone update as a tri-state patch.
+    pub milestone: Patch<String>,
     /// Replacement ordinal.
     pub ordinal: Option<i64>,
     /// Replacement dependencies.
@@ -2790,7 +2828,7 @@ pub(crate) fn edit_record_mode(
     if let Some(project_value) = input.project.as_deref() {
         validate_project(project_value, config, &project.config_path)?;
     }
-    if let Some(Some(value)) = input.due_date.as_ref() {
+    if let Patch::Set(value) = &input.due_date {
         validate_due_date(value)?;
     }
     if let Some(ordinal) = input.ordinal {
@@ -2827,10 +2865,10 @@ pub(crate) fn edit_record_mode(
     if input.project.is_some() {
         push_unique(&mut requested_keys, "project");
     }
-    if input.due_date.is_some() {
+    if !input.due_date.is_keep() {
         push_unique(&mut requested_keys, "due_date");
     }
-    if input.milestone.is_some() {
+    if !input.milestone.is_keep() {
         push_unique(&mut requested_keys, "milestone");
     }
     if input.ordinal.is_some() {
@@ -2997,24 +3035,37 @@ pub(crate) fn edit_record_mode(
             changed_keys.push("project".to_string());
         }
     }
-    if let Some(due) = input.due_date.as_ref() {
-        let normalized = match due {
-            Some(value) => Some(validate_due_date(value)?),
-            None => None,
-        };
-        if task.due_date != normalized {
-            task.due_date = normalized;
-            changed_keys.push("due_date".to_string());
+    match &input.due_date {
+        Patch::Keep => {}
+        Patch::Set(value) => {
+            let normalized = Some(validate_due_date(value)?);
+            if task.due_date != normalized {
+                task.due_date = normalized;
+                changed_keys.push("due_date".to_string());
+            }
+        }
+        Patch::Clear => {
+            if task.due_date.is_some() {
+                task.due_date = None;
+                changed_keys.push("due_date".to_string());
+            }
         }
     }
-    if let Some(milestone) = input.milestone.as_ref() {
-        let normalized = milestone
-            .as_deref()
-            .map(|value| resolve_milestone_input(project, value))
-            .filter(|value| !value.is_empty());
-        if task.milestone != normalized {
-            task.milestone = normalized;
-            changed_keys.push("milestone".to_string());
+    match &input.milestone {
+        Patch::Keep => {}
+        Patch::Set(value) => {
+            let normalized = Some(resolve_milestone_input(project, value))
+                .filter(|resolved| !resolved.is_empty());
+            if task.milestone != normalized {
+                task.milestone = normalized;
+                changed_keys.push("milestone".to_string());
+            }
+        }
+        Patch::Clear => {
+            if task.milestone.is_some() {
+                task.milestone = None;
+                changed_keys.push("milestone".to_string());
+            }
         }
     }
     if let Some(ordinal) = input.ordinal {

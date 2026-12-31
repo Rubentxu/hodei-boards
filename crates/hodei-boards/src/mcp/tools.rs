@@ -23,7 +23,7 @@ use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
-    self, AnswerQuestionInput, CreateTaskInput, EditTaskInput, QuestionInput,
+    self, AnswerQuestionInput, CreateTaskInput, EditTaskInput, Patch, QuestionInput,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::promotion::{self, PromoteAnswerEdits};
@@ -1483,12 +1483,14 @@ fn task_edit_input(args: &Map<String, Value>) -> EditTaskInput {
         priority: str_arg(args, "priority"),
         task_type: str_arg(args, "type"),
         project: str_arg(args, "project"),
-        due_date: args
-            .get("dueDate")
-            .map(|value| value.as_str().map(str::to_string)),
-        milestone: args
-            .get("milestone")
-            .map(|value| value.as_str().map(str::to_string)),
+        due_date: Patch::from(
+            args.get("dueDate")
+                .map(|value| value.as_str().map(str::to_string)),
+        ),
+        milestone: Patch::from(
+            args.get("milestone")
+                .map(|value| value.as_str().map(str::to_string)),
+        ),
         ordinal: number_arg(args, "ordinal").map(|value| value as i64),
         dependencies: clearable_list_arg(args, "dependencies"),
         add_dependencies: Vec::new(),

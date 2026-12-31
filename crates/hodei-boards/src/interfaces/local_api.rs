@@ -49,7 +49,7 @@ use hodei_boards_backlog::milestones::{
     self, DueDateChange, MilestoneError, RenameMilestoneOptions, TaskHandling,
 };
 use hodei_boards_backlog::mutate::{
-    AnswerQuestionInput, CreateTaskInput, EditTaskInput, MutationError, QuestionInput,
+    AnswerQuestionInput, CreateTaskInput, EditTaskInput, MutationError, Patch, QuestionInput,
     LOCAL_TASK_LOOKUP_HINT,
 };
 use hodei_boards_backlog::project::{ConfigLocation, InitOptions, ProjectContext};
@@ -9300,10 +9300,10 @@ async fn put_task(
         _ => return internal_server_error(),
     };
     let due_date = match object.get("dueDate") {
-        None => None,
-        Some(Value::Null) => Some(None),
+        None => Patch::Keep,
+        Some(Value::Null) => Patch::Clear,
         Some(Value::String(value)) => match task::normalize_due_date(value) {
-            Ok(normalized) => Some(Some(normalized)),
+            Ok(normalized) => Patch::Set(normalized),
             Err(message) => return error_response(StatusCode::BAD_REQUEST, &message),
         },
         Some(_) => {
@@ -9454,9 +9454,9 @@ async fn put_task(
             _ => None,
         },
         milestone: match object.get("milestone") {
-            Some(Value::String(value)) => Some(Some(value.clone())),
-            Some(Value::Null) => Some(None),
-            _ => None,
+            Some(Value::String(value)) => Patch::Set(value.clone()),
+            Some(Value::Null) => Patch::Clear,
+            _ => Patch::Keep,
         },
         dependencies: object.get("dependencies").and_then(coerced_string_list),
         documentation: object.get("documentation").and_then(coerced_string_list),

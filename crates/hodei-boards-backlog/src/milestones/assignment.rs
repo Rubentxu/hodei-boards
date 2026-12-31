@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use super::{Milestone, MilestoneError, TaskHandling};
-use crate::mutate::{edit_task, EditTaskInput, MutationError};
+use crate::mutate::{edit_task, EditTaskInput, MutationError, Patch};
 use crate::project::ProjectContext;
 use crate::task::load_all_tasks;
 
@@ -304,7 +304,7 @@ pub(super) fn edit_task_milestone(
         project,
         task_id,
         EditTaskInput {
-            milestone: Some(milestone.map(str::to_string)),
+            milestone: Patch::from(Some(milestone.map(str::to_string))),
             ..EditTaskInput::default()
         },
     )

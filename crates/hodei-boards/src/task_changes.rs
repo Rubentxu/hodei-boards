@@ -66,7 +66,7 @@ use hodei_boards_backlog::claims::FileClaimStore;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
 use hodei_boards_backlog::mutate::{
     self, create_task_with_visible_ids, publish_task_document, render_task_document,
-    CreateTaskInput, EditTaskInput, MutationError,
+    CreateTaskInput, EditTaskInput, MutationError, Patch,
 };
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::proposals::{
@@ -166,8 +166,20 @@ impl From<MutationError> for ChangeError {
 /// Edit payload accepted by proposal previews. It mirrors the shared edit
 /// input contract in camelCase and is stored verbatim so apply reruns the
 /// exact same edit through the shared pipeline.
+///
+/// `due_date` and `milestone` are tri-state [`Patch`] values, so a
+/// set-and-clear contradiction is unrepresentable in Rust. On the
+/// wire the legacy value-plus-clear-flag pair is preserved for
+/// stored previews and older clients; the pair is converted to a
+/// patch exactly once when the edit is decoded (see
+/// `ChangeEditWire`), and a contradictory pair is rejected there
+/// with an explicit error instead of silently clearing. That
+/// silent clear-wins precedence was the pre-HDB-351 behavior of
+/// this surface only: the CLI direct edit already refused the
+/// combination, and MCP/GUI direct edits express clear as a
+/// single null, so no in-repo consumer depended on the precedence.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(try_from = "ChangeEditWire", into = "ChangeEditWire")]
 pub struct ChangeEdit {
     /// Replacement title.
     pub title: Option<String>,
@@ -189,14 +201,10 @@ pub struct ChangeEdit {
     pub task_type: Option<String>,
     /// Replacement project.
     pub project: Option<String>,
-    /// Due date value.
-    pub due_date: Option<String>,
-    /// Clears the due date.
-    pub clear_due_date: bool,
-    /// Milestone value.
-    pub milestone: Option<String>,
-    /// Clears the milestone.
-    pub clear_milestone: bool,
+    /// Due date patch: keep, set a date, or clear it.
+    pub due_date: Patch<String>,
+    /// Milestone patch: keep, set a milestone, or clear it.
+    pub milestone: Patch<String>,
     /// Replacement ordinal.
     pub ordinal: Option<i64>,
     /// Replacement dependencies.
@@ -265,8 +273,218 @@ pub struct ChangeEdit {
     pub expected_revision: Option<String>,
 }
 
+/// Legacy wire shape of [`ChangeEdit`]: the pre-HDB-351 field pair
+/// (`dueDate` plus `clearDueDate`, `milestone` plus
+/// `clearMilestone`) that stored previews, stored plans and older
+/// SDK/MCP/HTTP clients already speak. Serialization emits this
+/// same pair, so stored documents stay readable across the
+/// refactor; deserialization converts each pair into one
+/// [`Patch`] exactly once, here at the border. A pair carrying
+/// both a value and the clear flag is ambiguous and is rejected:
+/// before HDB-351 the clear flag silently won on this surface,
+/// while the CLI direct edit refused the combination outright.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ChangeEditWire {
+    title: Option<String>,
+    description: Option<String>,
+    status: Option<String>,
+    assignee: Option<Vec<String>>,
+    labels: Option<Vec<String>>,
+    add_labels: Vec<String>,
+    remove_labels: Vec<String>,
+    priority: Option<String>,
+    task_type: Option<String>,
+    project: Option<String>,
+    due_date: Option<String>,
+    clear_due_date: bool,
+    milestone: Option<String>,
+    clear_milestone: bool,
+    ordinal: Option<i64>,
+    dependencies: Option<Vec<String>>,
+    add_dependencies: Vec<String>,
+    remove_dependencies: Vec<String>,
+    references: Option<Vec<String>>,
+    add_references: Vec<String>,
+    remove_references: Vec<String>,
+    documentation: Option<Vec<String>>,
+    add_documentation: Vec<String>,
+    remove_documentation: Vec<String>,
+    modified_files: Option<Vec<String>>,
+    acceptance_criteria_set: Option<Vec<String>>,
+    acceptance_criteria_items_set: Option<Vec<(String, bool)>>,
+    add_acceptance_criteria: Vec<String>,
+    remove_acceptance_criteria: Vec<usize>,
+    check_acceptance_criteria: Vec<usize>,
+    uncheck_acceptance_criteria: Vec<usize>,
+    add_definition_of_done: Vec<String>,
+    remove_definition_of_done: Vec<i64>,
+    check_definition_of_done: Vec<i64>,
+    uncheck_definition_of_done: Vec<i64>,
+    implementation_plan: Option<String>,
+    append_implementation_plan: Vec<String>,
+    clear_implementation_plan: bool,
+    implementation_notes: Option<String>,
+    append_implementation_notes: Vec<String>,
+    clear_implementation_notes: bool,
+    final_summary: Option<String>,
+    append_final_summary: Vec<String>,
+    clear_final_summary: bool,
+    comments_append: Vec<String>,
+    comment_author: Option<String>,
+    expected_revision: Option<String>,
+}
+
+/// Splits one patch back into the legacy wire pair.
+fn patch_wire_parts(patch: &Patch<String>) -> (Option<String>, bool) {
+    match patch {
+        Patch::Keep => (None, false),
+        Patch::Set(value) => (Some(value.clone()), false),
+        Patch::Clear => (None, true),
+    }
+}
+
+/// Converts one legacy wire pair into a patch, refusing the
+/// contradictory value-plus-clear combination.
+fn patch_from_wire_parts(
+    value: Option<String>,
+    clear: bool,
+    value_name: &str,
+    clear_name: &str,
+) -> Result<Patch<String>, String> {
+    match (value, clear) {
+        (Some(_), true) => Err(format!(
+            "Cannot use {value_name} and {clear_name} together; pass a value or clear it, not both."
+        )),
+        (Some(value), false) => Ok(Patch::Set(value)),
+        (None, true) => Ok(Patch::Clear),
+        (None, false) => Ok(Patch::Keep),
+    }
+}
+
+impl From<ChangeEdit> for ChangeEditWire {
+    fn from(edit: ChangeEdit) -> Self {
+        let (due_date, clear_due_date) = patch_wire_parts(&edit.due_date);
+        let (milestone, clear_milestone) = patch_wire_parts(&edit.milestone);
+        Self {
+            title: edit.title,
+            description: edit.description,
+            status: edit.status,
+            assignee: edit.assignee,
+            labels: edit.labels,
+            add_labels: edit.add_labels,
+            remove_labels: edit.remove_labels,
+            priority: edit.priority,
+            task_type: edit.task_type,
+            project: edit.project,
+            due_date,
+            clear_due_date,
+            milestone,
+            clear_milestone,
+            ordinal: edit.ordinal,
+            dependencies: edit.dependencies,
+            add_dependencies: edit.add_dependencies,
+            remove_dependencies: edit.remove_dependencies,
+            references: edit.references,
+            add_references: edit.add_references,
+            remove_references: edit.remove_references,
+            documentation: edit.documentation,
+            add_documentation: edit.add_documentation,
+            remove_documentation: edit.remove_documentation,
+            modified_files: edit.modified_files,
+            acceptance_criteria_set: edit.acceptance_criteria_set,
+            acceptance_criteria_items_set: edit.acceptance_criteria_items_set,
+            add_acceptance_criteria: edit.add_acceptance_criteria,
+            remove_acceptance_criteria: edit.remove_acceptance_criteria,
+            check_acceptance_criteria: edit.check_acceptance_criteria,
+            uncheck_acceptance_criteria: edit.uncheck_acceptance_criteria,
+            add_definition_of_done: edit.add_definition_of_done,
+            remove_definition_of_done: edit.remove_definition_of_done,
+            check_definition_of_done: edit.check_definition_of_done,
+            uncheck_definition_of_done: edit.uncheck_definition_of_done,
+            implementation_plan: edit.implementation_plan,
+            append_implementation_plan: edit.append_implementation_plan,
+            clear_implementation_plan: edit.clear_implementation_plan,
+            implementation_notes: edit.implementation_notes,
+            append_implementation_notes: edit.append_implementation_notes,
+            clear_implementation_notes: edit.clear_implementation_notes,
+            final_summary: edit.final_summary,
+            append_final_summary: edit.append_final_summary,
+            clear_final_summary: edit.clear_final_summary,
+            comments_append: edit.comments_append,
+            comment_author: edit.comment_author,
+            expected_revision: edit.expected_revision,
+        }
+    }
+}
+
+impl TryFrom<ChangeEditWire> for ChangeEdit {
+    type Error = String;
+
+    fn try_from(wire: ChangeEditWire) -> Result<Self, Self::Error> {
+        Ok(Self {
+            title: wire.title,
+            description: wire.description,
+            status: wire.status,
+            assignee: wire.assignee,
+            labels: wire.labels,
+            add_labels: wire.add_labels,
+            remove_labels: wire.remove_labels,
+            priority: wire.priority,
+            task_type: wire.task_type,
+            project: wire.project,
+            due_date: patch_from_wire_parts(wire.due_date, wire.clear_due_date, "dueDate", "clearDueDate")?,
+            milestone: patch_from_wire_parts(
+                wire.milestone,
+                wire.clear_milestone,
+                "milestone",
+                "clearMilestone",
+            )?,
+            ordinal: wire.ordinal,
+            dependencies: wire.dependencies,
+            add_dependencies: wire.add_dependencies,
+            remove_dependencies: wire.remove_dependencies,
+            references: wire.references,
+            add_references: wire.add_references,
+            remove_references: wire.remove_references,
+            documentation: wire.documentation,
+            add_documentation: wire.add_documentation,
+            remove_documentation: wire.remove_documentation,
+            modified_files: wire.modified_files,
+            acceptance_criteria_set: wire.acceptance_criteria_set,
+            acceptance_criteria_items_set: wire.acceptance_criteria_items_set,
+            add_acceptance_criteria: wire.add_acceptance_criteria,
+            remove_acceptance_criteria: wire.remove_acceptance_criteria,
+            check_acceptance_criteria: wire.check_acceptance_criteria,
+            uncheck_acceptance_criteria: wire.uncheck_acceptance_criteria,
+            add_definition_of_done: wire.add_definition_of_done,
+            remove_definition_of_done: wire.remove_definition_of_done,
+            check_definition_of_done: wire.check_definition_of_done,
+            uncheck_definition_of_done: wire.uncheck_definition_of_done,
+            implementation_plan: wire.implementation_plan,
+            append_implementation_plan: wire.append_implementation_plan,
+            clear_implementation_plan: wire.clear_implementation_plan,
+            implementation_notes: wire.implementation_notes,
+            append_implementation_notes: wire.append_implementation_notes,
+            clear_implementation_notes: wire.clear_implementation_notes,
+            final_summary: wire.final_summary,
+            append_final_summary: wire.append_final_summary,
+            clear_final_summary: wire.clear_final_summary,
+            comments_append: wire.comments_append,
+            comment_author: wire.comment_author,
+            expected_revision: wire.expected_revision,
+        })
+    }
+}
+
 impl ChangeEdit {
-    /// Converts the wire edit into the shared edit input.
+    /// Converts the validated edit into the shared edit input. This
+    /// is the single translation consumed by preview, plan
+    /// simulation and both apply paths (direct and plan), so plan
+    /// and write can never diverge on due_date/milestone meaning:
+    /// the [`Patch`] was already validated once at the wire border
+    /// (see `ChangeEditWire`), and persistence in `mutate` keeps
+    /// its task lock and expected-revision check unchanged.
     #[must_use]
     pub fn to_edit_input(&self) -> EditTaskInput {
         EditTaskInput {
@@ -280,16 +498,8 @@ impl ChangeEdit {
             priority: self.priority.clone(),
             task_type: self.task_type.clone(),
             project: self.project.clone(),
-            due_date: if self.clear_due_date {
-                Some(None)
-            } else {
-                self.due_date.clone().map(Some)
-            },
-            milestone: if self.clear_milestone {
-                Some(None)
-            } else {
-                self.milestone.clone().map(Some)
-            },
+            due_date: self.due_date.clone(),
+            milestone: self.milestone.clone(),
             ordinal: self.ordinal,
             dependencies: self.dependencies.clone(),
             add_dependencies: self.add_dependencies.clone(),

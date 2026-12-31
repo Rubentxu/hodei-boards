@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use hodei_boards_backlog::extension::{apply_planning_patch, PlanningPatch};
 use hodei_boards_backlog::locks::sha256_hex;
-use hodei_boards_backlog::mutate::{edit_task, EditTaskInput};
+use hodei_boards_backlog::mutate::{edit_task, EditTaskInput, Patch};
 use hodei_boards_backlog::planning::assign_planning;
 use hodei_boards_backlog::project::ProjectContext;
 use hodei_boards_backlog::task;
@@ -373,7 +373,7 @@ fn run_team_plan_local(
                 // write before any planning line is touched.
                 if milestone_changed {
                     let input_edit = EditTaskInput {
-                        milestone: Some(to_milestone.clone()),
+                        milestone: Patch::from(Some(to_milestone.clone())),
                         expected_revision: expected.map(str::to_string),
                         ..EditTaskInput::default()
                     };
