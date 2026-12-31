@@ -148,6 +148,27 @@ bloquea la aceptación global hasta que las desviaciones de las
 propietarias se cierren y la corrida de las 138 se refresque. Es el
 contrato de R9-28, no un defecto del arnés.
 
+Ambos modos (`--verify` y `--assert-pass`) aseveran además la forma
+de la evidencia antes de admitirla: `expected_cases == 138`, las
+cinco claves de negativos presentes con su `caught` registrado,
+`not_run_parity_blocks_pass == True` y `failing_cases` exactamente
+igual (orden y contenido) a la lista recomputada desde los casos.
+Si alguna aserción se viola, salen con 1 y el mensaje
+`MALFORMED-REPAINTED EVIDENCE` que nombra la aserción, distinguible
+del bloqueo ordinario por veredicto FAIL (`BLOCKED global=FAIL`).
+Una reescritura completa de campos con rehash del self-hash —
+`expected_cases` rebajado, un negativo borrado, el flag de NOT_RUN
+apagado o la lista de fallos alterada — queda cazada por estas
+aserciones, probadas en `--self-test` con cuatro subchecks sobre
+copias temporales rehasheadas (la evidencia persistida solo se lee).
+El modelo sigue siendo self-hash: el digest cubre el cuerpo del
+recibo, no una clave externa, así que la cadena de confianza última
+es el repo y la revisión independiente, como en r9-01/r9-02; no se
+afirma criptografía adicional. El digest tampoco cubre el código
+del runner, así que este endurecimiento no exigió regenerar
+`receipt.json` y los números por caso no cambian (138 casos,
+71 REQUIERE_REVISION / 67 DIFERENCIA).
+
 ## Reproducir
 
 ```bash

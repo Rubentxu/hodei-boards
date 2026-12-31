@@ -30,7 +30,11 @@ Exit-code contract (no false successes):
 - ``0`` -- harness integrity holds (kit references verify, seed/CLI
   agrees, every planned check executed and recorded, isolation
   holds). Product verdicts live in the receipt.
-- ``1`` -- harness integrity failure, or ``--assert-pass`` when the
+- ``1`` -- harness integrity failure (including malformed/repainted
+  evidence in ``--verify``/``--assert-pass``: structural assertions on
+  ``expected_cases``, the five negatives, the NOT_RUN flag and
+  ``failing_cases`` violated, reported as MALFORMED-REPAINTED, distinct
+  from an ordinary product FAIL), or ``--assert-pass`` when the
   computed global verdict is not PASS (acceptance blocked).
 - ``2`` -- BLOCKED: binary, kit, browser or imaging stack
   unavailable, or a runner prerequisite missing.
@@ -91,6 +95,12 @@ from hdb334_receipt import (  # noqa: E402
 PIXEL_THRESHOLD_RGB = 32
 MAX_PCT_OVER = 1.0
 FLAT_TOLERANCE = 5
+EXPECTED_CASES = 138
+NEGATIVE_KEYS = (
+    "otra_gui_mismo_api", "boton_desconectado", "acuse_sin_persistencia",
+    "duplicado", "agente_ausente",
+)
+MALFORMED_LABEL = "MALFORMED-REPAINTED EVIDENCE"
 
 # Owning task per matrix state (edge/flat inheritance, deviation routing).
 STATE_OWNER = {
@@ -205,6 +215,70 @@ def case_budget_pass(case: dict[str, Any]) -> bool:
                 and case.get("flat_pass_inherited"))
 
 
+def recomputed_failing_cases(cases: list[dict[str, Any]]) -> list[str]:
+    return [f"{c.get('state')}-{c.get('width')}" for c in cases if not case_budget_pass(c)]
+
+
+def structural_errors(receipt: dict[str, Any]) -> list[str]:
+    """Evidence-shape assertions a full field rewrite + rehash would break.
+
+    These are not product verdicts: a violated assertion means the
+    receipt body is malformed/repainted (expected-case count drifted,
+    a mandated negative key deleted, the NOT_RUN parity rule switched
+    off, or the recorded failing list disagrees with the cases), even
+    when the self-hash over the rewritten body verifies again. An
+    uncaught negative (``caught`` recorded as False) is deliberately
+    not structural here: it is an ordinary FAIL via evaluate_global.
+    """
+    errors: list[str] = []
+    visual = receipt.get("visual") or {}
+    cases = visual.get("cases") or []
+    expected = visual.get("expected_cases")
+    if type(expected) is not int or expected != EXPECTED_CASES:
+        errors.append(
+            f"visual.expected_cases assertion violated: "
+            f"expected_cases==138 required, got {expected!r}")
+    negatives = receipt.get("negatives")
+    if not isinstance(negatives, dict):
+        errors.append(
+            "negatives assertion violated: five negative keys present "
+            f"required, got {type(negatives).__name__}")
+    else:
+        for name in NEGATIVE_KEYS:
+            if name not in negatives:
+                errors.append(
+                    f"negatives.{name} assertion violated: five negative "
+                    "keys present required, key missing")
+            elif (not isinstance(negatives[name], dict)
+                    or "caught" not in negatives[name]
+                    or not isinstance(negatives[name].get("caught"), bool)):
+                errors.append(
+                    f"negatives.{name}.caught assertion violated: caught "
+                    "verdict recorded (boolean) required for each negative")
+    if receipt.get("not_run_parity_blocks_pass") is not True:
+        errors.append(
+            "not_run_parity_blocks_pass assertion violated: "
+            f"not_run_parity_blocks_pass==True required, got "
+            f"{receipt.get('not_run_parity_blocks_pass')!r}")
+    recorded = visual.get("failing_cases")
+    recomputed = recomputed_failing_cases(cases)
+    if recorded != recomputed:
+        first_diff = None
+        if isinstance(recorded, list):
+            for idx, pair in enumerate(zip(recorded, recomputed)):
+                if pair[0] != pair[1]:
+                    first_diff = idx
+                    break
+            else:
+                first_diff = min(len(recorded), len(recomputed))
+        errors.append(
+            "visual.failing_cases assertion violated: "
+            "failing_cases==recomputed-from-cases required, "
+            f"recorded_len={len(recorded) if isinstance(recorded, list) else type(recorded).__name__} "
+            f"recomputed_len={len(recomputed)} first_diff_index={first_diff}")
+    return errors
+
+
 def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
     """Compute the global verdict from receipt contents (never painted).
 
@@ -214,12 +288,14 @@ def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
     negatives escapes uncaught; or a parity item stands at NOT_RUN.
     """
     blockers: list[str] = []
+    malformed = structural_errors(receipt)
+    blockers.extend(f"malformed: {err}" for err in malformed)
     visual = receipt.get("visual") or {}
     cases = visual.get("cases") or []
     expected = visual.get("expected_cases")
-    if expected is not None and len(cases) != int(expected):
+    if isinstance(expected, int) and not isinstance(expected, bool) and len(cases) != expected:
         blockers.append(f"inventory: {len(cases)} cases != {expected} R9-28 references")
-    failing = [f"{c.get('state')}-{c.get('width')}" for c in cases if not case_budget_pass(c)]
+    failing = recomputed_failing_cases(cases)
     if failing:
         blockers.append(f"visual: {len(failing)} region budgets fail: {failing[:12]}")
     cycle = receipt.get("cycle") or {}
@@ -240,7 +316,8 @@ def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
     if not_run_parity and (receipt.get("not_run") or []):
         # Declared surface NOT_RUNs never sum as parity (AC3).
         blockers.append(f"not_run: {len(receipt.get('not_run') or [])} items stand at NOT_RUN (not parity)")
-    return {"verdict": "PASS" if not blockers else "FAIL", "blockers": blockers}
+    return {"verdict": "PASS" if not blockers else "FAIL", "blockers": blockers,
+            "structural_errors": malformed, "malformed": bool(malformed)}
 
 
 def _run_cli(binary: Path, cwd: Path, args: list[str],
@@ -1341,7 +1418,7 @@ def full_run(args: argparse.Namespace) -> int:
             summary[c["verdict"]] = summary.get(c["verdict"], 0) + 1
         receipt["visual"] = {
             "expected_cases": 138, "cases": cases, "summary": summary,
-            "failing_cases": [f"{c['state']}-{c['width']}" for c in cases if not case_budget_pass(c)],
+            "failing_cases": recomputed_failing_cases(cases),
         }
         receipt["exceptions"] = [
             {"pointer": "compat/evidence/hdb-334/receipt.json deviations_returned",
@@ -1386,15 +1463,19 @@ def full_run(args: argparse.Namespace) -> int:
 
 
 def _synthetic_pass_receipt() -> dict[str, Any]:
-    case = {"state": "board", "width": 1440, "verdict": "REQUIERE_REVISION",
-            "pixel_verdict": "REQUIERE_REVISION", "pct_over_threshold": 0.5,
-            "inherited_found": True, "edge_pass_inherited": True,
-            "flat_pass_inherited": True}
+    cases = [
+        {"state": state, "width": width, "verdict": "REQUIERE_REVISION",
+         "pixel_verdict": "REQUIERE_REVISION", "pct_over_threshold": 0.5,
+         "inherited_found": True, "edge_pass_inherited": True,
+         "flat_pass_inherited": True}
+        for state in STATES46 for width in (1440, 1280, 390)
+    ]
     return {
-        "visual": {"expected_cases": 1, "cases": [case]},
+        "visual": {"expected_cases": EXPECTED_CASES, "cases": cases,
+                   "failing_cases": recomputed_failing_cases(cases)},
         "cycle": {"result": "PASS", "steps": {"crear": {"result": "PASS"}}},
         "surfaces": {"gui": {"parity": "EXECUTED"}},
-        "negatives": {"duplicado": {"caught": True}},
+        "negatives": {name: {"caught": True} for name in NEGATIVE_KEYS},
         "not_run": [], "not_run_parity_blocks_pass": True,
     }
 
@@ -1419,18 +1500,19 @@ def self_test() -> int:
     expect("evaluate-pass-base", evaluate_global(base)["verdict"] == "PASS")
     # Each AC3 negative, uncaught, must flip the global verdict to FAIL.
     import copy
-    for name in ("otra_gui_mismo_api", "boton_desconectado", "acuse_sin_persistencia",
-                 "duplicado", "agente_ausente"):
+    for name in NEGATIVE_KEYS:
         mutant = copy.deepcopy(base)
-        mutant["negatives"] = {name: {"caught": False}}
+        mutant["negatives"][name] = {"caught": False}
         expect(f"negative-{name}-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
     # Visual budget break blocks; NOT_RUN never counts as parity.
     mutant = copy.deepcopy(base)
     mutant["visual"]["cases"][0]["pct_over_threshold"] = 2.5
+    mutant["visual"]["failing_cases"] = recomputed_failing_cases(mutant["visual"]["cases"])
     expect("pixel-over-budget-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
     mutant = copy.deepcopy(base)
     mutant["visual"]["cases"][0]["inherited_found"] = False
     mutant["visual"]["cases"][0]["edge_pass_inherited"] = False
+    mutant["visual"]["failing_cases"] = recomputed_failing_cases(mutant["visual"]["cases"])
     expect("missing-inherited-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
     mutant = copy.deepcopy(base)
     mutant["not_run"] = [{"item": "webmcp"}]
@@ -1439,8 +1521,59 @@ def self_test() -> int:
     mutant["cycle"]["result"] = "FAIL"
     expect("cycle-fail-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
     mutant = copy.deepcopy(base)
-    mutant["visual"]["expected_cases"] = 138
+    mutant["visual"]["expected_cases"] = 137
     expect("inventory-drift-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
+    # Tampering a TEMPORARY COPY of the persisted evidence + rehash must
+    # be caught as MALFORMED-REPAINTED in both modes (the self-hash over
+    # the rewritten body verifies again, so shape assertions decide).
+    # The persisted receipt is only read, never written here.
+    import contextlib
+    import io
+    evidence_path = REPO_ROOT / "compat" / "evidence" / "hdb-335" / "receipt.json"
+
+    def _tamper_source() -> dict[str, Any]:
+        if evidence_path.is_file():
+            return json.loads(evidence_path.read_text(encoding="utf-8"))
+        synth = _synthetic_pass_receipt()
+        synth["verdict"] = "PASS"
+        return synth
+
+    def _modes_on_tampered_copy(mutated: dict[str, Any]) -> tuple[int, int, str]:
+        mutated["receipt_sha256"] = receipt_digest(mutated)
+        with tempfile.TemporaryDirectory() as td:
+            copy_path = Path(td) / "receipt.json"
+            copy_path.write_text(
+                json.dumps(mutated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured):
+                verify_rc = verify_mode(copy_path)
+                assert_rc = assert_pass_mode(copy_path)
+            return verify_rc, assert_rc, captured.getvalue()
+
+    def _tamper_expected_cases(m: dict[str, Any]) -> None:
+        m["visual"]["expected_cases"] = 137
+
+    def _tamper_delete_negative(m: dict[str, Any]) -> None:
+        m["negatives"].pop("duplicado", None)
+
+    def _tamper_not_run_flag(m: dict[str, Any]) -> None:
+        m["not_run_parity_blocks_pass"] = False
+
+    def _tamper_failing_cases(m: dict[str, Any]) -> None:
+        recorded = m["visual"].get("failing_cases") or []
+        m["visual"]["failing_cases"] = recorded[1:] or ["bogus-0"]
+
+    for sub_name, tamper, token in (
+        ("tamper-a-expected_cases-137-caught", _tamper_expected_cases, "expected_cases==138"),
+        ("tamper-b-negative-key-deleted-caught", _tamper_delete_negative, "negatives.duplicado"),
+        ("tamper-c-not_run_parity_blocks_pass-false-caught", _tamper_not_run_flag, "not_run_parity_blocks_pass==True"),
+        ("tamper-d-failing_cases-altered-caught", _tamper_failing_cases, "failing_cases==recomputed"),
+    ):
+        mutated = _tamper_source()
+        tamper(mutated)
+        vrc, arc, out = _modes_on_tampered_copy(mutated)
+        expect(sub_name, vrc != 0 and arc != 0 and MALFORMED_LABEL in out and token in out,
+               f"verify_rc={vrc} assert_rc={arc}")
     # Region convention + identical-image pixel budget.
     expect("region-desktop", region_box("board", 1440, 900) == (234, 0, 1440, 900))
     expect("region-mobile", region_box("board", 390, 844) == (0, 0, 390, 844))
@@ -1467,6 +1600,10 @@ def verify_mode(receipt_path: Path) -> int:
     print(f"HDB335 VERIFY self-hash: {'PASS' if ok else 'FAIL'} {detail}")
     if not ok:
         return 1
+    malformed = structural_errors(receipt)
+    if malformed:
+        print(f"HDB335 VERIFY {MALFORMED_LABEL}: structural assertions violated: {malformed}")
+        return 1
     recomputed = evaluate_global(receipt)
     recorded = receipt.get("verdict")
     matches = recomputed["verdict"] == recorded
@@ -1486,6 +1623,10 @@ def assert_pass_mode(receipt_path: Path) -> int:
     ok, detail = verify_receipt_object(receipt)
     if not ok:
         print(f"HDB335 R9-28 BLOCKED integrity: {detail}")
+        return 1
+    malformed = structural_errors(receipt)
+    if malformed:
+        print(f"HDB335 R9-28 {MALFORMED_LABEL} blocked: structural assertions violated: {malformed}")
         return 1
     recomputed = evaluate_global(receipt)
     if recomputed["verdict"] != "PASS":
