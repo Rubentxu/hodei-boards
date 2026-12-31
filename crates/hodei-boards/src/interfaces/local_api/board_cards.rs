@@ -48,22 +48,31 @@
 //! hosted source — never the visible name), the visible scope
 //! (verified principal when gated), every filter and the order.
 //! It also carries the `snapshotRevision` it was issued under: a
-//! SHA-256 over the visible, filtered universe (source, file name
-//! and file stamp per row) plus the configured statuses. Two rule
-//! outcomes are tested contract, not accidents:
+//! SHA-256 over the visible, filtered universe (origin directory,
+//! file name and file stamp per row) plus the configured statuses.
+//! Three rule outcomes are tested contract, not accidents:
 //!
 //! - A cursor whose fingerprint does not match this request (other
 //!   route, project, principal, filter or order) or that does not
 //!   decode is rejected with 400 and never paginates.
-//! - When the revision moved but the anchor identity (source, id,
-//!   file name) still resolves inside the current universe, the
-//!   page re-anchors by identity: it returns the rows after the
-//!   anchor in the CURRENT snapshot, with the new
+//! - When the revision moved but the anchor identity (origin
+//!   directory, id, file name) still resolves in the current
+//!   universe, the page re-anchors by identity: it returns the
+//!   rows after the anchor in the CURRENT snapshot, with the new
 //!   `snapshotRevision` and `reanchored: true`. When the anchor no
 //!   longer resolves (deleted, moved out of the filter, withheld),
 //!   the answer is 409 stale cursor. A page is never assembled
 //!   from two snapshots and a `nextCursor` always names the
 //!   revision of the page that issued it.
+//! - Consumer obligation on `reanchored: true`: the page resumes
+//!   in the CURRENT snapshot, so rows inserted, deleted or moved
+//!   across the anchor between snapshots can shift the window; a
+//!   traversal spanning a revision change can then skip or repeat
+//!   rows across the seam. A consumer that needs a walk guaranteed
+//!   gapless and repeat-free MUST restart the traversal from the
+//!   first page whenever a page answers `reanchored: true` (the
+//!   history UI delivery, HDB-360, owns that restart). The notice
+//!   is the contract: re-anchoring is announced, never silent.
 //!
 //! Authorization runs before counting and projecting, through the
 //! same `hosted_visible_tasks` cut as the board summary: a gated
@@ -80,9 +89,10 @@
 //! stamp and cached bytes, but Markdown opens on a warm cache grow
 //! with cache misses, not with the corpus. Below the cache
 //! threshold (64 entries, pre-existing) — and wherever the cache
-//! is disabled, notably the hosted profile — the direct light parse
-//! still opens each file to read its frontmatter; the deviation is
-//! bounded to that key scan and never retains bodies.
+//! is disabled (with `HODEI_BOARDS_HOSTED_MODE`, on-disk cache
+//! disabled) — the direct light parse still opens each file to read
+//! its frontmatter; the deviation is bounded to that key scan and
+//! never retains bodies.
 //!
 //! Out of scope for this delivery, by design: the separate
 //! all-events audit view (it needs a new surface and belongs to
@@ -106,11 +116,11 @@ use serde_json::{json, Value};
 use super::task_read::{list_claim_summaries_counted, TaskClaimSummary};
 use super::{configured_statuses, error_response, json_response, query_first, query_pairs};
 
-const CURSOR_VERSION: u32 = 1;
+const CURSOR_VERSION: u32 = 2;
 const ROUTE_BOARD_CARDS: &str = "board-cards";
 const ROUTE_HISTORY_TASKS: &str = "history-tasks";
-const ORDER_BOARD: &str = "status,ordinal,id,file";
-const ORDER_HISTORY: &str = "event-desc,id,file";
+const ORDER_BOARD: &str = "status,ordinal,id,origin,file";
+const ORDER_HISTORY: &str = "event-desc,id,origin,file";
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 100;
 
@@ -229,7 +239,7 @@ pub(super) struct CardPageRead {
 /// resumes after the row carrying this exact identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CardAnchor {
-    source: String,
+    origin: String,
     id: String,
     file_name: String,
 }
@@ -251,6 +261,15 @@ fn source_of(task: &Task) -> &'static str {
     }
 }
 
+/// Origin directory of one row (`local`, `archive` or `legacy`):
+/// the identity component that keeps `archive/tasks` and the legacy
+/// `completed/` directory apart even when id and file name coincide
+/// (M1). The wire `source` above stays the coarse archived/local
+/// label; identity is never built from it.
+fn origin_of(task: &Task) -> &'static str {
+    task.origin.as_str()
+}
+
 fn file_name_of(task: &Task) -> String {
     task.file_path
         .as_ref()
@@ -261,7 +280,7 @@ fn file_name_of(task: &Task) -> String {
 
 fn anchor_of(task: &Task) -> CardAnchor {
     CardAnchor {
-        source: source_of(task).to_string(),
+        origin: origin_of(task).to_string(),
         id: task.id.clone(),
         file_name: file_name_of(task),
     }
@@ -306,7 +325,7 @@ fn encode_cursor(payload: &CursorPayload) -> String {
         "rev": payload.revision,
         "id": payload.last.id,
         "file": payload.last.file_name,
-        "src": payload.last.source,
+        "org": payload.last.origin,
     });
     hex_encode(value.to_string().as_bytes())
 }
@@ -324,7 +343,7 @@ fn decode_cursor(raw: &str) -> CardPageResult<CursorPayload> {
         fingerprint: field("fp").ok_or_else(invalid)?,
         revision: field("rev").ok_or_else(invalid)?,
         last: CardAnchor {
-            source: field("src").ok_or_else(invalid)?,
+            origin: field("org").ok_or_else(invalid)?,
             id: field("id").ok_or_else(invalid)?,
             file_name: field("file").ok_or_else(invalid)?,
         },
@@ -380,7 +399,7 @@ fn request_fingerprint(
 }
 
 /// Snapshot revision of one universe: a hash over its identity
-/// rows (source, file name, file stamp) and the configured
+/// rows (origin directory, file name, file stamp) and the configured
 /// statuses the universe was filtered with. Rows are the visible,
 /// filtered set, so a change to a withheld file does not churn
 /// every cursor, while any visible change — content edit (stamp
@@ -421,7 +440,7 @@ fn snapshot_revision(universe: &[Task], configured_statuses: &[String]) -> Strin
             });
             format!(
                 "{}\u{0}{}\u{0}{}",
-                source_of(task),
+                origin_of(task),
                 file_name_of(task),
                 stamp.unwrap_or_default()
             )
@@ -607,11 +626,13 @@ fn parse_date_range(from: Option<&str>, until: Option<&str>) -> CardPageResult<D
 }
 
 /// Identity tiebreak shared by both orders: oracle id order, then
-/// source, then file name (the last two only matter for duplicate
-/// ids, which file names keep apart).
+/// origin directory, then file name (the last two only matter for
+/// duplicate ids; origin plus file name keep every duplicate
+/// apart, including the same id and file name living in both
+/// `archive/tasks` and the legacy `completed/` directory).
 fn compare_identity(left: &Task, right: &Task) -> Ordering {
     task::compare_task_ids(&left.id, &right.id)
-        .then_with(|| source_of(left).cmp(source_of(right)))
+        .then_with(|| origin_of(left).cmp(origin_of(right)))
         .then_with(|| file_name_of(left).cmp(&file_name_of(right)))
 }
 
@@ -1192,6 +1213,15 @@ mod tests {
     }
 
     fn write_task(root: &Path, archived_dir: bool, file_name: &str, spec: &TaskSpec) {
+        let dir = if archived_dir {
+            root.join("backlog/archive/tasks")
+        } else {
+            root.join("backlog/tasks")
+        };
+        write_task_file(&dir, file_name, spec);
+    }
+
+    fn write_task_file(dir: &Path, file_name: &str, spec: &TaskSpec) {
         let mut front = format!(
             "---\nid: {}\ntitle: {}\nstatus: {}\nassignee: [ana]\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: [backend]\ndependencies: []\npriority: medium\n",
             spec.id, spec.title, spec.status
@@ -1213,11 +1243,7 @@ mod tests {
             "{front}---\n\n## Description\n\n{BODY_MARKER} {}\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n",
             spec.title
         );
-        let dir = if archived_dir {
-            root.join("backlog/archive/tasks")
-        } else {
-            root.join("backlog/tasks")
-        };
+        std::fs::create_dir_all(dir).expect("task dir");
         std::fs::write(dir.join(file_name), content).expect("task file");
     }
 
@@ -1547,6 +1573,71 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
+    /// M1 regression (HDB-359 goldfish): the same task id and file
+    /// name in `archive/tasks` and in the legacy `completed/`
+    /// directory must not fuse into one cursor identity. Walking
+    /// with limit=1 must terminate, yield every row exactly once,
+    /// newest first; with the fused (archived, id, file name)
+    /// identity the anchor matched the first duplicate forever, the
+    /// same page repeated, and the tail row never appeared.
+    #[test]
+    fn history_traversal_distinguishes_archive_and_legacy_duplicates() {
+        let root = fixture("history-archive-legacy-dup");
+        // Newest: TASK-9 in archive/tasks.
+        write_task(
+            &root,
+            true,
+            "task-9 - Dup.md",
+            &TaskSpec {
+                archived_at: Some("2026-03-03T00:00:00Z".to_string()),
+                ..spec("TASK-9", "ArchivedDup", "Done", None)
+            },
+        );
+        // Older: same id and file name in the legacy completed/ dir.
+        write_task_file(
+            &root.join("backlog/completed"),
+            "task-9 - Dup.md",
+            &TaskSpec {
+                archived_at: Some("2026-02-02T00:00:00Z".to_string()),
+                ..spec("TASK-9", "LegacyDup", "Done", None)
+            },
+        );
+        // Oldest: a third task behind both duplicates.
+        write_task(
+            &root,
+            false,
+            "task-10 - Tail.md",
+            &TaskSpec {
+                completed_at: Some("2026-01-01T00:00:00Z".to_string()),
+                ..spec("TASK-10", "Tail", "Done", None)
+            },
+        );
+
+        let state = state_for(&root);
+        let mut seen: Vec<String> = Vec::new();
+        let mut after: Option<String> = None;
+        // Safety cap: a looping anchor must fail here, not hang.
+        for _ in 0..10 {
+            let read = read_history_tasks(
+                &state,
+                &no_context(),
+                &history_request(HistoryScope::All, None, None, 1, after.clone()),
+            )
+            .expect("history page");
+            assert_eq!(read.total_visible, 3);
+            seen.extend(read.items.iter().map(|item| item.title.clone()));
+            after = read.next_cursor.clone();
+            if after.is_none() {
+                break;
+            }
+        }
+        assert!(after.is_none(), "traversal must terminate, saw: {seen:?}");
+        assert_eq!(seen, ["ArchivedDup", "LegacyDup", "Tail"]);
+
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// AC3 (ranges): date bounds are whole UTC days (semi-open);
     /// instant bounds are inclusive; Unknown rows drop out of any
     /// bounded range; an inverted range is a 400.
@@ -1762,6 +1853,68 @@ mod tests {
             ["T5 edited longer title", "T6"]
         );
         assert!(page3.next_cursor.is_none());
+
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// M2 (documented contract, HDB-359 goldfish): when the
+    /// anchor's own order key moves between pages, the next page
+    /// re-anchors by identity in the current snapshot and announces
+    /// it with `reanchored: true` — never a silent continuation.
+    /// A consumer needing a gapless walk must restart from page 1
+    /// on that notice (module doc; the restart UX belongs to
+    /// HDB-360). No behaviour change: this pins the announcement.
+    #[test]
+    fn anchor_order_key_move_between_pages_announces_reanchored() {
+        let root = fixture("reanchor-moved-anchor");
+        for index in 1..=6 {
+            write_task(
+                &root,
+                false,
+                &format!("task-{index} - T{index}.md"),
+                &spec(
+                    &format!("TASK-{index}"),
+                    &format!("T{index}"),
+                    "To Do",
+                    Some(index),
+                ),
+            );
+        }
+        let state = state_for(&root);
+        let page1 = read_board_cards(
+            &state,
+            &no_context(),
+            &board_request(Some("To Do"), 2, None),
+        )
+        .expect("page 1");
+        assert_eq!(titles(std::slice::from_ref(&page1)), ["T1", "T2"]);
+        assert!(!page1.reanchored);
+        let cursor = page1.next_cursor.clone().expect("next cursor");
+
+        // Move the anchor itself between pages: TASK-2 ordinal
+        // 2 -> 4 places it behind TASK-3 (and, on the ordinal tie
+        // with TASK-4, ahead of it by id). Current order becomes
+        // T1, T3, T2, T4, T5, T6, so rows after the anchor differ
+        // from the snapshot page 1 was issued under.
+        write_task(
+            &root,
+            false,
+            "task-2 - T2.md",
+            &spec("TASK-2", "T2", "To Do", Some(4)),
+        );
+        let page2 = read_board_cards(
+            &state,
+            &no_context(),
+            &board_request(Some("To Do"), 2, Some(cursor)),
+        )
+        .expect("reanchored page 2");
+        assert!(
+            page2.reanchored,
+            "anchor moved between snapshots; the re-anchor must be announced, not silent"
+        );
+        assert_eq!(titles(std::slice::from_ref(&page2)), ["T4", "T5"]);
+        assert_eq!(page2.total_visible, 6);
 
         drop(state);
         std::fs::remove_dir_all(&root).ok();
