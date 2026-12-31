@@ -221,6 +221,43 @@ pub fn apply_completion_transition(
     }
 }
 
+/// Directory a task was loaded from.
+///
+/// The `archived` flag alone cannot tell `archive/tasks` from the
+/// legacy `completed/` directory apart: both load as archived. The
+/// origin keeps them distinct so consumers that build row identity
+/// (the board/history card cursor anchor, its sort tiebreak and its
+/// snapshot revision) never fuse two different files that happen to
+/// share a task id and a file name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TaskOrigin {
+    /// The active `tasks/` directory.
+    #[default]
+    Local,
+    /// The `archive/tasks/` directory.
+    Archive,
+    /// The legacy `completed/` directory.
+    Legacy,
+}
+
+impl TaskOrigin {
+    /// Stable label used in cursor anchors and snapshot revisions.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Archive => "archive",
+            Self::Legacy => "legacy",
+        }
+    }
+
+    /// Whether tasks loaded from this origin read as archived.
+    #[must_use]
+    pub fn is_archived(self) -> bool {
+        !matches!(self, Self::Local)
+    }
+}
+
 /// A task read from the local working copy.
 #[derive(Debug, Clone, Default)]
 pub struct Task {
@@ -300,6 +337,10 @@ pub struct Task {
     pub archived: bool,
     /// Absolute path to the task file when loaded from disk.
     pub file_path: Option<PathBuf>,
+    /// Directory this task was loaded from, stamped by the directory
+    /// loaders (never by parsing): `Local` for a task no loader has
+    /// placed yet. `archived` derives from it at load time.
+    pub origin: TaskOrigin,
     /// Raw Markdown body without frontmatter.
     pub raw_content: String,
 }
@@ -437,8 +478,8 @@ pub(crate) enum TaskLoadMode {
 /// `markdown_opens` counts files actually opened and parsed during
 /// the load — cache misses on the resolved path, every entry on the
 /// direct path (small directories below `CACHE_MIN_ENTRIES`, a cold
-/// or absent cache, and the hosted profile where the on-disk cache
-/// is disabled). `cache_hits` counts entries served from the cache
+/// or absent cache, and with `HODEI_BOARDS_HOSTED_MODE` — on-disk
+/// cache disabled). `cache_hits` counts entries served from the cache
 /// without opening their Markdown. Separating the three is what lets
 /// a card page prove its enrichment grows with the page, not with
 /// the corpus: key scans may touch every entry's stamp and cached
@@ -463,21 +504,21 @@ impl TaskCardLoadStats {
     }
 }
 
-fn read_task_dir(directory: &Path, archived: bool) -> Result<Vec<Task>, TaskError> {
-    read_task_dir_inner(directory, archived, TaskLoadMode::Full)
+fn read_task_dir(directory: &Path, origin: TaskOrigin) -> Result<Vec<Task>, TaskError> {
+    read_task_dir_inner(directory, origin, TaskLoadMode::Full)
 }
 
 fn read_task_dir_inner(
     directory: &Path,
-    archived: bool,
+    origin: TaskOrigin,
     mode: TaskLoadMode,
 ) -> Result<Vec<Task>, TaskError> {
-    Ok(read_task_dir_counted(directory, archived, mode)?.0)
+    Ok(read_task_dir_counted(directory, origin, mode)?.0)
 }
 
 fn read_task_dir_counted(
     directory: &Path,
-    archived: bool,
+    origin: TaskOrigin,
     mode: TaskLoadMode,
 ) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
     if !directory.is_dir() {
@@ -516,7 +557,7 @@ fn read_task_dir_counted(
                     markdown_opens: entries.len(),
                     cache_hits: 0,
                 };
-                assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
+                assemble_task_outcomes(outcomes, origin).map(|tasks| (tasks, stats))
             };
             if entries.len() < CACHE_MIN_ENTRIES {
                 return direct(&entries);
@@ -530,7 +571,7 @@ fn read_task_dir_counted(
                 .flatten();
             read_task_dir_resolved(
                 directory,
-                archived,
+                origin,
                 &entries,
                 cache_path,
                 mode,
@@ -561,13 +602,14 @@ fn apply_load_mode_strip(outcomes: &mut [TaskReadOutcome], mode: TaskLoadMode) {
 
 fn assemble_task_outcomes(
     outcomes: Vec<TaskReadOutcome>,
-    archived: bool,
+    origin: TaskOrigin,
 ) -> Result<Vec<Task>, TaskError> {
     let mut tasks = Vec::new();
     for outcome in outcomes {
         match outcome {
             TaskReadOutcome::Loaded(mut task) => {
-                task.archived = archived;
+                task.archived = origin.is_archived();
+                task.origin = origin;
                 tasks.push(task);
             }
             TaskReadOutcome::Skip => {}
@@ -580,14 +622,14 @@ fn assemble_task_outcomes(
 
 /// Loads active tasks from the project's tasks directory.
 pub fn load_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
-    read_task_dir(&project.tasks_dir(), false)
+    read_task_dir(&project.tasks_dir(), TaskOrigin::Local)
 }
 
 /// Loads archived tasks from archive/tasks and legacy completed directories.
 pub fn load_archived_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
-    let mut tasks = read_task_dir(&project.archived_tasks_dir(), true)?;
+    let mut tasks = read_task_dir(&project.archived_tasks_dir(), TaskOrigin::Archive)?;
     let legacy = project.backlog_path.join("completed");
-    tasks.extend(read_task_dir(&legacy, true)?);
+    tasks.extend(read_task_dir(&legacy, TaskOrigin::Legacy)?);
     Ok(tasks)
 }
 
@@ -603,14 +645,22 @@ pub fn load_all_tasks(project: &ProjectContext) -> Result<Vec<Task>, TaskError> 
 /// errors match [`load_all_tasks`]; the caller re-parses the viewed task
 /// in full with [`parse_task_file`].
 pub fn load_all_tasks_light(project: &ProjectContext) -> Result<Vec<Task>, TaskError> {
-    let mut tasks = read_task_dir_inner(&project.tasks_dir(), false, TaskLoadMode::ViewLight)?;
+    let mut tasks = read_task_dir_inner(
+        &project.tasks_dir(),
+        TaskOrigin::Local,
+        TaskLoadMode::ViewLight,
+    )?;
     tasks.extend(read_task_dir_inner(
         &project.archived_tasks_dir(),
-        true,
+        TaskOrigin::Archive,
         TaskLoadMode::ViewLight,
     )?);
     let legacy = project.backlog_path.join("completed");
-    tasks.extend(read_task_dir_inner(&legacy, true, TaskLoadMode::ViewLight)?);
+    tasks.extend(read_task_dir_inner(
+        &legacy,
+        TaskOrigin::Legacy,
+        TaskLoadMode::ViewLight,
+    )?);
     Ok(tasks)
 }
 
@@ -620,7 +670,11 @@ pub fn load_all_tasks_light(project: &ProjectContext) -> Result<Vec<Task>, TaskE
 pub fn load_tasks_card_light(
     project: &ProjectContext,
 ) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
-    read_task_dir_counted(&project.tasks_dir(), false, TaskLoadMode::CardLight)
+    read_task_dir_counted(
+        &project.tasks_dir(),
+        TaskOrigin::Local,
+        TaskLoadMode::CardLight,
+    )
 }
 
 /// Loads archived tasks stripped to card fields (HDB-359), from
@@ -629,11 +683,14 @@ pub fn load_tasks_card_light(
 pub fn load_archived_tasks_card_light(
     project: &ProjectContext,
 ) -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
-    let (mut tasks, mut stats) =
-        read_task_dir_counted(&project.archived_tasks_dir(), true, TaskLoadMode::CardLight)?;
+    let (mut tasks, mut stats) = read_task_dir_counted(
+        &project.archived_tasks_dir(),
+        TaskOrigin::Archive,
+        TaskLoadMode::CardLight,
+    )?;
     let legacy = project.backlog_path.join("completed");
     let (legacy_tasks, legacy_stats) =
-        read_task_dir_counted(&legacy, true, TaskLoadMode::CardLight)?;
+        read_task_dir_counted(&legacy, TaskOrigin::Legacy, TaskLoadMode::CardLight)?;
     tasks.extend(legacy_tasks);
     stats.absorb(legacy_stats);
     Ok((tasks, stats))
@@ -660,7 +717,7 @@ pub fn parse_task_file(path: &Path) -> Result<Option<Task>, TaskError> {
 #[cfg(test)]
 fn read_task_dir_cached(
     directory: &Path,
-    archived: bool,
+    origin: TaskOrigin,
     entries: &[PathBuf],
     cache_path: &Path,
     mode: TaskLoadMode,
@@ -676,7 +733,7 @@ fn read_task_dir_cached(
     });
     Ok(read_task_dir_resolved(
         directory,
-        archived,
+        origin,
         entries,
         cache_path,
         mode,
@@ -691,7 +748,7 @@ fn read_task_dir_cached(
 /// reader can overlap listing and stat with the cache decode.
 fn read_task_dir_resolved(
     directory: &Path,
-    archived: bool,
+    origin: TaskOrigin,
     entries: &[PathBuf],
     cache_path: &Path,
     mode: TaskLoadMode,
@@ -821,12 +878,13 @@ fn read_task_dir_resolved(
             let mut task = slots[index as usize]
                 .take()
                 .expect("validated permutation index");
-            task.archived = archived;
+            task.archived = origin.is_archived();
+            task.origin = origin;
             tasks.push(task);
         }
         return Ok((tasks, stats));
     }
-    assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
+    assemble_task_outcomes(outcomes, origin).map(|tasks| (tasks, stats))
 }
 
 /// Readiness verdict derived from dependencies and configured statuses.

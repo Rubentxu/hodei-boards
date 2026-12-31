@@ -2265,6 +2265,7 @@ fn create_task_with_extra_corpus_and_intent(
         unknown_fields: BTreeMap::new(),
         archived: false,
         file_path: None,
+        origin: crate::task::TaskOrigin::Local,
         raw_content: String::new(),
     };
     let body = build_create_body(

@@ -666,6 +666,7 @@ fn decode_cached_task(reader: &mut CacheReader<'_>) -> Option<Task> {
         unknown_fields,
         archived: false,
         file_path: None,
+        origin: super::TaskOrigin::Local,
         raw_content,
     })
 }
@@ -708,7 +709,8 @@ pub(super) fn strip_to_view_light(task: &mut Task) {
 
 /// Drops every field a board/history card never reads (HDB-359),
 /// keeping identity, title, status, assignee, labels, lifecycle
-/// stamps, checklist items, priority, ordinal and the file path. The
+/// stamps, checklist items, priority, ordinal, origin and the file
+/// path. The
 /// counterpart of [`decode_cached_task_card`] on the direct-parse
 /// path: both produce the same card keys, and neither retains a body.
 /// A card-light task must never be rendered as a full task; the
@@ -743,7 +745,8 @@ pub(super) fn strip_to_card_light(task: &mut Task) {
 /// the same field order but only materializes the fields a board or
 /// history card reads — identity, title, status, assignee, labels,
 /// lifecycle stamps, checklist items, priority and ordinal — skipping
-/// every body and relation field by length without allocating. The
+/// every body and relation field by length without allocating (the
+/// loader stamps `origin` after decode). The
 /// result pairs with [`strip_to_card_light`], which enforces the same
 /// field set on the direct-parse path, so both paths serve identical
 /// card keys.

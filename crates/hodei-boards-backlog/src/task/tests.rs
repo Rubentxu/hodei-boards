@@ -307,7 +307,7 @@ fn read_cached(tasks_dir: &Path, cache: &Path, light: bool) -> Vec<Task> {
     } else {
         TaskLoadMode::Full
     };
-    read_task_dir_cached(tasks_dir, false, &entries, cache, mode).expect("cached read")
+    read_task_dir_cached(tasks_dir, TaskOrigin::Local, &entries, cache, mode).expect("cached read")
 }
 
 fn titles(tasks: &[Task]) -> Vec<(String, String)> {
@@ -418,20 +418,25 @@ fn cache_hot_freshness_add_delete_rename_and_corruption() {
 }
 
 /// HDB-359: the card-light decode keeps exactly the card fields
-/// (identity, status, labels, stamps, checklists, ordinal) and drops
-/// bodies and relation fields, cold and hot alike.
+/// (identity, status, labels, stamps, checklists, priority, ordinal)
+/// and drops bodies and relation fields, cold and hot alike.
 #[test]
 fn cache_card_light_keeps_card_fields_and_drops_bodies() {
     let (root, tasks_dir, cache) = cache_test_dirs("card");
-    let content = "---\nid: TASK-7\ntitle: Carded\nstatus: Done\nassignee: [ana]\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one, two]\ndependencies: [TASK-1]\nordinal: 42\ncompleted_at: '2026-02-03T04:05:06Z'\ncompleted_at_origin: shared-write\ncustom_field: keepme\n---\n\n## Description\n\nBody for TASK-7\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n";
+    let content = "---\nid: TASK-7\ntitle: Carded\nstatus: Done\nassignee: [ana]\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one, two]\ndependencies: [TASK-1]\npriority: high\nordinal: 42\ncompleted_at: '2026-02-03T04:05:06Z'\ncompleted_at_origin: shared-write\ncustom_field: keepme\n---\n\n## Description\n\nBody for TASK-7\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n\n## Definition of Done\n\n- [x] dod done\n- [ ] dod pending\n";
     fs::write(tasks_dir.join("task-7 - Carded.md"), content).expect("write task");
     let entries: Vec<PathBuf> = vec![tasks_dir.join("task-7 - Carded.md")];
     for _ in 0..2 {
         // First pass builds the cache from full parses; the second is
         // served by the card-light cache decode. Both must agree.
-        let card =
-            read_task_dir_cached(&tasks_dir, false, &entries, &cache, TaskLoadMode::CardLight)
-                .expect("card read");
+        let card = read_task_dir_cached(
+            &tasks_dir,
+            TaskOrigin::Local,
+            &entries,
+            &cache,
+            TaskLoadMode::CardLight,
+        )
+        .expect("card read");
         assert_eq!(card.len(), 1);
         let task = &card[0];
         assert_eq!(task.id, "TASK-7");
@@ -451,6 +456,20 @@ fn cache_card_light_keeps_card_fields_and_drops_bodies() {
                 .filter(|item| item.checked)
                 .count(),
             1
+        );
+        assert_eq!(
+            task.definition_of_done_items
+                .iter()
+                .filter(|item| item.checked)
+                .count(),
+            1,
+            "strip/decode must keep DoD items"
+        );
+        assert_eq!(task.definition_of_done_items.len(), 2);
+        assert_eq!(
+            task.priority.as_deref(),
+            Some("high"),
+            "strip/decode must keep priority"
         );
         assert!(task.description.is_empty(), "card light drops bodies");
         assert!(task.raw_content.is_empty());
