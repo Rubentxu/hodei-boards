@@ -112,6 +112,32 @@ const updated = await remote.editTask(
   automáticamente (si escribe estado, releer antes de
   repetirla). Un ejecutable ausente sigue siendo
   `CLI_NOT_FOUND`, distinguible de tamaño y de cancelación.
+- Paginación de la lista de tareas (HDB-348): `listTasks` y su
+  gemelo asíncrono `listTasksAsync` aceptan un segundo parámetro
+  opcional `{ maxCount, skip }` (junto a `signal` y
+  `maxResponseBytes`) y delegan la ventana real de la CLI,
+  `--max-count`/`--skip`, aplicada tras filtrar y ordenar:
+
+  ```ts
+  const first = client.listTasks({}, { maxCount: 2 });
+  // first.nextSkip === 2 mientras queden paginas (null al final)
+  const second = await client.listTasksAsync({}, { maxCount: 2, skip: 2 });
+  ```
+
+  Sin opciones la invocación es exactamente `task list --json`,
+  como antes. El documento devuelto es el de la CLI sin tocar:
+  `total` y `nextSkip` solo aparecen cuando la ventana recorta
+  el resultado (`nextSkip` es el desplazamiento de la página
+  siguiente, o `null` si ya no hay otra página); sin recorte,
+  ambos campos están ausentes. La vía declarativa acepta lo
+  mismo en el payload: `executeDeclarative({ op: "task.list",
+  payload: { maxCount: 2, skip: 2 } })`. Valores inválidos
+  (`maxCount` no entero positivo, `skip` no entero no negativo)
+  fallan con `INVALID_INPUT` antes de invocar la CLI.
+  `--limit`/`--skip` no es el contrato de ventana: `--limit`
+  trunca la lista antes de paginar y colapsa el `total`
+  (verificado contra la CLI real), así que el SDK nunca lo emite
+  para paginar.
 - Conflictos: `editTask` exige `expectedRevision` y emite
   exactamente un PUT. Si la revisión está obsoleta, el servidor
   responde 409 `TASK_CHANGED`; el SDK relee el registro (solo
