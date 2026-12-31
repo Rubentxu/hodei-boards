@@ -62,6 +62,7 @@ use hodei_boards_backlog::task::{
 use serde_json::{json, Map, Value};
 use tokio::sync::broadcast;
 
+mod board_summary;
 mod read_coalescer;
 mod routes_tasks;
 mod task_read;
@@ -2019,6 +2020,7 @@ pub fn router(state: LocalApiState) -> Router {
             "/api/tasks",
             get(routes_tasks::list_tasks).post(create_task),
         )
+        .route("/api/board/summary", get(board_summary::get_board_summary))
         .route(
             "/api/tasks/archived",
             get(routes_tasks::list_archived_tasks),
