@@ -93,6 +93,17 @@ enlace de receta del SDK se hace por el directorio `backlog`
 canónico, que es el ámbito que acuña el servidor
 (`local_binding`).
 
+**Trazabilidad del binario.** El recibo (`binario`) cita la
+revisión `94837f58` del binario (línea de versión
+`94837f58f553`, sha256
+`62ca832d03fafc91d2abd026ae59a7b88fecd17f00f63c2a69c354027b0ee447`)
+con `build_once_receipt: NOT_FOUND`; la revisión independiente
+verificó el SHA del binario y la equivalencia de código
+(`94837f58` = código; `66104e0` solo añade esta evidencia), y el
+build-once se registrará en las evidencias futuras. No se fabrica
+un build-once retroactivo ni se regenera el recibo con datos
+inventados.
+
 Notas de semilla: la semilla compartida archiva placeholders de
 numeración (`R9-01 placeholder N`) que el prototipo no tiene y
 pierde las dependencias entre proyectos de `semilla.json` al
@@ -107,7 +118,16 @@ simular ofrecería 2 candidatas en la captura pristine porque
 el corpus servido, sin las dependencias del prototipo, tiene
 HOD-101 y HOD-102 libres; con las dependencias restauradas el
 corpus de laboratorio es el del prototipo y la simulación
-pristine mide 0 candidatas en ambas superficies.
+pristine mide 0 candidatas en ambas superficies. Alcance de esa
+alineación: las dependencias entre proyectos del corpus alineado
+(HOD-101 → ND-101 y HOD-102 → PK-101, restauradas en la copia de
+laboratorio) se alcanzan editando el `.md` (store del producto,
+respetado por lo servido) y no por `task create --depends-on`
+dentro de un proyecto local único, que lo rechaza con exit 1
+(«dependencies do not exist … local working copy», observado por
+la revisión independiente). Esta evidencia cubre la lectura y el
+gating servido sobre ese corpus alineado, no la creación por CLI
+de dependencias entre proyectos, y no se afirma lo contrario.
 
 ## Veredictos (separados)
 
@@ -173,7 +193,10 @@ servidor, no escrituras de registro, y así se declara):
    `simulateBatchRecipe` sobre HOD (HOD-116, HOD-117) y PK
    (PK-103) por el transporte CLI: `writesPerformed: 0`, 3 ítems
    con tokens, revisiones esperadas/propuestas y planRevision
-   registrados, y los árboles HOD/PK byte a byte intactos. En la
+   registrados, y los registros HOD/PK (`backlog/**/*.md`) byte a
+   byte intactos —simular sí crea un sidecar de preview por proyecto
+   bajo `backlog/.proposals/previews/` (estado del servidor, ya
+   declarado en el recibo), que no es escritura de registro—. En la
    misma pasada: actor ajeno (`FOREIGN_PREVIEW`), token ajeno
    (`FOREIGN_PREVIEW`), destinos intercambiados
    (`RECIPE_PROJECT_MISMATCH`), señal cancelada al simular y al
