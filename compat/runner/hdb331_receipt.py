@@ -1156,6 +1156,17 @@ def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str
     edge_desktop = max(float(case(w).get("edge_max_delta") or 0) for w in (1440, 1280))
     edge_mobile = float(case(390).get("edge_max_delta") or 0)
     flat_max = max(float(c.get("flat_max_delta") or 0) for c in run1_cases) if run1_cases else 0.0
+
+    def bottom_delta(width: int) -> float:
+        cand = (case(width).get("candidate_landmarks") or {}).get("contract_box") or {}
+        proto = (proto_landmarks.get(f"console-{width}") or {}).get("contract_box") or {}
+        if not cand or not proto:
+            return 0.0
+        return (float(cand["y"]) + float(cand["h"])) - (float(proto["y"]) + float(proto["h"]))
+
+    def fmt_delta(value: float) -> str:
+        return f"{value:.2f}".replace(".", ",")
+
     return {
         "region": (
             "consola en recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H), "
@@ -1173,8 +1184,8 @@ def build_exceptions(run1_cases: list[dict[str, Any]], proto_landmarks: dict[str
             "la tarjeta muestra once filas servidas (salida literal recortada a una linea; el texto completo esta en la pestana Catalogo) y omite las cuatro filas finales del prototipo (Requisitos, Prueba negativa, Recuperacion y Verificacion), que no tienen fuente servida: los glifos de esas filas del prototipo viven en el slice medido y no se sustituyen por textos inventados. Frente a ello, "
             "frente a los resumenes cortos del prototipo; las filas SDK y API salen de los adaptadores reales "
             "de la consola (metodos del SDK y rutas locales), y los booleanos se formatean True/False como en "
-            "la referencia. El contrato servido es mas largo que el resumen del prototipo: la tarjeta crece y "
-            "su borde inferior queda fuera de CONSOLE_EDGE_KEYS por causa declarada aqui, no por ajuste al alza "
+            f"la referencia. Las filas servidas son mas largas que los resumenes del prototipo, pero la tarjeta neta es mas corta (borde inferior medido por landmarks: {fmt_delta(bottom_delta(1440))} px a escritorio y {fmt_delta(bottom_delta(390))} px en movil), porque faltan las cuatro filas finales sin fuente servida: filas servidas mas largas, tarjeta neta mas corta. "
+            "Su borde inferior queda fuera de CONSOLE_EDGE_KEYS por esta causa declarada aqui, no por ajuste al alza "
             "del veredicto. Rust conserva la autoridad del texto servido."
         ),
         "editor_texts": (
@@ -1205,7 +1216,7 @@ RISKS = [
     "task.next en la consola es preview por defecto (GET /api/work/next): reservar exige claim:true y la confirmacion de escritura, una sola aplicacion.",
     "Las operaciones sin adaptador de consola (escrituras de documentos y decisiones, preguntas, evidencias de escritura, sync y similares) se rechazan con UNSUPPORTED_OPERATION: el select las ejemplifica y describe, pero ejecutarlas aqui seria inventar una ruta; siguen disponibles por CLI y SDK.",
     "El actor de las acciones es el actor local autodeclarado del perfil local, el mismo de la ficha y de las demas paginas Studio; la seleccion del perfil de solo lectura vive en la pestana Catalogo y la consola la aplica antes de emitir peticion alguna (el rechazo lo declara con la alternativa).",
-    "La tarjeta de contrato servido es mas alta que el resumen del prototipo (textos literales del catalogo): a 720 y en movil crece bajo el pliegue y se consulta con desplazamiento de pagina; ningun control queda recortado en el DOM (inventario medido por caso).",
+    "La tarjeta de contrato servido es mas corta que la del prototipo pese a que las filas servidas son mas largas que los resumenes (once filas, sin las cuatro finales sin fuente servida): a 720 y en movil el resto de la tarjeta continua bajo el pliegue y se consulta con desplazamiento de pagina; ningun control queda recortado en el DOM (inventario medido por caso).",
 ]
 
 
@@ -1249,7 +1260,7 @@ def full_run(args: argparse.Namespace) -> int:
             "regions": "console content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
             "bands": "console: cabecera/editor_contrato/resto cut at the editor and contract box bottoms, at DOM landmarks measured on the locally rendered prototype",
             "pixels": f"share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
-            "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is CONSOLE_EDGE_KEYS only (contract card bottom excluded: served contract texts are longer than the prototype summaries; see exceptions)",
+            "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is CONSOLE_EDGE_KEYS only (contract card bottom excluded: served rows are longer than the prototype summaries but the net card is shorter because the prototype's final four rows have no served source; measured bottom-edge delta in exceptions)",
             "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
             "journeys": "real mouse travel in Playwright over the workspace lab copy as Ilargia: create a task from the agent CLI and open it on the board; create through the console (pending confirmation writes nothing, confirming applies once) and open the created task from the linked output; edit through the console and re-read the title from disk frontmatter, the CLI (task view --json) and the SDK BoardsClient over its CLI transport; read task.view and preview task.next without confirmation and without writes; prove invalid JSON, missing fields, unknown operation, unadmitted parameter and the read-only catalog profile all reject without writing; prove Code Mode matches the real executor probe (HTTP environment plus code-mode-worker ping, digest pinned) with no recipe controls in the console; restart the server with an empty PATH and prove the runtime-absent console declares Code Mode unexposed, rejects invalid JSON and still serves declarative reads with no writes; API negatives for describe/create/environment; the tree diff proves every write stays inside the HOD lab copy",
         },
@@ -1363,6 +1374,10 @@ def full_run(args: argparse.Namespace) -> int:
                 src = Path(case["candidate"])
                 if src.is_file():
                     shutil.copy2(src, out_dir / src.name)
+            for case in run1_cases:
+                src = Path(case["candidate"])
+                if src.is_file():
+                    shutil.copy2(src, out_dir / f"{src.stem}-run1{src.suffix}")
         receipt["seed"]["placeholder_alignment"] = {"run1": alignment_run1, "run2": alignment_run2}
         receipt["visual"] = {
             "landmarks_prototype": proto["landmarks"],
