@@ -1,0 +1,1053 @@
+From 134f97d70db6a3f3c1731aeef226df4822dc33b1 Mon Sep 17 00:00:00 2001
+From: HDB-332 <hdb332@local>
+Date: Thu, 31 Dec 2026 01:32:20 +0100
+Subject: [PATCH] feat(web): pagina Recetas y relevos Studio (HDB-332)
+
+---
+ src/web/App.tsx                      |   3 +-
+ src/web/components/StudioRecipes.tsx | 755 +++++++++++++++++++++++++++
+ src/web/lib/studio-frame.ts          |   2 +-
+ src/web/styles/source.css            |   1 +
+ src/web/styles/studio-recipes.css    | 222 ++++++++
+ 5 files changed, 981 insertions(+), 2 deletions(-)
+ create mode 100644 src/web/components/StudioRecipes.tsx
+ create mode 100644 src/web/styles/studio-recipes.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 8aee7ce..e6c63da 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -6,6 +6,7 @@ import StudioDocumentation from './components/StudioDocumentation';
+ import StudioDecisions from './components/StudioDecisions';
+ import StudioReviews from './components/StudioReviews';
+ import StudioExecutions from './components/StudioExecutions';
++import StudioRecipes from './components/StudioRecipes';
+ import StudioDrafts from './components/StudioDrafts';
+ import StudioArchive from './components/StudioArchive';
+ import StudioPlanning from './components/StudioPlanning';
+@@ -887,7 +888,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+                 the later R9 task owning each screen instead of simulating it. */}
+             <Route path="library" element={<StudioLibrary />} />
+             <Route path="agents" element={<StudioAgents tasks={tasksPageTasks} statuses={statuses} priorities={config?.priorities} docs={docs} onOpenTask={handleOpenTask} onRefreshData={refreshData} />} />
+-            <Route path="recipes" element={<StudioDeclaredView viewKey="recipes" title="Recetas y relevos" taskRef="R9-21" />} />
++            <Route path="recipes" element={<StudioRecipes tasks={tasksPageTasks} statuses={statuses} onOpenTask={handleOpenTask} onRefreshData={refreshData} />} />
+             <Route path="execution" element={<StudioExecutions tasks={tasksPageTasks} onOpenTask={handleOpenTask} />} />
+             <Route path="review" element={<StudioReviews tasks={tasksPageTasks} statuses={statuses} onOpenTask={handleOpenTask} />} />
+             <Route path="sync" element={<StudioSync />} />
+diff --git a/src/web/components/StudioRecipes.tsx b/src/web/components/StudioRecipes.tsx
+new file mode 100644
+index 0000000..4a0c2a5
+--- /dev/null
++++ b/src/web/components/StudioRecipes.tsx
+@@ -0,0 +1,755 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import type { Task } from "../../types";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++import {
++	loadLocalActor,
++	LOCAL_ACTOR_CHANGED_EVENT,
++} from "../lib/local-actor";
++import {
++	ApiClient,
++	type ChangeItemReceipt,
++	type ChangeProposalSummary,
++	type ChangeReview,
++	type ContextCapsuleView,
++} from "../lib/api";
++import { fetchRelationCorpus, type RelationTask } from "../lib/workspace";
++
++/**
++ * Studio recipes and relays page (HDB-332 / R9-21): the prototype
++ * recipes surface over the served contracts, with no new engine
++ * and no parallel store.
++ *
++ * Previewing is a local, zero-write computation over the served
++ * task corpus (the active project, or every workspace project in
++ * the "Todos los proyectos" scope): the three prototype recipes
++ * reuse the prototype's own candidate rules over served fields —
++ * unresolved dependencies, an active claim by another actor and
++ * unanswered questions block modes 0 and 1 exactly as the
++ * prototype's `reasons()` does; mode 2 is diagnostic only.
++ * "Preparar propuestas" then mints one real change preview per
++ * destination project through the shared proposal contract
++ * (`POST /api/tasks/changes/preview`, HDB-328) for the selected
++ * items only, still without touching any task; "Aplicar
++ * seleccionadas" applies those tokens with per-item receipts,
++ * corroborated against the persisted review receipt, exactly
++ * like the reviews bandeja. Cancelling the confirmation panel
++ * sends no request at all. A foreign token, a token from another
++ * project or a task whose revision moved since the preview all
++ * refuse on the server before any write. Applied tokens are
++ * never re-applied from this page.
++ *
++ * The relays section lists the pending proposals minted by
++ * another actor: taking one into review re-binds it to the
++ * current actor while preserving the original proposer in the
++ * stored preview (HDB-328 local take), and the context capsule
++ * of its first task is the delivered context. There is no claim
++ * transfer operation in the served contract (HDB-324): a claim
++ * relay stays liberate-plus-claim from Agentes.
++ */
++
++const OPERATIONS = [
++	"Repartir tareas disponibles",
++	"Preparar el cierre",
++	"Detectar dependencias externas",
++] as const;
++
++const MAX_OPERATIONS = 50;
++
++const FALLBACK_STATUSES = ["Pendiente", "En curso", "Terminada"];
++
++interface StudioRecipesProps {
++	tasks: Task[];
++	statuses?: string[];
++	onOpenTask: (task: Pick<Task, "id" | "title">) => void;
++	onRefreshData: () => Promise<void>;
++}
++
++interface PlanItem {
++	key: string;
++	projectId: string;
++	projectName: string;
++	taskId: string;
++	title: string;
++	expectedRevision: string | null;
++	targetStatus: string | null;
++	pill: string;
++}
++
++interface MintedProposal {
++	projectId: string;
++	token: string;
++	taskIds: string[];
++}
++
++function errorText(error: unknown): string {
++	if (error instanceof Error && error.message) return error.message;
++	return String(error);
++}
++
++const HEX_64 = /^[0-9a-f]{64}$/;
++
++function receiptConfirmed(entry: ChangeItemReceipt | null | undefined): boolean {
++	return Boolean(
++		entry &&
++			entry.state === "confirmed" &&
++			typeof entry.receiptId === "string" &&
++			entry.receiptId.indexOf("rcpt-") === 0 &&
++			typeof entry.resultingRevision === "string" &&
++			HEX_64.test(entry.resultingRevision),
++	);
++}
++
++function PlayIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="m6 4 14 8-14 8V4z" />
++		</svg>
++	);
++}
++
++function DownloadIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
++			<path d="m7 10 5 5 5-5" />
++			<path d="M12 15V3" />
++		</svg>
++	);
++}
++
++function downloadJson(filename: string, document: unknown): void {
++	const blob = new Blob([JSON.stringify(document, null, 2)], { type: "application/json" });
++	const url = URL.createObjectURL(blob);
++	const link = document.createElement("a");
++	link.href = url;
++	link.download = filename;
++	document.body.appendChild(link);
++	link.click();
++	link.remove();
++	URL.revokeObjectURL(url);
++}
++
++function prefixOf(taskId: string): string {
++	const dash = taskId.indexOf("-");
++	return dash > 0 ? taskId.slice(0, dash) : taskId;
++}
++
++export default function StudioRecipes({ tasks, statuses, onOpenTask, onRefreshData }: StudioRecipesProps) {
++	const { apiClient, projectId: ownProjectId } = useBrowserAccess();
++	const [actor, setActor] = useState<string>(() => loadLocalActor());
++	const [operation, setOperation] = useState(0);
++	const [scope, setScope] = useState<"active" | "all">("active");
++	const [plan, setPlan] = useState<PlanItem[] | null>(null);
++	const [planMode, setPlanMode] = useState(0);
++	const [selected, setSelected] = useState<Set<string>>(new Set());
++	const [busy, setBusy] = useState<string | null>(null);
++	const busyRef = useRef(false);
++	const [confirmPrepare, setConfirmPrepare] = useState(false);
++	const [minted, setMinted] = useState<MintedProposal[]>([]);
++	const [applied, setApplied] = useState(false);
++	const [receipts, setReceipts] = useState<ChangeItemReceipt[]>([]);
++	const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
++	const [relays, setRelays] = useState<ChangeProposalSummary[]>([]);
++	const [relayPanel, setRelayPanel] = useState<{
++		token: string;
++		review: ChangeReview | null;
++		capsule: ContextCapsuleView | null;
++		error: string | null;
++	} | null>(null);
++
++	const statusNames = useMemo(() => {
++		const available = statuses && statuses.length ? statuses : FALLBACK_STATUSES;
++		const pick = (preferred: string, index: number) =>
++			available.includes(preferred) ? preferred : (available[index] ?? preferred);
++		return {
++			pending: pick("Pendiente", 0),
++			inProgress: pick("En curso", 1),
++			done: pick("Terminada", 2),
++		};
++	}, [statuses]);
++
++	useEffect(() => {
++		const onActorChanged = () => setActor(loadLocalActor());
++		window.addEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++		return () => window.removeEventListener(LOCAL_ACTOR_CHANGED_EVENT, onActorChanged);
++	}, []);
++
++	const reloadRelays = useCallback(async () => {
++		try {
++			const list = await apiClient.fetchChangeProposals(actor);
++			setRelays(
++				list.filter(
++					(proposal) =>
++						(proposal.state === "pending" || proposal.state === "conflict") &&
++						proposal.proposerActor !== actor,
++				),
++			);
++		} catch {
++			setRelays([]);
++		}
++	}, [apiClient, actor]);
++
++	useEffect(() => {
++		void reloadRelays();
++	}, [reloadRelays]);
++
++	const clientFor = useCallback(
++		(projectId: string) =>
++			!ownProjectId || projectId === ownProjectId ? apiClient : new ApiClient({ projectId }),
++		[apiClient, ownProjectId],
++	);
++
++	const computePlan = useCallback(
++		async (mode: number, nextScope: "active" | "all"): Promise<PlanItem[]> => {
++			let corpus: RelationTask[];
++			if (nextScope === "all") {
++				corpus = await fetchRelationCorpus(ownProjectId, tasks);
++			} else {
++				corpus = tasks.map((task) => ({
++					...task,
++					projectId: ownProjectId ?? "single",
++					projectName: ownProjectId ?? "single",
++				}));
++			}
++			const byId = new Map(corpus.map((task) => [task.id, task]));
++			const nowSeconds = Math.floor(Date.now() / 1000);
++			const blocked = (task: RelationTask): boolean => {
++				if (task.status === statusNames.done) return true;
++				if (
++					task.claimState === "claimed" &&
++					task.claimHolderSubject &&
++					task.claimHolderSubject !== actor &&
++					(task.leaseExpiresAtUnix == null || task.leaseExpiresAtUnix > nowSeconds)
++				) {
++					return true;
++				}
++				for (const depId of task.dependencies ?? []) {
++					const dep = byId.get(depId);
++					if (!dep || dep.status !== statusNames.done) return true;
++				}
++				if ((task.questions ?? []).some((question) => !question.answer)) return true;
++				return false;
++			};
++			const reviewers: string[] = [];
++			for (const task of corpus) {
++				for (const assignee of task.assignee ?? []) {
++					if (assignee && !reviewers.includes(assignee)) reviewers.push(assignee);
++				}
++			}
++			const items: PlanItem[] = [];
++			for (const task of corpus) {
++				if (task.source === "archived") continue;
++				let targetStatus: string | null = null;
++				let pill = "";
++				if (mode === 0) {
++					if (task.status !== statusNames.pending || blocked(task)) continue;
++					targetStatus = statusNames.inProgress;
++					const worker = reviewers.length
++						? reviewers[items.length % reviewers.length]
++						: null;
++					pill = (worker ? `Revisor sugerido · ${worker} · ` : "") + targetStatus;
++				} else if (mode === 1) {
++					if (task.status !== statusNames.inProgress || blocked(task)) continue;
++					const criteria = [
++						...(task.acceptanceCriteriaItems ?? []),
++						...(task.definitionOfDoneItems ?? []),
++					];
++					if (!task.acceptanceCriteriaItems?.length) continue;
++					if (!criteria.every((item) => item.checked)) continue;
++					targetStatus = statusNames.done;
++					pill = targetStatus;
++				} else {
++					if (task.status === statusNames.done) continue;
++					const external = (task.dependencies ?? []).filter(
++						(depId) => prefixOf(depId) !== prefixOf(task.id),
++					);
++					if (!external.length) continue;
++					pill = external.join(", ");
++				}
++				items.push({
++					key: `${task.projectId}::${task.id}`,
++					projectId: task.projectId,
++					projectName: task.projectName,
++					taskId: task.id,
++					title: task.title,
++					expectedRevision: task.revision ?? null,
++					targetStatus,
++					pill,
++				});
++			}
++			return items;
++		},
++		[actor, ownProjectId, statusNames, tasks],
++	);
++
++	const runPreview = async () => {
++		if (busyRef.current) return;
++		busyRef.current = true;
++		setBusy("preview");
++		setNotice(null);
++		setConfirmPrepare(false);
++		setMinted([]);
++		setApplied(false);
++		setReceipts([]);
++		try {
++			const items = await computePlan(operation, scope);
++			setPlan(items.slice(0, MAX_OPERATIONS));
++			setPlanMode(operation);
++			setSelected(new Set(items.slice(0, MAX_OPERATIONS).map((item) => item.key)));
++		} catch (error) {
++			setPlan([]);
++			setPlanMode(operation);
++			setSelected(new Set());
++			setNotice({ kind: "error", text: `No se pudo previsualizar: ${errorText(error)}` });
++		} finally {
++			busyRef.current = false;
++			setBusy(null);
++		}
++	};
++
++	const selectedItems = useMemo(
++		() => (plan ?? []).filter((item) => selected.has(item.key)),
++		[plan, selected],
++	);
++
++	const destinationLine = useMemo(() => {
++		if (!plan?.length) return null;
++		const groups = new Map<string, number>();
++		for (const item of plan) {
++			const label = item.projectName || item.projectId;
++			groups.set(label, (groups.get(label) ?? 0) + 1);
++		}
++		const parts = [...groups.entries()].map(([name, count]) => `${name} (${count})`);
++		return `Destinos: ${parts.join(" · ")} · límite de operaciones: ${MAX_OPERATIONS}`;
++	}, [plan]);
++
++	const prepareProposals = async () => {
++		if (busyRef.current || !selectedItems.length) return;
++		busyRef.current = true;
++		setBusy("prepare");
++		setNotice(null);
++		try {
++			const byProject = new Map<string, PlanItem[]>();
++			for (const item of selectedItems) {
++				const group = byProject.get(item.projectId) ?? [];
++				group.push(item);
++				byProject.set(item.projectId, group);
++			}
++			const created: MintedProposal[] = [];
++			for (const [projectId, items] of byProject) {
++				const token = await clientFor(projectId).previewTaskChange(
++					actor,
++					items.map((item) => ({
++						taskId: item.taskId,
++						edit: {
++							status: item.targetStatus ?? undefined,
++							...(item.expectedRevision ? { expectedRevision: item.expectedRevision } : {}),
++						},
++					})),
++				);
++				created.push({
++					projectId,
++					token: token.token,
++					taskIds: items.map((item) => item.taskId),
++				});
++			}
++			setMinted(created);
++			setConfirmPrepare(false);
++			setNotice({
++				kind: "success",
++				text: "Propuestas preparadas por destino; las tareas no se han modificado.",
++			});
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudieron preparar las propuestas: ${errorText(error)}` });
++		} finally {
++			busyRef.current = false;
++			setBusy(null);
++		}
++	};
++
++	const applyMinted = async () => {
++		if (busyRef.current || applied || !minted.length) return;
++		busyRef.current = true;
++		setBusy("apply");
++		setNotice(null);
++		try {
++			const collected: ChangeItemReceipt[] = [];
++			let uncorroborated = false;
++			for (const proposal of minted) {
++				const client = clientFor(proposal.projectId);
++				const result = await client.applyTaskChange(proposal.token, actor);
++				const items = result.receipt?.items ?? [];
++				collected.push(...items);
++				const persisted = await client.fetchChangeReview(proposal.token, actor);
++				for (const entry of items) {
++					const stored = persisted.items.find((item) => item.taskId === entry.taskId)?.receipt ?? null;
++					if (
++						!receiptConfirmed(stored) ||
++						stored.receiptId !== entry.receiptId ||
++						stored.resultingRevision !== entry.resultingRevision ||
++						stored.operationId !== entry.operationId
++					) {
++						uncorroborated = true;
++					}
++				}
++				if (!items.length) uncorroborated = true;
++			}
++			setReceipts(collected);
++			setApplied(true);
++			await onRefreshData();
++			const confirmed = collected.filter(receiptConfirmed).length;
++			if (uncorroborated || confirmed !== collected.length || !collected.length) {
++				setNotice({
++					kind: "error",
++					text: "La aplicación no se corroboró contra los recibos persistidos; ningún éxito parcial se anuncia sin recibo válido.",
++				});
++			} else {
++				setNotice({
++					kind: "success",
++					text: `Propuestas aplicadas · ${collected.length} recibos confirmados.`,
++				});
++			}
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudieron aplicar las propuestas: ${errorText(error)}` });
++		} finally {
++			busyRef.current = false;
++			setBusy(null);
++		}
++	};
++
++	const openRelay = async (token: string) => {
++		setRelayPanel({ token, review: null, capsule: null, error: null });
++		try {
++			const review = await apiClient.fetchChangeReview(token, actor);
++			const firstTaskId = review.items[0]?.taskId ?? null;
++			const capsule = firstTaskId ? await apiClient.fetchTaskContext(firstTaskId) : null;
++			setRelayPanel({ token, review, capsule, error: null });
++		} catch (error) {
++			setRelayPanel({ token, review: null, capsule: null, error: errorText(error) });
++		}
++	};
++
++	const applyRelay = async () => {
++		if (!relayPanel || busyRef.current) return;
++		busyRef.current = true;
++		setBusy("relay");
++		setNotice(null);
++		try {
++			let token = relayPanel.token;
++			const review = relayPanel.review ?? (await apiClient.fetchChangeReview(token, actor));
++			if (!review.viewerIsProposer) {
++				const taken = await apiClient.takeChangeReview(token, actor);
++				token = taken.token;
++			}
++			const result = await apiClient.applyTaskChange(token, actor);
++			const items = result.receipt?.items ?? [];
++			const persisted = await apiClient.fetchChangeReview(token, actor);
++			const allConfirmed =
++				items.length > 0 &&
++				items.every((entry) => {
++					const stored = persisted.items.find((item) => item.taskId === entry.taskId)?.receipt ?? null;
++					return (
++						receiptConfirmed(entry) &&
++						receiptConfirmed(stored) &&
++						stored.receiptId === entry.receiptId &&
++						stored.resultingRevision === entry.resultingRevision
++					);
++				});
++			setRelayPanel(null);
++			await onRefreshData();
++			await reloadRelays();
++			if (allConfirmed) {
++				setNotice({
++					kind: "success",
++					text: `Relevo aplicado · recibo ${items[0].receiptId} · revisión resultante ${items[0].resultingRevision}`,
++				});
++			} else {
++				setNotice({
++					kind: "error",
++					text: "El relevo no se corroboró contra el recibo persistido; ningún éxito se anuncia sin recibo válido.",
++				});
++			}
++		} catch (error) {
++			setNotice({ kind: "error", text: `No se pudo retomar el relevo: ${errorText(error)}` });
++		} finally {
++			busyRef.current = false;
++			setBusy(null);
++		}
++	};
++
++	const downloadSimulation = () => {
++		if (!plan) return;
++		downloadJson("simulacion.json", {
++			operacion: OPERATIONS[planMode],
++			ambito: scope === "all" ? "Todos los proyectos" : "Proyecto activo",
++			actor,
++			limiteOperaciones: MAX_OPERATIONS,
++			escrituras: 0,
++			items: plan.map((item) => ({
++				projectId: item.projectId,
++				taskId: item.taskId,
++				title: item.title,
++				expectedRevision: item.expectedRevision,
++				proposedStatus: item.targetStatus,
++				selected: selected.has(item.key),
++			})),
++		});
++	};
++
++	const toggleSelected = (key: string) => {
++		setSelected((current) => {
++			const next = new Set(current);
++			if (next.has(key)) next.delete(key);
++			else next.add(key);
++			return next;
++		});
++	};
++
++	return (
++		<div className="studio-board-root studio-recipes-root" data-testid="studio-recipes">
++			<div className="studio-board-workspace studio-recipes-workspace">
++				<div className="studio-recipes-head">
++					<h1 className="studio-recipes-title" data-testid="studio-recipes-title">Recetas y relevos</h1>
++				</div>
++				<div className="studio-recipes-stack">
++					<section className="studio-box studio-recipes-form" data-testid="studio-recipes-form" aria-label="Recetas de trabajo">
++						<h2 className="studio-recipes-card-title">Recetas de trabajo</h2>
++						<p className="studio-recipes-intro">
++							Composición declarativa local. Elige un ámbito, inspecciona el resultado y genera propuestas revisables. No se ejecuta código arbitrario ni se conecta con un modelo.
++						</p>
++						<div className="studio-recipes-cols">
++							<label className="studio-recipes-field">
++								Operación
++								<select
++									data-testid="studio-recipes-operation"
++									value={operation}
++									onChange={(event) => setOperation(Number(event.target.value))}
++								>
++									{OPERATIONS.map((label, index) => (
++										<option key={label} value={index}>{label}</option>
++									))}
++								</select>
++							</label>
++							<label className="studio-recipes-field">
++								Ámbito
++								<select
++									data-testid="studio-recipes-scope"
++									value={scope}
++									onChange={(event) => setScope(event.target.value === "all" ? "all" : "active")}
++								>
++									<option value="active">Proyecto activo</option>
++									<option value="all">Todos los proyectos</option>
++								</select>
++							</label>
++						</div>
++						<button
++							type="button"
++							className="studio-main studio-recipes-preview-btn"
++							data-testid="studio-recipes-preview"
++							disabled={busy !== null}
++							onClick={() => void runPreview()}
++						>
++							<PlayIcon />
++							Previsualizar
++						</button>
++					</section>
++
++					{plan === null ? (
++						<div className="studio-box studio-recipes-empty" data-testid="studio-recipes-result">
++							Previsualiza para comprobar el reparto sin alterar el tablero.
++						</div>
++					) : (
++						<section className="studio-box studio-recipes-result" data-testid="studio-recipes-result" aria-label="Resultado de la simulación">
++							<div className="studio-row studio-wrap studio-recipes-result-head">
++								<b>{plan.length} candidatas · sin escrituras</b>
++								{plan.length > 0 && planMode !== 2 && !minted.length && (
++									<button
++										type="button"
++										className="studio-push"
++										data-testid="studio-recipes-prepare"
++										disabled={busy !== null || selectedItems.length === 0}
++										onClick={() => setConfirmPrepare(true)}
++									>
++										Preparar propuestas
++									</button>
++								)}
++							</div>
++							{plan.map((item) => (
++								<div className="studio-row studio-wrap studio-recipes-row" key={item.key}>
++									{planMode !== 2 && (
++										<input
++											type="checkbox"
++											data-testid={`studio-recipes-select-${item.taskId}`}
++											aria-label={`Seleccionar ${item.taskId}`}
++											checked={selected.has(item.key)}
++											disabled={busy !== null || minted.length > 0}
++											onChange={() => toggleSelected(item.key)}
++										/>
++									)}
++									<button
++										type="button"
++										className="studio-flat"
++										data-testid={`studio-recipes-open-${item.taskId}`}
++										onClick={() => onOpenTask({ id: item.taskId, title: item.title })}
++									>
++										{item.taskId} · {item.title}
++									</button>
++									<span className="studio-pill studio-push">{item.pill}</span>
++								</div>
++							))}
++							<small>
++								El reparto de revisores es orientativo. Solo se propone el estado. Las reservas y responsables permanecen intactos.
++							</small>
++							{destinationLine && (
++								<small data-testid="studio-recipes-limits">{destinationLine}</small>
++							)}
++							{confirmPrepare && (
++								<div className="studio-recipes-confirm" data-testid="studio-recipes-confirm" role="group" aria-label="Confirmar preparación">
++									<b>Preparar {selectedItems.length} propuestas</b>
++									<p>Comprueba las propuestas por proyecto en Revisiones. Cada tarea conserva su estado hasta la aprobación.</p>
++									<div className="studio-row studio-wrap studio-recipes-confirm-actions">
++										<button
++											type="button"
++											data-testid="studio-recipes-cancel-prepare"
++											disabled={busy !== null}
++											onClick={() => setConfirmPrepare(false)}
++										>
++											Cancelar
++										</button>
++										<span className="studio-push" />
++										<button
++											type="button"
++											className="studio-main"
++											data-testid="studio-recipes-confirm-prepare"
++											disabled={busy !== null}
++											onClick={() => void prepareProposals()}
++										>
++											Preparar propuestas
++										</button>
++									</div>
++								</div>
++							)}
++							{minted.length > 0 && (
++								<div className="studio-recipes-minted" data-testid="studio-recipes-tokens">
++									<small>
++										{minted.map((proposal) => `${proposal.projectId}: ${proposal.token}`).join(" · ")}
++									</small>
++									<div className="studio-row studio-wrap studio-recipes-confirm-actions">
++										<button
++											type="button"
++											className="studio-main"
++											data-testid="studio-recipes-apply"
++											disabled={busy !== null || applied}
++											onClick={() => void applyMinted()}
++										>
++											Aplicar seleccionadas
++										</button>
++									</div>
++									{receipts.map((receipt) => (
++										<small key={receipt.operationId}>
++											{receipt.taskId} · {receipt.state} · recibo {receipt.receiptId ?? "—"} · revisión {receipt.resultingRevision ?? "—"}
++										</small>
++									))}
++								</div>
++							)}
++							<button
++								type="button"
++								data-testid="studio-recipes-download"
++								onClick={downloadSimulation}
++							>
++								<DownloadIcon />
++								Descargar simulación
++							</button>
++						</section>
++					)}
++
++					{notice && (
++						<div
++							role={notice.kind === "error" ? "alert" : "status"}
++							data-testid="studio-recipes-notice"
++							className={notice.kind === "success" ? "studio-recipes-notice-ok" : "studio-recipes-notice-error"}
++						>
++							<span>{notice.text}</span>
++							{notice.kind === "error" && (
++								<button type="button" data-testid="studio-recipes-notice-close" onClick={() => setNotice(null)}>
++									Cerrar
++								</button>
++							)}
++						</div>
++					)}
++
++					<h2 className="studio-recipes-section-title" data-testid="studio-recipes-relays-title">Relevos</h2>
++					<div className="studio-box studio-recipes-relays" data-testid="studio-recipes-relays">
++						{relayPanel ? (
++							<div className="studio-recipes-relay-panel" data-testid="studio-recipes-relay-panel">
++								{relayPanel.error && <p role="alert" className="studio-recipes-relay-error">{relayPanel.error}</p>}
++								{relayPanel.review && (
++									<>
++										<small>
++											{relayPanel.review.items.map((item) => `${item.taskId} · ${item.expectedRevision} → ${item.proposedRevision ?? "—"}`).join(" · ")}
++										</small>
++										{relayPanel.capsule && (
++											<small>
++												Cápsula {relayPanel.capsule.capsuleId} · {relayPanel.capsule.identity?.taskId ?? ""}
++											</small>
++										)}
++									</>
++								)}
++								<div className="studio-row studio-wrap studio-recipes-confirm-actions">
++									<button
++										type="button"
++										data-testid="studio-recipes-relay-close"
++										disabled={busy !== null}
++										onClick={() => setRelayPanel(null)}
++									>
++										Cerrar
++									</button>
++									<span className="studio-push" />
++									{relayPanel.capsule && (
++										<button
++											type="button"
++											data-testid="studio-recipes-relay-download"
++											onClick={() => downloadJson("capsula.json", relayPanel.capsule)}
++										>
++											<DownloadIcon />
++											Descargar cápsula
++										</button>
++									)}
++									<button
++										type="button"
++										className="studio-main"
++										data-testid="studio-recipes-relay-apply"
++										disabled={busy !== null || !relayPanel.review}
++										onClick={() => void applyRelay()}
++									>
++										Tomar relevo y aplicar
++									</button>
++								</div>
++							</div>
++						) : relays.length ? (
++							<div className="studio-recipes-relay-list">
++								{relays.map((proposal) => {
++									const first = proposal.items[0];
++									const label = `${first?.taskId ?? proposal.token} · ${proposal.originalProposerActor ?? proposal.proposerActor} → ${actor}`;
++									return (
++										<button
++											type="button"
++											className="studio-flat studio-recipes-relay-item"
++											data-testid={`studio-recipes-relay-${first?.taskId ?? proposal.token}`}
++											key={proposal.token}
++											onClick={() => void openRelay(proposal.token)}
++										>
++											{label}
++										</button>
++									);
++								})}
++							</div>
++						) : (
++							<p className="studio-recipes-relays-empty">Reserva una tarea desde Agentes y pulsa Transferir.</p>
++						)}
++					</div>
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index 140320e..8e8c676 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -52,7 +52,7 @@ export const STUDIO_PROJECT_DESTINATIONS: StudioDestination[] = [
+ 
+ export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
+ 	{ key: 'agents', label: 'Agentes', projectPath: null, declaredTask: 'R9-18' },
+-	{ key: 'recipes', label: 'Recetas y relevos', projectPath: null, declaredTask: 'R9-21' },
++	{ key: 'recipes', label: 'Recetas y relevos', projectPath: '/recipes', declaredTask: null },
+ 	{ key: 'execution', label: 'Ejecuciones', projectPath: '/execution', declaredTask: null },
+ 	{ key: 'review', label: 'Revisiones', projectPath: '/review', declaredTask: null },
+ 	{ key: 'sync', label: 'Sincronización', projectPath: null, declaredTask: 'R9-23' },
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 25e72e7..0c4e40c 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -114,6 +114,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-executions.css";
+ @import "./studio-drafts.css";
+ @import "./studio-archive.css";
++@import "./studio-recipes.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-recipes.css b/src/web/styles/studio-recipes.css
+new file mode 100644
+index 0000000..0b6eb01
+--- /dev/null
++++ b/src/web/styles/studio-recipes.css
+@@ -0,0 +1,222 @@
++/* Studio recipes and relays page (HDB-332 / R9-21): the prototype
++   stack — work-recipes form box, preview result box and relays
++   box — over the served preview/apply contracts. Base metrics,
++   boxes, pills and buttons come from studio-board.css under
++   .studio-board-root. */
++
++.studio-recipes-root {
++	min-height: 100dvh;
++}
++
++.studio-recipes-head {
++	margin-bottom: 20px;
++}
++
++.studio-recipes-title {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
++	width: fit-content;
++	color: var(--studio-ink);
++}
++
++.studio-recipes-stack {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-recipes-form {
++	display: grid;
++	gap: 16px;
++	align-content: start;
++}
++
++.studio-recipes-card-title {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	margin: 0;
++}
++
++.studio-recipes-intro {
++	font-size: 14px;
++	line-height: 1.48;
++	color: var(--studio-ink);
++	margin: 0;
++}
++
++.studio-recipes-cols {
++	display: grid;
++	grid-template-columns: repeat(2, minmax(0, 1fr));
++	gap: 12px;
++}
++
++.studio-recipes-field {
++	display: flex;
++	flex-direction: column;
++	gap: 5px;
++	font-weight: 550;
++	font-size: 13px;
++	color: var(--studio-ink);
++}
++
++.studio-recipes-field > select {
++	font-weight: 400;
++	width: 100%;
++}
++
++.studio-board-root button.studio-recipes-preview-btn {
++	width: 100%;
++}
++
++.studio-recipes-empty {
++	padding: var(--studio-gap);
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-recipes-result {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-recipes-result-head {
++	font-size: 14px;
++	line-height: 1.45;
++}
++
++.studio-recipes-row {
++	font-size: 14px;
++	line-height: 1.45;
++}
++
++.studio-recipes-row input[type="checkbox"] {
++	width: 16px;
++	height: 16px;
++	flex-shrink: 0;
++	padding: 0;
++}
++
++.studio-recipes-confirm {
++	display: grid;
++	gap: 10px;
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-paper);
++	padding: 14px;
++	font-size: 14px;
++	line-height: 1.45;
++}
++
++.studio-recipes-confirm p {
++	margin: 0;
++}
++
++.studio-recipes-confirm-actions {
++	align-items: center;
++}
++
++.studio-recipes-minted {
++	display: grid;
++	gap: 10px;
++	align-content: start;
++}
++
++.studio-recipes-section-title {
++	font-size: 19px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	margin: 0;
++}
++
++.studio-recipes-relays {
++	padding: var(--studio-gap);
++}
++
++.studio-recipes-relays-empty {
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++	margin: 0;
++}
++
++.studio-recipes-relay-list {
++	display: grid;
++	gap: 4px;
++}
++
++.studio-board-root button.studio-recipes-relay-item {
++	justify-content: flex-start;
++	width: 100%;
++	text-align: left;
++}
++
++.studio-recipes-relay-panel {
++	display: grid;
++	gap: 12px;
++	align-content: start;
++}
++
++.studio-recipes-relay-error {
++	margin: 0;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++}
++
++.studio-recipes-notice-ok {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-green);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-paper);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-recipes-notice-error {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px;
++	font-size: 13px;
++	line-height: 1.5;
++	color: var(--studio-warn);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	background: var(--studio-peach);
++	padding: 10px 14px;
++	overflow-wrap: anywhere;
++}
++
++.studio-recipes-notice-error span {
++	flex: 1 1 auto;
++	min-width: 0;
++}
++
++@media (max-width: 760px) {
++	.studio-recipes-head {
++		margin-bottom: 12px;
++	}
++
++	.studio-recipes-title {
++		font-size: 22px;
++	}
++
++	.studio-recipes-cols {
++		grid-template-columns: minmax(0, 1fr);
++	}
++}
+-- 
+2.56.1
+

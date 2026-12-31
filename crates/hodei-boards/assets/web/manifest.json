@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 110259,
+      "built_bytes": 110833,
       "built_name": "NOTICE.md",
-      "built_sha256": "d359ee8f3b7c04469ce4cd5435935dc784cf3f1b3f78eec54affc89066e66788",
+      "built_sha256": "a63fd1e8052aba6dd9097fa18064dfa288544b90013a6a3f99c8c0b4153923ff",
       "byte_identical": true,
-      "embedded_bytes": 110259,
-      "embedded_sha256": "d359ee8f3b7c04469ce4cd5435935dc784cf3f1b3f78eec54affc89066e66788",
+      "embedded_bytes": 110833,
+      "embedded_sha256": "a63fd1e8052aba6dd9097fa18064dfa288544b90013a6a3f99c8c0b4153923ff",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7807175,
-      "built_name": "chunk-tzrmgxmv.js",
-      "built_sha256": "0e3cdfc0530e3ca654e0ea6b7e5b063b3c1ce911156117c064b4ee372d5d58d9",
+      "built_bytes": 7821524,
+      "built_name": "chunk-72epgn8r.js",
+      "built_sha256": "a039afe497822caaa1f77efe5588e9447a37e49d399dc7facbf9423c7809fde1",
       "byte_identical": true,
-      "embedded_bytes": 7807175,
-      "embedded_sha256": "0e3cdfc0530e3ca654e0ea6b7e5b063b3c1ce911156117c064b4ee372d5d58d9",
+      "embedded_bytes": 7821524,
+      "embedded_sha256": "a039afe497822caaa1f77efe5588e9447a37e49d399dc7facbf9423c7809fde1",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 430920,
+      "oracle_ref_delta_bytes": 445269,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 497996,
-      "built_name": "chunk-gk1vdwhy.css",
-      "built_sha256": "b2602d317432f2610c173de544936843716c0b511851a6991c74410bbd2fd537",
+      "built_bytes": 500917,
+      "built_name": "chunk-zmtv27fa.css",
+      "built_sha256": "33b2c6428486bc52bd55d48b1ffba70dc06ea83255b79fe50df2e0082200187d",
       "byte_identical": true,
-      "embedded_bytes": 497996,
-      "embedded_sha256": "b2602d317432f2610c173de544936843716c0b511851a6991c74410bbd2fd537",
+      "embedded_bytes": 500917,
+      "embedded_sha256": "33b2c6428486bc52bd55d48b1ffba70dc06ea83255b79fe50df2e0082200187d",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1792,9 +1792,14 @@
       "bytes": 1692,
       "file": "0153-fix-web-selecto-y-titular-medidos-en-la-consola-HDB-331.patch",
       "sha256": "6056096a23329272fa94b9f5816d774dd3df3195d344ffa27cd0a9b4be3b2438"
+    },
+    {
+      "bytes": 34753,
+      "file": "0154-feat-web-pagina-Recetas-y-relevos-Studio-con-previsualizacion-y-relevos-HDB-332.patch",
+      "sha256": "5326fa24211ff8777725f8d22af201ef1c2d236d9075ab5cc0e6afee83d2d7cd"
     }
   ],
-  "patches_count": 153,
+  "patches_count": 154,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
