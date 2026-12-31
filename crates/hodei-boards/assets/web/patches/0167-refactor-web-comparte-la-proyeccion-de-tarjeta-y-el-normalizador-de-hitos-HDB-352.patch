@@ -1,0 +1,780 @@
+From 2a14617a8dc5d3dce420fa43aad96f868dbf541f Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 20:29:13 +0100
+Subject: [PATCH] refactor(web): comparte la proyeccion de tarjeta y el
+ normalizador de hitos (HDB-352)
+
+TaskCard vuelve una sola implementacion del disparador Move, su panel y el tooltip de rama para la tarjeta clasica (comoda y compacta) y la ficha Studio de tablero y lista: cada variante solo aporta sus clases. TaskDetails resuelve IDs y etiquetas de hito con un unico normalizador (prefijo m-, sin prefijo y con ceros a la izquierda). Se elimina el handleKeyboardReorder anidado sin uso de TaskColumn (el conectado es el de nivel de columna) y tres imports sin leer de App sin efectos de modulo. Sin cambio de comportamiento: mismos testid, manejadores, Escape con retorno de foco y reordenacion por teclado en ambas presentaciones.
+---
+ src/test/web-task-card-move-panel.test.tsx    | 178 +++++++++++++++
+ .../web-task-details-final-summary.test.tsx   |  67 ++++++
+ src/web/App.tsx                               |   3 -
+ src/web/components/TaskCard.tsx               | 211 +++++-------------
+ src/web/components/TaskColumn.tsx             |  20 +-
+ src/web/components/TaskDetails.tsx            | 152 +++++--------
+ 6 files changed, 367 insertions(+), 264 deletions(-)
+ create mode 100644 src/test/web-task-card-move-panel.test.tsx
+
+diff --git a/src/test/web-task-card-move-panel.test.tsx b/src/test/web-task-card-move-panel.test.tsx
+new file mode 100644
+index 0000000..427050f
+--- /dev/null
++++ b/src/test/web-task-card-move-panel.test.tsx
+@@ -0,0 +1,178 @@
++import { afterEach, describe, expect, it } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import type { Task } from "../types/index.ts";
++import TaskCard from "../web/components/TaskCard.tsx";
++import { STANDALONE_CARD_NESTING } from "./task-card-nesting.ts";
++
++let activeRoot: Root | null = null;
++let activeDom: JSDOM | null = null;
++
++const task: Task = {
++	id: "TASK-1",
++	title: "Move panel task",
++	status: "To Do",
++	assignee: [],
++	createdDate: "2026-07-30",
++	labels: [],
++	dependencies: [],
++};
++
++const STATUSES = ["To Do", "Doing", "Done"];
++
++const setupDom = () => {
++	activeDom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
++		url: "http://localhost/board",
++	});
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = activeDom.window as unknown as Window & typeof globalThis;
++	globalThis.document = activeDom.window.document as Document;
++	globalThis.navigator = activeDom.window.navigator as Navigator;
++	globalThis.localStorage = activeDom.window.localStorage;
++	globalThis.Element = activeDom.window.Element;
++	globalThis.HTMLElement = activeDom.window.HTMLElement;
++	globalThis.HTMLInputElement = activeDom.window.HTMLInputElement;
++	globalThis.HTMLSelectElement = activeDom.window.HTMLSelectElement;
++	globalThis.HTMLTextAreaElement = activeDom.window.HTMLTextAreaElement;
++	globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => window.setTimeout(callback, 0);
++	globalThis.cancelAnimationFrame = (handle: number) => window.clearTimeout(handle);
++
++	window.matchMedia = () =>
++		({
++			matches: false,
++			media: "",
++			onchange: null,
++			addListener: () => {},
++			removeListener: () => {},
++			addEventListener: () => {},
++			removeEventListener: () => {},
++			dispatchEvent: () => false,
++		}) as MediaQueryList;
++};
++
++const click = async (element: Element) => {
++	await act(async () => {
++		element.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
++		await Promise.resolve();
++	});
++};
++
++const pressEscape = async (element: Element) => {
++	await act(async () => {
++		element.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
++		await Promise.resolve();
++	});
++};
++
++const setSelectValue = async (select: HTMLSelectElement, value: string) => {
++	await act(async () => {
++		const descriptor = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value");
++		descriptor?.set?.call(select, value);
++		select.dispatchEvent(new window.Event("change", { bubbles: true }));
++		await Promise.resolve();
++	});
++};
++
++type MoveSpies = {
++	quickMoves: Array<{ taskId: string; targetStatus: string }>;
++	reorders: Array<{ taskId: string; direction: string }>;
++};
++
++const mountCard = async (
++	variant: { studio?: boolean; studioVariant?: "board" | "list"; density?: "comfortable" | "compact" },
++): Promise<{ container: HTMLElement; spies: MoveSpies }> => {
++	setupDom();
++	const container = document.getElementById("root") as HTMLElement;
++	const spies: MoveSpies = { quickMoves: [], reorders: [] };
++	activeRoot = createRoot(container);
++	await act(async () => {
++		activeRoot?.render(
++			<MemoryRouter initialEntries={["/board"]}>
++				<TaskCard
++					task={task}
++					onOpenTask={() => {}}
++					{...STANDALONE_CARD_NESTING}
++					statuses={STATUSES}
++					status="To Do"
++					onQuickMove={(movedTask, targetStatus) => spies.quickMoves.push({ taskId: movedTask.id, targetStatus })}
++					onKeyboardReorder={(movedTask, direction) => spies.reorders.push({ taskId: movedTask.id, direction })}
++					canMoveUp={true}
++					canMoveDown={true}
++					studio={variant.studio ?? false}
++					studioVariant={variant.studioVariant ?? "board"}
++					density={variant.density ?? "comfortable"}
++				/>
++			</MemoryRouter>,
++		);
++		await Promise.resolve();
++	});
++	return { container, spies };
++};
++
++afterEach(() => {
++	if (activeRoot) {
++		act(() => {
++			activeRoot?.unmount();
++		});
++		activeRoot = null;
++	}
++	activeDom?.window.close();
++	activeDom = null;
++});
++
++// HDB-352: the Move panel is one shared interaction projection for the
++// classic card (comfortable and compact) and the Studio board/list tile.
++// Open, Escape with focus return, keyboard reorder and Apply must behave
++// the same in every variant; the title link keeps its accessible name.
++const VARIANTS: Array<{ name: string; variant: { studio?: boolean; studioVariant?: "board" | "list"; density?: "comfortable" | "compact" } }> = [
++	{ name: "classic comfortable", variant: {} },
++	{ name: "classic compact", variant: { density: "compact" } },
++	{ name: "studio board", variant: { studio: true, studioVariant: "board" } },
++	{ name: "studio list", variant: { studio: true, studioVariant: "list" } },
++];
++
++describe("TaskCard shared Move panel (HDB-352)", () => {
++	for (const { name, variant } of VARIANTS) {
++		it(`opens, escapes with focus return, reorders by keyboard and applies in the ${name} variant`, async () => {
++			const { container, spies } = await mountCard(variant);
++
++			const trigger = container.querySelector("[data-testid='task-move-trigger']") as HTMLButtonElement | null;
++			expect(trigger, name).toBeTruthy();
++			expect(trigger?.getAttribute("aria-expanded")).toBe("false");
++			expect(container.querySelector("[data-testid='task-move-panel']")).toBeNull();
++
++			// Screen-reader name of the title link names the task.
++			const titleLink = container.querySelector("a[aria-label]");
++			expect(titleLink?.getAttribute("aria-label")).toContain("TASK-1");
++
++			await click(trigger as HTMLButtonElement);
++			const panel = container.querySelector("[data-testid='task-move-panel']") as HTMLElement | null;
++			expect(panel, name).toBeTruthy();
++			expect(trigger?.getAttribute("aria-expanded")).toBe("true");
++
++			// Escape closes the panel and returns focus to the trigger.
++			await pressEscape(panel as HTMLElement);
++			expect(container.querySelector("[data-testid='task-move-panel']"), name).toBeNull();
++			expect(document.activeElement).toBe(trigger);
++
++			// Keyboard reorder Up goes through the connected handler and closes.
++			await click(trigger as HTMLButtonElement);
++			const upButton = container.querySelector("[data-testid='task-move-up']") as HTMLButtonElement | null;
++			expect(upButton?.disabled).toBe(false);
++			await click(upButton as HTMLButtonElement);
++			expect(spies.reorders).toEqual([{ taskId: "TASK-1", direction: "up" }]);
++			expect(container.querySelector("[data-testid='task-move-panel']")).toBeNull();
++
++			// Apply with a changed status quick-moves the task.
++			await click(trigger as HTMLButtonElement);
++			const select = container.querySelector("[data-testid='task-move-select']") as HTMLSelectElement | null;
++			expect(select).toBeTruthy();
++			await setSelectValue(select as HTMLSelectElement, "Doing");
++			await click(container.querySelector("[data-testid='task-move-confirm']") as HTMLButtonElement);
++			expect(spies.quickMoves).toEqual([{ taskId: "TASK-1", targetStatus: "Doing" }]);
++			expect(container.querySelector("[data-testid='task-move-panel']")).toBeNull();
++		});
++	}
++});
+diff --git a/src/test/web-task-details-final-summary.test.tsx b/src/test/web-task-details-final-summary.test.tsx
+index 9c094df..9cd31c8 100644
+--- a/src/test/web-task-details-final-summary.test.tsx
++++ b/src/test/web-task-details-final-summary.test.tsx
+@@ -820,4 +820,71 @@ describe("Task view Final summary and comments", () => {
+ 		expect(html).toContain('option value="m-0"');
+ 		expect(html).not.toContain('option value="m-2" selected');
+ 	});
++
++	it("resolves a prefixed milestone ID in both the selector and its label (HDB-352)", () => {
++		setupDom();
++
++		const task: Task = {
++			id: "TASK-6",
++			title: "Task with prefixed milestone ID",
++			status: "To Do",
++			assignee: [],
++			createdDate: "2025-01-01",
++			labels: [],
++			dependencies: [],
++			milestone: "m-7",
++		};
++		const milestones: Milestone[] = [
++			{
++				id: "m-7",
++				title: "Soft launch",
++				description: "Milestone: Soft launch",
++				rawContent: "## Description\n\nMilestone: Soft launch",
++			},
++		];
++
++		const html = renderToString(
++			<TestApp>
++				<TaskDetails task={task} onClose={() => {}} milestoneEntities={milestones} />
++			</TestApp>,
++		);
++
++		// resolveMilestoneToId path: the selector value is the canonical ID.
++		expect(html).toContain('option value="m-7"');
++		// resolveMilestoneLabel path: the property text is the milestone title.
++		expect(html).toContain('wrap-anywhere ">Soft launch</span>');
++	});
++
++	it("resolves a prefix-less milestone ID in both the selector and its label (HDB-352)", () => {
++		setupDom();
++
++		const task: Task = {
++			id: "TASK-7",
++			title: "Task with prefix-less milestone ID",
++			status: "To Do",
++			assignee: [],
++			createdDate: "2025-01-01",
++			labels: [],
++			dependencies: [],
++			milestone: "7",
++		};
++		const milestones: Milestone[] = [
++			{
++				id: "m-7",
++				title: "Soft launch",
++				description: "Milestone: Soft launch",
++				rawContent: "## Description\n\nMilestone: Soft launch",
++			},
++		];
++
++		const html = renderToString(
++			<TestApp>
++				<TaskDetails task={task} onClose={() => {}} milestoneEntities={milestones} />
++			</TestApp>,
++		);
++
++		expect(html).toContain('option value="m-7"');
++		expect(html).not.toContain('option value="7"');
++		expect(html).toContain('wrap-anywhere ">Soft launch</span>');
++	});
+ });
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 01fa3e2..35503f4 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -13,8 +13,6 @@ import StudioArchive from './components/StudioArchive';
+ import StudioPlanning from './components/StudioPlanning';
+ import StudioAgents from './components/StudioAgents';
+ import StudioStatistics from './components/StudioStatistics';
+-import DecisionDetail from './components/DecisionDetail';
+-import DecisionLog from './components/DecisionLog';
+ import { getDecisionStatusValues } from '../utils/decision-status';
+ import DraftsList from './components/DraftsList';
+ import ArchivedPage from './components/ArchivedPage';
+@@ -22,7 +20,6 @@ import MyWorkPage from './components/MyWorkPage';
+ import StudioLibrary from './components/StudioLibrary';
+ import Settings from './components/Settings';
+ import StudioSync from './components/StudioSync';
+-import Statistics from './components/Statistics';
+ 
+ import TaskDetails from './components/TaskDetails';
+ import { STUDIO_NAVIGATION_CHANGED_EVENT, readStudioNavigationEnabled } from './lib/studio-navigation';
+diff --git a/src/web/components/TaskCard.tsx b/src/web/components/TaskCard.tsx
+index 07ac93d..2a3d6cf 100644
+--- a/src/web/components/TaskCard.tsx
++++ b/src/web/components/TaskCard.tsx
+@@ -279,38 +279,23 @@ const TaskCard: React.FC<TaskCardProps> = ({
+     onDragEnd: handleDragEnd,
+   } : { draggable: false };
+ 
+-  // Studio shared tile (HDB-311 / R9-04): one presentation for the board
+-  // card and the list row — selection checkbox, ID, priority, title, the
+-  // priority/label pill with its blocking warning, acceptance progress,
+-  // assignee and avatar. Drag, click-to-open, selection modifiers and the
+-  // accessible Move panel above are the classic card's own, unchanged; a
+-  // rejected move never updates the task here, so the tile stays in its
+-  // column and the board/list shows the server's reason.
+-  if (studio) {
+-    const studioResolve = createStatusResolver(statuses);
+-    const studioTerminal = getTerminalStatus(statuses);
+-    const studioIsTerminal = studioTerminal !== null && studioResolve(task.status) === studioTerminal;
+-    const unfulfilledDependency = !studioIsTerminal
+-      ? (task.dependencies ?? []).find((dependencyId) => {
+-          const dependency = studioTasksById?.get(dependencyId);
+-          return !dependency || studioResolve(dependency.status) !== studioTerminal;
+-        })
+-      : undefined;
+-    const studioReason = unfulfilledDependency
+-      ? `Espera a ${unfulfilledDependency}`
+-      : !studioIsTerminal && openQuestionCount > 0
+-        ? 'Falta respuesta'
+-        : null;
+-    const pillText = task.labels?.[0] || task.priority || '';
+-    const priorityLower = task.priority?.toLowerCase();
+-    const isWarmPriority = Boolean(priorityLower) && (priorities?.length ? priorityLower === priorities[0].toLowerCase() : priorityLower === 'alta');
+-    const isCoolPriority = Boolean(priorityLower) && priorities !== undefined && priorities.length > 1 && priorityLower === priorities[priorities.length - 1].toLowerCase();
+-    const priorityDisplay = task.priority ? task.priority.charAt(0).toUpperCase() + task.priority.slice(1) : task.priority;
+-    const pillClass = `studio-pill${isWarmPriority ? ' studio-pill-warm' : isCoolPriority ? ' studio-pill-cool' : ''}`;
+-    const acCounts = acceptanceCriteriaProgress ?? { checked: 0, total: 0 };
+-    const assigneeName = task.assignee?.[0] ?? '';
+-    const avatarIndex = STUDIO_PEOPLE.indexOf(assigneeName);
+-    const moveButton = onQuickMove && !isFromOtherBranch ? (
++  // Shared interaction projection (HDB-352): the Move trigger, its panel
++  // (status select, Apply, keyboard reorder Up/Down, Cancel and Escape with
++  // focus return to the trigger) and the cross-branch drag tooltip are one
++  // implementation for both presentations. Each variant only supplies its
++  // own class names (and the Studio trigger's inline padding), so Tab
++  // order, Escape, focus return and reorder behave identically in the
++  // classic card (comfortable and compact density) and in the Studio
++  // board/list tile; the panel and tooltip DOM are unchanged.
++  const branchTooltip = showBranchTooltip && isFromOtherBranch ? (
++    <div className="absolute -top-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-3 py-2 text-xs text-on-ink shadow-lg">
++      Switch to <span className="font-semibold">{task.branch}</span> branch to move this task
++      <div className="absolute bottom-0 left-1/2 h-2 w-2 -translate-x-1/2 translate-y-1/2 rotate-45 bg-ink"></div>
++    </div>
++  ) : null;
++
++  const renderMoveButton = (className: string, style?: React.CSSProperties) =>
++    onQuickMove && !isFromOtherBranch ? (
+       <button
+         ref={moveTriggerRef}
+         type="button"
+@@ -327,19 +312,21 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             setIsMoveOpen(true);
+           }
+         }}
+-        className="studio-flat studio-board-move-button"
+-        style={{ padding: '0px 5px', fontSize: '10.5px' }}
++        className={className}
++        style={style}
+       >
+         Move
+       </button>
+     ) : null;
+-    const movePanel = isMoveOpen && onQuickMove && !isFromOtherBranch ? (
++
++  const renderMovePanel = (className: string) =>
++    isMoveOpen && onQuickMove && !isFromOtherBranch ? (
+       <div
+         id={movePanelId}
+         role="dialog"
+         aria-label={`Move ${task.id}`}
+         data-testid="task-move-panel"
+-        className={`${studioVariant === 'list' ? 'studio-board-move-panel ' : ''}mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5`}
++        className={className}
+         onClick={(event) => event.stopPropagation()}
+         onKeyDown={(event) => {
+           if (event.key === 'Escape') {
+@@ -413,6 +400,40 @@ const TaskCard: React.FC<TaskCardProps> = ({
+         </button>
+       </div>
+     ) : null;
++
++  // Studio shared tile (HDB-311 / R9-04): one presentation for the board
++  // card and the list row — selection checkbox, ID, priority, title, the
++  // priority/label pill with its blocking warning, acceptance progress,
++  // assignee and avatar. Drag, click-to-open, selection modifiers and the
++  // accessible Move panel above are the classic card's own, unchanged; a
++  // rejected move never updates the task here, so the tile stays in its
++  // column and the board/list shows the server's reason.
++  if (studio) {
++    const studioResolve = createStatusResolver(statuses);
++    const studioTerminal = getTerminalStatus(statuses);
++    const studioIsTerminal = studioTerminal !== null && studioResolve(task.status) === studioTerminal;
++    const unfulfilledDependency = !studioIsTerminal
++      ? (task.dependencies ?? []).find((dependencyId) => {
++          const dependency = studioTasksById?.get(dependencyId);
++          return !dependency || studioResolve(dependency.status) !== studioTerminal;
++        })
++      : undefined;
++    const studioReason = unfulfilledDependency
++      ? `Espera a ${unfulfilledDependency}`
++      : !studioIsTerminal && openQuestionCount > 0
++        ? 'Falta respuesta'
++        : null;
++    const pillText = task.labels?.[0] || task.priority || '';
++    const priorityLower = task.priority?.toLowerCase();
++    const isWarmPriority = Boolean(priorityLower) && (priorities?.length ? priorityLower === priorities[0].toLowerCase() : priorityLower === 'alta');
++    const isCoolPriority = Boolean(priorityLower) && priorities !== undefined && priorities.length > 1 && priorityLower === priorities[priorities.length - 1].toLowerCase();
++    const priorityDisplay = task.priority ? task.priority.charAt(0).toUpperCase() + task.priority.slice(1) : task.priority;
++    const pillClass = `studio-pill${isWarmPriority ? ' studio-pill-warm' : isCoolPriority ? ' studio-pill-cool' : ''}`;
++    const acCounts = acceptanceCriteriaProgress ?? { checked: 0, total: 0 };
++    const assigneeName = task.assignee?.[0] ?? '';
++    const avatarIndex = STUDIO_PEOPLE.indexOf(assigneeName);
++    const moveButton = renderMoveButton('studio-flat studio-board-move-button', { padding: '0px 5px', fontSize: '10.5px' });
++    const movePanel = renderMovePanel(`${studioVariant === 'list' ? 'studio-board-move-panel ' : ''}mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5`);
+     const headRow = (
+       <div className="studio-card-head">
+         <input
+@@ -471,12 +492,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+     );
+     return (
+       <div className="relative">
+-        {showBranchTooltip && isFromOtherBranch && (
+-          <div className="absolute -top-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-3 py-2 text-xs text-on-ink shadow-lg">
+-            Switch to <span className="font-semibold">{task.branch}</span> branch to move this task
+-            <div className="absolute bottom-0 left-1/2 h-2 w-2 -translate-x-1/2 translate-y-1/2 rotate-45 bg-ink"></div>
+-          </div>
+-        )}
++        {branchTooltip}
+         <div
+           data-density={density}
+           data-testid={studioVariant === 'list' ? 'studio-task-row' : 'studio-task-card'}
+@@ -521,12 +537,7 @@ const TaskCard: React.FC<TaskCardProps> = ({
+   return (
+     <div className="relative">
+       {/* Shown when a read-only card from another branch is dragged. */}
+-      {showBranchTooltip && isFromOtherBranch && (
+-        <div className="absolute -top-12 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-control bg-ink px-3 py-2 text-xs text-on-ink shadow-lg">
+-          Switch to <span className="font-semibold">{task.branch}</span> branch to move this task
+-          <div className="absolute bottom-0 left-1/2 h-2 w-2 -translate-x-1/2 translate-y-1/2 rotate-45 bg-ink"></div>
+-        </div>
+-      )}
++      {branchTooltip}
+ 
+       {/* The card takes the mouse: a click opens the task, a Ctrl/Cmd or Shift click selects the card, and the whole
+           card drags. The title is its link for the keyboard and screen readers, and a middle click or its context menu
+@@ -560,111 +571,11 @@ const TaskCard: React.FC<TaskCardProps> = ({
+             <span className="ml-auto flex shrink-0 items-center gap-2">
+               <OpenQuestionsMark task={task} />
+               <AcceptanceCriteriaProgress task={task} density="card" />
+-              {onQuickMove && !isFromOtherBranch && (
+-                <button
+-                  ref={moveTriggerRef}
+-                  type="button"
+-                  data-testid="task-move-trigger"
+-                  aria-label={`Move ${task.id}`}
+-                  aria-expanded={isMoveOpen}
+-                  aria-controls={movePanelId}
+-                  onClick={(event) => {
+-                    event.stopPropagation();
+-                    if (isMoveOpen) {
+-                      closeMovePanel(true);
+-                    } else {
+-                      setMoveTargetStatus(currentStatus);
+-                      setIsMoveOpen(true);
+-                    }
+-                  }}
+-                  className="inline-flex h-5 items-center rounded-[4px] border border-line bg-surface-2 px-1.5 text-[11px] font-medium text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring motion-reduce:transition-none"
+-                >
+-                  Move
+-                </button>
+-              )}
++              {renderMoveButton('inline-flex h-5 items-center rounded-[4px] border border-line bg-surface-2 px-1.5 text-[11px] font-medium text-ink-2 transition-colors duration-200 hover:bg-hover hover:text-ink focus-ring motion-reduce:transition-none')}
+             </span>
+           </div>
+ 
+-          {isMoveOpen && onQuickMove && !isFromOtherBranch && (
+-            <div
+-              id={movePanelId}
+-              role="dialog"
+-              aria-label={`Move ${task.id}`}
+-              data-testid="task-move-panel"
+-              className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5"
+-              onClick={(event) => event.stopPropagation()}
+-              onKeyDown={(event) => {
+-                if (event.key === 'Escape') {
+-                  event.preventDefault();
+-                  event.stopPropagation();
+-                  closeMovePanel(true);
+-                }
+-              }}
+-            >
+-              <label className="sr-only" htmlFor={moveSelectId}>
+-                Move {task.id} to status
+-              </label>
+-              <select
+-                id={moveSelectId}
+-                data-testid="task-move-select"
+-                value={moveTargetStatus}
+-                onChange={(event) => setMoveTargetStatus(event.target.value)}
+-                className="h-7 min-w-0 flex-1 rounded-control border border-line bg-surface px-1.5 text-xs text-ink focus-ring"
+-              >
+-                {statuses.map((candidate) => (
+-                  <option key={candidate} value={candidate}>
+-                    {candidate}
+-                  </option>
+-                ))}
+-              </select>
+-              <button
+-                type="button"
+-                data-testid="task-move-confirm"
+-                onClick={handleMoveConfirm}
+-                className="h-7 rounded-control border border-line bg-surface px-2 text-xs font-medium text-ink hover:bg-hover focus-ring"
+-              >
+-                Apply
+-              </button>
+-              {onKeyboardReorder && (
+-                <>
+-                  <button
+-                    type="button"
+-                    data-testid="task-move-up"
+-                    disabled={!canMoveUp}
+-                    aria-label={`Move ${task.id} up`}
+-                    onClick={() => {
+-                      onKeyboardReorder(task, 'up');
+-                      closeMovePanel(true);
+-                    }}
+-                    className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+-                  >
+-                    Up
+-                  </button>
+-                  <button
+-                    type="button"
+-                    data-testid="task-move-down"
+-                    disabled={!canMoveDown}
+-                    aria-label={`Move ${task.id} down`}
+-                    onClick={() => {
+-                      onKeyboardReorder(task, 'down');
+-                      closeMovePanel(true);
+-                    }}
+-                    className="h-7 rounded-control border border-line bg-surface px-1.5 text-xs text-ink hover:bg-hover focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+-                  >
+-                    Down
+-                  </button>
+-                </>
+-              )}
+-              <button
+-                type="button"
+-                data-testid="task-move-cancel"
+-                onClick={() => closeMovePanel(true)}
+-                className="h-7 rounded-control px-2 text-xs text-ink-2 hover:bg-hover hover:text-ink focus-ring"
+-              >
+-                Cancel
+-              </button>
+-            </div>
+-          )}
++          {renderMovePanel('mt-1.5 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-surface-2 p-1.5')}
+ 
+           <h3 className={`${isCompact ? 'mt-1' : 'mt-1.5'} text-sm font-medium leading-snug text-ink`}>
+             {/* A link, not a <button>: Firefox does not start a drag that begins on a button inside a draggable element
+diff --git a/src/web/components/TaskColumn.tsx b/src/web/components/TaskColumn.tsx
+index 2f74b51..8dfccfd 100644
+--- a/src/web/components/TaskColumn.tsx
++++ b/src/web/components/TaskColumn.tsx
+@@ -307,25 +307,7 @@ const TaskColumn: React.FC<TaskColumnProps> = ({
+   const taskSelectionHandler = (taskId: string, index: number) => {
+     if (!onToggleTaskSelection) return undefined;
+ 
+-    const handleKeyboardReorder = (task: Task, direction: 'up' | 'down') => {
+-    if (!onTaskReorder || task.branch) return;
+-    const currentIndex = tasks.findIndex((candidate) => candidate.id === task.id);
+-    if (currentIndex === -1) return;
+-    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+-    if (targetIndex < 0 || targetIndex >= tasks.length) return;
+-    const nextOrder = tasks.map((candidate) => candidate.id);
+-    const [moved] = nextOrder.splice(currentIndex, 1);
+-    if (!moved) return;
+-    nextOrder.splice(targetIndex, 0, moved);
+-    onTaskReorder({
+-      taskId: moved,
+-      targetStatus: title,
+-      orderedTaskIds: nextOrder,
+-      ...(targetMilestone !== undefined ? { targetMilestone } : {}),
+-    });
+-  };
+-
+-  return ({ shiftKey }: { shiftKey: boolean }) => {
++    return ({ shiftKey }: { shiftKey: boolean }) => {
+       const anchorIndex = shiftKey && selectionAnchorId
+         ? tasks.findIndex((candidate) => candidate.id === selectionAnchorId)
+         : -1;
+diff --git a/src/web/components/TaskDetails.tsx b/src/web/components/TaskDetails.tsx
+index 658052d..e89962f 100644
+--- a/src/web/components/TaskDetails.tsx
++++ b/src/web/components/TaskDetails.tsx
+@@ -166,6 +166,64 @@ const preserveDirtyRefreshValue = <T,>(
+   isEqual: (first: T, second: T) => boolean = Object.is,
+ ): T => (isEqual(current, previous) ? next : current);
+ 
++/**
++ * Shared milestone-ID normalizer (HDB-352): milestone references arrive
++ * with or without the `m-` prefix, zero-padded or canonical (`7`, `m-7`,
++ * `M-07` all name milestone 7). Resolving an ID and resolving its label
++ * used to repeat this alias/matching logic verbatim; both now build the
++ * matcher once here. `findIdMatch` tries the exact spelling first, then
++ * the canonical `m-<number>` spelling, then any alias form.
++ */
++const createMilestoneIdMatcher = (value?: string | null) => {
++  const normalized = (value ?? "").trim();
++  const key = normalized.toLowerCase();
++  const looksLikeMilestoneId = /^\d+$/.test(normalized) || /^m-\d+$/i.test(normalized);
++  const aliasKeys = new Set<string>([key]);
++  const canonicalInputId = looksLikeMilestoneId
++    ? `m-${String(Number.parseInt(normalized.replace(/^m-/i, ""), 10))}`
++    : null;
++  if (/^\d+$/.test(normalized)) {
++    const numericAlias = String(Number.parseInt(normalized, 10));
++    aliasKeys.add(numericAlias);
++    aliasKeys.add(`m-${numericAlias}`);
++  } else {
++    const idMatch = normalized.match(/^m-(\d+)$/i);
++    if (idMatch?.[1]) {
++      const numericAlias = String(Number.parseInt(idMatch[1], 10));
++      aliasKeys.add(numericAlias);
++      aliasKeys.add(`m-${numericAlias}`);
++    }
++  }
++  const idMatchesAlias = (milestoneId: string): boolean => {
++    const milestoneKey = milestoneId.trim().toLowerCase();
++    if (aliasKeys.has(milestoneKey)) {
++      return true;
++    }
++    const idMatch = milestoneId.trim().match(/^m-(\d+)$/i);
++    if (!idMatch?.[1]) {
++      return false;
++    }
++    const numericAlias = String(Number.parseInt(idMatch[1], 10));
++    return aliasKeys.has(numericAlias) || aliasKeys.has(`m-${numericAlias}`);
++  };
++  const findIdMatch = (milestones: Milestone[]): Milestone | undefined => {
++    const rawExactMatch = milestones.find((milestone) => milestone.id.trim().toLowerCase() === key);
++    if (rawExactMatch) {
++      return rawExactMatch;
++    }
++    if (canonicalInputId) {
++      const canonicalRawMatch = milestones.find(
++        (milestone) => milestone.id.trim().toLowerCase() === canonicalInputId,
++      );
++      if (canonicalRawMatch) {
++        return canonicalRawMatch;
++      }
++    }
++    return milestones.find((milestone) => idMatchesAlias(milestone.id));
++  };
++  return { normalized, key, looksLikeMilestoneId, findIdMatch };
++};
++
+ const buildTaskDetailsFormState = ({
+   task,
+   isCreateMode,
+@@ -380,53 +438,8 @@ export default function TaskDetails({
+   const typeOptions = useMemo(() => getTaskTypeValues(availableTypes), [availableTypes]);
+   const projectOptions = useMemo(() => getProjectValues(availableProjects), [availableProjects]);
+   const resolveMilestoneToId = useCallback((value?: string | null): string => {
+-    const normalized = (value ?? "").trim();
++    const { normalized, key, looksLikeMilestoneId, findIdMatch } = createMilestoneIdMatcher(value);
+     if (!normalized) return "";
+-    const key = normalized.toLowerCase();
+-    const aliasKeys = new Set<string>([key]);
+-    const looksLikeMilestoneId = /^\d+$/.test(normalized) || /^m-\d+$/i.test(normalized);
+-    const canonicalInputId = looksLikeMilestoneId
+-      ? `m-${String(Number.parseInt(normalized.replace(/^m-/i, ""), 10))}`
+-      : null;
+-    if (/^\d+$/.test(normalized)) {
+-      const numericAlias = String(Number.parseInt(normalized, 10));
+-      aliasKeys.add(numericAlias);
+-      aliasKeys.add(`m-${numericAlias}`);
+-    } else {
+-      const idMatch = normalized.match(/^m-(\d+)$/i);
+-      if (idMatch?.[1]) {
+-        const numericAlias = String(Number.parseInt(idMatch[1], 10));
+-        aliasKeys.add(numericAlias);
+-        aliasKeys.add(`m-${numericAlias}`);
+-      }
+-    }
+-    const idMatchesAlias = (milestoneId: string): boolean => {
+-      const milestoneKey = milestoneId.trim().toLowerCase();
+-      if (aliasKeys.has(milestoneKey)) {
+-        return true;
+-      }
+-      const idMatch = milestoneId.trim().match(/^m-(\d+)$/i);
+-      if (!idMatch?.[1]) {
+-        return false;
+-      }
+-      const numericAlias = String(Number.parseInt(idMatch[1], 10));
+-      return aliasKeys.has(numericAlias) || aliasKeys.has(`m-${numericAlias}`);
+-    };
+-    const findIdMatch = (milestones: Milestone[]): Milestone | undefined => {
+-      const rawExactMatch = milestones.find((milestone) => milestone.id.trim().toLowerCase() === key);
+-      if (rawExactMatch) {
+-        return rawExactMatch;
+-      }
+-      if (canonicalInputId) {
+-        const canonicalRawMatch = milestones.find(
+-          (milestone) => milestone.id.trim().toLowerCase() === canonicalInputId,
+-        );
+-        if (canonicalRawMatch) {
+-          return canonicalRawMatch;
+-        }
+-      }
+-      return milestones.find((milestone) => idMatchesAlias(milestone.id));
+-    };
+     const activeMilestones = milestoneEntities ?? [];
+     const archivedMilestones = archivedMilestoneEntities ?? [];
+     const activeIdMatch = findIdMatch(activeMilestones);
+@@ -457,53 +470,8 @@ export default function TaskDetails({
+     return normalized;
+   }, [milestoneEntities, archivedMilestoneEntities]);
+   const resolveMilestoneLabel = useCallback((value?: string | null): string => {
+-    const normalized = (value ?? "").trim();
++    const { normalized, key, findIdMatch } = createMilestoneIdMatcher(value);
+     if (!normalized) return "";
+-    const key = normalized.toLowerCase();
+-    const aliasKeys = new Set<string>([key]);
+-    const canonicalInputId =
+-      /^\d+$/.test(normalized) || /^m-\d+$/i.test(normalized)
+-        ? `m-${String(Number.parseInt(normalized.replace(/^m-/i, ""), 10))}`
+-        : null;
+-    if (/^\d+$/.test(normalized)) {
+-      const numericAlias = String(Number.parseInt(normalized, 10));
+-      aliasKeys.add(numericAlias);
+-      aliasKeys.add(`m-${numericAlias}`);
+-    } else {
+-      const idMatch = normalized.match(/^m-(\d+)$/i);
+-      if (idMatch?.[1]) {
+-        const numericAlias = String(Number.parseInt(idMatch[1], 10));
+-        aliasKeys.add(numericAlias);
+-        aliasKeys.add(`m-${numericAlias}`);
+-      }
+-    }
+-    const idMatchesAlias = (milestoneId: string): boolean => {
+-      const milestoneKey = milestoneId.trim().toLowerCase();
+-      if (aliasKeys.has(milestoneKey)) {
+-        return true;
+-      }
+-      const idMatch = milestoneId.trim().match(/^m-(\d+)$/i);
+-      if (!idMatch?.[1]) {
+-        return false;
+-      }
+-      const numericAlias = String(Number.parseInt(idMatch[1], 10));
+-      return aliasKeys.has(numericAlias) || aliasKeys.has(`m-${numericAlias}`);
+-    };
+-    const findIdMatch = (milestones: Milestone[]): Milestone | undefined => {
+-      const rawExactMatch = milestones.find((milestone) => milestone.id.trim().toLowerCase() === key);
+-      if (rawExactMatch) {
+-        return rawExactMatch;
+-      }
+-      if (canonicalInputId) {
+-        const canonicalRawMatch = milestones.find(
+-          (milestone) => milestone.id.trim().toLowerCase() === canonicalInputId,
+-        );
+-        if (canonicalRawMatch) {
+-          return canonicalRawMatch;
+-        }
+-      }
+-      return milestones.find((milestone) => idMatchesAlias(milestone.id));
+-    };
+     const allMilestones = [...(milestoneEntities ?? []), ...(archivedMilestoneEntities ?? [])];
+     const idMatch = findIdMatch(allMilestones);
+     if (idMatch) {
+-- 
+2.56.1
+
