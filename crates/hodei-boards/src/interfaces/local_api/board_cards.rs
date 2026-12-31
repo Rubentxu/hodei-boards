@@ -11,7 +11,13 @@
 //!   task-id order, then file name. The file name is the final
 //!   tiebreak so duplicate ids (which the corpus tolerates) still
 //!   form a total order: no page can skip or repeat a row when
-//!   positions tie.
+//!   positions tie. The one exception is a single-column request
+//!   for the project's terminal status (the Done column): that
+//!   column reads newest completion first (`completed_at`
+//!   descending, unstamped rows last, identity tiebreak), because
+//!   the board's finished column is a recency view with no manual
+//!   reordering. Its cursor fingerprint binds that order, so a
+//!   cursor issued for the manual order never paginates it.
 //! - `GET /api/history/tasks?scope=all|completed|archived&from=...&until=...&limit=20&after=...`
 //!   — finished work, newest first. `completed` is the set of active
 //!   tasks in the project's terminal status (`is_terminal_status`
@@ -120,6 +126,7 @@ const CURSOR_VERSION: u32 = 2;
 const ROUTE_BOARD_CARDS: &str = "board-cards";
 const ROUTE_HISTORY_TASKS: &str = "history-tasks";
 const ORDER_BOARD: &str = "status,ordinal,id,origin,file";
+const ORDER_BOARD_TERMINAL: &str = "event-desc,id,origin,file";
 const ORDER_HISTORY: &str = "event-desc,id,origin,file";
 const DEFAULT_LIMIT: usize = 20;
 const MAX_LIMIT: usize = 100;
@@ -663,6 +670,27 @@ fn sort_board_tasks(tasks: &mut Vec<Task>, configured: &[String]) {
     });
 }
 
+/// Terminal-column board order: completion instant descending,
+/// unstamped rows last, identity tiebreak. The `ordinal` plays no
+/// part here by design — the finished column admits no manual
+/// reordering, so recency is the only order a reader can act on.
+fn sort_terminal_board_tasks(tasks: &mut Vec<Task>) {
+    let mut keyed: Vec<(Option<i128>, Task)> = tasks
+        .drain(..)
+        .map(|task| (history_event(&task).0, task))
+        .collect();
+    keyed.sort_by(|left, right| {
+        let primary = match (left.0, right.0) {
+            (Some(a), Some(b)) => b.cmp(&a),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        };
+        primary.then_with(|| compare_identity(&left.1, &right.1))
+    });
+    *tasks = keyed.into_iter().map(|(_, task)| task).collect();
+}
+
 /// One history row with its precomputed event key.
 #[derive(Debug)]
 struct HistoryRow {
@@ -817,13 +845,24 @@ pub(super) fn read_board_cards(
             .map(|v| v.trim().to_lowercase())
             .unwrap_or_else(|| "*".to_string())
     );
+    // A single-column request for the terminal status reads by
+    // completion recency, never by manual position (see the module
+    // contract); the fingerprint binds that order.
+    let terminal_requested = request.status_id.as_deref().is_some_and(|status| {
+        task::is_terminal_status(status, &project.config)
+    });
+    let order = if terminal_requested {
+        ORDER_BOARD_TERMINAL
+    } else {
+        ORDER_BOARD
+    };
     let fingerprint = request_fingerprint(
         state,
         context,
         &root,
         &source,
         ROUTE_BOARD_CARDS,
-        ORDER_BOARD,
+        order,
         &[status_filter],
     );
     let cursor = check_cursor(request.after.as_deref(), ROUTE_BOARD_CARDS, &fingerprint)?;
@@ -840,7 +879,11 @@ pub(super) fn read_board_cards(
                 .is_none_or(|want| task.status.trim().eq_ignore_ascii_case(want.trim()))
         })
         .collect();
-    sort_board_tasks(&mut universe, &configured);
+    if terminal_requested {
+        sort_terminal_board_tasks(&mut universe);
+    } else {
+        sort_board_tasks(&mut universe, &configured);
+    }
     let revision = snapshot_revision(&universe, &configured);
     let reanchored = cursor
         .as_ref()

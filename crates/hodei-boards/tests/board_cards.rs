@@ -279,6 +279,96 @@ async fn board_and_history_pages_walk_without_skips_or_repeats() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+fn tree_snapshot(root: &Path) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    fn visit(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).expect("dir") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                visit(&path, root, out);
+            } else {
+                let relative = path
+                    .strip_prefix(root)
+                    .expect("prefix")
+                    .to_string_lossy()
+                    .into_owned();
+                let content = std::fs::read_to_string(&path).expect("read file");
+                out.push((relative, content));
+            }
+        }
+    }
+    visit(root, root, &mut entries);
+    entries.sort();
+    entries
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn terminal_column_pages_by_completion_recency_without_mutating_tree() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb360-http-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let backlog = root.join("backlog");
+    for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+        std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+    }
+    std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+    // Ordinals deliberately oppose recency: ordinal order would read
+    // 31, 34, 33, 32; completion recency must read 32, 33, 31 and
+    // the unstamped task last.
+    write_task(
+        &root,
+        false,
+        31,
+        "Done oldest",
+        "Done",
+        "ordinal: 1\ncompleted_at: '2026-01-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        32,
+        "Done newest",
+        "Done",
+        "ordinal: 9\ncompleted_at: '2026-03-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        33,
+        "Done middle",
+        "Done",
+        "ordinal: 5\ncompleted_at: '2026-02-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(&root, false, 34, "Done unstamped", "Done", "ordinal: 2\n");
+    let before = tree_snapshot(&root);
+    let address = start_server(&root).await;
+
+    let pages = walk(address, "/api/board/cards?statusId=Done", 2);
+    assert_eq!(
+        item_ids(&pages),
+        ["TASK-32", "TASK-33", "TASK-31", "TASK-34"]
+    );
+    for page in &pages {
+        assert_eq!(page["totalVisible"], 4, "{page}");
+    }
+    let flat: Vec<&Value> = pages
+        .iter()
+        .flat_map(|p| p["items"].as_array().expect("items"))
+        .collect();
+    assert_eq!(flat[0]["eventTime"], "2026-03-01T10:00:00Z");
+    assert_eq!(flat[3]["eventTime"], Value::Null);
+
+    // Reading pages never moves or rewrites a document: any cap the
+    // board applies later is a view limit, not an archive action.
+    assert_eq!(tree_snapshot(&root), before);
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stale_anchor_is_409_and_moved_revision_reanchors() {
     let root = fixture_root("cursors");
