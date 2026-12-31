@@ -93,7 +93,25 @@ const updated = await remote.editTask(
   código `CANCELLED`, distinguible de cualquier rechazo del
   servidor. En el transporte local síncrono la señal se honra
   antes de lanzar el proceso (no puede interrumpir un
-  `spawnSync` ya en curso).
+  `spawnSync` ya en curso); la lectura asíncrona acotada
+  (`CliTransport.runAsync` y los métodos `*Async` del cliente,
+  HDB-348) sí cancela en vuelo: termina el proceso, destruye
+  sus tuberías y solo rechaza tras su cierre, sin dejar
+  procesos ni descriptores abiertos.
+
+- Tamaño de respuesta (HDB-348): el transporte local admite
+  por defecto 16 MiB (`DEFAULT_MAX_RESPONSE_BYTES`, stdout más
+  stderr combinados), suficiente para el detalle de
+  1.201.390 bytes y la lista de 1.975.727 bytes verificados
+  contra la CLI con JSON idéntico. El límite se puede fijar
+  por transporte o por llamada (`maxResponseBytes`, entero
+  entre 1 y 1 GiB; exactamente el límite cabe, uno más no).
+  Al rebasarlo, el fallo es `RESPONSE_TOO_LARGE` con
+  `limitBytes`/`receivedBytes`: nunca un diagnóstico de
+  reinstalación, y la operación jamás se repite
+  automáticamente (si escribe estado, releer antes de
+  repetirla). Un ejecutable ausente sigue siendo
+  `CLI_NOT_FOUND`, distinguible de tamaño y de cancelación.
 - Conflictos: `editTask` exige `expectedRevision` y emite
   exactamente un PUT. Si la revisión está obsoleta, el servidor
   responde 409 `TASK_CHANGED`; el SDK relee el registro (solo
@@ -202,6 +220,11 @@ Diagnósticos accionables (nunca escritura silenciosa):
   (instalar la CLI o fijar `HODEI_BOARDS_BIN`); el ejemplo sale
   con código 3. Otro fallo de arranque del proceso se reporta
   como `CLI_ERROR` con el detalle del sistema operativo.
+- Respuesta por encima del límite admitido: `BoardsError` con
+  código `RESPONSE_TOO_LARGE`, `limitBytes` y `receivedBytes`
+  (HDB-348); estrechar la consulta o subir `maxResponseBytes`.
+  Nunca lleva el remedio de reinstalación ni repite la
+  operación.
 - Versión de catálogo no soportada: `INCOMPATIBLE_VERSION` con
   la versión soportada, antes de tocar el transporte.
 - Node fuera de `engines.node`: npm lo rechaza con

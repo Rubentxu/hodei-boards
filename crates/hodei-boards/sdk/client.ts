@@ -7,10 +7,11 @@
 // claims, context capsules, change previews and sync modes are
 // all decided by the server binary.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TextDecoder, TextEncoder } from "node:util";
 
 import {
   BOARDS_ERROR_CODES,
@@ -35,6 +36,13 @@ export interface BoardsErrorDetails {
   currentRevision?: string;
   expectedRevision?: string;
   taskId?: string;
+  /** Configured response-size limit in bytes that a
+   * `RESPONSE_TOO_LARGE` failure exceeded (HDB-348). */
+  limitBytes?: number;
+  /** Bytes actually received (or buffered) when the limit was
+   * hit; for a killed overflow it is a lower bound of what the
+   * CLI tried to emit. */
+  receivedBytes?: number;
   /** True when the refused edit appends to state, so replaying
    * it after re-reading would duplicate the mutation. */
   nonIdempotent?: boolean;
@@ -52,6 +60,8 @@ export class BoardsError extends Error {
   readonly currentRevision?: string;
   readonly expectedRevision?: string;
   readonly taskId?: string;
+  readonly limitBytes?: number;
+  readonly receivedBytes?: number;
   readonly nonIdempotent?: boolean;
   readonly retriable?: boolean;
 
@@ -69,6 +79,8 @@ export class BoardsError extends Error {
     this.currentRevision = details.currentRevision;
     this.expectedRevision = details.expectedRevision;
     this.taskId = details.taskId;
+    this.limitBytes = details.limitBytes;
+    this.receivedBytes = details.receivedBytes;
     this.nonIdempotent = details.nonIdempotent;
     this.retriable = details.retriable;
   }
@@ -92,9 +104,82 @@ export interface BoardsAbortSignal {
   removeEventListener?(type: "abort", listener: () => void): void;
 }
 
+/** Stable code for a CLI response that exceeds the admitted
+ * size limit (HDB-348). Distinct from `CLI_NOT_FOUND`: the
+ * executable ran, its output simply did not fit. Callers must
+ * never treat this as a missing installation, and the SDK
+ * never repeats the operation after this failure. */
+export const BOARDS_RESPONSE_TOO_LARGE_CODE = "RESPONSE_TOO_LARGE";
+
+/** Stable code for a missing CLI executable (HDB-348). Kept as
+ * its own value so "not installed / wrong path" is always
+ * distinguishable from size, spawn and server failures. */
+export const BOARDS_CLI_NOT_FOUND_CODE = "CLI_NOT_FOUND";
+
+/** Default admitted CLI response size in bytes (stdout plus
+ * stderr combined). 16 MiB admits the largest documents the
+ * parity checks exercise (a 1,975,727-byte task list) with
+ * wide margin, while still bounding memory per invocation. */
+export const DEFAULT_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+/** Smallest admissible configured limit, in bytes. */
+export const MIN_MAX_RESPONSE_BYTES = 1;
+
+/** Largest admissible configured limit, in bytes: an explicit
+ * upper bound so a misconfigured limit fails fast instead of
+ * deferring to platform buffer caps. */
+export const MAX_MAX_RESPONSE_BYTES = 1024 * 1024 * 1024;
+
+function resolveMaxResponseBytes(value: number | undefined): number {
+  if (value === undefined) {
+    return DEFAULT_MAX_RESPONSE_BYTES;
+  }
+  if (
+    !Number.isSafeInteger(value) ||
+    value < MIN_MAX_RESPONSE_BYTES ||
+    value > MAX_MAX_RESPONSE_BYTES
+  ) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      `maxResponseBytes must be an integer between ${MIN_MAX_RESPONSE_BYTES} and ${MAX_MAX_RESPONSE_BYTES}, got ${String(value)}`,
+    );
+  }
+  return value;
+}
+
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function responseTooLargeError(
+  binary: string,
+  limitBytes: number,
+  receivedBytes: number,
+): BoardsError {
+  return new BoardsError(
+    BOARDS_RESPONSE_TOO_LARGE_CODE,
+    `hodei-boards CLI response exceeded the ${limitBytes} byte limit ` +
+      `(${receivedBytes} bytes received): ${binary}; narrow the query or raise maxResponseBytes. ` +
+      "The operation was executed at most once and is never repeated automatically; " +
+      "if it writes state, re-read to confirm its effect before repeating it.",
+    [],
+    { limitBytes, receivedBytes },
+  );
+}
+
 /** Per-call options accepted by client methods (HDB-294). */
 export interface BoardsCallOptions {
   signal?: BoardsAbortSignal;
+  /** Per-call response-size limit in bytes (stdout plus stderr
+   * combined); overrides the transport default. A response of
+   * exactly this size is admitted, anything larger fails with
+   * `RESPONSE_TOO_LARGE` (HDB-348). */
+  maxResponseBytes?: number;
+}
+
+/** Construction options for {@link CliTransport} (HDB-348). */
+export interface CliTransportOptions {
+  maxResponseBytes?: number;
 }
 
 /** Throws the typed cancellation error when `signal` is already
@@ -121,21 +206,62 @@ export interface RunResult {
  * work still honour it before starting. */
 export interface BoardsTransport {
   run(args: string[], cwd: string, options?: BoardsCallOptions): RunResult;
+  /** Bounded asynchronous execution (HDB-348): the only form
+   * that can honour cancellation while a read is in flight and
+   * that stops buffering the moment the size limit is crossed.
+   * Optional so existing synchronous transports stay compatible;
+   * transports without it cannot be interrupted mid-read. */
+  runAsync?(
+    args: string[],
+    cwd: string,
+    options?: BoardsCallOptions,
+  ): Promise<RunResult>;
+}
+
+function isBufferOverflowCode(code: string): boolean {
+  return code === "ENOBUFS" || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+}
+
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return joined;
 }
 
 /** Transport over the `hodei-boards` binary via child processes. */
 export class CliTransport implements BoardsTransport {
   readonly binary: string;
+  readonly maxResponseBytes: number;
 
-  constructor(binary: string) {
+  constructor(binary: string, options: CliTransportOptions = {}) {
     this.binary = binary;
+    this.maxResponseBytes = resolveMaxResponseBytes(options.maxResponseBytes);
+  }
+
+  private resolveLimit(options?: BoardsCallOptions): number {
+    return options?.maxResponseBytes === undefined
+      ? this.maxResponseBytes
+      : resolveMaxResponseBytes(options.maxResponseBytes);
   }
 
   run(args: string[], cwd: string, options?: BoardsCallOptions): RunResult {
-    // spawnSync cannot be interrupted once started, so the signal
-    // is honoured pre-flight: an already-aborted call never spawns.
+    // spawnSync blocks the event loop and cannot be interrupted
+    // once started, so the signal is honoured pre-flight here;
+    // cancelling a read in flight requires runAsync.
     throwIfAborted(options?.signal);
-    const result = spawnSync(this.binary, args, { cwd, encoding: "utf8" });
+    const limit = this.resolveLimit(options);
+    // Node applies maxBuffer per stream; limit+1 per stream plus
+    // the combined byte check below gives exact combined-limit
+    // semantics: exactly `limit` bytes pass, more never do.
+    const result = spawnSync(this.binary, args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: limit + 1,
+    });
     if (result.error !== undefined) {
       const spawnCode = result.error.code ?? "";
       const hint =
@@ -143,8 +269,16 @@ export class CliTransport implements BoardsTransport {
       const detail = redactSensitiveText(result.error.message);
       if (spawnCode === "ENOENT") {
         throw new BoardsError(
-          "CLI_NOT_FOUND",
+          BOARDS_CLI_NOT_FOUND_CODE,
           `hodei-boards CLI not found: ${this.binary} (ENOENT: ${detail}); ${hint}`,
+        );
+      }
+      if (isBufferOverflowCode(spawnCode)) {
+        throw responseTooLargeError(
+          this.binary,
+          limit,
+          utf8ByteLength(result.stdout ?? "") +
+            utf8ByteLength(result.stderr ?? ""),
         );
       }
       throw new BoardsError(
@@ -152,11 +286,149 @@ export class CliTransport implements BoardsTransport {
         `failed to run hodei-boards CLI ${this.binary} (${spawnCode || "spawn error"}: ${detail}); ${hint}`,
       );
     }
+    const stdout = result.stdout ?? "";
+    const stderr = result.stderr ?? "";
+    const received = utf8ByteLength(stdout) + utf8ByteLength(stderr);
+    if (received > limit) {
+      throw responseTooLargeError(this.binary, limit, received);
+    }
     return {
       status: result.status ?? 1,
-      stdout: result.stdout ?? "",
-      stderr: result.stderr ?? "",
+      stdout,
+      stderr,
     };
+  }
+
+  /**
+   * Bounded asynchronous execution (HDB-348). Buffers stdout and
+   * stderr only up to the limit; crossing it terminates the
+   * child, destroys its pipes and rejects with
+   * `RESPONSE_TOO_LARGE`. Aborting the signal mid-read does the
+   * same and rejects with `CANCELLED`. Rejection happens only
+   * after the child `close` event, so no process or descriptor
+   * outlives the returned promise. The CLI is invoked exactly
+   * once per call, whatever the outcome.
+   */
+  async runAsync(
+    args: string[],
+    cwd: string,
+    options?: BoardsCallOptions,
+  ): Promise<RunResult> {
+    // Declared async so pre-flight failures (already aborted,
+    // invalid limit) reject the promise instead of throwing
+    // synchronously from an asynchronous API.
+    throwIfAborted(options?.signal);
+    const limit = this.resolveLimit(options);
+    const binary = this.binary;
+    return new Promise<RunResult>((resolvePromise, rejectPromise) => {
+      const child = spawn(binary, args, { cwd });
+      const stdoutChunks: Uint8Array[] = [];
+      const stderrChunks: Uint8Array[] = [];
+      let stdoutBytes = 0;
+      let stderrBytes = 0;
+      let pendingFailure: BoardsError | null = null;
+      let spawnError: (Error & { code?: string }) | null = null;
+      let settled = false;
+      let killTimer: number | undefined;
+
+      const clearKillTimer = (): void => {
+        if (killTimer !== undefined) {
+          clearTimeout(killTimer);
+          killTimer = undefined;
+        }
+      };
+
+      const terminateChild = (): void => {
+        child.stdout.destroy?.();
+        child.stderr.destroy?.();
+        child.kill("SIGTERM");
+        killTimer = setTimeout(() => {
+          child.kill("SIGKILL");
+        }, 250);
+      };
+
+      const fail = (error: BoardsError): void => {
+        if (pendingFailure === null && spawnError === null) {
+          pendingFailure = error;
+          terminateChild();
+        }
+      };
+
+      const onAbort = (): void => {
+        fail(
+          new BoardsError(
+            BOARDS_CANCELLED_CODE,
+            "operation cancelled by the caller during CLI execution",
+          ),
+        );
+      };
+      const signal = options?.signal;
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+
+      const onData =
+        (chunks: Uint8Array[], add: (n: number) => void) =>
+        (chunk: Uint8Array): void => {
+          if (pendingFailure !== null || spawnError !== null) {
+            return;
+          }
+          chunks.push(chunk);
+          add(chunk.length);
+          const received = stdoutBytes + stderrBytes;
+          if (received > limit) {
+            fail(responseTooLargeError(binary, limit, received));
+          }
+        };
+      child.stdout.on("data", onData(stdoutChunks, (n) => {
+        stdoutBytes += n;
+      }));
+      child.stderr.on("data", onData(stderrChunks, (n) => {
+        stderrBytes += n;
+      }));
+
+      child.on("error", (error) => {
+        spawnError = error;
+      });
+      child.on("close", (code) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearKillTimer();
+        signal?.removeEventListener?.("abort", onAbort);
+        if (pendingFailure !== null) {
+          rejectPromise(pendingFailure);
+          return;
+        }
+        if (spawnError !== null) {
+          const spawnCode = spawnError.code ?? "";
+          const detail = redactSensitiveText(spawnError.message);
+          const hint =
+            "install the hodei-boards CLI or set HODEI_BOARDS_BIN to its path";
+          if (spawnCode === "ENOENT") {
+            rejectPromise(
+              new BoardsError(
+                BOARDS_CLI_NOT_FOUND_CODE,
+                `hodei-boards CLI not found: ${binary} (ENOENT: ${detail}); ${hint}`,
+              ),
+            );
+          } else {
+            rejectPromise(
+              new BoardsError(
+                "CLI_ERROR",
+                `failed to run hodei-boards CLI ${binary} (${spawnCode || "spawn error"}: ${detail}); ${hint}`,
+              ),
+            );
+          }
+          return;
+        }
+        const decoder = new TextDecoder();
+        resolvePromise({
+          status: code ?? 1,
+          stdout: decoder.decode(concatChunks(stdoutChunks, stdoutBytes)),
+          stderr: decoder.decode(concatChunks(stderrChunks, stderrBytes)),
+        });
+      });
+    });
   }
 }
 
@@ -694,6 +966,40 @@ function buildDeclarativeCliArgs(
   }
 }
 
+function jsonDocumentFromResult(
+  result: RunResult,
+): Record<string, unknown> {
+  const parsed = parseJson(result.stdout.trim());
+  if (result.status !== 0) {
+    throw new BoardsError(
+      extractCode(result.stdout, result.stderr, parsed),
+      result.stderr.trim() || result.stdout.trim() || "command failed",
+    );
+  }
+  if (!isJsonObject(parsed)) {
+    throw new BoardsError(
+      "INVALID_RESPONSE",
+      `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
+    );
+  }
+  return parsed;
+}
+
+function documentFromResult(
+  result: RunResult,
+  fallbackMessage: string,
+): Record<string, unknown> {
+  const parsed = parseJson(result.stdout.trim());
+  if (!isJsonObject(parsed)) {
+    const code =
+      result.status === 0
+        ? "INVALID_RESPONSE"
+        : extractCode(result.stdout, result.stderr, parsed);
+    throw new BoardsError(code, result.stderr.trim() || fallbackMessage);
+  }
+  return parsed;
+}
+
 export class BoardsClient {
   readonly transport: BoardsTransport;
   readonly projectRoot: string;
@@ -710,20 +1016,35 @@ export class BoardsClient {
   ): T {
     throwIfAborted(options?.signal);
     const result = this.transport.run(args, cwd ?? this.projectRoot, options);
-    const parsed = parseJson(result.stdout.trim());
-    if (result.status !== 0) {
+    return jsonDocumentFromResult(result) as T;
+  }
+
+  private async runTransportAsync(
+    args: string[],
+    cwd: string,
+    options?: BoardsCallOptions,
+  ): Promise<RunResult> {
+    throwIfAborted(options?.signal);
+    if (this.transport.runAsync === undefined) {
       throw new BoardsError(
-        extractCode(result.stdout, result.stderr, parsed),
-        result.stderr.trim() || result.stdout.trim() || "command failed",
+        "CLI_ERROR",
+        "transport does not support bounded asynchronous execution; use CliTransport.runAsync for cancellable reads",
       );
     }
-    if (!isJsonObject(parsed)) {
-      throw new BoardsError(
-        "INVALID_RESPONSE",
-        `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
-      );
-    }
-    return parsed as T;
+    return this.transport.runAsync(args, cwd, options);
+  }
+
+  private async runJsonAsync<T extends object>(
+    args: string[],
+    cwd?: string,
+    options?: BoardsCallOptions,
+  ): Promise<T> {
+    const result = await this.runTransportAsync(
+      args,
+      cwd ?? this.projectRoot,
+      options,
+    );
+    return jsonDocumentFromResult(result) as T;
   }
 
   /**
@@ -742,19 +1063,35 @@ export class BoardsClient {
       this.projectRoot,
       options,
     );
-    const parsed = parseJson(result.stdout.trim());
-    if (!isJsonObject(parsed)) {
-      const code =
-        result.status === 0
-          ? "INVALID_RESPONSE"
-          : extractCode(result.stdout, result.stderr, parsed);
-      throw new BoardsError(
-        code,
-        result.stderr.trim() ||
-          `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
-      );
-    }
-    const document = parsed as DestinationExplanation;
+    const document = documentFromResult(
+      result,
+      `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
+    ) as DestinationExplanation;
+    return this.checkDestination(document, startDir);
+  }
+
+  /** Asynchronous twin of {@link explainDestination} (HDB-348):
+   * bounded, cancellable while the CLI read is in flight. */
+  async explainDestinationAsync(
+    startDir: string,
+    options?: BoardsCallOptions,
+  ): Promise<DestinationExplanation> {
+    const result = await this.runTransportAsync(
+      ["context", "explain", "--json", "--cwd", startDir],
+      this.projectRoot,
+      options,
+    );
+    const document = documentFromResult(
+      result,
+      `expected a JSON document, got: ${result.stdout.slice(0, 200)}`,
+    ) as DestinationExplanation;
+    return this.checkDestination(document, startDir);
+  }
+
+  private checkDestination(
+    document: DestinationExplanation,
+    startDir: string,
+  ): DestinationExplanation {
     const candidates = document.candidates ?? [];
     const selected = candidates.some((candidate) => candidate.selected);
     if (document.ambiguous || (candidates.length > 1 && !selected)) {
@@ -779,6 +1116,17 @@ export class BoardsClient {
     options?: BoardsCallOptions,
   ): DestinationExplanation {
     return this.explainDestination(startDir ?? this.projectRoot, options);
+  }
+
+  /** Asynchronous twin of {@link requireUniqueDestination}. */
+  requireUniqueDestinationAsync(
+    startDir?: string,
+    options?: BoardsCallOptions,
+  ): Promise<DestinationExplanation> {
+    return this.explainDestinationAsync(
+      startDir ?? this.projectRoot,
+      options,
+    );
   }
 
   /**
@@ -813,6 +1161,35 @@ export class BoardsClient {
     return document;
   }
 
+  /** Asynchronous twin of {@link discover} (HDB-348). */
+  async discoverAsync(
+    input: CapabilitiesDiscoverInput = {},
+    options?: BoardsCallOptions,
+  ): Promise<DiscoveryDocument> {
+    throwIfAborted(options?.signal);
+    const requested = input.version ?? CATALOG_SCHEMA_VERSION;
+    if (requested !== CATALOG_SCHEMA_VERSION) {
+      throw new BoardsError(
+        "INCOMPATIBLE_VERSION",
+        `incompatible catalog version ${requested}; supported version is ${CATALOG_SCHEMA_VERSION}`,
+      );
+    }
+    const args = ["capabilities", "discover", "--json"];
+    if (input.actor !== undefined) args.push("--actor", input.actor);
+    if (input.permission !== undefined) args.push("--permission", input.permission);
+    if (input.surface !== undefined) args.push("--surface", input.surface);
+    args.push("--version", String(requested));
+    const document =
+      await this.runJsonAsync<DiscoveryDocument>(args, undefined, options);
+    if (document.versionStatus === "unsupported") {
+      throw new BoardsError(
+        "INCOMPATIBLE_VERSION",
+        `server refused catalog version ${requested}`,
+      );
+    }
+    return document;
+  }
+
   /**
    * Describes one capability for this actor, surface and version.
    * The server answers absent and denied verdicts with exit 1 but
@@ -832,23 +1209,50 @@ export class BoardsClient {
     if (input.surface !== undefined) args.push("--surface", input.surface);
     args.push("--version", String(input.version ?? CATALOG_SCHEMA_VERSION));
     const result = this.transport.run(args, this.projectRoot, options);
-    const parsed = parseJson(result.stdout.trim());
-    if (!isJsonObject(parsed)) {
-      const code =
-        result.status === 0
-          ? "INVALID_RESPONSE"
-          : extractCode(result.stdout, result.stderr, parsed);
-      throw new BoardsError(
-        code,
-        result.stderr.trim() || result.stdout.trim() || "capability describe failed",
-      );
-    }
-    return parsed as CapabilityDescriptionDocument;
+    return documentFromResult(
+      result,
+      result.stdout.trim() || "capability describe failed",
+    ) as CapabilityDescriptionDocument;
+  }
+
+  /** Asynchronous twin of {@link describeCapability} (HDB-348). */
+  async describeCapabilityAsync(
+    id: string,
+    input: CapabilitiesDescribeInput = { id },
+    options?: BoardsCallOptions,
+  ): Promise<CapabilityDescriptionDocument> {
+    throwIfAborted(options?.signal);
+    const args = ["capabilities", "describe", id, "--json"];
+    if (input.actor !== undefined) args.push("--actor", input.actor);
+    if (input.permission !== undefined) args.push("--permission", input.permission);
+    if (input.surface !== undefined) args.push("--surface", input.surface);
+    args.push("--version", String(input.version ?? CATALOG_SCHEMA_VERSION));
+    const result = await this.runTransportAsync(
+      args,
+      this.projectRoot,
+      options,
+    );
+    return documentFromResult(
+      result,
+      result.stdout.trim() || "capability describe failed",
+    ) as CapabilityDescriptionDocument;
   }
 
   /** Read-only next-work selection; reserves nothing. */
   nextPreview(options?: BoardsCallOptions): NextPreviewDocument {
     const document = this.runJson<Record<string, unknown>>(
+      ["task", "next", "--json"],
+      undefined,
+      options,
+    );
+    return validateNextPreview(document);
+  }
+
+  /** Asynchronous twin of {@link nextPreview} (HDB-348). */
+  async nextPreviewAsync(
+    options?: BoardsCallOptions,
+  ): Promise<NextPreviewDocument> {
+    const document = await this.runJsonAsync<Record<string, unknown>>(
       ["task", "next", "--json"],
       undefined,
       options,
@@ -878,6 +1282,17 @@ export class BoardsClient {
     const args = ["context", taskId, "--json"];
     if (budget !== undefined) args.push("--budget", String(budget));
     return this.runJson<ContextCapsuleDocument>(args, undefined, options);
+  }
+
+  /** Asynchronous twin of {@link contextCapsule} (HDB-348). */
+  contextCapsuleAsync(
+    taskId: string,
+    budget?: number,
+    options?: BoardsCallOptions,
+  ): Promise<ContextCapsuleDocument> {
+    const args = ["context", taskId, "--json"];
+    if (budget !== undefined) args.push("--budget", String(budget));
+    return this.runJsonAsync<ContextCapsuleDocument>(args, undefined, options);
   }
 
   /** Mints a preview token bound to the current revisions; the
@@ -912,6 +1327,19 @@ export class BoardsClient {
     options?: BoardsCallOptions,
   ): ChangePreviewDocument {
     return this.runJson<ChangePreviewDocument>(
+      ["task", "change", "view", "--actor", actor, "--token", token, "--json"],
+      undefined,
+      options,
+    );
+  }
+
+  /** Asynchronous twin of {@link changeView} (HDB-348). */
+  changeViewAsync(
+    actor: string,
+    token: string,
+    options?: BoardsCallOptions,
+  ): Promise<ChangePreviewDocument> {
+    return this.runJsonAsync<ChangePreviewDocument>(
       ["task", "change", "view", "--actor", actor, "--token", token, "--json"],
       undefined,
       options,
