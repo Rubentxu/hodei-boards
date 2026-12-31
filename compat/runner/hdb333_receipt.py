@@ -955,7 +955,10 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 
 	def cli(args: list[str], cwd: Path) -> tuple[int, str]:
 		code, out = _run_cli(binary, cwd, args)
-		return code, out.strip()[-500:]
+		# Full output: downstream tails slice themselves, and the
+		# execution chain extracts receipt ids from the complete
+		# deliver/state JSON (S4: a 500-char tail hid :receipt:1/2).
+		return code, out.strip()
 
 	def stage_changes(before: dict[str, str], after: dict[str, str], prefix: str) -> list[str]:
 		changed = [f"{prefix}:{key}" for key in _changed_keys(before, after)]
@@ -1036,8 +1039,53 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 					pass
 				extra: dict[str, Any] = {}
 				if tour_id == "test-a-tool":
-					body = page.evaluate("() => (document.body.textContent || '').slice(0, 6000)")
-					extra["console_mentions_task_create"] = "task.create" in body
+					# S1: actually open the Agents console tab and prove
+					# task.create + the JSON editor there, excluding the
+					# guide bar text (which itself names task.create).
+					# Nothing is run or written: zero_writes below is
+					# taken after this probe.
+					page.locator('[data-testid="studio-agents-tab-console"]').click(timeout=10000)
+					page.wait_for_selector('[data-testid="studio-console-input"]', timeout=30000)
+					page.wait_for_function(
+						"() => { const c = document.body.cloneNode(true);"
+						" c.querySelectorAll('[data-testid=\"studio-guide-bar\"]').forEach(e => e.remove());"
+						" const vals = Array.from(document.querySelectorAll('textarea')).map(t => t.value || '');"
+						" return ((c.textContent || '') + vals.join('\\n')).includes('task.create'); }",
+						timeout=20000,
+					)
+					page.wait_for_timeout(400)
+					console_probe = page.evaluate(
+						"() => { const c = document.body.cloneNode(true);"
+						" c.querySelectorAll('[data-testid=\"studio-guide-bar\"]').forEach(e => e.remove());"
+						" const vals = Array.from(document.querySelectorAll('textarea')).map(t => t.value || '');"
+						" const body_without_bar = (c.textContent || '') + vals.join('\\n');"
+						" const tab = document.querySelector('[data-testid=\"studio-agents-tab-console\"]');"
+						" const editor = document.querySelector('[data-testid=\"studio-console-input\"]');"
+						" const editor_box = document.querySelector('[data-testid=\"studio-console-editor\"]');"
+						" const rect = editor ? editor.getBoundingClientRect() : null;"
+						" return {"
+						" tab_pressed: tab ? tab.getAttribute('aria-pressed') === 'true' : false,"
+						" editor_present: !!editor && editor.tagName === 'TEXTAREA'"
+						" && !!rect && rect.width > 0 && rect.height > 0,"
+						" editor_box_present: !!editor_box,"
+						" body_without_bar_has_task_create: body_without_bar.includes('task.create'),"
+						" console_area_has_task_create: editor_box"
+						" ? ((editor_box.textContent || '') + vals.join('\\n')).includes('task.create') : false,"
+						" }; }"
+					)
+					extra["console_tab_opened"] = bool(console_probe.get("tab_pressed"))
+					extra["console_editor_present"] = bool(console_probe.get("editor_present"))
+					extra["console_editor_box_present"] = bool(console_probe.get("editor_box_present"))
+					extra["console_task_create_excluding_bar"] = bool(
+						console_probe.get("body_without_bar_has_task_create"))
+					extra["console_area_mentions_task_create"] = bool(
+						console_probe.get("console_area_has_task_create"))
+					extra["console_mentions_task_create"] = bool(
+						console_probe.get("body_without_bar_has_task_create"))
+					# Restore keyboard close: focus the bar close button
+					# again so the Enter below closes by keyboard.
+					page.locator('[data-testid="studio-guide-close"]').focus()
+					focus_after_start = active_testid(page)
 				if tour_id == "agent-to-receipt":
 					extra["hdb329_visual_note"] = (
 						"Centro de ejecuciones de HDB-329: FAIL visual honesto en 1280/390; "
@@ -1078,7 +1126,11 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 					and entry["query_ok"]
 					and zero_writes
 					and focus_after_close == target
-					and (tour_id != "test-a-tool" or extra.get("console_mentions_task_create") is True)
+					and (tour_id != "test-a-tool" or (
+						extra.get("console_tab_opened") is True
+						and extra.get("console_editor_present") is True
+						and extra.get("console_task_create_excluding_bar") is True
+						and extra.get("console_area_mentions_task_create") is True))
 				)
 				entry["result"] = "PASS" if ok else "FAIL"
 			except Exception as exc:  # noqa: BLE001
@@ -1173,11 +1225,28 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 		                             "--request", request_id or ""], hod_dir)
 		s1 = _record_snapshot(hod_dir)
 		stage_changes(s0, s1, "HOD")
+		# S4: receipt ids as their own fields, extracted from the
+		# full deliver/state output (the persisted 500-char tails
+		# alone did not show the :receipt:1/2 literal).
+		def _receipt_ids(text: str) -> list[str]:
+			found = re.findall(r"exec-[A-Za-z0-9]+:receipt:\d+", text)
+			return sorted(set(found), key=lambda r: (r.rsplit(":", 1)[0], int(r.rsplit(":", 1)[1])))
+
+		receipt_ids_deliver = _receipt_ids(out_deliver)
+		receipt_ids_state = _receipt_ids(out_state)
+		receipt_ids_all = sorted(set(receipt_ids_deliver) | set(receipt_ids_state),
+		                         key=lambda r: (r.rsplit(":", 1)[0], int(r.rsplit(":", 1)[1])))
+		has_receipt_1 = any(r.endswith(":receipt:1") for r in receipt_ids_all)
+		has_receipt_2 = any(r.endswith(":receipt:2") for r in receipt_ids_all)
+		result_pass_deliver = re.search(r'"result"\s*:\s*"pass"', out_deliver) is not None
+		result_pass_state = re.search(r'"result"\s*:\s*"pass"', out_state) is not None
 		journeys["agente-a-recibo"] = {
 			"result": "PASS" if (code_claim == 0 and code_add == 0 and code_accept == 0
 			                     and code_list == 0 and code_accept_bad != 0 and out_list == out_list2
 			                     and code_req == 0 and code_deliver == 0 and code_state == 0
-			                     and len(out_state.strip()) > 0) else "FAIL",
+			                     and len(out_state.strip()) > 0
+			                     and has_receipt_1 and has_receipt_2
+			                     and (result_pass_deliver or result_pass_state)) else "FAIL",
 			"task": target, "target_reason": target_reason,
 			"claim_exit": code_claim,
 			"evidence_add_exit": code_add, "evidence_add_out_tail": out_add[-250:],
@@ -1192,6 +1261,11 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
 			"execution_deliver_exit": code_deliver,
 			"execution_state_exit": code_state,
 			"execution_state_out_tail": out_state[-500:],
+			"execution_receipt_ids_deliver": receipt_ids_deliver,
+			"execution_receipt_ids_state": receipt_ids_state,
+			"execution_receipt_ids": receipt_ids_all,
+			"execution_result_pass_deliver": result_pass_deliver,
+			"execution_result_pass_state": result_pass_state,
 			"changed_record_files": _changed_keys(s0, s1),
 		}
 	except Exception as exc:  # noqa: BLE001
