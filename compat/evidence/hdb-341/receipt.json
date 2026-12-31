@@ -3855,7 +3855,7 @@
   },
   "triage": {
     "classification_file": "classification.json",
-    "classification_sha256": "384447f2cb38fdcc1658c199be1d69829ed5e0786eea364721e416b64bc3b033",
+    "classification_sha256": "6df9724824087c6858349a4857c8d22844742c1f4d83615388560d6bb538e8f5",
     "prior335_failing": [
       "adr-1280",
       "adr-1440",
@@ -3982,13 +3982,13 @@
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,009% con banda visible-board-strip x=[234,460) 95,401% dif.; hoja 0,161%; sonda: .studio-task-backdrop-fill rgba(17,27,55,.34) + capa extra bg-black/25 oklab; proto local vs kit region 0,0%",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha y dejar solo .studio-task-backdrop-fill #111b3757 (como #panel::backdrop del prototipo). Propietaria HDB-319 (componente compartido de panel)."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 duplicada del overlay de la ficha solo cuando coverFrame (studioFrame && panel) y dejar solo .studio-task-backdrop-fill #111b3757 (como #panel::backdrop del prototipo); la presentacion panel clasica conserva la capa como unico velo. Propietaria HDB-319 (componente compartido de panel)."
       },
       "detalle-1440": {
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,159% con strip 95,401% dif.; hoja 0,345% (pixeles en tolerancia); fresh-probe: rect/badge exacto vs prototipo. Secundario: texto de banda en ingles 'Unknown dependency ND-101' frente a 'Espera a ND-101' del prototipo",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-314, componente compartido); deuda menor asociada: servir la cadena de banda en espanol 'Espera a ND-101'."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-314, componente compartido); deuda menor asociada: servir la cadena de banda en espanol 'Espera a ND-101'."
       },
       "diagnostico-1440": {
         "clase": "-",
@@ -4012,7 +4012,7 @@
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,009% con strip 95,401% dif.; hoja 0,161%; proto local vs kit 0,0%. La captura 335 estaba en estado correcto (pestana Ejecucion abierta, difiere del tablero 23,3%); el defecto es el velo, no la pantalla",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-317, componente compartido)."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-317, componente compartido)."
       },
       "entrega-1440": {
         "clase": "-",
@@ -4026,7 +4026,7 @@
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,110% con strip 95,401% dif.; hoja 0,286%; proto local vs kit 0,0%",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-320, componente compartido)."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-320, componente compartido)."
       },
       "feedback-1440": {
         "clase": "-",
@@ -4077,8 +4077,8 @@
       "oscuro-1440": {
         "clase": "B",
         "subclase": "topbar-sin-tema",
-        "decisivo": "region 7,775%; probe: topbarBg rgb(255,255,255) con data-theme=dark y body oscuro, en color-scheme light y dark del contexto; la franja de topbar y=[0,60) aporta ~6,7 puntos de los 7,775. Resto: copia honesta de ajustes (dato)",
-        "correccion": "Tematizar la barra superior con el tema de la app (data-theme) como el resto de la superficie, no dejarla siempre clara. Propietaria HDB-315."
+        "decisivo": "region 7,775%; probe: topbarBg rgb(255,255,255) con htmlTheme=null y body oscuro (el tema viaja por la clase .dark de <html>, no por data-theme), en color-scheme light y dark del contexto; la franja de topbar y=[0,60) aporta ~6,7 puntos de los 7,775. Resto: copia honesta de ajustes (dato)",
+        "correccion": "Tematizar la barra superior bajo la clase .dark de <html> con tokens --studio-* (fondo #1c2537, ya definido en .dark .studio-settings-root), no por data-theme (0 ocurrencias en el candidato; htmlTheme=null en sondas). Tras el arreglo, oscuro seguira en DIFERENCIA por dato residual (1,124/1,188/3,122 pts a 1440/1280/390): cierra el sub-defecto, no voltea el veredicto. Propietaria HDB-315."
       },
       "plan-1440": {
         "clase": "-",
@@ -4097,13 +4097,13 @@
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,728% con strip 95,401% dif.; hoja 1,046% (marginal, dato de filas de subtareas/docunentos frente a demo, EXC-318-2/3); proto local vs kit region 0,0%",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-318, componente compartido). El exceso de hoja 1,046% es dato (C) y no lo corrige esta pieza."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-318, componente compartido). El exceso de hoja 1,046% es dato (C) y no lo corrige esta pieza."
       },
       "responder-1440": {
         "clase": "B",
         "subclase": "velo-doble-ficha",
         "decisivo": "region 18,617% con strip 98,569% dif.; hoja 0,179%; proto local vs kit 0,0%",
-        "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-319, componente compartido)."
+        "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-319, componente compartido)."
       },
       "review-1440": {
         "clase": "C",
@@ -4206,7 +4206,7 @@
       "diagnostico-1280": {
         "clase": "C",
         "subclase": "dato-servido",
-        "decisivo": "2,788%; banda trasera x-third-1 5,332%: copia de ajustes servida tras el panel + desplazamiento del contenedor al pulsar el boton (scrollY ventana 0 en sonda); panel: 14 frente a 16 claves y textos honestos. En region de panel del propietario pasa (0,713%, HDB-315)"
+        "decisivo": "2,788%; banda trasera x-third-1 5,332%: copia de ajustes servida tras el panel; panel: 14 frente a 16 claves y textos honestos. En region de panel del propietario pasa (0,713%, HDB-315)"
       },
       "docs-1280": {
         "clase": "C",
@@ -4593,7 +4593,7 @@
       "width": 1440,
       "propietaria": "HDB-319",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha y dejar solo .studio-task-backdrop-fill #111b3757 (como #panel::backdrop del prototipo). Propietaria HDB-319 (componente compartido de panel).",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 duplicada del overlay de la ficha solo cuando coverFrame (studioFrame && panel) y dejar solo .studio-task-backdrop-fill #111b3757 (como #panel::backdrop del prototipo); la presentacion panel clasica conserva la capa como unico velo. Propietaria HDB-319 (componente compartido de panel).",
       "decisivo": "region 18,009% con banda visible-board-strip x=[234,460) 95,401% dif.; hoja 0,161%; sonda: .studio-task-backdrop-fill rgba(17,27,55,.34) + capa extra bg-black/25 oklab; proto local vs kit region 0,0%"
     },
     {
@@ -4611,7 +4611,7 @@
       "width": 1440,
       "propietaria": "HDB-314",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-314, componente compartido); deuda menor asociada: servir la cadena de banda en espanol 'Espera a ND-101'.",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-314, componente compartido); deuda menor asociada: servir la cadena de banda en espanol 'Espera a ND-101'.",
       "decisivo": "region 18,159% con strip 95,401% dif.; hoja 0,345% (pixeles en tolerancia); fresh-probe: rect/badge exacto vs prototipo. Secundario: texto de banda en ingles 'Unknown dependency ND-101' frente a 'Espera a ND-101' del prototipo"
     },
     {
@@ -4629,7 +4629,7 @@
       "width": 1440,
       "propietaria": "HDB-317",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-317, componente compartido).",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-317, componente compartido).",
       "decisivo": "region 18,009% con strip 95,401% dif.; hoja 0,161%; proto local vs kit 0,0%. La captura 335 estaba en estado correcto (pestana Ejecucion abierta, difiere del tablero 23,3%); el defecto es el velo, no la pantalla"
     },
     {
@@ -4647,7 +4647,7 @@
       "width": 1440,
       "propietaria": "HDB-320",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-320, componente compartido).",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-320, componente compartido).",
       "decisivo": "region 18,110% con strip 95,401% dif.; hoja 0,286%; proto local vs kit 0,0%"
     },
     {
@@ -4665,8 +4665,8 @@
       "width": 1440,
       "propietaria": "HDB-315",
       "subclase": "topbar-sin-tema",
-      "correccion": "Tematizar la barra superior con el tema de la app (data-theme) como el resto de la superficie, no dejarla siempre clara. Propietaria HDB-315.",
-      "decisivo": "region 7,775%; probe: topbarBg rgb(255,255,255) con data-theme=dark y body oscuro, en color-scheme light y dark del contexto; la franja de topbar y=[0,60) aporta ~6,7 puntos de los 7,775. Resto: copia honesta de ajustes (dato)"
+      "correccion": "Tematizar la barra superior bajo la clase .dark de <html> con tokens --studio-* (fondo #1c2537, ya definido en .dark .studio-settings-root), no por data-theme (0 ocurrencias en el candidato; htmlTheme=null en sondas). Tras el arreglo, oscuro seguira en DIFERENCIA por dato residual (1,124/1,188/3,122 pts a 1440/1280/390): cierra el sub-defecto, no voltea el veredicto. Propietaria HDB-315.",
+      "decisivo": "region 7,775%; probe: topbarBg rgb(255,255,255) con htmlTheme=null y body oscuro (el tema viaja por la clase .dark de <html>, no por data-theme), en color-scheme light y dark del contexto; la franja de topbar y=[0,60) aporta ~6,7 puntos de los 7,775. Resto: copia honesta de ajustes (dato)"
     },
     {
       "case": "oscuro-390",
@@ -4692,7 +4692,7 @@
       "width": 1440,
       "propietaria": "HDB-318",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-318, componente compartido). El exceso de hoja 1,046% es dato (C) y no lo corrige esta pieza.",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-318, componente compartido). El exceso de hoja 1,046% es dato (C) y no lo corrige esta pieza.",
       "decisivo": "region 18,728% con strip 95,401% dif.; hoja 1,046% (marginal, dato de filas de subtareas/docunentos frente a demo, EXC-318-2/3); proto local vs kit region 0,0%"
     },
     {
@@ -4710,7 +4710,7 @@
       "width": 1440,
       "propietaria": "HDB-319",
       "subclase": "velo-doble-ficha",
-      "correccion": "Retirar la capa bg-black/25 duplicada del overlay de la ficha (HDB-319, componente compartido).",
+      "correccion": "Suprimir la capa bg-black/25 dark:bg-black/60 del overlay de la ficha solo cuando coverFrame (studioFrame && panel), dejando solo .studio-task-backdrop-fill #111b3757 en ese caso; la presentacion panel clasica conserva la capa como unico velo (HDB-319, componente compartido).",
       "decisivo": "region 18,617% con strip 98,569% dif.; hoja 0,179%; proto local vs kit 0,0%"
     }
   ],
@@ -17709,5 +17709,5 @@
     "mem_available_gib_at_start": 63.8,
     "rustc_wrapper": "empty (declared, infra note only)"
   },
-  "receipt_sha256": "46689edf8f959dcb2ea1e2c15eaf6a9520b18a64493e34aedc7801a3d30519a5"
+  "receipt_sha256": "cf3d806cef9b6f706c9858b7f6dc8ba5f28ebf0124ad68218540cdb95446f7da"
 }

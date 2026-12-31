@@ -45,7 +45,7 @@ Los seis estados de ficha daban ~18 % a 1440 y ~6,4 % a 1280 con
 cifras casi idénticas, y pasaban a 390. La remedida confirma que
 **las capturas de 335 estaban en el estado correcto** (la pestaña
 abierta difiere del tablero ~23 %, como las referencias entre sí;
-la hoja mide 0,161–0,395 % a escritorio salvo relaciones-1440).
+la hoja mide 0,160–0,435 % a escritorio en fase 2 salvo relaciones-1440 (1,048 %)).
 
 La causa es un **velo doble real del candidato (clase B)**:
 
@@ -68,10 +68,14 @@ La causa es un **velo doble real del candidato (clase B)**:
 - A 390 la ficha ocupa todo el ancho (sin franja visible), por
   eso pasaba.
 
-Corrección mínima (una pieza compartida): retirar la capa
-`bg-black/25` del overlay de la ficha. Con ella retirada, las
-seis hojas ya miden ≤ 0,432 % (relaciones-1440 quedaría en su
-1,046 % de dato, clase C separada).
+Corrección mínima (una pieza compartida): suprimir la capa
+`bg-black/25 dark:bg-black/60` del overlay de la ficha solo
+cuando `coverFrame` (`studioFrame && panel`); la presentación
+panel clásica la usa como único velo y retirarla globalmente
+la dejaría sin velo (alcance fijado en la sección siguiente).
+Con ella suprimida en ese caso, las seis hojas ya miden
+≤ 0,435 % en fase 2 (relaciones-1440 quedaría en su 1,048 %
+de dato, clase C separada).
 
 ## El único A: detalle-390 y la herencia de la semilla
 
@@ -100,9 +104,27 @@ del recibo:
 
 | Estado(s) | Propietaria | Corrección mínima medida |
 |---|---|---|
-| conversacion, ejecucion, expediente, responder, detalle, relaciones (1440 y 1280) | HDB-319/317/320/314/318 (panel compartido) | Quitar el velo `bg-black/25` duplicado del overlay de la ficha; dejar solo `#111b3757`. Esperado tras la pieza: región ≤ hoja (0,161–0,432 %) salvo relaciones-1440 (1,046 % de dato). |
+| conversacion, ejecucion, expediente, responder, detalle, relaciones (1440 y 1280) | HDB-319/317/320/314/318 (panel compartido) | Suprimir el velo `bg-black/25 dark:bg-black/60` duplicado del overlay de la ficha solo cuando `coverFrame` (`studioFrame && panel`); dejar solo `#111b3757` en ese caso y conservar la capa como único velo en la presentación panel clásica. Esperado tras la pieza: región ≤ hoja (0,160–0,435 %) salvo relaciones-1440 (1,048 % de dato). |
 | detalle (secundaria) | HDB-314 | Servir la banda de dependencia en español: «Espera a ND-101» en vez de «Unknown dependency ND-101». |
-| oscuro (1440, 1280, 390) | HDB-315 | Tematizar la barra superior con el tema de la app: hoy `rgb(255,255,255)` con `data-theme=dark` y cuerpo oscuro, en ambos `color-scheme` del contexto; la franja superior aporta ~6,7 de los 7,775 puntos a 1440. |
+| oscuro (1440, 1280, 390) | HDB-315 | Tematizar la barra superior bajo la clase `.dark` de `<html>` con tokens `--studio-*` (fondo `#1c2537`, ya definido en `.dark .studio-settings-root`), no por `data-theme` (0 ocurrencias en el candidato; `htmlTheme=null` en las sondas): hoy `rgb(255,255,255)` con cuerpo oscuro, en ambos `color-scheme` del contexto; la franja superior aporta ~6,7 de los 7,775 puntos a 1440. Tras el arreglo seguirá DIFERENCIA por dato residual (1,124/1,188/3,122 pts). |
+
+### Correcciones propuestas: alcance fijado para los seguimientos
+
+- **Velo (12 casos de ficha a escritorio).** Suprimir
+  `bg-black/25 dark:bg-black/60` **solo cuando `coverFrame`**
+  (`studioFrame && panel`); la presentación panel clásica usa
+  esa capa como único velo y retirarla globalmente la dejaría
+  sin velo. Con eso cerrarían por píxeles 11 de 12 casos
+  (relaciones-1440 quedaría en 1,048 % de dato, clase C
+  residual).
+- **Oscuro (3 tamaños).** La corrección es tematizar el
+  topbar bajo la clase `.dark` de `<html>` con tokens
+  `--studio-*` (fondo `#1c2537`, ya definido en
+  `.dark .studio-settings-root`), **no** `data-theme`
+  (0 ocurrencias en el candidato; `htmlTheme=null` en las
+  sondas). Tras el arreglo, oscuro seguirá en DIFERENCIA por
+  dato residual (1,124/1,188/3,122 pts): el arreglo cierra el
+  sub-defecto, no voltea el veredicto.
 
 ## C: inherente (51 casos)
 
@@ -123,9 +145,10 @@ editar —1,492 % a 390—; catálogo 2,649 % a 390; recipes-390
 con suelo citado 3,486 % superior al exceso del candidato).
 Cada caso lleva su número decisivo y su puntero en
 `classification.json` y en `triage.entries` del recibo. La
-franja trasera de diagnóstico-1280 suma además el
-desplazamiento del contenedor de ajustes al pulsar el botón
-del panel (la ventana no se desplaza; sonda en el recibo).
+franja trasera de diagnóstico-1280 se sostiene con la copia
+de ajustes servida tras el panel (bandas persistidas:
+x-third-1 5,332 %) y el pase del panel en la región del
+propietario (0,713 %, HDB-315).
 
 ## Método
 
@@ -151,6 +174,19 @@ del panel (la ventana no se desplaza; sonda en el recibo).
   (`proto-local/`, 18 PNG persistidos); el resto, citado de
   `visual.same_rasterizer_kit_vs_local` de cada propietaria
   con puntero por caso, sin re-medir en silencio.
+- Verificación endurecida: `--verify` re-deriva el % de
+  píxeles (>32) de las 138 capturas persistidas contra el kit
+  y lo compara con el `pct_over_threshold` grabado por caso
+  (tolerancia declarada ±0,001 pp por el redondeo a 3
+  decimales; también `pixels_over`/`region_pixels` exactos y
+  la condición necesaria `REQUIERE_REVISION` ⇒ píxeles
+  ≤ 1 %), y re-deriva aritméticamente los bordes/planos
+  frescos de detalle desde las sondas persistidas;
+  `--self-test` prueba un `pct` manipulado en copia temporal
+  siendo cazado. Queda como endurecimiento futuro
+  re-ejecutar las sondas DOM en la verificación y re-derivar
+  los bordes/planos heredados de las propietarias, que hoy se
+  citan declarados por caso.
 
 ## Persistido y no persistido
 
