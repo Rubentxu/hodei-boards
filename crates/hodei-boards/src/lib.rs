@@ -150,6 +150,10 @@ pub mod tui;
 /// TypeScript client generation from the capability catalog and
 /// pinned MCP schemas (HDB-90 / DIST-API2).
 pub mod typescript;
+/// Central TLS configuration (HDB-356): the one crypto
+/// provider and the client/server config builders shared by
+/// the team server and the remote CLI.
+pub mod tls_config;
 /// Explicit authenticated team server process (HDB-281 / KUBE-19):
 /// composes the hosted router and the gated browser API over TLS
 /// with a separate loopback administration listener.
