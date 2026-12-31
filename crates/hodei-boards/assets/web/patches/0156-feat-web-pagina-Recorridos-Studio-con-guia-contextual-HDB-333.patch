@@ -1,0 +1,586 @@
+From 59ba7d094c7e1f55c5819388a1120cc7cf69ba86 Mon Sep 17 00:00:00 2001
+From: HDB-333 <hdb333@local>
+Date: Thu, 31 Dec 2026 02:20:56 +0100
+Subject: [PATCH] feat(web): pagina Recorridos Studio con guia contextual
+ (HDB-333)
+
+---
+ src/web/App.tsx                    |   5 +-
+ src/web/components/StudioGuide.tsx | 366 +++++++++++++++++++++++++++++
+ src/web/lib/studio-frame.ts        |   4 +-
+ src/web/styles/source.css          |   1 +
+ src/web/styles/studio-guide.css    | 133 +++++++++++
+ 5 files changed, 506 insertions(+), 3 deletions(-)
+ create mode 100644 src/web/components/StudioGuide.tsx
+ create mode 100644 src/web/styles/studio-guide.css
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index e6c63da..b12ee56 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -7,6 +7,7 @@ import StudioDecisions from './components/StudioDecisions';
+ import StudioReviews from './components/StudioReviews';
+ import StudioExecutions from './components/StudioExecutions';
+ import StudioRecipes from './components/StudioRecipes';
++import StudioGuide, { StudioGuideBar } from './components/StudioGuide';
+ import StudioDrafts from './components/StudioDrafts';
+ import StudioArchive from './components/StudioArchive';
+ import StudioPlanning from './components/StudioPlanning';
+@@ -892,13 +893,15 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             <Route path="execution" element={<StudioExecutions tasks={tasksPageTasks} onOpenTask={handleOpenTask} />} />
+             <Route path="review" element={<StudioReviews tasks={tasksPageTasks} statuses={statuses} onOpenTask={handleOpenTask} />} />
+             <Route path="sync" element={<StudioSync />} />
+-            <Route path="guide" element={<StudioDeclaredView viewKey="guide" title="Recorridos" taskRef="R9-26" />} />
++            <Route path="guide" element={<StudioGuide />} />
+             {canWrite
+               ? <Route path="*" element={<RouteNotFound to={landingPath} />} />
+               : <Route path="*" element={<Navigate to={landingPath} replace />} />}
+           </Route>
+         </Routes>}
+ 
++      <StudioGuideBar />
++
+       {taskRouteError && (
+         <TaskRouteNotice message={taskRouteError} onDismiss={() => navigate(location, { replace: true, state: null })} />
+       )}
+diff --git a/src/web/components/StudioGuide.tsx b/src/web/components/StudioGuide.tsx
+new file mode 100644
+index 0000000..0f4a869
+--- /dev/null
++++ b/src/web/components/StudioGuide.tsx
+@@ -0,0 +1,366 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import { useNavigate } from "react-router-dom";
++import { useBrowserAccess } from "../contexts/BrowserAccessContext";
++
++/**
++ * Studio guided tours page (HDB-333 / R9-26): the ten-card tour grid
++ * of the prototype over the guided-tour catalog the Rust core already
++ * serves (`guided_tours.rs`, HDB-240). Starting a tour only
++ * navigates to the real destination and opens the contextual guide
++ * bar; no step runs by itself. Every write in a destination still
++ * needs the explicit action of the user there, on their own data.
++ * Example context (actor, project key and declared effects) travels
++ * in the bar so examples stay visually separated from real activity,
++ * and closing the bar returns focus to the Empezar button that
++ * opened it. When the profile cannot write, the bar explains the
++ * denial and names the read-only alternative instead of hiding the
++ * step, mirroring the Rust resolution in
++ * `guided_tours::resolve_capability_access`.
++ */
++
++const GUIDE_TOUR_KEY = "hodei.studioGuideTour";
++const GUIDE_RETURN_FOCUS_KEY = "hodei.studioGuideReturnFocus";
++const GUIDE_FOCUS_PENDING_KEY = "hodei.studioGuideFocusPending";
++const GUIDE_CHANGED_EVENT = "hodei:guide-tour-changed";
++const GUIDE_FOCUS_EVENT = "hodei:guide-focus-return";
++
++const EXAMPLE_PROJECT = "example-hod";
++const EXAMPLE_ACTOR = "example-guide";
++const EXAMPLE_AGENT_ACTOR = "example-agent";
++
++interface GuideStep {
++	capabilityId: string;
++	effects: "read-only" | "write";
++	actor: string;
++}
++
++interface GuideTour {
++	id: string;
++	number: string;
++	title: string;
++	summary: string;
++	destination: string;
++	destinationLabel: string;
++	steps: GuideStep[];
++}
++
++function step(capabilityId: string, effects: "read-only" | "write", actor = EXAMPLE_ACTOR): GuideStep {
++	return { capabilityId, effects, actor };
++}
++
++export const GUIDE_TOURS: GuideTour[] = [
++	{
++		id: "coordinate-three-projects",
++		number: "01",
++		title: "Coordinar tres proyectos",
++		summary:
++			"En Flujo, sigue HOD-101 hasta ND-101. Cambia su estado y comprueba el desbloqueo en Hodei.",
++		destination: "/board",
++		destinationLabel: "Tareas",
++		steps: [step("task.list", "read-only"), step("task.view", "read-only"), step("task.explain", "read-only")],
++	},
++	{
++		id: "question-to-decision",
++		number: "02",
++		title: "Responder y documentar",
++		summary:
++			"Abre la pregunta de HOD-103. Responde y marca la opción de promover la respuesta a decisión. Revisa la decisión creada.",
++		destination: "/board?needsFeedback=true",
++		destinationLabel: "Preguntas",
++		steps: [
++			step("task.ask", "write"),
++			step("task.answer", "write"),
++			step("task.promote-answer", "write"),
++			step("decision.view", "read-only"),
++		],
++	},
++	{
++		id: "team-manual",
++		number: "03",
++		title: "Crear un manual de equipo",
++		summary:
++			"Redacta en Markdown, enlaza una tarea y una decisión. Comprueba los enlaces inversos y exporta el documento.",
++		destination: "/documentation",
++		destinationLabel: "Documentos",
++		steps: [step("doc.create", "write"), step("doc.view", "read-only"), step("doc.search", "read-only")],
++	},
++	{
++		id: "delegate-work",
++		number: "04",
++		title: "Delegar trabajo",
++		summary:
++			"Elige una tarea disponible. Reserva, copia el contexto y añade una evidencia. Transfiere una reserva desde la ficha de agente. Cambia de actor en el lateral para comprobar la exclusión.",
++		destination: "/agents",
++		destinationLabel: "Agentes",
++		steps: [
++			step("task.list", "read-only"),
++			step("context.capsule", "read-only"),
++			step("task.claim", "write", EXAMPLE_AGENT_ACTOR),
++			step("task.release", "write", EXAMPLE_AGENT_ACTOR),
++		],
++	},
++	{
++		id: "test-a-tool",
++		number: "05",
++		title: "Probar una herramienta",
++		summary:
++			"Carga task.create, edita el JSON, ejecuta y confirma. Comprueba el alta en Tareas.",
++		destination: "/agents",
++		destinationLabel: "Agentes · consola",
++		steps: [step("task.create", "write"), step("task.view", "read-only"), step("task.search", "read-only")],
++	},
++	{
++		id: "resolve-conflict",
++		number: "06",
++		title: "Resolver un conflicto",
++		summary:
++			"Edita HOD-104 antes de aceptar la propuesta de Ada. Vuelve a Revisiones, prepara otra versión, aplícala y descarga el recibo.",
++		destination: "/review",
++		destinationLabel: "Revisiones",
++		steps: [step("task.edit", "write"), step("change.view", "read-only"), step("task.view", "read-only")],
++	},
++	{
++		id: "plan-delivery",
++		number: "07",
++		title: "Planificar una entrega",
++		summary:
++			"Crea un hito, reparte varias tareas entre iteraciones y revisa los impedimentos antes de confirmar.",
++		destination: "/milestones",
++		destinationLabel: "Planificación",
++		steps: [
++			step("milestone.add", "write"),
++			step("task.create", "write"),
++			step("task.explain", "read-only"),
++			step("milestone.list", "read-only"),
++		],
++	},
++	{
++		id: "recover-disconnect",
++		number: "08",
++		title: "Recuperar tras desconexión",
++		summary:
++			"Trabaja sin conexión, pon una entrega en cola y vuelve a conectar. Confirma Boards y Git por separado.",
++		destination: "/sync",
++		destinationLabel: "Sincronización",
++		steps: [step("sync.run", "write"), step("change.view", "read-only"), step("task.list", "read-only")],
++	},
++	{
++		id: "agent-to-receipt",
++		number: "09",
++		title: "Seguir una ejecución",
++		summary:
++			"Emite una solicitud, simula una pérdida, reconcilia, vincula una ejecución de Fabric y adjunta el informe a la tarea.",
++		destination: "/execution",
++		destinationLabel: "Ejecuciones",
++		steps: [
++			step("task.claim", "write", EXAMPLE_AGENT_ACTOR),
++			step("evidence.add", "write", EXAMPLE_AGENT_ACTOR),
++			step("evidence.accept", "write"),
++			step("evidence.list", "read-only"),
++			step("change.view", "read-only"),
++		],
++	},
++	{
++		id: "discover-and-safeguard",
++		number: "10",
++		title: "Recuperar elementos",
++		summary:
++			"Archiva desde una ficha y restaura desde Archivo. Utiliza Deshacer para comprobar la reversibilidad local.",
++		destination: "/archived",
++		destinationLabel: "Archivo",
++		steps: [step("task.archive", "write"), step("task.restore", "write"), step("instructions.get", "read-only")],
++	},
++];
++
++function ArrowRightIcon() {
++	return (
++		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
++			<path d="M5 12h14" />
++			<path d="m12 5 7 7-7 7" />
++		</svg>
++	);
++}
++
++function guideTourById(id: string | null): GuideTour | null {
++	if (!id) return null;
++	return GUIDE_TOURS.find((tour) => tour.id === id) ?? null;
++}
++
++function readStoredTourId(): string | null {
++	try {
++		return window.sessionStorage.getItem(GUIDE_TOUR_KEY);
++	} catch {
++		return null;
++	}
++}
++
++/** Contextual guide bar shown over every destination while a tour is open. */
++export function StudioGuideBar() {
++	const navigate = useNavigate();
++	const { canWrite } = useBrowserAccess();
++	const [tourId, setTourId] = useState<string | null>(() => readStoredTourId());
++	const closeRef = useRef<HTMLButtonElement | null>(null);
++
++	useEffect(() => {
++		const sync = () => setTourId(readStoredTourId());
++		window.addEventListener(GUIDE_CHANGED_EVENT, sync);
++		window.addEventListener("storage", sync);
++		return () => {
++			window.removeEventListener(GUIDE_CHANGED_EVENT, sync);
++			window.removeEventListener("storage", sync);
++		};
++	}, []);
++
++	const tour = guideTourById(tourId);
++
++	const closeTour = useCallback(() => {
++		let returnFocus: string | null = null;
++		try {
++			returnFocus = window.sessionStorage.getItem(GUIDE_RETURN_FOCUS_KEY);
++			window.sessionStorage.removeItem(GUIDE_TOUR_KEY);
++			window.sessionStorage.removeItem(GUIDE_RETURN_FOCUS_KEY);
++			if (returnFocus) window.sessionStorage.setItem(GUIDE_FOCUS_PENDING_KEY, returnFocus);
++		} catch {
++			// Storage can be unavailable in an embedded snapshot; closing still navigates.
++		}
++		setTourId(null);
++		window.dispatchEvent(new Event(GUIDE_CHANGED_EVENT));
++		window.dispatchEvent(new Event(GUIDE_FOCUS_EVENT));
++		navigate("/guide");
++	}, [navigate]);
++
++	useEffect(() => {
++		if (tour) closeRef.current?.focus();
++	}, [tourId]);
++
++	useEffect(() => {
++		if (!tour) return;
++		const onKeyDown = (event: KeyboardEvent) => {
++			if (event.key === "Escape") closeTour();
++		};
++		window.addEventListener("keydown", onKeyDown);
++		return () => window.removeEventListener("keydown", onKeyDown);
++	}, [tour, closeTour]);
++
++	if (!tour) return null;
++
++	const deniedSteps = canWrite ? [] : tour.steps.filter((s) => s.effects === "write");
++	const alternative = tour.steps.find((s) => s.effects === "read-only");
++
++	return (
++		<div className="studio-board-root">
++			<section
++				className="studio-guide-bar"
++				data-testid="studio-guide-bar"
++				aria-label={`Guía del recorrido ${tour.title}`}
++			>
++				<div className="studio-guide-bar-head">
++					<span className="studio-pill" data-testid="studio-guide-example-badge">
++						Ejemplo aislado · {EXAMPLE_PROJECT}
++					</span>
++					<strong data-testid="studio-guide-bar-title">{tour.title}</strong>
++					<span className="studio-guide-bar-next">
++						Destino: {tour.destinationLabel} · {tour.destination.split("?")[0]}. La guía no ejecuta
++						nada: actúa tú en el destino.
++					</span>
++					<button
++						type="button"
++						ref={closeRef}
++						data-testid="studio-guide-close"
++						onClick={closeTour}
++					>
++						Cerrar guía
++					</button>
++				</div>
++				<ol className="studio-guide-bar-steps">
++					{tour.steps.map((s) => (
++						<li key={s.capabilityId} data-testid={`studio-guide-step-${s.capabilityId}`}>
++							<code>{s.capabilityId}</code> · {s.actor} · {s.effects === "write" ? "escritura" : "solo lectura"}
++						</li>
++					))}
++				</ol>
++				{deniedSteps.length > 0 && (
++					<p className="studio-guide-bar-denied" role="alert" data-testid="studio-guide-denied">
++						Acción denegada en este perfil: {deniedSteps.map((s) => s.capabilityId).join(", ")} requiere
++						permiso de escritura. Alternativa de solo lectura:{" "}
++						{alternative ? <code>{alternative.capabilityId}</code> : <code>instructions.get</code>}.
++					</p>
++				)}
++			</section>
++		</div>
++	);
++}
++
++export default function StudioGuide() {
++	const navigate = useNavigate();
++
++	useEffect(() => {
++		const restoreFocus = () => {
++			let pending: string | null = null;
++			try {
++				pending = window.sessionStorage.getItem(GUIDE_FOCUS_PENDING_KEY);
++				if (pending) window.sessionStorage.removeItem(GUIDE_FOCUS_PENDING_KEY);
++			} catch {
++				pending = null;
++			}
++			if (!pending) return;
++			const target = document.querySelector<HTMLElement>(`[data-testid="${pending}"]`);
++			target?.focus();
++		};
++		restoreFocus();
++		window.addEventListener(GUIDE_FOCUS_EVENT, restoreFocus);
++		const timer = window.setTimeout(restoreFocus, 60);
++		return () => {
++			window.removeEventListener(GUIDE_FOCUS_EVENT, restoreFocus);
++			window.clearTimeout(timer);
++		};
++	}, []);
++
++	const startTour = (tour: GuideTour) => {
++		try {
++			window.sessionStorage.setItem(GUIDE_TOUR_KEY, tour.id);
++			window.sessionStorage.setItem(GUIDE_RETURN_FOCUS_KEY, `studio-guide-start-${tour.id}`);
++		} catch {
++			// Navigation below still reaches the real destination.
++		}
++		window.dispatchEvent(new Event(GUIDE_CHANGED_EVENT));
++		navigate(tour.destination);
++	};
++
++	return (
++		<div className="studio-board-root studio-guide-root" data-testid="studio-guide">
++			<div className="studio-board-workspace studio-guide-workspace">
++				<div className="studio-guide-head">
++					<h1 className="studio-guide-title" data-testid="studio-guide-title">Recorridos</h1>
++					<p className="studio-guide-intro">
++						Los recorridos utilizan los datos iniciales. Puedes recuperarlos en Ajustes. Todas las
++						operaciones son locales.
++					</p>
++				</div>
++				<div className="studio-guide-grid">
++					{GUIDE_TOURS.map((tour) => (
++						<article
++							key={tour.id}
++							className="studio-box studio-guide-card"
++							data-testid={`studio-guide-card-${tour.id}`}
++						>
++							<span className="studio-guide-number">{tour.number}</span>
++							<h3 className="studio-guide-card-title">{tour.title}</h3>
++							<p className="studio-guide-card-summary">{tour.summary}</p>
++							<button
++								type="button"
++								className="studio-guide-start"
++								data-testid={`studio-guide-start-${tour.id}`}
++								aria-label={`Empezar ${tour.title}`}
++								onClick={() => startTour(tour)}
++							>
++								<ArrowRightIcon />
++								Empezar
++							</button>
++						</article>
++					))}
++				</div>
++			</div>
++		</div>
++	);
++}
+diff --git a/src/web/lib/studio-frame.ts b/src/web/lib/studio-frame.ts
+index 8e8c676..03235c8 100644
+--- a/src/web/lib/studio-frame.ts
++++ b/src/web/lib/studio-frame.ts
+@@ -64,8 +64,8 @@ export const STUDIO_COORDINATION_DESTINATIONS: StudioDestination[] = [
+ export const STUDIO_FOOTER_DESTINATION: StudioDestination = {
+ 	key: 'guide',
+ 	label: 'Recorridos',
+-	projectPath: null,
+-	declaredTask: 'R9-26',
++	projectPath: '/guide',
++	declaredTask: null,
+ };
+ 
+ /** Route of a declared destination inside a project (its declared view). */
+diff --git a/src/web/styles/source.css b/src/web/styles/source.css
+index 0c4e40c..355513d 100644
+--- a/src/web/styles/source.css
++++ b/src/web/styles/source.css
+@@ -115,6 +115,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
+ @import "./studio-drafts.css";
+ @import "./studio-archive.css";
+ @import "./studio-recipes.css";
++@import "./studio-guide.css";
+ @import "./studio-plan.css";
+ @import "./studio-agents.css";
+ @import "./studio-stats.css";
+diff --git a/src/web/styles/studio-guide.css b/src/web/styles/studio-guide.css
+new file mode 100644
+index 0000000..0504e14
+--- /dev/null
++++ b/src/web/styles/studio-guide.css
+@@ -0,0 +1,133 @@
++/* Studio guided tours page (HDB-333 / R9-26): the prototype tour
++   grid — numbered cards with an Empezar action — plus the fixed
++   contextual guide bar that follows the tour across destinations.
++   Base metrics, boxes, pills and buttons come from
++   studio-board.css under .studio-board-root. */
++
++.studio-guide-root {
++	min-height: 100dvh;
++}
++
++.studio-guide-head {
++	margin-bottom: 20px;
++}
++
++.studio-guide-title {
++	font-size: 26px;
++	font-weight: 700;
++	letter-spacing: -0.6px;
++	line-height: 1.48;
++	width: fit-content;
++	color: var(--studio-ink);
++	margin: 0;
++}
++
++.studio-guide-intro {
++	font-size: 14px;
++	line-height: 1.48;
++	color: var(--studio-ink);
++	margin: 6px 0 12px;
++}
++
++.studio-guide-grid {
++	display: grid;
++	grid-template-columns: repeat(3, minmax(0, 1fr));
++	gap: 18px;
++	align-content: start;
++}
++
++.studio-guide-card {
++	display: flex;
++	flex-direction: column;
++	gap: 12px;
++}
++
++.studio-guide-number {
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-muted);
++}
++
++.studio-guide-card-title {
++	font-size: 16px;
++	font-weight: 700;
++	line-height: 1.35;
++	color: var(--studio-ink);
++	margin: 0;
++}
++
++.studio-guide-card-summary {
++	font-size: 14px;
++	line-height: 1.45;
++	color: var(--studio-ink);
++	margin: 0;
++	flex: 1 1 auto;
++}
++
++.studio-board-root button.studio-guide-start {
++	width: 100%;
++	justify-content: center;
++	margin-top: auto;
++}
++
++.studio-guide-bar {
++	position: fixed;
++	left: 0;
++	right: 0;
++	bottom: 0;
++	z-index: 60;
++	display: grid;
++	gap: 6px;
++	border-top: 1px solid var(--studio-line);
++	background: var(--studio-paper);
++	color: var(--studio-ink);
++	padding: 10px 16px;
++	font-size: 13px;
++	line-height: 1.45;
++	box-shadow: 0 -2px 8px #16264514;
++}
++
++.studio-guide-bar-head {
++	display: flex;
++	flex-wrap: wrap;
++	align-items: center;
++	gap: 8px 12px;
++}
++
++.studio-guide-bar-next {
++	color: var(--studio-muted);
++	flex: 1 1 240px;
++	min-width: 0;
++}
++
++.studio-guide-bar-steps {
++	display: flex;
++	flex-wrap: wrap;
++	gap: 2px 16px;
++	margin: 0;
++	padding-left: 18px;
++}
++
++.studio-guide-bar-denied {
++	margin: 0;
++	color: var(--studio-warn);
++	background: var(--studio-peach);
++	border: 1px solid var(--studio-line);
++	border-radius: 10px;
++	padding: 8px 12px;
++}
++
++@media (max-width: 760px) {
++	.studio-guide-head {
++		margin-bottom: 12px;
++	}
++
++	.studio-guide-title {
++		font-size: 22px;
++	}
++
++	.studio-guide-grid {
++		grid-template-columns: minmax(0, 1fr);
++		gap: 10px;
++	}
++}
+-- 
+2.56.1
+
