@@ -1,0 +1,25 @@
+From ece4131d3de468b52f0b426eb722fb37f51481cd Mon Sep 17 00:00:00 2001
+From: HDB-333 <hdb333@local>
+Date: Thu, 31 Dec 2026 02:33:30 +0100
+Subject: [PATCH] fix(web): interletraje medido del titulo de tarjeta en
+ Recorridos (HDB-333)
+
+---
+ src/web/styles/studio-guide.css | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/web/styles/studio-guide.css b/src/web/styles/studio-guide.css
+index 21baa08..124a151 100644
+--- a/src/web/styles/studio-guide.css
++++ b/src/web/styles/studio-guide.css
+@@ -51,6 +51,7 @@
+ .studio-guide-card-title {
+ 	font-size: 16px;
+ 	font-weight: 700;
++	letter-spacing: -0.4px;
+ 	line-height: 1.48;
+ 	color: var(--studio-ink);
+ 	margin: 0;
+-- 
+2.56.1
+

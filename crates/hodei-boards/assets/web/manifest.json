@@ -2,12 +2,12 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 111955,
+      "built_bytes": 112117,
       "built_name": "NOTICE.md",
-      "built_sha256": "9598c4675904c1d109eeb19ddbcfb7de2ffdc330daf8f966312eb769a4ca093f",
+      "built_sha256": "3d705c12fec7c095b2c4232c96fb03d1dbf09cea47028168dd1f935305bebe13",
       "byte_identical": true,
-      "embedded_bytes": 111955,
-      "embedded_sha256": "9598c4675904c1d109eeb19ddbcfb7de2ffdc330daf8f966312eb769a4ca093f",
+      "embedded_bytes": 112117,
+      "embedded_sha256": "3d705c12fec7c095b2c4232c96fb03d1dbf09cea47028168dd1f935305bebe13",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 502583,
-      "built_name": "chunk-nfqt0ymd.css",
-      "built_sha256": "908f9f89bb53a5e0c6dbfac73cbf912fa0a8fc1bef4777314cae99c99ebe5e51",
+      "built_bytes": 502604,
+      "built_name": "chunk-g775ejj2.css",
+      "built_sha256": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
       "byte_identical": true,
-      "embedded_bytes": 502583,
-      "embedded_sha256": "908f9f89bb53a5e0c6dbfac73cbf912fa0a8fc1bef4777314cae99c99ebe5e51",
+      "embedded_bytes": 502604,
+      "embedded_sha256": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1812,9 +1812,14 @@
       "bytes": 1702,
       "file": "0157-fix-web-ritmo-medido-de-la-rejilla-de-recorridos-HDB-333.patch",
       "sha256": "882fb85b2530879ef16dc89da48cb19a5702c7cad221fc4d3f3348cc874ed3f9"
+    },
+    {
+      "bytes": 679,
+      "file": "0158-fix-web-interletraje-medido-del-titulo-de-tarjeta-en-Recorridos-HDB-333.patch",
+      "sha256": "ebaf67e2c9f6d08837382e87523831f8d9036ab73fe9f9a8f36c8d7d5ff5ba9c"
     }
   ],
-  "patches_count": 157,
+  "patches_count": 158,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
