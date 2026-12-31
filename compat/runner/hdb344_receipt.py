@@ -32,6 +32,14 @@ lot deviations (HDB-329 execution 1280/390, HDB-331 console, the
 HDB-334 transversal table) are recomputed fresh here and stand as
 measured; a FAIL blocks global acceptance by construction.
 
+Format v2 (HDB-347): ``evaluate_global`` is the single verdict
+derivation over exact inventories with multiplicity, closed state
+enums, limits recomputed from finite raw measurements, and evidence
+linked to binary and seed. Absent is NOT_RUN, malformed is INVALID
+and over-budget is FAIL; a FAIL is never converted to PASS. Legacy
+v1 receipts (no ``format_version``) stay readable but are never
+eligible for promotion.
+
 Exit-code contract (no false successes):
 
 - ``0`` -- harness integrity holds (kit references verify, seed/CLI
@@ -51,6 +59,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -61,6 +70,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -108,6 +118,26 @@ NEGATIVE_KEYS = (
     "duplicado", "agente_ausente",
 )
 MALFORMED_LABEL = "MALFORMED-REPAINTED EVIDENCE"
+
+# Receipt format v2 (HDB-347): exact inventories with multiplicity, closed
+# state enums and blocker kinds (absent = NOT_RUN, malformed = INVALID,
+# over-budget = FAIL). Legacy v1 receipts (no format_version) stay readable
+# but are never eligible for promotion.
+RECEIPT_FORMAT_VERSION = 2
+CASE_WIDTHS = (1440, 1280, 390)
+CASE_VERDICTS = frozenset({"REQUIERE_REVISION", "DIFERENCIA", "NOT_RUN"})
+STEP_RESULTS = frozenset({"PASS", "FAIL", "NOT_RUN"})
+PARITY_STATES = frozenset({"EXECUTED", "NOT_RUN", "FAIL"})
+CYCLE_STEPS = (
+    "crear-agenteA-cli", "reservar-agenteB-api", "proponer-agenteA-cli",
+    "revisar-persona-gui", "documentar-agenteB-gui", "sdk-releer-task-view",
+    "reabrir-tras-reinicio",
+)
+SURFACE_KEYS = (
+    "gui", "cli", "sdk_api", "sdk_boardsclient",
+    "mcp_discover", "code_mode", "webmcp_probe",
+)
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Owning task per matrix state (edge/flat inheritance, deviation routing).
 STATE_OWNER = {
@@ -209,21 +239,80 @@ def inherited_edge_flat335(state: str, width: int) -> dict[str, Any]:
     return base
 
 
+def _finite_number(value: Any) -> float | None:
+    """Finite real number from a JSON value, or None (bool/str/NaN rejected)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
 def case_budget_pass(case: dict[str, Any]) -> bool:
-    """One region budget: fresh pixels + inherited edges/flats in tolerance."""
+    """One region budget, recomputed from raw measurements.
+
+    Fresh pixels: finite pct in [0, MAX_PCT_OVER]. Inherited edge/flat:
+    finite raw deltas in [0, tolerance], with the edge tolerance derived
+    from the width (a recorded tolerance that disagrees fails closed);
+    the recorded pass flags must also hold. Painted flags never override
+    a raw measurement out of budget (HDB-347).
+    """
+    if not isinstance(case, dict):
+        return False
     if case.get("verdict") != "REQUIERE_REVISION":
         return False
     if case.get("pixel_verdict") != "REQUIERE_REVISION":
         return False
-    pct = case.get("pct_over_threshold")
-    if pct is None or float(pct) > MAX_PCT_OVER:
+    pct = _finite_number(case.get("pct_over_threshold"))
+    if pct is None or pct < 0 or pct > MAX_PCT_OVER:
         return False
-    return bool(case.get("inherited_found") and case.get("edge_pass_inherited")
-                and case.get("flat_pass_inherited"))
+    width = case.get("width")
+    if isinstance(width, bool) or not isinstance(width, int):
+        return False
+    tolerance = edge_tolerance(width)
+    recorded_tolerance = _finite_number(case.get("edge_tolerance_px"))
+    if recorded_tolerance is not None and recorded_tolerance != tolerance:
+        return False
+    edge = _finite_number(case.get("edge_max_delta_inherited"))
+    flat = _finite_number(case.get("flat_max_delta_inherited"))
+    if edge is None or flat is None or edge < 0 or flat < 0:
+        return False
+    if edge > tolerance or flat > FLAT_TOLERANCE:
+        return False
+    return bool(case.get("inherited_found") is True
+                and case.get("edge_pass_inherited") is True
+                and case.get("flat_pass_inherited") is True)
+
+
+def _case_measurement_invalid(case: dict[str, Any]) -> bool:
+    """Present-but-impossible measurements (malformed, not merely over budget)."""
+    for field in ("pct_over_threshold", "edge_max_delta_inherited",
+                  "flat_max_delta_inherited"):
+        if field in case:
+            value = _finite_number(case.get(field))
+            if value is None or value < 0:
+                return True
+    for field in ("verdict", "pixel_verdict"):
+        value = case.get(field)
+        if field in case and (not isinstance(value, str) or value not in CASE_VERDICTS):
+            return True
+    width = case.get("width")
+    if (isinstance(width, int) and not isinstance(width, bool)
+            and "edge_tolerance_px" in case):
+        recorded = _finite_number(case.get("edge_tolerance_px"))
+        if recorded is None or recorded != edge_tolerance(width):
+            return True
+    return False
 
 
 def recomputed_failing_cases(cases: list[dict[str, Any]]) -> list[str]:
-    return [f"{c.get('state')}-{c.get('width')}" for c in cases if not case_budget_pass(c)]
+    failing: list[str] = []
+    for case in cases:
+        if not case_budget_pass(case):
+            if isinstance(case, dict):
+                failing.append(f"{case.get('state')}-{case.get('width')}")
+            else:
+                failing.append(f"unkeyed-{type(case).__name__}")
+    return failing
 
 
 def structural_errors(receipt: dict[str, Any]) -> list[str]:
@@ -238,8 +327,11 @@ def structural_errors(receipt: dict[str, Any]) -> list[str]:
     not structural here: it is an ordinary FAIL via evaluate_global.
     """
     errors: list[str] = []
-    visual = receipt.get("visual") or {}
-    cases = visual.get("cases") or []
+    visual = receipt.get("visual")
+    if not isinstance(visual, dict):
+        visual = {}
+    raw_cases = visual.get("cases")
+    cases = raw_cases if isinstance(raw_cases, list) else []
     expected = visual.get("expected_cases")
     if type(expected) is not int or expected != EXPECTED_CASES:
         errors.append(
@@ -287,43 +379,194 @@ def structural_errors(receipt: dict[str, Any]) -> list[str]:
 
 
 def evaluate_global(receipt: dict[str, Any]) -> dict[str, Any]:
-    """Compute the global verdict from receipt contents (never painted).
+    """Compute the global verdict from validated measurements (never painted).
 
-    FAIL (blocked) when any of these holds: a case misses or breaks
-    its region budget; the 138-case inventory drifts; the two-agent
-    cycle does not correlate on a required surface; any of the five
-    negatives escapes uncaught; or a parity item stands at NOT_RUN.
+    The single verdict derivation (HDB-347). Inventories are exact sets
+    with multiplicity (cases, cycle steps, surfaces, negatives); limits
+    are recomputed from raw measurements; evidence must link to the
+    tested binary and seed. Each blocker carries a kind: absent evidence
+    is NOT_RUN, malformed/ineligible evidence is INVALID, and a measured
+    excess over budget is FAIL. ``verdict`` stays PASS/FAIL for existing
+    consumers; ``classification`` refines a FAIL by its dominant kind
+    (INVALID > NOT_RUN > FAIL). No blocker kind ever derives PASS.
     """
-    blockers: list[str] = []
+    details: list[dict[str, str]] = []
+
+    def block(kind: str, message: str) -> None:
+        details.append({"kind": kind, "message": message})
+
+    if not isinstance(receipt, dict):
+        block("INVALID", f"receipt: expected object, got {type(receipt).__name__}")
+        return {"verdict": "FAIL", "classification": "INVALID",
+                "blockers": [d["message"] for d in details],
+                "blocker_details": details,
+                "structural_errors": ["receipt is not an object"],
+                "malformed": True}
     malformed = structural_errors(receipt)
-    blockers.extend(f"malformed: {err}" for err in malformed)
-    visual = receipt.get("visual") or {}
-    cases = visual.get("cases") or []
-    expected = visual.get("expected_cases")
-    if isinstance(expected, int) and not isinstance(expected, bool) and len(cases) != expected:
-        blockers.append(f"inventory: {len(cases)} cases != {expected} R9-28 references")
-    failing = recomputed_failing_cases(cases)
+    for err in malformed:
+        block("INVALID", f"malformed: {err}")
+    # Format version: legacy v1 stays readable but never promotion-eligible.
+    fmt = receipt.get("format_version")
+    if fmt != RECEIPT_FORMAT_VERSION or isinstance(fmt, bool):
+        block("INVALID",
+              f"format_version={fmt!r}: format {RECEIPT_FORMAT_VERSION} required "
+              "for promotion; legacy receipt readable, not eligible")
+    # Evidence linkage to the tested binary and the seed.
+    binario = receipt.get("binario")
+    if not isinstance(binario, dict):
+        block("NOT_RUN", "binario: absent (evidence not linked to a tested binary)")
+    else:
+        sha = binario.get("sha256")
+        if sha is None:
+            block("NOT_RUN", "binario.sha256: absent (evidence not linked to a tested binary)")
+        elif not isinstance(sha, str) or not SHA256_RE.match(sha):
+            block("INVALID", f"binario.sha256: malformed fingerprint {str(sha)[:24]!r}")
+        if "size_bytes" in binario:
+            size = binario.get("size_bytes")
+            if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+                block("INVALID", f"binario.size_bytes: malformed {size!r}")
+    seed = receipt.get("seed")
+    if not isinstance(seed, dict):
+        block("NOT_RUN", "seed: absent (evidence not linked to a seed)")
+    else:
+        for field in ("projects", "allocated"):
+            value = seed.get(field)
+            if value is None:
+                block("NOT_RUN", f"seed.{field}: absent (evidence not linked to a seed)")
+            elif not isinstance(value, dict) or not value:
+                block("INVALID", f"seed.{field}: malformed (non-empty object required)")
+    # Visual cases: exact multiset of states x widths, budgets recomputed.
+    visual = receipt.get("visual")
+    cases: list[Any] = []
+    if not isinstance(visual, dict):
+        block("INVALID", "visual: absent or not an object")
+    elif not isinstance(visual.get("cases"), list):
+        block("INVALID", "visual.cases: absent or not a list")
+    else:
+        cases = visual.get("cases") or []
+        counts: Counter = Counter()
+        unkeyed = 0
+        for case in cases:
+            if isinstance(case, dict) and isinstance(case.get("state"), str) \
+                    and isinstance(case.get("width"), int) \
+                    and not isinstance(case.get("width"), bool):
+                counts[(case["state"], case["width"])] += 1
+            else:
+                unkeyed += 1
+        expected_keys = {(s, w) for s in STATES46 for w in CASE_WIDTHS}
+        missing = sorted(expected_keys - set(counts))
+        if missing:
+            block("NOT_RUN",
+                  f"inventory: {len(missing)} of {EXPECTED_CASES} cases absent: {missing[:12]}")
+        duplicates = sorted(k for k, n in counts.items() if n > 1)
+        if duplicates:
+            block("INVALID",
+                  f"inventory: {len(duplicates)} cases duplicated: {duplicates[:12]}")
+        extra = sorted(set(counts) - expected_keys)
+        if extra or unkeyed:
+            block("INVALID",
+                  f"inventory: {len(extra) + unkeyed} cases outside the exact set: {extra[:12]}")
+        invalid_cases = [f"{c.get('state')}-{c.get('width')}" for c in cases
+                         if isinstance(c, dict) and _case_measurement_invalid(c)]
+        if invalid_cases:
+            block("INVALID",
+                  f"visual: {len(invalid_cases)} cases with malformed measurements: {invalid_cases[:12]}")
+    failing = recomputed_failing_cases([c for c in cases if isinstance(c, dict)])
     if failing:
-        blockers.append(f"visual: {len(failing)} region budgets fail: {failing[:12]}")
-    cycle = receipt.get("cycle") or {}
-    if cycle.get("result") != "PASS":
-        blockers.append(f"cycle: result={cycle.get('result')}")
-    for name, entry in (cycle.get("steps") or {}).items():
-        if isinstance(entry, dict) and entry.get("result") not in (None, "PASS"):
-            blockers.append(f"cycle/{name}: result={entry.get('result')}")
-    surfaces = receipt.get("surfaces") or {}
-    for name, entry in surfaces.items():
-        if isinstance(entry, dict) and entry.get("parity") == "NOT_RUN":
-            blockers.append(f"surface/{name}: NOT_RUN is not parity")
-    negatives = receipt.get("negatives") or {}
-    for name, entry in negatives.items():
-        if not isinstance(entry, dict) or entry.get("caught") is not True:
-            blockers.append(f"negative/{name}: not caught by the control")
-    not_run_parity = receipt.get("not_run_parity_blocks_pass", True)
-    if not_run_parity and (receipt.get("not_run") or []):
-        # Declared surface NOT_RUNs never sum as parity (AC3).
-        blockers.append(f"not_run: {len(receipt.get('not_run') or [])} items stand at NOT_RUN (not parity)")
-    return {"verdict": "PASS" if not blockers else "FAIL", "blockers": blockers,
+        block("FAIL", f"visual: {len(failing)} region budgets fail: {failing[:12]}")
+    # Two-agent cycle: exact step inventory, closed result enum.
+    cycle = receipt.get("cycle")
+    if not isinstance(cycle, dict):
+        block("NOT_RUN", "cycle: absent (two-agent cycle not recorded)")
+    else:
+        result = cycle.get("result")
+        if result is None:
+            block("NOT_RUN", "cycle: result absent")
+        elif not isinstance(result, str) or result not in STEP_RESULTS:
+            block("INVALID", f"cycle: result={result!r} outside the closed enum")
+        elif result != "PASS":
+            block("NOT_RUN" if result == "NOT_RUN" else "FAIL",
+                  f"cycle: result={result}")
+        steps = cycle.get("steps")
+        if not isinstance(steps, dict):
+            block("NOT_RUN", "cycle.steps: absent (no step recorded)")
+        else:
+            absent_steps = [n for n in CYCLE_STEPS if n not in steps]
+            if absent_steps:
+                block("NOT_RUN", f"cycle.steps: {len(absent_steps)} steps absent: {absent_steps}")
+            extra_steps = sorted(set(steps) - set(CYCLE_STEPS))
+            if extra_steps:
+                block("INVALID", f"cycle.steps: steps outside the exact set: {extra_steps}")
+            for name in CYCLE_STEPS:
+                entry = steps.get(name)
+                if entry is None:
+                    continue  # absence already blocked above
+                if not isinstance(entry, dict):
+                    block("INVALID", f"cycle/{name}: step not an object")
+                    continue
+                step_result = entry.get("result")
+                if step_result is None:
+                    block("NOT_RUN", f"cycle/{name}: result absent")
+                elif not isinstance(step_result, str) or step_result not in STEP_RESULTS:
+                    block("INVALID", f"cycle/{name}: result={step_result!r} outside the closed enum")
+                elif step_result == "FAIL":
+                    block("FAIL", f"cycle/{name}: result=FAIL")
+                elif step_result == "NOT_RUN":
+                    block("NOT_RUN", f"cycle/{name}: result=NOT_RUN")
+    # Surfaces: exact channel inventory, closed parity enum.
+    surfaces = receipt.get("surfaces")
+    if not isinstance(surfaces, dict):
+        block("NOT_RUN", "surfaces: absent (no channel recorded)")
+    else:
+        absent_surfaces = [n for n in SURFACE_KEYS if n not in surfaces]
+        if absent_surfaces:
+            block("NOT_RUN", f"surfaces: {len(absent_surfaces)} channels absent: {absent_surfaces}")
+        extra_surfaces = sorted(set(surfaces) - set(SURFACE_KEYS))
+        if extra_surfaces:
+            block("INVALID", f"surfaces: channels outside the exact set: {extra_surfaces}")
+        for name in SURFACE_KEYS:
+            entry = surfaces.get(name)
+            if entry is None:
+                continue  # absence already blocked above
+            if not isinstance(entry, dict):
+                block("INVALID", f"surface/{name}: channel not an object")
+                continue
+            parity = entry.get("parity")
+            if parity is None:
+                block("NOT_RUN", f"surface/{name}: parity absent")
+            elif not isinstance(parity, str) or parity not in PARITY_STATES:
+                block("INVALID", f"surface/{name}: parity={parity!r} outside the closed enum")
+            elif parity == "NOT_RUN":
+                block("NOT_RUN", f"surface/{name}: NOT_RUN is not parity")
+            elif parity == "FAIL":
+                block("FAIL", f"surface/{name}: parity=FAIL")
+    # Negatives: exact key set (structural checks cover gaps), each caught.
+    negatives = receipt.get("negatives")
+    if not isinstance(negatives, dict):
+        block("INVALID", "negatives: absent or not an object")
+    else:
+        extra_negatives = sorted(set(negatives) - set(NEGATIVE_KEYS))
+        if extra_negatives:
+            block("INVALID", f"negatives: keys outside the exact set: {extra_negatives}")
+        for name in NEGATIVE_KEYS:
+            entry = negatives.get(name)
+            if entry is not None and (not isinstance(entry, dict)
+                                      or entry.get("caught") is not True):
+                block("FAIL", f"negative/{name}: not caught by the control")
+    # Declared NOT_RUN items never sum as parity.
+    not_run = receipt.get("not_run")
+    if not_run is not None and not isinstance(not_run, list):
+        block("INVALID", "not_run: not a list")
+    elif receipt.get("not_run_parity_blocks_pass", True) and not_run:
+        block("NOT_RUN", f"not_run: {len(not_run)} items stand at NOT_RUN (not parity)")
+    kinds = {d["kind"] for d in details}
+    classification = ("PASS" if not details else
+                      "INVALID" if "INVALID" in kinds else
+                      "NOT_RUN" if "NOT_RUN" in kinds else "FAIL")
+    return {"verdict": "PASS" if not details else "FAIL",
+            "classification": classification,
+            "blockers": [d["message"] for d in details],
+            "blocker_details": details,
             "structural_errors": malformed, "malformed": bool(malformed)}
 
 
@@ -1249,6 +1492,7 @@ def full_run(args: argparse.Namespace) -> int:
         base.mkdir(parents=True, exist_ok=True)
         work_root = Path(tempfile.mkdtemp(prefix="hdb344-", dir=str(base)))
     receipt: dict[str, Any] = {
+        "format_version": RECEIPT_FORMAT_VERSION,
         "tarea": "HDB-344",
         "alcance": (
             "R9-28 control de aceptacion global sobre el lote completo: las 138 "
@@ -1523,17 +1767,26 @@ def full_run(args: argparse.Namespace) -> int:
 
 def _synthetic_pass_receipt() -> dict[str, Any]:
     cases = [
-        {"state": state, "width": width, "verdict": "REQUIERE_REVISION",
-         "pixel_verdict": "REQUIERE_REVISION", "pct_over_threshold": 0.5,
+        {"state": state, "width": width, "height": 900,
+         "verdict": "REQUIERE_REVISION", "pixel_verdict": "REQUIERE_REVISION",
+         "pct_over_threshold": 0.5, "edge_max_delta_inherited": 0,
+         "edge_tolerance_px": edge_tolerance(width),
+         "flat_max_delta_inherited": 0,
          "inherited_found": True, "edge_pass_inherited": True,
          "flat_pass_inherited": True}
-        for state in STATES46 for width in (1440, 1280, 390)
+        for state in STATES46 for width in CASE_WIDTHS
     ]
     return {
+        "format_version": RECEIPT_FORMAT_VERSION,
+        "binario": {"path": "synthetic/hodei-boards", "sha256": "0" * 64,
+                    "size_bytes": 1},
+        "seed": {"projects": {"HOD": {"dir": "project-hod"}},
+                 "allocated": {"HOD-101": "HOD-101"}},
         "visual": {"expected_cases": EXPECTED_CASES, "cases": cases,
                    "failing_cases": recomputed_failing_cases(cases)},
-        "cycle": {"result": "PASS", "steps": {"crear": {"result": "PASS"}}},
-        "surfaces": {"gui": {"parity": "EXECUTED"}},
+        "cycle": {"result": "PASS",
+                  "steps": {name: {"result": "PASS"} for name in CYCLE_STEPS}},
+        "surfaces": {name: {"parity": "EXECUTED"} for name in SURFACE_KEYS},
         "negatives": {name: {"caught": True} for name in NEGATIVE_KEYS},
         "not_run": [], "not_run_parity_blocks_pass": True,
     }
@@ -1582,6 +1835,50 @@ def self_test() -> int:
     mutant = copy.deepcopy(base)
     mutant["visual"]["expected_cases"] = 137
     expect("inventory-drift-blocks", evaluate_global(mutant)["verdict"] == "FAIL")
+    # R10/HDB-347 synthetic manipulations: each must stop approving.
+    # Absent evidence classifies NOT_RUN, malformed INVALID, excess FAIL.
+    def _r10(name: str, mutate: Any) -> dict[str, Any]:
+        m = copy.deepcopy(base)
+        mutate(m)
+        m["visual"]["failing_cases"] = recomputed_failing_cases(m["visual"]["cases"])
+        ev = evaluate_global(m)
+        kinds = {d["kind"] for d in ev["blocker_details"]}
+        expect(f"r10-{name}-blocked", ev["verdict"] != "PASS",
+               f"classification={ev['classification']} kinds={sorted(kinds)}")
+        return ev
+
+    ev = _r10("duplicate", lambda m: m["visual"]["cases"].__setitem__(
+        1, copy.deepcopy(m["visual"]["cases"][0])))
+    expect("r10-duplicate-kinds", {"INVALID", "NOT_RUN"} <=
+           {d["kind"] for d in ev["blocker_details"]})
+    _r10("no-steps", lambda m: m["cycle"].__setitem__("steps", {}))
+    _r10("no-channels", lambda m: m.__setitem__("surfaces", {}))
+    _r10("missing-status", lambda m: m["cycle"]["steps"].__setitem__(CYCLE_STEPS[0], {}))
+    _r10("wrong-status", lambda m: m["surfaces"]["gui"].__setitem__("parity", "FAILED"))
+    _r10("excess-raw-edge", lambda m: m["visual"]["cases"][0].__setitem__(
+        "edge_max_delta_inherited", 200))
+    ev = _r10("negative-pct", lambda m: m["visual"]["cases"][0].__setitem__(
+        "pct_over_threshold", -1))
+    expect("r10-negative-pct-invalid", "INVALID" in
+           {d["kind"] for d in ev["blocker_details"]})
+    _r10("nan-pct", lambda m: m["visual"]["cases"][0].__setitem__(
+        "pct_over_threshold", float("nan")))
+    _r10("tol-tampered", lambda m: m["visual"]["cases"][0].__setitem__(
+        "edge_tolerance_px", 999))
+    _r10("missing-binario", lambda m: m.pop("binario", None))
+    _r10("missing-seed", lambda m: m.pop("seed", None))
+    # Compatible improvement still passes; legacy format stays readable
+    # but is never eligible for promotion.
+    mutant = copy.deepcopy(base)
+    mutant["visual"]["cases"][0]["pct_over_threshold"] = 0
+    mutant["visual"]["failing_cases"] = recomputed_failing_cases(mutant["visual"]["cases"])
+    expect("r10-better-zero-passes", evaluate_global(mutant)["verdict"] == "PASS")
+    mutant = copy.deepcopy(base)
+    mutant.pop("format_version", None)
+    ev_legacy = evaluate_global(mutant)
+    expect("r10-legacy-not-eligible", ev_legacy["verdict"] != "PASS"
+           and ev_legacy["classification"] == "INVALID"
+           and not ev_legacy["malformed"])
     # Tampering a TEMPORARY COPY of the persisted evidence + rehash must
     # be caught as MALFORMED-REPAINTED in both modes (the self-hash over
     # the rewritten body verifies again, so shape assertions decide).
