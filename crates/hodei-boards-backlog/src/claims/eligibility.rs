@@ -177,6 +177,55 @@ pub fn dependents_impact(task_id: &str, tasks: &[Task], config: &BacklogConfig) 
     found
 }
 
+/// The four claim-summary fields of an eligibility report:
+/// `(claim_state, holder_subject, generation, lease_expires_at_unix)`.
+///
+/// This is the complete claim dimension of [`explain_eligibility`]
+/// factored out so list projections can read the same four fields
+/// from claim records alone — no task-revision reads, no dependency
+/// resolution and no transitive dependents impact (HDB-349). The
+/// mapping is exactly the one the full explanation applies,
+/// including the precedence quarantined > released > expired >
+/// held-by-you > held-by-other and the fail-closed `unknown` for
+/// an unconsultable provider.
+#[must_use]
+pub fn claim_summary_fields(
+    claim: &ClaimLookup,
+    requesting_principal: Option<&VerifiedPrincipal>,
+    expose_holder: bool,
+    now_unix: i64,
+) -> (String, Option<String>, Option<u64>, Option<i64>) {
+    match claim {
+        ClaimLookup::Unknown => ("unknown".to_string(), None, None, None),
+        ClaimLookup::Known(None) => ("free".to_string(), None, None, None),
+        ClaimLookup::Known(Some(record)) => {
+            let holder = if expose_holder {
+                record.holder_subject.clone()
+            } else {
+                None
+            };
+            let state = if record.quarantined || record.unresolved_operations > 0 {
+                "quarantined"
+            } else if record.status == "released" {
+                "released"
+            } else if now_unix >= record.lease_expires_at_unix {
+                "expired"
+            } else if requesting_principal.is_some_and(|principal| record.holder_matches(principal))
+            {
+                "held-by-you"
+            } else {
+                "held-by-other"
+            };
+            (
+                state.to_string(),
+                holder,
+                Some(record.generation),
+                Some(record.lease_expires_at_unix),
+            )
+        }
+    }
+}
+
 /// Explains eligibility deterministically from the shared inputs.
 ///
 /// The same function backs CLI, MCP and API in both profiles; surfaces
@@ -214,63 +263,32 @@ pub fn explain_eligibility(input: EligibilityInput<'_>) -> EligibilityReport {
     let is_ready =
         !terminal_or_archived && !is_blocked && task::is_initial_status(&task.status, config);
 
-    let (claim_state, claim_generation, lease_expires_at_unix, claim_holder_subject, freshness) =
-        match &input.claim {
-            ClaimLookup::Unknown => (
-                "unknown".to_string(),
-                None,
-                None,
-                None,
-                "unknown".to_string(),
-            ),
-            ClaimLookup::Known(None) => {
-                ("free".to_string(), None, None, None, "unknown".to_string())
+    let (claim_state, claim_holder_subject, claim_generation, lease_expires_at_unix) =
+        claim_summary_fields(
+            &input.claim,
+            input.requesting_principal.as_ref(),
+            input.expose_holder,
+            input.now_unix,
+        );
+    let freshness = if claim_state == "expired" {
+        "expired".to_string()
+    } else if let ClaimLookup::Known(Some(record)) = &input.claim {
+        if let (Some(observed), Some(current)) =
+            (&record.observed_revision, &input.current_revision)
+        {
+            if observed == current {
+                "fresh".to_string()
+            } else {
+                "stale".to_string()
             }
-            ClaimLookup::Known(Some(record)) => {
-                let holder = if input.expose_holder {
-                    record.holder_subject.clone()
-                } else {
-                    None
-                };
-                let state = if record.quarantined || record.unresolved_operations > 0 {
-                    "quarantined"
-                } else if record.status == "released" {
-                    "released"
-                } else if input.now_unix >= record.lease_expires_at_unix {
-                    "expired"
-                } else if input
-                    .requesting_principal
-                    .as_ref()
-                    .is_some_and(|principal| record.holder_matches(principal))
-                {
-                    "held-by-you"
-                } else {
-                    "held-by-other"
-                };
-                let freshness = if state == "expired" {
-                    "expired"
-                } else if let (Some(observed), Some(current)) =
-                    (&record.observed_revision, &input.current_revision)
-                {
-                    if observed == current {
-                        "fresh"
-                    } else {
-                        "stale"
-                    }
-                } else if record.status == "active" {
-                    "fresh"
-                } else {
-                    "unknown"
-                };
-                (
-                    state.to_string(),
-                    Some(record.generation),
-                    Some(record.lease_expires_at_unix),
-                    holder,
-                    freshness.to_string(),
-                )
-            }
-        };
+        } else if record.status == "active" {
+            "fresh".to_string()
+        } else {
+            "unknown".to_string()
+        }
+    } else {
+        "unknown".to_string()
+    };
 
     let claimable_state = matches!(
         claim_state.as_str(),
@@ -490,5 +508,110 @@ mod tests {
         let _ = eligibility_json(&report);
         assert!(!rendered.contains("TASK-9-secret"), "{rendered}");
         assert!(!rendered.contains("TASK-2"), "{rendered}");
+    }
+
+    fn record(status: &str, lease: i64, quarantined: bool, unresolved: u64) -> ClaimRecord {
+        ClaimRecord {
+            scope: "TASK-1".to_string(),
+            provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+            status: status.to_string(),
+            holder_subject: Some("alice".to_string()),
+            holder_kind: Some(PRINCIPAL_LOCAL.to_string()),
+            holder_account: None,
+            generation: 7,
+            lease_expires_at_unix: lease,
+            observed_revision: None,
+            quarantined,
+            unresolved_operations: unresolved,
+        }
+    }
+
+    /// HDB-349: the four-field summary list projections read must
+    /// carry exactly the claim dimension the full explanation
+    /// reports, in every state, for the asking principal and for
+    /// no principal (the list carries no requesting principal).
+    #[test]
+    fn claim_summary_fields_match_the_explain_eligibility_dimension() {
+        let tasks = vec![task("TASK-1", "To Do", &[])];
+        let cases: Vec<(ClaimLookup, Option<VerifiedPrincipal>, bool, &str)> = vec![
+            (ClaimLookup::Unknown, None, true, "unknown"),
+            (ClaimLookup::Known(None), None, true, "free"),
+            (
+                ClaimLookup::Known(Some(record("active", 9_999, false, 0))),
+                None,
+                true,
+                "held-by-other",
+            ),
+            (
+                ClaimLookup::Known(Some(record("active", 9_999, false, 0))),
+                Some(local("alice")),
+                true,
+                "held-by-you",
+            ),
+            (
+                ClaimLookup::Known(Some(record("active", 9_999, false, 0))),
+                Some(local("bob")),
+                true,
+                "held-by-other",
+            ),
+            (
+                ClaimLookup::Known(Some(record("active", 100, false, 0))),
+                None,
+                true,
+                "expired",
+            ),
+            (
+                ClaimLookup::Known(Some(record("released", 9_999, false, 0))),
+                None,
+                true,
+                "released",
+            ),
+            (
+                ClaimLookup::Known(Some(record("active", 9_999, true, 0))),
+                None,
+                true,
+                "quarantined",
+            ),
+            (
+                ClaimLookup::Known(Some(record("released", 9_999, false, 2))),
+                None,
+                true,
+                "quarantined",
+            ),
+        ];
+        for (claim, principal, expose_holder, expected_state) in cases {
+            let fields = claim_summary_fields(&claim, principal.as_ref(), expose_holder, 100);
+            let report = explain_eligibility(EligibilityInput {
+                task: &tasks[0],
+                visible_tasks: &tasks,
+                config: &config(),
+                claim: claim.clone(),
+                provider: PROVIDER_COMPATIBLE_FILE.to_string(),
+                claim_scope_visibility: CLAIM_SCOPE_LOCAL.to_string(),
+                authorization: AuthorizationVerdict::Allowed,
+                requesting_principal: principal.clone(),
+                now_unix: 100,
+                current_revision: None,
+                expose_holder,
+            });
+            assert_eq!(fields.0, expected_state, "{claim:?}");
+            assert_eq!(
+                (fields.0.clone(), fields.1.clone(), fields.2, fields.3),
+                (
+                    report.claim_state.clone(),
+                    report.claim_holder_subject.clone(),
+                    report.claim_generation,
+                    report.lease_expires_at_unix,
+                ),
+                "{claim:?} principal={principal:?}"
+            );
+        }
+        // An undisclosed holder hides the subject but keeps the
+        // generation and lease, exactly as the report does.
+        let held = ClaimLookup::Known(Some(record("active", 9_999, false, 0)));
+        let (state, holder, generation, lease) = claim_summary_fields(&held, None, false, 100);
+        assert_eq!(state, "held-by-other");
+        assert_eq!(holder, None);
+        assert_eq!((generation, lease), (Some(7), Some(9_999)));
     }
 }

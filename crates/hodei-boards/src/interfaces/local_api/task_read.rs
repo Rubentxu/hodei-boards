@@ -15,9 +15,10 @@ use std::sync::Arc;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use hodei_authz::VerifiedContext;
+use hodei_boards_backlog::claims::{claim_summary_fields, ClaimLookup, FileClaimStore};
 use hodei_boards_backlog::documents::Document;
 use hodei_boards_backlog::lifecycle;
-use hodei_boards_backlog::task::{self, load_archived_tasks, Task};
+use hodei_boards_backlog::task::{self, load_archived_tasks, ReadinessIndex, Task, TaskReadiness};
 
 use super::{canonical_status_filters, configured_statuses, ensure_prefix_like, LocalApiState};
 
@@ -64,10 +65,35 @@ impl TaskClaimSummary {
     }
 }
 
+/// Operation counts of one list projection (HDB-349).
+///
+/// The list read builds its readiness index once over the visible
+/// corpus, reads each distinct selected claim identity once, and
+/// performs no task-revision reads and no transitive dependents
+/// impact: both belong to the full explanation served on demand
+/// by the detail/eligibility reads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct ListOperationCounts {
+    /// `ReadinessIndex` constructions over the visible corpus.
+    pub(super) readiness_index_builds: usize,
+    /// Claim-record reads (one per distinct selected identity).
+    pub(super) claim_reads: usize,
+    /// Task-revision file reads performed for claim summaries.
+    pub(super) task_revision_reads: usize,
+    /// Transitive dependents-impact computations.
+    pub(super) dependents_impact_calls: usize,
+}
+
 /// Owned snapshot of a filtered task list read.
 pub(super) struct TaskListRead {
     /// Selected tasks, in board order.
     pub(super) selected: Vec<Task>,
+    /// Readiness verdict per selected task, aligned with
+    /// `selected` by position, from the one readiness index this
+    /// read built over the visible corpus (HDB-349).
+    pub(super) readiness: Vec<TaskReadiness>,
+    /// Operation counts of this projection (HDB-349).
+    pub(super) operation_counts: ListOperationCounts,
     /// Claim summary per selected task id (HDB-336), from the same
     /// eligibility source as `GET /api/tasks/{id}/eligibility`.
     pub(super) claims: HashMap<String, TaskClaimSummary>,
@@ -291,9 +317,20 @@ pub(super) fn read_task_list(
         state.hosted_visible_tasks(context, load_archived_tasks(&project).unwrap_or_default());
     let mut corpus = tasks;
     corpus.extend(archived);
-    let claims = list_claim_summaries(state, &project, &selected, &corpus);
+    // One readiness index per request over the visible corpus
+    // (HDB-349): every selected verdict comes from this single
+    // construction instead of a linear corpus scan per row.
+    let readiness_index = ReadinessIndex::new(&corpus, &project.config);
+    let readiness: Vec<TaskReadiness> = selected
+        .iter()
+        .map(|task| readiness_index.readiness(task, &project.config))
+        .collect();
+    let (claims, mut operation_counts) = list_claim_summaries_counted(state, &project, &selected);
+    operation_counts.readiness_index_builds = 1;
     Ok(TaskListRead {
         selected,
+        readiness,
+        operation_counts,
         claims,
         metadata,
         corpus,
@@ -304,44 +341,76 @@ pub(super) fn read_task_list(
     })
 }
 
-/// Claim summary of every selected task (HDB-336), read through
-/// the same local eligibility source as the per-task eligibility
-/// endpoint (`explain_task` over the visible corpus, no actor:
-/// the list carries no requesting principal, so a live record
-/// reads `held-by-other` here exactly as eligibility without an
-/// `actor` parameter reports it). One read per selected identity;
-/// a failed read degrades that task to `unknown`, never to
-/// `free`. The hosted profile composes its claims through the
-/// asynchronous journal service, which this synchronous read
-/// cannot consult per task, so hosted lists declare `unknown`
-/// with nulls instead of guessing or leaking a holder.
+/// Claim summaries of the listed tasks (HDB-336), discarding the
+/// operation counts. See [`list_claim_summaries_counted`].
 pub(super) fn list_claim_summaries(
     state: &LocalApiState,
     project: &hodei_boards_backlog::project::ProjectContext,
     selected: &[Task],
-    corpus: &[Task],
 ) -> HashMap<String, TaskClaimSummary> {
+    list_claim_summaries_counted(state, project, selected).0
+}
+
+/// Batch claim summary of every selected task (HDB-336, HDB-349),
+/// with the operation counts of the batch.
+///
+/// The four summary fields come from the claim records alone,
+/// through the same [`claim_summary_fields`] mapping the full
+/// eligibility explanation applies (no actor: the list carries
+/// no requesting principal, so a live record reads
+/// `held-by-other` here exactly as eligibility without an
+/// `actor` parameter reports it). Unlike the previous per-row
+/// `explain_task` calls, the batch performs no task-revision
+/// reads, no dependency resolution and no transitive dependents
+/// impact — those belong to the full explanation served on
+/// demand by the eligibility endpoint — and it reads each
+/// distinct selected identity once, however many rows carry it.
+/// A failed read degrades that identity to `unknown`, never to
+/// `free`. The hosted profile composes its claims through the
+/// asynchronous journal service, which this synchronous read
+/// cannot consult, so hosted lists declare `unknown` with nulls
+/// instead of guessing or leaking a holder. Claim acquisition
+/// is untouched: writes still revalidate the live record under
+/// the store mutex.
+pub(super) fn list_claim_summaries_counted(
+    state: &LocalApiState,
+    project: &hodei_boards_backlog::project::ProjectContext,
+    selected: &[Task],
+) -> (HashMap<String, TaskClaimSummary>, ListOperationCounts) {
+    let mut counts = ListOperationCounts::default();
     if state.hosted_gate().is_some() {
-        return selected
-            .iter()
-            .map(|task| (task.id.clone(), TaskClaimSummary::unknown()))
-            .collect();
+        return (
+            selected
+                .iter()
+                .map(|task| (task.id.clone(), TaskClaimSummary::unknown()))
+                .collect(),
+            counts,
+        );
     }
+    let store = FileClaimStore::for_project(project);
     let now = crate::task_claims::claim_now();
-    selected
-        .iter()
-        .map(|task| {
-            let summary = crate::task_claims::explain_task(project, task, corpus, None, now)
-                .map(|report| TaskClaimSummary {
-                    claim_state: report.claim_state,
-                    holder_subject: report.claim_holder_subject,
-                    generation: report.claim_generation,
-                    lease_expires_at_unix: report.lease_expires_at_unix,
-                })
-                .unwrap_or_else(|_| TaskClaimSummary::unknown());
-            (task.id.clone(), summary)
-        })
-        .collect()
+    let mut summaries: HashMap<String, TaskClaimSummary> = HashMap::new();
+    for task in selected {
+        if summaries.contains_key(&task.id) {
+            continue;
+        }
+        counts.claim_reads += 1;
+        let summary = match store.current(&task.id) {
+            Ok(record) => {
+                let (claim_state, holder_subject, generation, lease_expires_at_unix) =
+                    claim_summary_fields(&ClaimLookup::Known(record), None, true, now);
+                TaskClaimSummary {
+                    claim_state,
+                    holder_subject,
+                    generation,
+                    lease_expires_at_unix,
+                }
+            }
+            Err(_) => TaskClaimSummary::unknown(),
+        };
+        summaries.insert(task.id.clone(), summary);
+    }
+    (summaries, counts)
 }
 
 /// Reads one visible task, archived task or draft by id.
@@ -483,6 +552,154 @@ pub(super) fn read_drafts(
 
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use axum::extract::Extension;
+    use hodei_authz::VerifiedContext;
+    use hodei_boards_backlog::project::ProjectContext;
+
+    use super::{read_task_list, TaskClaimSummary, TaskListRequest};
+    use crate::interfaces::local_api::{LocalApiState, DEFAULT_HOSTNAME};
+
+    const CONFIG: &str = "project_name: \"HDB-349 unit\"\ndefault_status: \"To Do\"\nstatuses: [\"To Do\", \"In Progress\", \"Done\"]\nlabels: []\ndate_format: \"yyyy-mm-dd\"\nmax_column_width: 20\ndefault_editor: '/usr/bin/true'\nauto_open_browser: false\ndefault_port: 6420\nbrowser_hostname: \"127.0.0.1\"\nremote_operations: false\nauto_commit: false\nfilesystem_only: true\nbypass_git_hooks: false\ncheck_active_branches: false\nactive_branch_days: 30\ntask_prefix: \"task\"\n";
+
+    fn task_file(id: &str, title: &str, dependencies: &str) -> String {
+        format!(
+            "---\nid: {id}\ntitle: {title}\nstatus: To Do\nassignee: []\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: []\npriority: medium\ndependencies: {dependencies}\n---\n\n## Description\n\nBody.\n"
+        )
+    }
+
+    fn claim_json(scope: &str, holder: &str, generation: u64, lease: i64) -> String {
+        format!(
+            "{{\"scope\":\"{scope}\",\"provider\":\"compatible-file\",\
+             \"status\":\"active\",\"holder_subject\":\"{holder}\",\
+             \"holder_kind\":\"local\",\"holder_account\":null,\
+             \"generation\":{generation},\"lease_expires_at_unix\":{lease},\
+             \"quarantined\":false,\"unresolved_operations\":0}}"
+        )
+    }
+
+    /// HDB-349: one list projection builds exactly one readiness
+    /// index, reads each distinct claim identity once (including
+    /// a duplicated id), and performs no task-revision reads and
+    /// no dependents impact. The verdicts and the four claim
+    /// fields match the previous per-row computation: readiness
+    /// against the linear scan, claims against the values the
+    /// full eligibility explanation reports for the same records
+    /// (live, expired, corrupt -> unknown, absent -> free).
+    #[test]
+    fn list_projection_counts_one_index_and_one_read_per_claim_identity() {
+        let root = std::env::temp_dir().join(format!(
+            "hodei-boards-hdb349-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default()
+        ));
+        let backlog = root.join("backlog");
+        for dir in [
+            "tasks",
+            "drafts",
+            "docs",
+            "decisions",
+            "milestones",
+            "archive/tasks",
+            ".locks",
+        ] {
+            std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+        }
+        std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+        let write_task = |name: &str, content: &str| {
+            std::fs::write(backlog.join("tasks").join(name), content).expect("task file");
+        };
+        // Cycle TASK-1 <-> TASK-2, missing dep, bare alias, and a
+        // duplicated TASK-1 id (ambiguous resolution).
+        write_task("task-1 - One.md", &task_file("TASK-1", "One", "[TASK-2]"));
+        write_task("task-1 - Dup.md", &task_file("TASK-1", "Dup", "[]"));
+        write_task("task-2 - Two.md", &task_file("TASK-2", "Two", "[TASK-1]"));
+        write_task(
+            "task-3 - Three.md",
+            &task_file("TASK-3", "Three", "[TASK-9999]"),
+        );
+        write_task("task-4 - Four.md", &task_file("TASK-4", "Four", "[\"1\"]"));
+        let now = crate::task_claims::claim_now();
+        let locks = backlog.join(".locks");
+        std::fs::write(
+            locks.join("claim-task-1.json"),
+            claim_json("TASK-1", "Ada", 3, now + 3600),
+        )
+        .expect("live claim");
+        std::fs::write(
+            locks.join("claim-task-4.json"),
+            claim_json("TASK-4", "Bob", 5, now - 3600),
+        )
+        .expect("expired claim");
+        std::fs::write(locks.join("claim-task-3.json"), "{not json").expect("corrupt claim");
+
+        let project = ProjectContext::open(&root).expect("project");
+        let state = LocalApiState::new(project, DEFAULT_HOSTNAME, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        let context: Option<Extension<VerifiedContext>> = None;
+        let request = TaskListRequest {
+            status: None,
+            assignee: None,
+            parent: None,
+            priority: None,
+            cross_branch: true,
+            exclude_params: Vec::new(),
+            labels: Vec::new(),
+        };
+        let read = read_task_list(&state, &context, &request)
+            .unwrap_or_else(|error| panic!("list read failed: {}", error.message));
+
+        // Five rows, four distinct identities (TASK-1 twice).
+        assert_eq!(
+            read.selected.len(),
+            5,
+            "{:?}",
+            read.selected.iter().map(|t| &t.id).collect::<Vec<_>>()
+        );
+        assert_eq!(read.operation_counts.readiness_index_builds, 1);
+        assert_eq!(read.operation_counts.claim_reads, 4);
+        assert_eq!(read.operation_counts.task_revision_reads, 0);
+        assert_eq!(read.operation_counts.dependents_impact_calls, 0);
+
+        // Index verdicts equal the linear-scan verdicts row by row.
+        for (task, verdict) in read.selected.iter().zip(&read.readiness) {
+            let expected =
+                hodei_boards_backlog::task::task_readiness(task, &read.corpus, &read.config);
+            assert_eq!(*verdict, expected, "readiness of {}", task.id);
+        }
+
+        let summary = |id: &str| -> &TaskClaimSummary {
+            read.claims
+                .get(id)
+                .unwrap_or_else(|| panic!("{id} summary"))
+        };
+        let live = summary("TASK-1");
+        assert_eq!(live.claim_state, "held-by-other");
+        assert_eq!(live.holder_subject.as_deref(), Some("Ada"));
+        assert_eq!(live.generation, Some(3));
+        assert_eq!(live.lease_expires_at_unix, Some(now + 3600));
+        let corrupt = summary("TASK-3");
+        assert_eq!(corrupt.claim_state, "unknown");
+        assert_eq!(corrupt.holder_subject, None);
+        assert_eq!(corrupt.generation, None);
+        assert_eq!(corrupt.lease_expires_at_unix, None);
+        let expired = summary("TASK-4");
+        assert_eq!(expired.claim_state, "expired");
+        assert_eq!(expired.holder_subject.as_deref(), Some("Bob"));
+        assert_eq!(expired.generation, Some(5));
+        let absent = summary("TASK-2");
+        assert_eq!(absent.claim_state, "free");
+        assert_eq!(absent.holder_subject, None);
+        assert_eq!(absent.generation, None);
+        assert_eq!(absent.lease_expires_at_unix, None);
+
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     /// The task-reading family must consume the shared R3-07
     /// metadata publication, never a private copy of the cache.
     #[test]

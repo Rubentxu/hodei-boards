@@ -18,8 +18,8 @@ use super::task_read::{
     TaskDetailRead, TaskListRead, TaskListRequest,
 };
 use super::{
-    attach_task_claim, attach_task_readiness, collect_delimited_query, json_response, query_all,
-    query_first, query_pairs, task_detail_json, task_json_with, task_json_with_override,
+    attach_task_claim, attach_task_readiness_verdict, collect_delimited_query, json_response,
+    query_all, query_first, query_pairs, task_detail_json, task_json_with, task_json_with_override,
     TaskJsonOptions,
 };
 
@@ -72,13 +72,15 @@ pub(super) async fn list_tasks(
 }
 
 /// Renders one filtered list read: shared task JSON with the
-/// service-read last-modified override, readiness attached over
-/// the visible corpus, then hosted reference scrubbing.
+/// service-read last-modified override, the readiness verdict
+/// the read precomputed from its single corpus index (HDB-349),
+/// then hosted reference scrubbing.
 fn render_task_list(state: &super::LocalApiState, read: TaskListRead) -> Response {
     let body: Vec<Value> = read
         .selected
         .iter()
-        .map(|task| {
+        .zip(&read.readiness)
+        .map(|(task, readiness)| {
             let options = TaskJsonOptions {
                 last_modified: false,
                 source: read.source,
@@ -88,7 +90,7 @@ fn render_task_list(state: &super::LocalApiState, read: TaskListRead) -> Respons
                 options,
                 read.metadata.get(&task.id).map(String::as_str),
             );
-            attach_task_readiness(&mut value, task, &read.corpus, &read.config);
+            attach_task_readiness_verdict(&mut value, readiness);
             if let Some(summary) = read.claims.get(&task.id) {
                 attach_task_claim(&mut value, summary);
             }

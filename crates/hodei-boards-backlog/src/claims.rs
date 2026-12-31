@@ -67,8 +67,8 @@ use crate::locks::sha256_hex;
 use crate::task::Task;
 
 pub use eligibility::{
-    dependents_impact, explain_eligibility, AuthorizationVerdict, ClaimLookup, EligibilityInput,
-    EligibilityReport,
+    claim_summary_fields, dependents_impact, explain_eligibility, AuthorizationVerdict,
+    ClaimLookup, EligibilityInput, EligibilityReport,
 };
 pub use file_store::{
     claim_scope_visibility_for_project, claim_source_key, FileClaimStore, CLAIM_SCOPE_LOCAL,

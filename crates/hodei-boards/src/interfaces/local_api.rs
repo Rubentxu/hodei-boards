@@ -10726,7 +10726,17 @@ async fn search(
     // their tasks from this search payload, so their task values
     // carry the same claim fields as the list read, from the same
     // eligibility source. One summary per visible active task.
-    let claim_summaries = task_read::list_claim_summaries(&state, &project, &tasks, &tasks);
+    // One readiness index for the whole search response
+    // (HDB-349), built only when readiness fields are attached.
+    let readiness_index = if include_readiness {
+        Some(task::ReadinessIndex::new(
+            &readiness_corpus,
+            &project.config,
+        ))
+    } else {
+        None
+    };
+    let claim_summaries = task_read::list_claim_summaries(&state, &project, &tasks);
     let mut body = Vec::with_capacity(results.len());
     for result in &results {
         let marker = match result.score {
@@ -10736,11 +10746,11 @@ async fn search(
         let entity = match result.entity {
             SearchEntity::Task(task) => {
                 let mut task_value = task_json_with(task, TaskJsonOptions::list());
-                if include_readiness {
-                    attach_task_readiness(
+                if let Some(index) = &readiness_index {
+                    attach_task_readiness_with_index(
                         &mut task_value,
                         task,
-                        &readiness_corpus,
+                        index,
                         &project.config,
                     );
                 }
@@ -15538,18 +15548,30 @@ fn attach_task_claim(value: &mut Value, summary: &task_read::TaskClaimSummary) {
     }
 }
 
-fn attach_task_readiness(
-    value: &mut Value,
-    task: &Task,
-    corpus: &[Task],
-    config: &hodei_boards_backlog::BacklogConfig,
-) {
-    let readiness = task_readiness(task, corpus, config);
+/// Adds one already-computed readiness verdict to a serialized
+/// task value. The list read precomputes every verdict from the
+/// single readiness index it built for the request (HDB-349), so
+/// rendering never resolves dependencies per row.
+fn attach_task_readiness_verdict(value: &mut Value, readiness: &task::TaskReadiness) {
     if let Value::Object(map) = value {
         map.insert("isReady".to_string(), json!(readiness.is_ready));
         map.insert("isBlocked".to_string(), json!(readiness.is_blocked));
-        map.insert("readiness".to_string(), readiness_value(&readiness));
+        map.insert("readiness".to_string(), readiness_value(readiness));
     }
+}
+
+/// Adds the readiness verdict computed through a shared index
+/// over the visible corpus (HDB-349): the search read builds its
+/// index once for the whole response instead of scanning the
+/// corpus per result.
+fn attach_task_readiness_with_index(
+    value: &mut Value,
+    task: &Task,
+    index: &task::ReadinessIndex<'_>,
+    config: &hodei_boards_backlog::BacklogConfig,
+) {
+    let readiness = index.readiness(task, config);
+    attach_task_readiness_verdict(value, &readiness);
 }
 
 /// Adds the derived relationships to a detail task read.
