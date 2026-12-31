@@ -173,12 +173,16 @@ pipeline {
         // that block is the R9-28 contract ("bloquear la aceptacion
         // global si falla el recorrido real"), never a repainted PASS.
         // The full 138-capture run is executed by the harness with
-        // HDB335_BUILD_ONCE pointing at the build-once receipt; this
+        // HDB344_BUILD_ONCE pointing at the build-once receipt; this
         // stage re-verifies its evidence by hash and recomputation.
+        // HDB-344 re-ran the control over the corrected bundle-163
+        // artifact (57 region budgets still fail, verdict FAIL by
+        // measurement); the HDB-335 runner/evidence stay untouched as
+        // the historical record of the bundle-158 run.
         stage("r9-28") {
-            sh("python3 compat/runner/hdb335_receipt.py --self-test")
-            sh("python3 compat/runner/hdb335_receipt.py --verify compat/evidence/hdb-335/receipt.json")
-            sh("python3 compat/runner/hdb335_receipt.py --assert-pass compat/evidence/hdb-335/receipt.json")
+            sh("python3 compat/runner/hdb344_receipt.py --self-test")
+            sh("python3 compat/runner/hdb344_receipt.py --verify compat/evidence/hdb-344/receipt.json")
+            sh("python3 compat/runner/hdb344_receipt.py --assert-pass compat/evidence/hdb-344/receipt.json")
         }
         stage("contracts") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite contracts)\" || decision=\"HDB141-GATE suite=contracts decision=run-full reason=gate-command-failed\"; echo \"HDB141 contracts: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=contracts decision=omit-justified reason=\"*) echo \"OMITTED contracts: accredited pilot evidence already covers this suite\";; *) cargo test --locked --offline --quiet -p hodei-boards-core compat;; esac")
