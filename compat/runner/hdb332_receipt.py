@@ -886,8 +886,9 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         script1, script2 = _sdk_build(work_root)
         before_hod = _record_snapshot(hod_dir)
         before_pk = _record_snapshot(pk_dir)
+        # The SDK recipe binding scope is the canonical backlog dir (local_binding).
         rc1, stage1, err1 = _run_node(
-            script1, [str(binary), str(hod_dir), str(pk_dir), id_a, id_b, id_p, str(plan_path)], work_root,
+            script1, [str(binary), str(hod_dir / "backlog"), str(pk_dir / "backlog"), id_a, id_b, id_p, str(plan_path)], work_root,
         )
         zero_writes_stage1 = _record_snapshot(hod_dir) == before_hod and _record_snapshot(pk_dir) == before_pk
         expected_negatives = {
@@ -916,7 +917,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         before_hod2 = _record_snapshot(hod_dir)
         before_pk2 = _record_snapshot(pk_dir)
         rc2, stage2, err2 = _run_node(
-            script2, [str(binary), str(hod_dir), str(pk_dir), str(plan_path)], work_root,
+            script2, [str(binary), str(hod_dir / "backlog"), str(pk_dir / "backlog"), str(plan_path)], work_root,
         )
         after_hod2 = _record_snapshot(hod_dir)
         after_pk2 = _record_snapshot(pk_dir)
@@ -1032,7 +1033,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         info_a = _record_info(hod_dir, id_a)
         info_b = _record_info(hod_dir, id_b)
         journeys["gui-previsualizar-cancelar-preparar-aplicar"] = {
-            "result": "PASS" if ("PK" in todos_limits and unchanged_preview
+            "result": "PASS" if ("PipelineK" in todos_limits and unchanged_preview
                                  and panel_after_cancel == 0 and tokens_after_cancel == 0
                                  and unchanged_cancel and ui_token and unchanged_prepare
                                  and download_ok and apply_disabled
@@ -1095,7 +1096,7 @@ def run_journeys(browser: Any, server: WsServer, binary: Path, workspace_copy: P
         page2.locator(f'[data-testid="{relay_testid}"]').wait_for(timeout=20000)
         page2.locator(f'[data-testid="{relay_testid}"]').click(timeout=10000)
         page2.wait_for_selector('[data-testid="studio-recipes-relay-panel"]', timeout=15000)
-        page2.locator('[data-testid="studio-recipes-relay-panel"]').get_by_text("Cápsula").wait_for(timeout=20000)
+        page2.locator('[data-testid="studio-recipes-relay-panel"]').get_by_text("Cápsula ctx-").wait_for(timeout=20000)
         panel_text = page2.locator('[data-testid="studio-recipes-relay-panel"]').inner_text(timeout=10000)
         unchanged_before_take = _record_snapshot(hod_dir) == snap0
         page2.locator('[data-testid="studio-recipes-relay-apply"]').click(timeout=10000)
