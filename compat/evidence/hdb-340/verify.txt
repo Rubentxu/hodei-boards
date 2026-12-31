@@ -1,0 +1,7 @@
+HDB340-VERIFY self-hash: PASS receipt_sha256 ok
+HDB340-VERIFY manifest: entries=138 expected=138 sha_match=True
+HDB340-VERIFY buscar-1440.png: sha_match=True
+HDB340-VERIFY buscar-1280.png: sha_match=True
+HDB340-VERIFY buscar-390.png: sha_match=True
+HDB340-VERIFY build-once-receipt.json: sha_match=True
+HDB340-VERIFY product verdict recorded in receipt: PASS (integrity PASS)

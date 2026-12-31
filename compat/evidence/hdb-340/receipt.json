@@ -1,0 +1,1578 @@
+{
+  "tarea": "HDB-340",
+  "alcance": "Devolver el foco al boton Buscar al cerrar el panel de busqueda con Escape (y por las demas vias de cierre) cuando el panel se abre por Ctrl+K sin abridor usable, verificado por teclado real sobre document.activeElement con la secuencia exacta que detecto el defecto en HDB-334; sin regresion visual en buscar a 1440x900/1280x720/390x844 frente a la evidencia de HDB-334 (delta medido, ningun veredicto heredado convertido en PASS ni viceversa); la clase historica de HDB-316 sigue UNKNOWN y acotada a la observacion de este arnes",
+  "metodo": {
+    "ctrlk_escape_return": "fresh board page (pre-open activeElement recorded), real Control+k, focus must be the global-search-input inside .studio-search-panel, real Escape; panel gone and raw document.activeElement must be the BUTTON [data-testid=studio-search-open] (aria Buscar). This is the exact HDB-334 detecting sequence.",
+    "ctrlk_tab_cycle": "fresh Ctrl+K open; real Tab presses until the cycle returns to global-search-input (Modal trap), every stop recorded with _focused (inSearch flag); Escape back to the Search button. Tab stops are recorded as observed: the panel's own cycle (Cerrar, input, section hits) is the pre-existing Modal trap, not a new one added by patch 0161.",
+    "button_keyboard_escape": "Tab (no pointer) to the topbar Search button, Enter opens the panel, Escape returns focus to that same button (the opener path of patches 0013/0015, unchanged by 0161).",
+    "close_via_cerrar": "Ctrl+K open; Tab to the Cerrar button (aria-label Cerrar); Enter closes; raw activeElement must be the Search button.",
+    "close_via_overlay": "Ctrl+K open; pointer click on the overlay (40,450) closes; raw activeElement recorded (pointer path, declared as such).",
+    "close_via_enter_result": "Ctrl+K open; type the allocated HOD-101 id; Enter clicks the chosen result, closing the panel inside the navigation; the task page owns focus afterwards (SearchDialog source contract), recorded raw without a button requirement.",
+    "clear_path_inventory": "DOM inventory of every <button> inside the open panel: no dedicated Limpiar/close-on-clear control exists (native input clear pseudo-element empties text only, NOT_RUN for its click). All real close paths funnel through SideNavigation.closeSearch, the single owner patched by 0161.",
+    "fix_pattern_reused": "closeSearch (patch 0013 searchTriggerRef, patch 0015 searchOpenerRef) + the body-counts-as-no-opener rule of patch 0040 (task sheet return via TaskPageLayer); fallback target [data-testid=studio-search-open] is the HDB-310 topbar button. The Modal's own previouslyFocused restore (BODY) stays a no-op on the Ctrl+K-from-BODY path, so the closeSearch focus stands; trigger and real-opener priority are unchanged.",
+    "visual": "fresh buscar captures x3 sizes in 2 runs (determinism), kit-reference pixel budget (max RGB diff > 32, <= 1%) in the HDB-334 region (x=[234,W) desktop / x=[0,W) mobile, y=[0,H)); edges/flats inherited declared from HDB-310 receipt, never repainted",
+    "visual_delta_vs_hdb334": "per-size pixel delta between the fresh run2 PNG and the persisted HDB-334 run2 PNG in the same region, plus pct_over_threshold delta in percentage points against the HDB-334 receipt; inherited buscar verdicts are preserved as measured",
+    "verdict_separation": "harness_integrity = plan executed completely (kit, seed/CLI, determinism, isolation, no harness/page errors); HDB-340 product verdict = every close journey PASS + no visual worsening vs the HDB-334 baseline. The HDB-316 historical class stays UNKNOWN regardless of this harness's bounded Ctrl+K observation.",
+    "screen_reader_substitute": "CDP Accessibility.getFullAXTree summary with the panel open + DOM roles/names; real SR NOT_RUN (see not_run)"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "r9_27_rows": 63,
+    "r9_27_states": [
+      "adr",
+      "agents",
+      "archive",
+      "board",
+      "buscar",
+      "detalle",
+      "docs",
+      "drafts",
+      "execution",
+      "feedback",
+      "flujo",
+      "guide",
+      "library",
+      "mine",
+      "plan",
+      "portfolio",
+      "recipes",
+      "review",
+      "settings",
+      "stats",
+      "sync"
+    ],
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "9f6c2725f38d6baf309de161397cec783d966c93cbb2f260d20837583fcbc331"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "4c531c32820731eb6f15b7b8e77c52382ff178576ad1468d8369eea5dccae3fd",
+    "size_bytes": 38284760,
+    "version_line": "hodei-boards 0.1.0 (revision edd8a4599ad7, profile release)",
+    "build_once_receipt": {
+      "file": "build-once-receipt.json",
+      "sha256": "0e410476fe8c55751b9743d91f3e7c2a7990a40e92b75360413ecc8837d8f1ee",
+      "source_sha": "edd8a4599ad707214f688dfd2288e51b3772f7dc",
+      "artifact_sha256": "4c531c32820731eb6f15b7b8e77c52382ff178576ad1468d8369eea5dccae3fd",
+      "artifact_matches": true
+    }
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "fb92f2b1c069b0e4ef83bd731e0242420b76f486df6871cae90ead225dcc5462",
+      "chunk-sv6qq5ky.js": "c80e66ad48e1af7079f0d8d0ebb23860b5717c9f9749e8ba14d698afb2e42980",
+      "chunk-t03whq8k.css": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "1113d417eea863db77d8c44c6ed87b81a4867dee50efae94cdd29e3acd71ac7a",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "baseline_334": {
+    "receipt": "compat/evidence/hdb-334/receipt.json",
+    "cases": {
+      "1440": {
+        "pct_over_threshold": 0.43,
+        "pixels_over": 4663,
+        "region_pixels": 1085400,
+        "verdict": "REQUIERE_REVISION",
+        "candidate_sha256": "1f4d7874ac2013730c0c6eb10827ab36a5502787a870de6a5f2b9365a5e332e7"
+      },
+      "1280": {
+        "pct_over_threshold": 0.462,
+        "pixels_over": 3476,
+        "region_pixels": 753120,
+        "verdict": "REQUIERE_REVISION",
+        "candidate_sha256": "f8406efcc0998384d801b4cb187c21e0069d90866e7cbbf36c68676b6a0dd0e0"
+      },
+      "390": {
+        "pct_over_threshold": 0.01,
+        "pixels_over": 34,
+        "region_pixels": 329160,
+        "verdict": "REQUIERE_REVISION",
+        "candidate_sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0"
+      }
+    },
+    "pngs": {
+      "1440": {
+        "file": "compat/evidence/hdb-334/buscar-1440.png",
+        "sha256": "1f4d7874ac2013730c0c6eb10827ab36a5502787a870de6a5f2b9365a5e332e7"
+      },
+      "1280": {
+        "file": "compat/evidence/hdb-334/buscar-1280.png",
+        "sha256": "f8406efcc0998384d801b4cb187c21e0069d90866e7cbbf36c68676b6a0dd0e0"
+      },
+      "390": {
+        "file": "compat/evidence/hdb-334/buscar-390.png",
+        "sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0"
+      }
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "allocated": {
+      "HOD-101": "HOD-101",
+      "HOD-102": "HOD-102",
+      "HOD-103": "HOD-103",
+      "HOD-104": "HOD-104",
+      "HOD-105": "HOD-105",
+      "HOD-106": "HOD-106",
+      "HOD-107": "HOD-107",
+      "HOD-108": "HOD-108",
+      "HOD-109": "HOD-109",
+      "HOD-114": "DRAFT-1",
+      "HOD-115": "HOD-115",
+      "HOD-116": "HOD-104.1",
+      "PK-101": "PK-101",
+      "PK-102": "PK-102",
+      "ND-101": "ND-101",
+      "ND-102": "ND-102"
+    },
+    "conditions": {
+      "dependency_alignment": "applied globally as in HDB-334 (flujo/relaciones need HOD-101->ND-101; harmless for buscar, kept for capture comparability)",
+      "placeholder_alignment": "105 R9-01 placeholders removed from lab copies only (all owners' discipline; the dimmed board behind the panel must match the HDB-334 capture condition)",
+      "review_preview": "not minted: the buscar capture shows only the board behind the overlay, never the task sheet (HDB-334 minted it for detalle only)"
+    },
+    "placeholder_alignment": {
+      "run1": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      },
+      "run2": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      }
+    },
+    "dependency_alignment": {
+      "run1": {
+        "aligned_count": 2,
+        "aligned": [
+          {
+            "file": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+            "id": "HOD-101",
+            "before": [],
+            "after": [
+              "ND-101"
+            ]
+          },
+          {
+            "file": "backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
+            "id": "HOD-102",
+            "before": [],
+            "after": [
+              "PK-101"
+            ]
+          }
+        ],
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store"
+      },
+      "run2": {
+        "aligned_count": 2,
+        "aligned": [
+          {
+            "file": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+            "id": "HOD-101",
+            "before": [],
+            "after": [
+              "ND-101"
+            ]
+          },
+          {
+            "file": "backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
+            "id": "HOD-102",
+            "before": [],
+            "after": [
+              "PK-101"
+            ]
+          }
+        ],
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store"
+      }
+    }
+  },
+  "browser_version": "160.0.8195.19",
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "visual": {
+    "run1": [
+      {
+        "state": "buscar",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/buscar-1440.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run1/buscar-1440.png",
+        "candidate_sha256": "3de7770b549dffd0637cdf58c44b055f25089da53a72b28b9e5565d0d771869c",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.43,
+        "pixels_over": 4663,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            934,
+            822
+          ],
+          "pixels": 4663
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      },
+      {
+        "state": "buscar",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/buscar-1280.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run1/buscar-1280.png",
+        "candidate_sha256": "d84de52cbd2ad2401f6debcad0c5a914da39b3114e4d8e27dd0af3e3cb69aa3e",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.462,
+        "pixels_over": 3476,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            774,
+            708
+          ],
+          "pixels": 3476
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      },
+      {
+        "state": "buscar",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/buscar-390.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run1/buscar-390.png",
+        "candidate_sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.01,
+        "pixels_over": 34,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            28,
+            433,
+            129,
+            832
+          ],
+          "pixels": 34
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      }
+    ],
+    "run2": [
+      {
+        "state": "buscar",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/buscar-1440.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run2/buscar-1440.png",
+        "candidate_sha256": "517c9cacc093aa1b7dfcf2e33bcad39e51d7e324b22fbdc7272e6227c67ad0d9",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.43,
+        "pixels_over": 4663,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            934,
+            822
+          ],
+          "pixels": 4663
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      },
+      {
+        "state": "buscar",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/buscar-1280.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run2/buscar-1280.png",
+        "candidate_sha256": "273f7d5855c25c202a365aa1e84eaf55a884fa6f57706c1dd9e2c7d42931aab6",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.462,
+        "pixels_over": 3476,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            774,
+            708
+          ],
+          "pixels": 3476
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      },
+      {
+        "state": "buscar",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/buscar-390.png",
+        "candidate": "/var/mnt/DiscoAgentic/hdb340-work/harness-workdir/runs/run2/buscar-390.png",
+        "candidate_sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0",
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.01,
+        "pixels_over": 34,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "outlier_bbox": {
+          "bbox_region": [
+            28,
+            433,
+            129,
+            832
+          ],
+          "pixels": 34
+        },
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-310/receipt.json",
+        "inherited_owner_verdict": "REQUIERE_REVISION",
+        "inherited_found": true
+      }
+    ],
+    "persisted_run": "run2",
+    "run1_note": "run1 PNGs not persisted; per-case candidate_sha256 recorded for both runs",
+    "determinism": [
+      {
+        "case": "buscar-1440",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0,
+        "sha_run1": "3de7770b549dffd0637cdf58c44b055f25089da53a72b28b9e5565d0d771869c",
+        "sha_run2": "517c9cacc093aa1b7dfcf2e33bcad39e51d7e324b22fbdc7272e6227c67ad0d9"
+      },
+      {
+        "case": "buscar-1280",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0,
+        "sha_run1": "d84de52cbd2ad2401f6debcad0c5a914da39b3114e4d8e27dd0af3e3cb69aa3e",
+        "sha_run2": "273f7d5855c25c202a365aa1e84eaf55a884fa6f57706c1dd9e2c7d42931aab6"
+      },
+      {
+        "case": "buscar-390",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0,
+        "sha_run1": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0",
+        "sha_run2": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0"
+      }
+    ],
+    "delta_vs_hdb334": {
+      "1440": {
+        "pixels_over_32": 0,
+        "pixels_any_difference": 0,
+        "region_pixels": 1085400,
+        "pct_over_32": 0.0,
+        "byte_identical": false,
+        "before_sha256": "1f4d7874ac2013730c0c6eb10827ab36a5502787a870de6a5f2b9365a5e332e7",
+        "after_sha256": "517c9cacc093aa1b7dfcf2e33bcad39e51d7e324b22fbdc7272e6227c67ad0d9",
+        "fresh_pct_over_threshold": 0.43,
+        "hdb334_pct_over_threshold": 0.43,
+        "pct_delta_pp_vs_hdb334": 0.0,
+        "fresh_pixels_over": 4663,
+        "hdb334_pixels_over": 4663,
+        "fresh_verdict": "REQUIERE_REVISION",
+        "hdb334_verdict": "REQUIERE_REVISION",
+        "edge_max_delta_inherited_hdb310": 0.0,
+        "flat_max_delta_inherited_hdb310": 0
+      },
+      "1280": {
+        "pixels_over_32": 0,
+        "pixels_any_difference": 0,
+        "region_pixels": 753120,
+        "pct_over_32": 0.0,
+        "byte_identical": false,
+        "before_sha256": "f8406efcc0998384d801b4cb187c21e0069d90866e7cbbf36c68676b6a0dd0e0",
+        "after_sha256": "273f7d5855c25c202a365aa1e84eaf55a884fa6f57706c1dd9e2c7d42931aab6",
+        "fresh_pct_over_threshold": 0.462,
+        "hdb334_pct_over_threshold": 0.462,
+        "pct_delta_pp_vs_hdb334": 0.0,
+        "fresh_pixels_over": 3476,
+        "hdb334_pixels_over": 3476,
+        "fresh_verdict": "REQUIERE_REVISION",
+        "hdb334_verdict": "REQUIERE_REVISION",
+        "edge_max_delta_inherited_hdb310": 0.0,
+        "flat_max_delta_inherited_hdb310": 0
+      },
+      "390": {
+        "pixels_over_32": 0,
+        "pixels_any_difference": 0,
+        "region_pixels": 329160,
+        "pct_over_32": 0.0,
+        "byte_identical": true,
+        "before_sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0",
+        "after_sha256": "5f0c94a014f9562b9cd1d43139b93dd251b0622bcf860d37a826744fbc3339c0",
+        "fresh_pct_over_threshold": 0.01,
+        "hdb334_pct_over_threshold": 0.01,
+        "pct_delta_pp_vs_hdb334": 0.0,
+        "fresh_pixels_over": 34,
+        "hdb334_pixels_over": 34,
+        "fresh_verdict": "REQUIERE_REVISION",
+        "hdb334_verdict": "REQUIERE_REVISION",
+        "edge_max_delta_inherited_hdb310": 0.0,
+        "flat_max_delta_inherited_hdb310": 0
+      }
+    },
+    "no_worsening_vs_hdb334": true,
+    "inherited_visual_verdict": "REQUIERE_REVISION with a small over-budget percentage in HDB-334 (buscar run2: 0.43/0.462/0.01 pp); preserved unchanged, never repainted as PASS or converted to DIFERENCIA"
+  },
+  "journeys": {
+    "ctrlk_escape_return": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "escape_closed_panel": true,
+      "focus_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "document_active_element_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "inSearch": false
+      },
+      "focus_returned_to_search_button": true,
+      "ax_tree_panel_open": {
+        "nodes": 687,
+        "named_nodes": 461,
+        "roles": {
+          "StaticText": 177,
+          "InlineTextBox": 177,
+          "none": 146,
+          "generic": 64,
+          "link": 48,
+          "button": 29,
+          "group": 13,
+          "checkbox": 10,
+          "option": 8,
+          "combobox": 3,
+          "heading": 2,
+          "MenuListPopup": 2,
+          "RootWebArea": 1,
+          "dialog": 1,
+          "strong": 1
+        },
+        "headings": 2
+      },
+      "result": "PASS",
+      "note": "Bounded to this harness; the HDB-316 historical class stays UNKNOWN (see NOT_RUN)."
+    },
+    "ctrlk_tab_cycle": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "tab_cycle_found_input_again": true,
+      "tab_presses_to_return_to_input": 20,
+      "tab_keys": [
+        "studio-search-section-execution",
+        "studio-search-section-library",
+        "studio-search-section-recipes",
+        "studio-search-section-portfolio",
+        "studio-search-section-mine",
+        "studio-search-section-review",
+        "studio-search-section-agents",
+        "studio-search-section-board",
+        "studio-search-section-plan",
+        "studio-search-section-feedback",
+        "studio-search-section-drafts",
+        "studio-search-section-docs",
+        "studio-search-section-adr",
+        "studio-search-section-stats",
+        "studio-search-section-archive",
+        "studio-search-section-settings",
+        "studio-search-section-guide",
+        "studio-search-section-sync",
+        "Cerrar",
+        "global-search-input"
+      ],
+      "tab_stops": [
+        {
+          "tag": "A",
+          "testid": "studio-search-section-execution",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Ejecuciones",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-library",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Biblioteca",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-recipes",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Recetas y relevos",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-portfolio",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Cartera",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-mine",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Mi trabajo",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-review",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Revisiones",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-agents",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Agentes",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-board",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Tareas",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-plan",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Planificación",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-feedback",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Preguntas",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-drafts",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Borradores",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-docs",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Documentos",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-adr",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Decisiones",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-stats",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Estadísticas",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivo",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-settings",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Ajustes",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-guide",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Recorridos",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "A",
+          "testid": "studio-search-section-sync",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Sincronización",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": null,
+          "id": null,
+          "role": null,
+          "aria": "Cerrar",
+          "text": "Cerrar",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "outlineColor": "rgb(0, 138, 147)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "global-search-input",
+          "id": null,
+          "role": "combobox",
+          "aria": "Buscar",
+          "text": "",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": true,
+          "inGuideBar": false,
+          "inNav": false
+        }
+      ],
+      "tab_stops_all_in_search": true,
+      "escape_closed_panel": true,
+      "focus_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "document_active_element_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "inSearch": false
+      },
+      "focus_returned_to_search_button": true,
+      "result": "PASS"
+    },
+    "button_keyboard_escape": {
+      "reached_search_button_by_tab": true,
+      "tabs_to_search_button": 23,
+      "search_button_focus_before_enter": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "opened_panel": true,
+      "focus_in_input_on_open": true,
+      "escape_closed_panel": true,
+      "focus_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "document_active_element_after_escape": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "inSearch": false
+      },
+      "focus_returned_to_search_button": true,
+      "result": "PASS"
+    },
+    "close_via_cerrar": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "reached_cerrar_by_tab": true,
+      "tabs_to_cerrar": 19,
+      "cerrar_focused": {
+        "tag": "BUTTON",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": "Cerrar",
+        "text": "Cerrar",
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "outlineColor": "rgb(0, 138, 147)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "enter_closed_panel": true,
+      "document_active_element_after_cerrar": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "inSearch": false
+      },
+      "focus_returned_to_search_button": true,
+      "result": "PASS"
+    },
+    "close_via_overlay": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "overlay_click_closed_panel": true,
+      "document_active_element_after_overlay": {
+        "tag": "BUTTON",
+        "testid": "studio-search-open",
+        "id": null,
+        "role": null,
+        "aria": "Buscar",
+        "text": "Buscar · Ctrl K",
+        "inSearch": false
+      },
+      "focus_returned_to_search_button": true,
+      "result": "PASS",
+      "note": "Pointer path (mouse click on the overlay at 40,450); keyboard paths are the other journeys."
+    },
+    "close_via_enter_result": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "typed_query": "HOD-101",
+      "url_before_enter": "http://127.0.0.1:57019/projects/hod/board",
+      "url_after_enter": "http://127.0.0.1:57019/projects/hod/board?task=HOD-101",
+      "entered_result_closed_panel_and_navigated": true,
+      "document_active_element_after_enter": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 4f5447c6Esc conserva la edición en es",
+        "inSearch": false
+      },
+      "result": "PASS",
+      "note": "Enter clicks the chosen result: the panel closes inside the navigation and the task page owns focus afterwards (source contract in SearchDialog), so the raw active element is recorded as observed, without a button-return requirement for this path."
+    },
+    "clear_path_inventory": {
+      "pre_open_active_element": {
+        "tag": "BODY",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Hodei BoardsCartera3BibliotecaMi trabajo5PROYECTO ACTIVOHodei Boards · HODPipeli",
+        "inSearch": false
+      },
+      "ctrlk_opened_panel": true,
+      "hits_visible": 18,
+      "focus_on_open": {
+        "tag": "INPUT",
+        "testid": "global-search-input",
+        "id": null,
+        "role": "combobox",
+        "aria": "Buscar",
+        "text": "",
+        "outlineStyle": "solid",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(148, 135, 255)",
+        "boxShadow": "none",
+        "inPanel": false,
+        "inSearch": true,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "focus_in_input_on_open": true,
+      "panel_buttons": [
+        {
+          "text": "Cerrar",
+          "aria": "Cerrar",
+          "testid": null,
+          "type": "button"
+        }
+      ],
+      "has_dedicated_clear_button": false,
+      "result": "PASS",
+      "note": "No dedicated Limpiar button exists in the panel beyond Cerrar; the input's native search-clear pseudo-element empties the text without closing (NOT_RUN for its click). Every real close path funnels through closeSearch."
+    },
+    "page_errors": []
+  },
+  "keyboard_pass": true,
+  "not_run": [
+    {
+      "item": "Lector de pantalla real (recorrido hablado del panel de búsqueda)",
+      "cause": "No speech-capture channel in the headless harness: Orca is installed on this host but driving it over headless Chromium and capturing its utterances programmatically is not available in this environment (same cause declared by HDB-334 and HDB-339).",
+      "substitute": "Chromium accessibility tree via CDP Accessibility.getFullAXTree with the panel open plus DOM roles/names/live inventory recorded in journeys; browser recorded as Chromium <version> headless via Playwright.",
+      "screen_reader": "NOT_RUN (Orca present, not driven)"
+    },
+    {
+      "item": "Pintura en píxeles del anillo de foco",
+      "cause": "Focus visibility is measured at computed-style level (outlineStyle/outlineWidth/boxShadow of document.activeElement on every recorded stop); the painted ring pixels are not segmented per control.",
+      "substitute": "getComputedStyle of the focused element recorded per Tab stop in journeys (_focused FOCUS_JS)"
+    },
+    {
+      "item": "Navegador real de usuario fuera de Chromium headless",
+      "cause": "Only the Playwright Chromium headless browser of the harness was exercised; no Safari/Firefox or installed-browser run is claimed.",
+      "substitute": "Real Ctrl+K/Tab/Enter/Escape key events in Chromium headless (no DOM .focus() shortcuts in the measured sequences; setup only reloads the board)"
+    },
+    {
+      "item": "Clase histórica HDB-316 «Ctrl+K no respondió sobre el tablero de HOD en ese arnés»",
+      "cause": "UNKNOWN in HDB-316 and deliberately not closed here: this harness records one bounded Ctrl+K observation (board, this seed, this binary) in journeys.ctrlk_escape_return; either outcome stays bounded to this harness and neither closes nor reopens the historical class.",
+      "substitute": "Ctrl+K journeys on the board in this harness (ctrlk_escape_return, ctrlk_tab_cycle)"
+    },
+    {
+      "item": "Revisión independiente en frío (goldfish) del parche 0161",
+      "cause": "No independent cold re-review of patch 0161 has run yet; the defect measurement comes from HDB-334's harness and its goldfish review, and the correction is measured here stop by stop.",
+      "substitute": "Exact detecting sequence from HDB-334 (Ctrl+K open, focus in input, Escape) plus every other close path re-executed here and recorded on raw document.activeElement"
+    },
+    {
+      "item": "Clic en el botón nativo de limpiar del input de búsqueda",
+      "cause": "The type=search native clear is a ::-webkit-search-cancel-button pseudo-element with no DOM handle for a locator click; it also cannot close the panel (it only empties the text).",
+      "substitute": "DOM inventory of every button inside the open panel recorded in journeys.clear_path_inventory (only Cerrar exists); Escape after typing is measured in close_via_enter_result's typing setup"
+    }
+  ],
+  "verdict": "PASS",
+  "verdict_detail": "HDB-340 ACs met: Ctrl+K opens the panel with focus in the input and Escape returns raw document.activeElement to the studio-search-open button (the HDB-334 detecting sequence, bound to this harness only); Tab cycles inside the panel back to the input and Escape still returns to the button; the button-opener (patch 0015), Cerrar and overlay close paths also return to the button on raw activeElement, and Enter-on-result closes inside the navigation with focus recorded as observed; no dedicated clear/close-on-clear control exists (inventory recorded); buscar visual percentages unchanged vs HDB-334 within 0.05pp with verdicts preserved (delta measured per size). The HDB-316 historical class remains UNKNOWN.",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "?? compat/runner/hdb340_receipt.py",
+      "repo_status_after_excluding_evidence": "?? compat/runner/hdb340_receipt.py",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "d4206842acfe0de7f237cfbe45757b22cc1e31692346fb688f5cdace3d509563"
+}
