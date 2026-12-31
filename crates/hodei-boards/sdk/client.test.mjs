@@ -593,3 +593,195 @@ test("HDB-348: async twin on a sync-only transport fails explicitly", async () =
   assert.equal(error.code, "CLI_ERROR");
   assert.equal(mock.calls.length, 0);
 });
+
+// --- HDB-348 correccion: paginacion task.list (--max-count/--skip) ---
+
+// Fake faithful to the real `task list --json` document: the
+// --max-count/--skip window applies after filtering; only a cut
+// window carries total/nextSkip, with nextSkip null when no
+// further page follows, and both fields absent otherwise.
+const PAGE_CORPUS = ["P-1", "P-2", "P-3", "P-4", "P-5"].map((id) => ({
+  id,
+  title: `Task ${id}`,
+}));
+
+function pageDocument(args) {
+  const maxAt = args.indexOf("--max-count");
+  const skipAt = args.indexOf("--skip");
+  const maxCount = maxAt >= 0 ? Number(args[maxAt + 1]) : undefined;
+  const skip = skipAt >= 0 ? Number(args[skipAt + 1]) : 0;
+  const total = PAGE_CORPUS.length;
+  const end =
+    maxCount === undefined ? total : Math.min(total, skip + maxCount);
+  const windowed = PAGE_CORPUS.slice(skip, end);
+  const document = {
+    schemaVersion: 1,
+    kind: "task-list",
+    tasks: windowed,
+  };
+  if (windowed.length < total) {
+    document.total = total;
+    document.nextSkip = end < total ? end : null;
+  }
+  return document;
+}
+
+function pageResponder(args) {
+  return { status: 0, stdout: JSON.stringify(pageDocument(args)), stderr: "" };
+}
+
+function createAsyncMockTransport(responder) {
+  const calls = [];
+  return {
+    calls,
+    transport: {
+      async runAsync(args, cwd) {
+        calls.push({ args, cwd });
+        return responder(args, cwd);
+      },
+    },
+  };
+}
+
+const taskIds = (document) => document.tasks.map((task) => task.id);
+
+test("HDB-348 paginacion: listTasks delega --max-count/--skip y el resultado expone la pagina y nextSkip", () => {
+  const mock = createMockTransport(pageResponder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const first = client.listTasks({}, { maxCount: 2 });
+  assert.deepEqual(mock.calls[0].args, [
+    "task",
+    "list",
+    "--max-count",
+    "2",
+    "--json",
+  ]);
+  assert.deepEqual(taskIds(first), ["P-1", "P-2"]);
+  assert.equal(first.total, 5);
+  assert.equal(first.nextSkip, 2);
+
+  const second = client.listTasks({}, { maxCount: 2, skip: 2 });
+  assert.deepEqual(mock.calls[1].args, [
+    "task",
+    "list",
+    "--max-count",
+    "2",
+    "--skip",
+    "2",
+    "--json",
+  ]);
+  assert.deepEqual(taskIds(second), ["P-3", "P-4"]);
+  assert.equal(second.total, 5);
+  assert.equal(second.nextSkip, 4);
+
+  const last = client.listTasks({}, { maxCount: 2, skip: 4 });
+  assert.deepEqual(taskIds(last), ["P-5"]);
+  assert.equal(last.total, 5);
+  assert.equal("nextSkip" in last, true);
+  assert.equal(last.nextSkip, null);
+});
+
+test("HDB-348 paginacion: sin opciones el comportamiento anterior queda intacto", () => {
+  const mock = createMockTransport(pageResponder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const all = client.listTasks();
+  assert.deepEqual(mock.calls[0].args, ["task", "list", "--json"]);
+  assert.deepEqual(taskIds(all), ["P-1", "P-2", "P-3", "P-4", "P-5"]);
+  assert.equal("total" in all, false);
+  assert.equal("nextSkip" in all, false);
+
+  client.listTasks({ status: "To Do", search: "needle" }, { skip: 1 });
+  assert.deepEqual(mock.calls[1].args, [
+    "task",
+    "list",
+    "--status",
+    "To Do",
+    "--search",
+    "needle",
+    "--skip",
+    "1",
+    "--json",
+  ]);
+});
+
+test("HDB-348 paginacion: valores invalidos son INVALID_INPUT sin invocar la CLI", async () => {
+  for (const options of [
+    { maxCount: 0 },
+    { maxCount: 1.5 },
+    { skip: -1 },
+    { skip: 2.5 },
+  ]) {
+    const syncMock = createMockTransport(pageResponder);
+    const syncClient = new BoardsClient(syncMock.transport, "/proyecto");
+    const syncError = captureError(() => syncClient.listTasks({}, options));
+    assert.ok(syncError instanceof BoardsError);
+    assert.equal(syncError.code, "INVALID_INPUT");
+    assert.equal(syncMock.calls.length, 0);
+
+    const asyncMock = createAsyncMockTransport(pageResponder);
+    const asyncClient = new BoardsClient(asyncMock.transport, "/proyecto");
+    const asyncError = await captureAsyncError(
+      asyncClient.listTasksAsync({}, options),
+    );
+    assert.equal(asyncError.code, "INVALID_INPUT");
+    assert.equal(asyncMock.calls.length, 0);
+  }
+});
+
+test("HDB-348 paginacion: listTasksAsync delega la ventana y devuelve la segunda pagina", async () => {
+  const mock = createAsyncMockTransport(pageResponder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const second = await client.listTasksAsync({}, { maxCount: 2, skip: 2 });
+  assert.deepEqual(mock.calls[0].args, [
+    "task",
+    "list",
+    "--max-count",
+    "2",
+    "--skip",
+    "2",
+    "--json",
+  ]);
+  assert.deepEqual(taskIds(second), ["P-3", "P-4"]);
+  assert.equal(second.total, 5);
+  assert.equal(second.nextSkip, 4);
+
+  const all = await client.listTasksAsync();
+  assert.deepEqual(mock.calls[1].args, ["task", "list", "--json"]);
+  assert.equal("total" in all, false);
+  assert.equal("nextSkip" in all, false);
+});
+
+test("HDB-348 paginacion: task.list declarativo acepta maxCount/skip en el payload", () => {
+  const mock = createMockTransport(pageResponder);
+  const client = new BoardsClient(mock.transport, "/proyecto");
+
+  const paged = client.executeDeclarative({
+    op: "task.list",
+    payload: { maxCount: 2, skip: 2 },
+  });
+  assert.equal(paged.status, "succeeded");
+  assert.deepEqual(mock.calls[0].args, [
+    "task",
+    "list",
+    "--max-count",
+    "2",
+    "--skip",
+    "2",
+    "--json",
+  ]);
+  assert.deepEqual(taskIds(paged.data), ["P-3", "P-4"]);
+  assert.equal(paged.data.total, 5);
+  assert.equal(paged.data.nextSkip, 4);
+
+  const invalid = client.executeDeclarative({
+    op: "task.list",
+    payload: { maxCount: 0 },
+  });
+  assert.equal(invalid.status, "rejected");
+  assert.equal(invalid.code, "INVALID_INPUT");
+  assert.equal(invalid.executed, false);
+  assert.equal(mock.calls.length, 1);
+});
