@@ -1,0 +1,7 @@
+HDB339-VERIFY self-hash: PASS receipt_sha256 ok
+HDB339-VERIFY manifest: entries=138 expected=138 sha_match=True
+HDB339-VERIFY detalle-1440.png: sha_match=True
+HDB339-VERIFY detalle-1280.png: sha_match=True
+HDB339-VERIFY detalle-390.png: sha_match=True
+HDB339-VERIFY build-once-receipt.json: sha_match=True
+HDB339-VERIFY product verdict recorded in receipt: PASS (integrity PASS)

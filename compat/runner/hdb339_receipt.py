@@ -694,6 +694,10 @@ def full_run(args: argparse.Namespace) -> int:
         integrity_failures.append("isolation breach: user project or worktree changed outside evidence")
     receipt["harness_integrity"] = {"status": "PASS" if not integrity_failures else "FAIL",
                                     "failures": integrity_failures}
+    # Round-trip through JSON before digesting: in-memory int dict keys
+    # (baseline_334 cases) canonicalize in numeric order, but verify reads
+    # string keys back in lexicographic order, which broke the self-hash.
+    receipt = json.loads(json.dumps(receipt, ensure_ascii=False))
     receipt["receipt_sha256"] = receipt_digest(receipt)
     receipt_path = out_dir / "receipt.json"
     receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
