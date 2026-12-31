@@ -2,34 +2,34 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 115308,
+      "built_bytes": 115915,
       "built_name": "NOTICE.md",
-      "built_sha256": "296abfd7f9d64d6778fab892fc325316d7d2ce69e64dca8f2300dc7f6d99a2c6",
+      "built_sha256": "9dd9244a2bb278d5c81ef41f7401e1dadc2be83343de400430d78070cab8e963",
       "byte_identical": true,
-      "embedded_bytes": 115308,
-      "embedded_sha256": "296abfd7f9d64d6778fab892fc325316d7d2ce69e64dca8f2300dc7f6d99a2c6",
+      "embedded_bytes": 115915,
+      "embedded_sha256": "9dd9244a2bb278d5c81ef41f7401e1dadc2be83343de400430d78070cab8e963",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
-      "built_bytes": 7832889,
-      "built_name": "chunk-qdd6a170.js",
-      "built_sha256": "79db48349ca04b4ce0df00f9339699b60695a4abf4a72ef32f937b68796fd2a1",
+      "built_bytes": 7832412,
+      "built_name": "chunk-epw0m6p2.js",
+      "built_sha256": "b2fd54a8abf9e4393a9528ee9d87e644b59396b0a86ac6636cd759d85942ccd9",
       "byte_identical": true,
-      "embedded_bytes": 7832889,
-      "embedded_sha256": "79db48349ca04b4ce0df00f9339699b60695a4abf4a72ef32f937b68796fd2a1",
+      "embedded_bytes": 7832412,
+      "embedded_sha256": "b2fd54a8abf9e4393a9528ee9d87e644b59396b0a86ac6636cd759d85942ccd9",
       "oracle_ref_bytes": 7376255,
-      "oracle_ref_delta_bytes": 456634,
+      "oracle_ref_delta_bytes": 456157,
       "oracle_ref_name": "chunk-x36h4g4n.js",
       "oracle_ref_sha256": "a02c93ca5bd89dfef35822e7de99f335b9a04c9c8eb342b7f1f9309e8467c788",
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 502865,
-      "built_name": "chunk-6m5q1jx7.css",
-      "built_sha256": "f004da88aab10203b6c1bca4e3c8f5e98c9ca753f2972dff2b24b034a6a77520",
+      "built_bytes": 502837,
+      "built_name": "chunk-k3rb7xc2.css",
+      "built_sha256": "ccbca0950f6cbdf7417a31dfd6b5a5cc200566eb4e2249cceda8eb1262b2f9de",
       "byte_identical": true,
-      "embedded_bytes": 502865,
-      "embedded_sha256": "f004da88aab10203b6c1bca4e3c8f5e98c9ca753f2972dff2b24b034a6a77520",
+      "embedded_bytes": 502837,
+      "embedded_sha256": "ccbca0950f6cbdf7417a31dfd6b5a5cc200566eb4e2249cceda8eb1262b2f9de",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1852,9 +1852,14 @@
       "bytes": 3481,
       "file": "0165-feat-web-identificador-de-intento-de-alta-reutilizable-tras-respuesta-perdida-HDB-346.patch",
       "sha256": "c02dc57d34455a31483e1fabaabca807631acb4febe3d2fcd63c7784ec69227f"
+    },
+    {
+      "bytes": 13516,
+      "file": "0166-fix-web-la-pantalla-real-de-Agentes-en-ambos-marcos-HDB-353.patch",
+      "sha256": "54e6057e8ca0bdc39149ef6ef55635e8c53a0ac0c0db00b55d60cb74c1dacd62"
     }
   ],
-  "patches_count": 165,
+  "patches_count": 166,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {
