@@ -182,6 +182,31 @@ export interface CliTransportOptions {
   maxResponseBytes?: number;
 }
 
+/** Pagination options for task-list reads (HDB-348). They map to
+ * the CLI window flags `--max-count`/`--skip`, applied after
+ * filtering and sorting: `maxCount` prints at most that many
+ * items, `skip` leaves out the first items. They are not
+ * `--limit`, which truncates before the window and collapses
+ * the reported total, so the SDK never uses it to paginate. */
+export interface TaskListPageOptions extends BoardsCallOptions {
+  /** `--max-count`: at most this many tasks; positive integer. */
+  maxCount?: number;
+  /** `--skip`: leave out this many tasks; non-negative integer. */
+  skip?: number;
+}
+
+/** Filters accepted by {@link BoardsClient.listTasks}: the same
+ * string filters the declarative `task.list` forwarding already
+ * delegated to `task list`. */
+export interface TaskListQuery {
+  status?: string;
+  priority?: string;
+  type?: string;
+  milestone?: string;
+  assignee?: string;
+  search?: string;
+}
+
 /** Throws the typed cancellation error when `signal` is already
  * aborted. Checked before any transport work starts, so a
  * pre-aborted call never reaches the CLI or the network. */
@@ -481,6 +506,20 @@ export interface ContextCapsuleDocument {
   schemaVersion?: string | number;
   capsuleId?: string;
   identity?: { taskId?: string; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+/** JSON document of `task list --json` (HDB-348), exactly as the
+ * CLI emits it: `total` and `nextSkip` appear only when the
+ * `--max-count`/`--skip` window cuts the result, and `nextSkip`
+ * is then `null` when no further page follows. Without a cut
+ * both fields are absent, never invented by the SDK. */
+export interface TaskListDocument {
+  schemaVersion: number;
+  kind: string;
+  tasks: Array<{ id?: string; [key: string]: unknown }>;
+  total?: number;
+  nextSkip?: number | null;
   [key: string]: unknown;
 }
 
@@ -901,6 +940,25 @@ export function validateDeclarativeOperation(
     }
   }
 
+  // Optional task.list window (HDB-348): invalid pagination is
+  // rejected here so executeDeclarative never spawns the CLI.
+  if (op === "task.list") {
+    if (input.maxCount !== undefined && !isValidMaxCount(input.maxCount)) {
+      issues.push({
+        field: "maxCount",
+        code: "INVALID_TYPE",
+        message: "maxCount must be a positive integer (1 or greater)",
+      });
+    }
+    if (input.skip !== undefined && !isValidSkip(input.skip)) {
+      issues.push({
+        field: "skip",
+        code: "INVALID_TYPE",
+        message: "skip must be a non-negative integer (0 or greater)",
+      });
+    }
+  }
+
   return {
     valid: issues.length === 0,
     op,
@@ -917,6 +975,68 @@ function pushStringFlag(args: string[], flag: string, value: unknown): void {
   if (typeof value === "string" && value.trim() !== "") {
     args.push(flag, value);
   }
+}
+
+function isValidMaxCount(value: unknown): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 1
+  );
+}
+
+function isValidSkip(value: unknown): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+  );
+}
+
+/** Fails fast on pagination values the CLI window would reject,
+ * before any process is spawned (HDB-348). */
+function assertValidTaskListPagination(maxCount: unknown, skip: unknown): void {
+  if (maxCount !== undefined && !isValidMaxCount(maxCount)) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      `maxCount must be a positive integer (1 or greater), got ${String(maxCount)}`,
+    );
+  }
+  if (skip !== undefined && !isValidSkip(skip)) {
+    throw new BoardsError(
+      "INVALID_INPUT",
+      `skip must be a non-negative integer (0 or greater), got ${String(skip)}`,
+    );
+  }
+}
+
+function pushTaskListFilterFlags(
+  args: string[],
+  source: Record<string, unknown>,
+): void {
+  pushStringFlag(args, "--status", source.status);
+  pushStringFlag(args, "--priority", source.priority);
+  pushStringFlag(args, "--type", source.type);
+  pushStringFlag(args, "--milestone", source.milestone);
+  pushStringFlag(args, "--assignee", source.assignee);
+  pushStringFlag(args, "--search", source.search);
+}
+
+function pushTaskListPaginationArgs(
+  args: string[],
+  maxCount: unknown,
+  skip: unknown,
+): void {
+  if (isValidMaxCount(maxCount)) args.push("--max-count", String(maxCount));
+  if (isValidSkip(skip)) args.push("--skip", String(skip));
+}
+
+function buildTaskListCliArgs(
+  source: Record<string, unknown>,
+  maxCount: unknown,
+  skip: unknown,
+): string[] {
+  const args = ["task", "list"];
+  pushTaskListFilterFlags(args, source);
+  pushTaskListPaginationArgs(args, maxCount, skip);
+  args.push("--json");
+  return args;
 }
 
 function buildDeclarativeCliArgs(
@@ -950,17 +1070,8 @@ function buildDeclarativeCliArgs(
     }
     case "task.view":
       return ["task", "view", String(payload.id), "--json"];
-    case "task.list": {
-      const args = ["task", "list"];
-      pushStringFlag(args, "--status", payload.status);
-      pushStringFlag(args, "--priority", payload.priority);
-      pushStringFlag(args, "--type", payload.type);
-      pushStringFlag(args, "--milestone", payload.milestone);
-      pushStringFlag(args, "--assignee", payload.assignee);
-      pushStringFlag(args, "--search", payload.search);
-      args.push("--json");
-      return args;
-    }
+    case "task.list":
+      return buildTaskListCliArgs(payload, payload.maxCount, payload.skip);
     default:
       return null;
   }
@@ -1293,6 +1404,48 @@ export class BoardsClient {
     const args = ["context", taskId, "--json"];
     if (budget !== undefined) args.push("--budget", String(budget));
     return this.runJsonAsync<ContextCapsuleDocument>(args, undefined, options);
+  }
+
+  /**
+   * Lists tasks, optionally through the CLI window
+   * `--max-count`/`--skip` (HDB-348). Without pagination options
+   * the invocation is exactly `task list --json`, as before. The
+   * returned document is the CLI document unchanged: `total` and
+   * `nextSkip` are present only when the window cuts the result
+   * (`nextSkip` is `null` when no further page follows) and
+   * absent otherwise. Invalid pagination fails with
+   * `INVALID_INPUT` before the CLI is invoked; `--limit` is
+   * never emitted, because it truncates before the window and
+   * collapses `total` instead of paginating.
+   */
+  listTasks(
+    input: TaskListQuery = {},
+    options: TaskListPageOptions = {},
+  ): TaskListDocument {
+    throwIfAborted(options.signal);
+    assertValidTaskListPagination(options.maxCount, options.skip);
+    const args = buildTaskListCliArgs(
+      input as Record<string, unknown>,
+      options.maxCount,
+      options.skip,
+    );
+    return this.runJson<TaskListDocument>(args, undefined, options);
+  }
+
+  /** Asynchronous twin of {@link listTasks} (HDB-348): bounded,
+   * cancellable while the CLI read is in flight. */
+  async listTasksAsync(
+    input: TaskListQuery = {},
+    options: TaskListPageOptions = {},
+  ): Promise<TaskListDocument> {
+    throwIfAborted(options.signal);
+    assertValidTaskListPagination(options.maxCount, options.skip);
+    const args = buildTaskListCliArgs(
+      input as Record<string, unknown>,
+      options.maxCount,
+      options.skip,
+    );
+    return this.runJsonAsync<TaskListDocument>(args, undefined, options);
   }
 
   /** Mints a preview token bound to the current revisions; the
