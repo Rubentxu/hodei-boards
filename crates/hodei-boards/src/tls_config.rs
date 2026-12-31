@@ -21,10 +21,21 @@
 //! (SECP384R1, X25519, SECP256R1). Hybrid post-quantum groups
 //! are deliberately not enabled; turning them on later is a
 //! policy change, not a side effect of the backend swap.
-//! Certificate validation is unchanged: a client trusts only
-//! the roots it is handed (an empty store fails closed) and a
-//! server presents its configured PEM chain with no client
-//! authentication, exactly as the previous per-end setup did.
+//! Trust handling is likewise unchanged — a client trusts
+//! only the roots it is handed (an empty store fails closed)
+//! and a server presents its configured PEM chain with no
+//! client authentication — but signature verification is
+//! widened, not identical. The negotiated policy is unchanged
+//! (cipher suites, TLS 1.2/1.3, the
+//! SECP384R1/X25519/SECP256R1 key-exchange groups and ALPN);
+//! the aws-lc-rs backend additionally accepts signature
+//! schemes absent from ring — `ECDSA_P256_SHA512`,
+//! `ECDSA_P384_SHA512`, `ECDSA_P521_SHA256`,
+//! `ECDSA_P521_SHA384`, `ECDSA_P521_SHA512`, `ML_DSA_44`,
+//! `ML_DSA_65` and `ML_DSA_87` — so a chain or
+//! `CertificateVerify` using one of them is accepted where
+//! ring rejected it. Peers already conforming to the previous
+//! profile see no effective change.
 //!
 //! [`crypto_provider`] is the process-wide instance, built
 //! once. [`client_config`] and [`server_config_from_pem_files`]
