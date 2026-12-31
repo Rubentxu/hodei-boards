@@ -36,7 +36,9 @@ Exit-code contract (no false successes), mirroring HDB-333:
 - ``1`` — harness integrity failure.
 - ``2`` — BLOCKED: binary, kit, browser or imaging stack unavailable.
 
-Delivered region (same convention as the owning tasks): content crop
+Delivered region (same convention as the owning tasks, except
+``board-1280`` whose HDB-311 inherited region was ``y=[60,H)``;
+fresh R9-27 measures it at ``y=[0,H)``): content crop
 ``x=[234,W)`` desktop / ``x=[0,W)`` mobile, ``y=[0,H)`` (rail R9-02
 excluded). Budget inside the region: pixels with max RGB difference
 > 32 <= 1.0%; inherited edges <= 4 px desktop / 6 px mobile; inherited
@@ -1148,7 +1150,7 @@ def full_run(args: argparse.Namespace) -> int:
         "tarea": "HDB-334",
         "alcance": "R9-27 verificacion transversal de accesibilidad y continuidad sobre la UI Studio ya integrada (sin superficie nueva): 18 rutas servidas en orden de rail mas 3 estados sobre el tablero (detalle/buscar/flujo) = 21 nombres de la matriz x 3 tamanos; presupuesto de pixeles recomputado en fresco contra las referencias del kit y bordes/colores planos heredados declarados de cada tarea propietaria; recorridos reales de teclado en Chromium (orden de tab, foco visible computado, retorno de foco al cerrar, trampa de foco positiva y negativa, alternativa a arrastre, atras, anuncios aria-live, panel movil, paisaje, 320 px y zoom 200 % sin recortes, contraste de avisos)",
         "metodo": {
-            "regions": "content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded), same convention as the owning tasks",
+            "regions": "content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded), same convention as the owning tasks except board-1280: inherited HDB-311 region y=[60,H) measured 1.07% (7390 px over 690360 px, DIFERENCIA); fresh R9-27 region y=[0,H) measures 0.869% (6548 px over 753120 px, PASS); the region change alone would already flip the verdict with the inherited pixels (7390/753120 = 0.981% <= 1%)",
             "pixels": f"fresh re-measurement: share of region pixels with max RGB difference > {PIXEL_THRESHOLD_RGB} must be <= {MAX_PCT_OVER}%",
             "edges_flats": "inherited, declared per case: edge_max_delta/flat_max_delta extracted read-only from the owning task persisted receipt (compat/evidence/hdb-<owner>/receipt.json), tolerances 4px desktop / 6px mobile and +/-5 RGB; never repainted, and a missing inherited value fails the case closed",
             "known_fails_inherited": "execution 1280/390 (HDB-329) and console (HDB-331, not an R9-27 state) are not repainted: pixel verdicts here are fresh recomputations and stand as measured",

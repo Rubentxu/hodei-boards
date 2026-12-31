@@ -52,6 +52,18 @@ Por tanto esta evidencia afirma «18 rutas recorridas por teclado y
   bordes ≤ 4 px CSS (≤ 6 px en móvil) y colores planos ±5 RGB
   **heredados declarados** por caso desde el recibo de la tarea
   propietaria (campo `inherited_source` de cada caso).
+
+  **Errata de `board-1280`:** este caso no sigue la convención de su
+  propietaria. En HDB-311 se midió en la región heredada `y=[60,H)`
+  con 7390 píxeles sobre 690360 (1,07 %, DIFERENCIA); en la
+  recomputación fresca de R9-27 se midió en `y=[0,H)` con 6548
+  píxeles sobre 753120 (0,869 %, PASS íntegro con bordes/planos
+  heredados en tolerancia). Es recomputación fresca legítima
+  —también bajan los píxeles, de 7390 a 6548, y no es un
+  repintado—, pero el cambio de región por sí solo ya volcaría el
+  veredicto: los píxeles heredados sobre la región fresca darían
+  7390/753120 = 0,981 % ≤ 1 %. La frase «misma convención que las
+  propietarias» no vale para este caso.
 - **Corrida persistida**: run2 (63 PNG `estado-ancho.png` en esta
   carpeta). Run1 se midió para determinismo (Δ ≤ 0,05 % y mismo
   veredicto en los 63) y sus PNG no se persisten; el sha256 de cada
@@ -235,6 +247,13 @@ Controles especiales medidos (detalle en `journeys.special`):
   accesibilidad de Chromium por CDP por ruta (`ax_tree` del
   recibo) más inventario DOM de roles, nombres accesibles y
   regiones `aria-live`.
+- **Subclaim AC2 «con lector real… registrar navegador y lector»:
+  PARCIALMENTE SIN CUBRIR.** Lector real NOT_RUN con la causa
+  anterior (Orca 51.2/AT-SPI2 instalado pero sin canal de captura
+  de voz en el arnés headless; sustituto ejercitado árbol AX por
+  CDP + inventario DOM/live, que no equivale a cobertura hablada)
+  y, con el FAIL de producto en pie, ese subclaim no puede darse
+  por cubierto.
 - **Pintura en píxeles del anillo de foco: NOT_RUN.** El foco
   visible se midió a nivel de estilo computado en cada parada;
   no se segmentó el anillo pintado por control.
