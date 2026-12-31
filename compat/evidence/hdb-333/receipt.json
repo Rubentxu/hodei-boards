@@ -1,0 +1,3988 @@
+{
+  "tarea": "HDB-333",
+  "alcance": "R9-26 recorridos de Studio: pagina Recorridos servida por Rust con la rejilla de diez tarjetas del prototipo y accion Empezar conectada al catalogo de recorridos guiados ya entregado (guided_tours.rs HDB-240: diez recorridos, cada paso con capacidad real, actor, proyecto ejemplo y efectos declarados, denegacion explicada con alternativa de solo lectura y espacio de ejemplos aislado cuyo reset/exit preservan el proyecto activo), guia contextual sobre cada destino real sin ejecutar mutacion alguna desde la guia y cierre con retorno de foco; cadenas pregunta-a-decision (HDB-319/HDB-326) y agente-a-recibo (HDB-328/HDB-329) validadas con Rust sobre la copia de laboratorio",
+  "metodo": {
+    "regions": "guide content crop x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (rail R9-02 excluded)",
+    "bands": "cabecera/intro_primera_tarjeta/resto cut at the intro top and first card bottom, at DOM landmarks measured on the locally rendered prototype",
+    "pixels": "share of region pixels with max RGB difference > 32 must be <= 1.0%",
+    "edges": "DOM rect deltas candidate vs locally rendered prototype (same Chromium), tolerance 4px desktop / 6px mobile; scope is GUIDE_EDGE_KEYS",
+    "flats": "median RGB patches within +/-5 per channel at landmark-derived points",
+    "journeys": "real keyboard travel in Playwright over the workspace lab copy as Ilargia: Tab to each of the ten Empezar buttons, Enter to the real destination, record URL/landing heading/guide bar/focus trajectory with record files byte-identical after pure navigation, close with the keyboard and prove focus returns to the opener; then explicit Rust chains on fixture tasks (task ask/promote-refused/answer/promote to a decision record on disk; task claim as example-agent, evidence add/accept/list, execution request/deliver/state receipt) with unknown-criterion refusal; capability denial/absent contrast via capabilities describe; record files backlog/**/*.md are the write oracle with per-stage attribution"
+  },
+  "kit": {
+    "unique_references": 138,
+    "visual_rows": 363,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "total_reference_bytes": 12109959,
+    "reference_manifest_sha256": "a1aae9550487a98fe67dde6c9610b161ec9c547f3fcdb59b8514f56cca98b77f"
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "b1505282a6f44f4b6d7bc7fbd744e556db55722cd1bfa1338e636bfbaecb67a4",
+    "size_bytes": 38280536,
+    "version_line": "hodei-boards 0.1.0 (revision d257a04a66dc, profile release)",
+    "build_once_receipt": {
+      "file": "build-once-receipt.json",
+      "sha256": "ce0d7a5e6240f3ab06ec655ea3cbd4c58029cae75df8391389a08a828407c57a",
+      "source_sha": "d257a04a66dc0e11a18b61220b209b9bec55dc79",
+      "artifact_sha256": "b1505282a6f44f4b6d7bc7fbd744e556db55722cd1bfa1338e636bfbaecb67a4",
+      "artifact_matches": true
+    }
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "3d705c12fec7c095b2c4232c96fb03d1dbf09cea47028168dd1f935305bebe13",
+      "chunk-sv6qq5ky.js": "a4c46727f8b6eedbe73563a379832287d422c02f67f509fe900b1c05c10d0061",
+      "chunk-t03whq8k.css": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "905fb2cbfe73de7cb08149140e31128391f62a8bb9fdc090b8521db30bc023ee",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "placeholder_alignment": {
+      "run1": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      },
+      "run2": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      }
+    },
+    "dependency_alignment": {
+      "run1": {
+        "aligned_count": 2,
+        "aligned": [
+          {
+            "file": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+            "id": "HOD-101",
+            "before": [],
+            "after": [
+              "ND-101"
+            ]
+          },
+          {
+            "file": "backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
+            "id": "HOD-102",
+            "before": [],
+            "after": [
+              "PK-101"
+            ]
+          }
+        ],
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store"
+      },
+      "run2": {
+        "aligned_count": 2,
+        "aligned": [
+          {
+            "file": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+            "id": "HOD-101",
+            "before": [],
+            "after": [
+              "ND-101"
+            ]
+          },
+          {
+            "file": "backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
+            "id": "HOD-102",
+            "before": [],
+            "after": [
+              "PK-101"
+            ]
+          }
+        ],
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store"
+      }
+    }
+  },
+  "visual": {
+    "landmarks_prototype": {
+      "guide-1440": {
+        "title": {
+          "x": 262.796875,
+          "y": 83,
+          "w": 132.515625,
+          "h": 38.46875
+        },
+        "intro": {
+          "x": 262.796875,
+          "y": 141.46875,
+          "w": 1148.40625,
+          "h": 20.71875
+        },
+        "card1": {
+          "x": 262.796875,
+          "y": 174.1875,
+          "w": 370.796875,
+          "h": 231.390625
+        },
+        "card2": {
+          "x": 651.59375,
+          "y": 174.1875,
+          "w": 370.796875,
+          "h": 231.390625
+        },
+        "card3": {
+          "x": 1040.390625,
+          "y": 174.1875,
+          "w": 370.8125,
+          "h": 231.390625
+        },
+        "start1": {
+          "x": 279.796875,
+          "y": 331.015625,
+          "w": 336.796875,
+          "h": 36.84375
+        },
+        "start2": {
+          "x": 668.59375,
+          "y": 351.734375,
+          "w": 336.796875,
+          "h": 36.84375
+        },
+        "start3": {
+          "x": 1057.390625,
+          "y": 351.734375,
+          "w": 336.8125,
+          "h": 36.84375
+        }
+      },
+      "guide-1280": {
+        "title": {
+          "x": 259.59375,
+          "y": 83,
+          "w": 132.515625,
+          "h": 38.46875
+        },
+        "intro": {
+          "x": 259.59375,
+          "y": 141.46875,
+          "w": 994.8125,
+          "h": 20.71875
+        },
+        "card1": {
+          "x": 259.59375,
+          "y": 174.1875,
+          "w": 319.59375,
+          "h": 231.390625
+        },
+        "card2": {
+          "x": 597.1875,
+          "y": 174.1875,
+          "w": 319.609375,
+          "h": 231.390625
+        },
+        "card3": {
+          "x": 934.796875,
+          "y": 174.1875,
+          "w": 319.59375,
+          "h": 231.390625
+        },
+        "start1": {
+          "x": 276.59375,
+          "y": 351.734375,
+          "w": 285.59375,
+          "h": 36.84375
+        },
+        "start2": {
+          "x": 614.1875,
+          "y": 351.734375,
+          "w": 285.609375,
+          "h": 36.84375
+        },
+        "start3": {
+          "x": 951.796875,
+          "y": 351.734375,
+          "w": 285.59375,
+          "h": 36.84375
+        }
+      },
+      "guide-390": {
+        "title": {
+          "x": 14,
+          "y": 112.6875,
+          "w": 112.515625,
+          "h": 32.546875
+        },
+        "intro": {
+          "x": 14,
+          "y": 157.234375,
+          "w": 362,
+          "h": 62.15625
+        },
+        "card1": {
+          "x": 14,
+          "y": 231.390625,
+          "w": 362,
+          "h": 210.671875
+        },
+        "card2": {
+          "x": 14,
+          "y": 452.0625,
+          "w": 362,
+          "h": 231.390625
+        },
+        "card3": {
+          "x": 14,
+          "y": 693.453125,
+          "w": 362,
+          "h": 231.390625
+        },
+        "start1": {
+          "x": 31,
+          "y": 388.21875,
+          "w": 328,
+          "h": 36.84375
+        },
+        "start2": {
+          "x": 31,
+          "y": 629.609375,
+          "w": 328,
+          "h": 36.84375
+        },
+        "start3": {
+          "x": 31,
+          "y": 871,
+          "w": 328,
+          "h": 36.84375
+        }
+      }
+    },
+    "same_rasterizer_kit_vs_local": {
+      "guide-1440": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 1085400
+      },
+      "guide-1280": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 753120
+      },
+      "guide-390": {
+        "pct_over_threshold": 0.0,
+        "pixels_over": 0,
+        "region_pixels": 329160
+      }
+    },
+    "font_isolation": {
+      "prototype_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084
+      },
+      "served_inter": {
+        "sha256": "547e20084dd8c790810ed9d511253308763e1843eaf701fcb2119e6f317074fc",
+        "bytes": 49084,
+        "css_asset": "chunk-t03whq8k.css",
+        "css_sha256": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67"
+      }
+    },
+    "run1": [
+      {
+        "state": "guide",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/guide-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run1/guide-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.074,
+        "pixels_over": 804,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 141,
+            "pct_over_threshold": 0.473,
+            "pixels_over": 804
+          },
+          "intro_primera_tarjeta": {
+            "y0": 141,
+            "y1": 406,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 406,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 132.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    395,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    162
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 20.71875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 331.015625,
+                    "w": 336.796875,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    280,
+                    331,
+                    617,
+                    368
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 331.015625,
+                  "w": 336.796875,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 174.1875,
+                    "w": 370.796875,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    263,
+                    174,
+                    634,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 651.59375,
+                    "y": 174.1875,
+                    "w": 370.796875,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    652,
+                    174,
+                    1022,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 651.59375,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 1040.390625,
+                    "y": 174.1875,
+                    "w": 370.8125,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    1040,
+                    174,
+                    1411,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1040.390625,
+                  "y": 174.1875,
+                  "w": 370.8125,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 804,
+          "remainder_pixels_over": 804,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            36
+          ],
+          "pixels": 804
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "intro": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              609.59375,
+              184.1875
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              274.796875,
+              168.1875
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              289.796875,
+              339.015625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 132.515625,
+            "h": 38.46875
+          },
+          "intro": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 20.71875
+          },
+          "card1": {
+            "x": 262.796875,
+            "y": 174.1875,
+            "w": 370.796875,
+            "h": 231.390625
+          },
+          "card2": {
+            "x": 651.59375,
+            "y": 174.1875,
+            "w": 370.796875,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 1040.390625,
+            "y": 174.1875,
+            "w": 370.8125,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 279.796875,
+            "y": 331.015625,
+            "w": 336.796875,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 668.59375,
+            "y": 351.734375,
+            "w": 336.796875,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 1057.390625,
+            "y": 351.734375,
+            "w": 336.8125,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "guide",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/guide-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run1/guide-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.107,
+        "pixels_over": 804,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 141,
+            "pct_over_threshold": 0.545,
+            "pixels_over": 804
+          },
+          "intro_primera_tarjeta": {
+            "y0": 141,
+            "y1": 406,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 406,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 132.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    392,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    162
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 20.71875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 351.734375,
+                    "w": 285.59375,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    277,
+                    352,
+                    562,
+                    389
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 351.734375,
+                  "w": 285.59375,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 174.1875,
+                    "w": 319.59375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    260,
+                    174,
+                    579,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 597.1875,
+                    "y": 174.1875,
+                    "w": 319.609375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    597,
+                    174,
+                    917,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 597.1875,
+                  "y": 174.1875,
+                  "w": 319.609375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 934.796875,
+                    "y": 174.1875,
+                    "w": 319.59375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    935,
+                    174,
+                    1254,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 934.796875,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 804,
+          "remainder_pixels_over": 804,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            36
+          ],
+          "pixels": 804
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "intro": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              555.1875,
+              184.1875
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              271.59375,
+              168.1875
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              286.59375,
+              359.734375
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 132.515625,
+            "h": 38.46875
+          },
+          "intro": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 20.71875
+          },
+          "card1": {
+            "x": 259.59375,
+            "y": 174.1875,
+            "w": 319.59375,
+            "h": 231.390625
+          },
+          "card2": {
+            "x": 597.1875,
+            "y": 174.1875,
+            "w": 319.609375,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 934.796875,
+            "y": 174.1875,
+            "w": 319.59375,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 276.59375,
+            "y": 351.734375,
+            "w": 285.59375,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 614.1875,
+            "y": 351.734375,
+            "w": 285.609375,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 951.796875,
+            "y": 351.734375,
+            "w": 285.59375,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "guide",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/guide-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run1/guide-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.045,
+        "pixels_over": 148,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 157,
+            "pct_over_threshold": 0.242,
+            "pixels_over": 148
+          },
+          "intro_primera_tarjeta": {
+            "y0": 157,
+            "y1": 442,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 442,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 112.515625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    127,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 112.515625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 62.15625
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    219
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 62.15625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 388.21875,
+                    "w": 328,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    31,
+                    388,
+                    359,
+                    425
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 388.21875,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 231.390625,
+                    "w": 362,
+                    "h": 210.671875
+                  },
+                  "pixel_box": [
+                    14,
+                    231,
+                    376,
+                    442
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 231.390625,
+                  "w": 362,
+                  "h": 210.671875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 452.0625,
+                    "w": 362,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    14,
+                    452,
+                    376,
+                    683
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 452.0625,
+                  "w": 362,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 693.453125,
+                    "w": 362,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    14,
+                    693,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 693.453125,
+                  "w": 362,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            106,
+            23,
+            261,
+            75
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "intro": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card2": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card3": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start2": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start3": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              352.0,
+              241.390625
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              26.0,
+              225.390625
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              41.0,
+              396.21875
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 112.515625,
+            "h": 32.546875
+          },
+          "intro": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 62.15625
+          },
+          "card1": {
+            "x": 14,
+            "y": 231.390625,
+            "w": 362,
+            "h": 210.671875
+          },
+          "card2": {
+            "x": 14,
+            "y": 452.0625,
+            "w": 362,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 14,
+            "y": 693.453125,
+            "w": 362,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 31,
+            "y": 388.21875,
+            "w": 328,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 31,
+            "y": 629.609375,
+            "w": 328,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 31,
+            "y": 871,
+            "w": 328,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "card3",
+            "start3"
+          ]
+        }
+      }
+    ],
+    "run2": [
+      {
+        "state": "guide",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/guide-1440.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run2/guide-1440.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.074,
+        "pixels_over": 804,
+        "region_pixels": 1085400,
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 141,
+            "pct_over_threshold": 0.473,
+            "pixels_over": 804
+          },
+          "intro_primera_tarjeta": {
+            "y0": 141,
+            "y1": 406,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 406,
+            "y1": 900,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 83,
+                    "w": 132.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    263,
+                    83,
+                    395,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 141.46875,
+                    "w": 1148.40625,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    263,
+                    141,
+                    1411,
+                    162
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 20.71875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 279.796875,
+                    "y": 331.015625,
+                    "w": 336.796875,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    280,
+                    331,
+                    617,
+                    368
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 279.796875,
+                  "y": 331.015625,
+                  "w": 336.796875,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 262.796875,
+                    "y": 174.1875,
+                    "w": 370.796875,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    263,
+                    174,
+                    634,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 262.796875,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 651.59375,
+                    "y": 174.1875,
+                    "w": 370.796875,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    652,
+                    174,
+                    1022,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 651.59375,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 1040.390625,
+                    "y": 174.1875,
+                    "w": 370.8125,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    1040,
+                    174,
+                    1411,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 1040.390625,
+                  "y": 174.1875,
+                  "w": 370.8125,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 804,
+          "remainder_pixels_over": 804,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            24,
+            1290,
+            36
+          ],
+          "pixels": 804
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "intro": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              609.59375,
+              184.1875
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              274.796875,
+              168.1875
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              289.796875,
+              339.015625
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 262.796875,
+            "y": 83,
+            "w": 132.515625,
+            "h": 38.46875
+          },
+          "intro": {
+            "x": 262.796875,
+            "y": 141.46875,
+            "w": 1148.40625,
+            "h": 20.71875
+          },
+          "card1": {
+            "x": 262.796875,
+            "y": 174.1875,
+            "w": 370.796875,
+            "h": 231.390625
+          },
+          "card2": {
+            "x": 651.59375,
+            "y": 174.1875,
+            "w": 370.796875,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 1040.390625,
+            "y": 174.1875,
+            "w": 370.8125,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 279.796875,
+            "y": 331.015625,
+            "w": 336.796875,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 668.59375,
+            "y": 351.734375,
+            "w": 336.796875,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 1057.390625,
+            "y": 351.734375,
+            "w": 336.8125,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "guide",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/guide-1280.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run2/guide-1280.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.107,
+        "pixels_over": 804,
+        "region_pixels": 753120,
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 141,
+            "pct_over_threshold": 0.545,
+            "pixels_over": 804
+          },
+          "intro_primera_tarjeta": {
+            "y0": 141,
+            "y1": 406,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 406,
+            "y1": 720,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 83,
+                    "w": 132.515625,
+                    "h": 38.46875
+                  },
+                  "pixel_box": [
+                    260,
+                    83,
+                    392,
+                    121
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 141.46875,
+                    "w": 994.8125,
+                    "h": 20.71875
+                  },
+                  "pixel_box": [
+                    260,
+                    141,
+                    1254,
+                    162
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 20.71875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 276.59375,
+                    "y": 351.734375,
+                    "w": 285.59375,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    277,
+                    352,
+                    562,
+                    389
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 276.59375,
+                  "y": 351.734375,
+                  "w": 285.59375,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 259.59375,
+                    "y": 174.1875,
+                    "w": 319.59375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    260,
+                    174,
+                    579,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 259.59375,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 597.1875,
+                    "y": 174.1875,
+                    "w": 319.609375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    597,
+                    174,
+                    917,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 597.1875,
+                  "y": 174.1875,
+                  "w": 319.609375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 934.796875,
+                    "y": 174.1875,
+                    "w": 319.59375,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    935,
+                    174,
+                    1254,
+                    406
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 934.796875,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 804,
+          "remainder_pixels_over": 804,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            24,
+            1133,
+            36
+          ],
+          "pixels": 804
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0.0,
+            "dy": 0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "intro": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "card3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start1": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start2": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          },
+          "start3": {
+            "dx": 0.0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0.0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              555.1875,
+              184.1875
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              271.59375,
+              168.1875
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              286.59375,
+              359.734375
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 259.59375,
+            "y": 83,
+            "w": 132.515625,
+            "h": 38.46875
+          },
+          "intro": {
+            "x": 259.59375,
+            "y": 141.46875,
+            "w": 994.8125,
+            "h": 20.71875
+          },
+          "card1": {
+            "x": 259.59375,
+            "y": 174.1875,
+            "w": 319.59375,
+            "h": 231.390625
+          },
+          "card2": {
+            "x": 597.1875,
+            "y": 174.1875,
+            "w": 319.609375,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 934.796875,
+            "y": 174.1875,
+            "w": 319.59375,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 276.59375,
+            "y": 351.734375,
+            "w": 285.59375,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 614.1875,
+            "y": 351.734375,
+            "w": 285.609375,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 951.796875,
+            "y": 351.734375,
+            "w": 285.59375,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": []
+        }
+      },
+      {
+        "state": "guide",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/guide-390.png",
+        "candidate": "/tmp/muse-811dc235fc1b/hdb333-3kdecj4m/runs/run2/guide-390.png",
+        "verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.045,
+        "pixels_over": 148,
+        "region_pixels": 329160,
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "bands": {
+          "cabecera": {
+            "y0": 0,
+            "y1": 157,
+            "pct_over_threshold": 0.242,
+            "pixels_over": 148
+          },
+          "intro_primera_tarjeta": {
+            "y0": 157,
+            "y1": 442,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          },
+          "resto": {
+            "y0": 442,
+            "y1": 844,
+            "pct_over_threshold": 0.0,
+            "pixels_over": 0
+          }
+        },
+        "element_slices": {
+          "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+          "groups": {
+            "titulo": {
+              "rects": [
+                {
+                  "key": "title",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 112.6875,
+                    "w": 112.515625,
+                    "h": 32.546875
+                  },
+                  "pixel_box": [
+                    14,
+                    113,
+                    127,
+                    145
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 112.515625,
+                  "h": 32.546875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "intro": {
+              "rects": [
+                {
+                  "key": "intro",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 157.234375,
+                    "w": 362,
+                    "h": 62.15625
+                  },
+                  "pixel_box": [
+                    14,
+                    157,
+                    376,
+                    219
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 62.15625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "boton01": {
+              "rects": [
+                {
+                  "key": "start1",
+                  "prototype_rect": {
+                    "x": 31,
+                    "y": 388.21875,
+                    "w": 328,
+                    "h": 36.84375
+                  },
+                  "pixel_box": [
+                    31,
+                    388,
+                    359,
+                    425
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 31,
+                  "y": 388.21875,
+                  "w": 328,
+                  "h": 36.84375
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta01": {
+              "rects": [
+                {
+                  "key": "card1",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 231.390625,
+                    "w": 362,
+                    "h": 210.671875
+                  },
+                  "pixel_box": [
+                    14,
+                    231,
+                    376,
+                    442
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 231.390625,
+                  "w": 362,
+                  "h": 210.671875
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta02": {
+              "rects": [
+                {
+                  "key": "card2",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 452.0625,
+                    "w": 362,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    14,
+                    452,
+                    376,
+                    683
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 452.0625,
+                  "w": 362,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            },
+            "tarjeta03": {
+              "rects": [
+                {
+                  "key": "card3",
+                  "prototype_rect": {
+                    "x": 14,
+                    "y": 693.453125,
+                    "w": 362,
+                    "h": 231.390625
+                  },
+                  "pixel_box": [
+                    14,
+                    693,
+                    376,
+                    844
+                  ],
+                  "pixels_over": 0,
+                  "pixels_over_raw": 0
+                }
+              ],
+              "candidate_rects": [
+                {
+                  "x": 14,
+                  "y": 693.453125,
+                  "w": 362,
+                  "h": 231.390625
+                }
+              ],
+              "pixels_over": 0,
+              "pixels_over_raw": 0
+            }
+          },
+          "sum_pixels_over": 0,
+          "region_pixels_over": 148,
+          "remainder_pixels_over": 148,
+          "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+          "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+        },
+        "outlier_bbox": {
+          "bbox_region": [
+            106,
+            23,
+            261,
+            75
+          ],
+          "pixels": 148
+        },
+        "edge_max_delta": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass": true,
+        "edge_deltas": {
+          "title": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0.0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "intro": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card2": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "card3": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start1": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start2": {
+            "dx": 0,
+            "dy": 0.0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          },
+          "start3": {
+            "dx": 0,
+            "dy": 0,
+            "dw": 0,
+            "dh": 0.0,
+            "max": 0
+          }
+        },
+        "flat_max_delta": 0,
+        "flat_pass": true,
+        "flat_points": {
+          "card_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              352.0,
+              241.390625
+            ]
+          },
+          "page_bg_above_grid": {
+            "ref": [
+              246,
+              247,
+              251
+            ],
+            "cand": [
+              246,
+              247,
+              251
+            ],
+            "max_delta": 0,
+            "point": [
+              26.0,
+              225.390625
+            ]
+          },
+          "start_paper": {
+            "ref": [
+              255,
+              255,
+              255
+            ],
+            "cand": [
+              255,
+              255,
+              255
+            ],
+            "max_delta": 0,
+            "point": [
+              41.0,
+              396.21875
+            ]
+          }
+        },
+        "candidate_landmarks": {
+          "title": {
+            "x": 14,
+            "y": 112.6875,
+            "w": 112.515625,
+            "h": 32.546875
+          },
+          "intro": {
+            "x": 14,
+            "y": 157.234375,
+            "w": 362,
+            "h": 62.15625
+          },
+          "card1": {
+            "x": 14,
+            "y": 231.390625,
+            "w": 362,
+            "h": 210.671875
+          },
+          "card2": {
+            "x": 14,
+            "y": 452.0625,
+            "w": 362,
+            "h": 231.390625
+          },
+          "card3": {
+            "x": 14,
+            "y": 693.453125,
+            "w": 362,
+            "h": 231.390625
+          },
+          "start1": {
+            "x": 31,
+            "y": 388.21875,
+            "w": 328,
+            "h": 36.84375
+          },
+          "start2": {
+            "x": 31,
+            "y": 629.609375,
+            "w": 328,
+            "h": 36.84375
+          },
+          "start3": {
+            "x": 31,
+            "y": 871,
+            "w": 328,
+            "h": 36.84375
+          }
+        },
+        "control_inventory": {
+          "absent_candidate_vs_prototype": [],
+          "absent_interactive_controls": [],
+          "candidate_rects_outside_region": [
+            "card3",
+            "start3"
+          ]
+        }
+      }
+    ],
+    "determinism": [
+      {
+        "case": "guide-1440",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "guide-1280",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      },
+      {
+        "case": "guide-390",
+        "ok": true,
+        "verdict_run1": "REQUIERE_REVISION",
+        "verdict_run2": "REQUIERE_REVISION",
+        "pct_delta": 0.0
+      }
+    ],
+    "element_slices_run1": {
+      "guide-1440": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  263,
+                  83,
+                  395,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 83,
+                "w": 132.515625,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "intro": {
+            "rects": [
+              {
+                "key": "intro",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 141.46875,
+                  "w": 1148.40625,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  263,
+                  141,
+                  1411,
+                  162
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 141.46875,
+                "w": 1148.40625,
+                "h": 20.71875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "boton01": {
+            "rects": [
+              {
+                "key": "start1",
+                "prototype_rect": {
+                  "x": 279.796875,
+                  "y": 331.015625,
+                  "w": 336.796875,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  280,
+                  331,
+                  617,
+                  368
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 279.796875,
+                "y": 331.015625,
+                "w": 336.796875,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta01": {
+            "rects": [
+              {
+                "key": "card1",
+                "prototype_rect": {
+                  "x": 262.796875,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  263,
+                  174,
+                  634,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 262.796875,
+                "y": 174.1875,
+                "w": 370.796875,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta02": {
+            "rects": [
+              {
+                "key": "card2",
+                "prototype_rect": {
+                  "x": 651.59375,
+                  "y": 174.1875,
+                  "w": 370.796875,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  652,
+                  174,
+                  1022,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 651.59375,
+                "y": 174.1875,
+                "w": 370.796875,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta03": {
+            "rects": [
+              {
+                "key": "card3",
+                "prototype_rect": {
+                  "x": 1040.390625,
+                  "y": 174.1875,
+                  "w": 370.8125,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  1040,
+                  174,
+                  1411,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 1040.390625,
+                "y": 174.1875,
+                "w": 370.8125,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 804,
+        "remainder_pixels_over": 804,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "guide-1280": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 83,
+                  "w": 132.515625,
+                  "h": 38.46875
+                },
+                "pixel_box": [
+                  260,
+                  83,
+                  392,
+                  121
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 83,
+                "w": 132.515625,
+                "h": 38.46875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "intro": {
+            "rects": [
+              {
+                "key": "intro",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 141.46875,
+                  "w": 994.8125,
+                  "h": 20.71875
+                },
+                "pixel_box": [
+                  260,
+                  141,
+                  1254,
+                  162
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 141.46875,
+                "w": 994.8125,
+                "h": 20.71875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "boton01": {
+            "rects": [
+              {
+                "key": "start1",
+                "prototype_rect": {
+                  "x": 276.59375,
+                  "y": 351.734375,
+                  "w": 285.59375,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  277,
+                  352,
+                  562,
+                  389
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 276.59375,
+                "y": 351.734375,
+                "w": 285.59375,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta01": {
+            "rects": [
+              {
+                "key": "card1",
+                "prototype_rect": {
+                  "x": 259.59375,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  260,
+                  174,
+                  579,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 259.59375,
+                "y": 174.1875,
+                "w": 319.59375,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta02": {
+            "rects": [
+              {
+                "key": "card2",
+                "prototype_rect": {
+                  "x": 597.1875,
+                  "y": 174.1875,
+                  "w": 319.609375,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  597,
+                  174,
+                  917,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 597.1875,
+                "y": 174.1875,
+                "w": 319.609375,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta03": {
+            "rects": [
+              {
+                "key": "card3",
+                "prototype_rect": {
+                  "x": 934.796875,
+                  "y": 174.1875,
+                  "w": 319.59375,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  935,
+                  174,
+                  1254,
+                  406
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 934.796875,
+                "y": 174.1875,
+                "w": 319.59375,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 804,
+        "remainder_pixels_over": 804,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      },
+      "guide-390": {
+        "method": "pixels with max RGB diff > threshold inside rounded prototype DOM rects clipped to the delivered region, attributed in slice-group order with a claimed mask; pixels_over_raw counts the same rects without the claimed mask (overlapping groups, not summable)",
+        "groups": {
+          "titulo": {
+            "rects": [
+              {
+                "key": "title",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 112.6875,
+                  "w": 112.515625,
+                  "h": 32.546875
+                },
+                "pixel_box": [
+                  14,
+                  113,
+                  127,
+                  145
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 112.6875,
+                "w": 112.515625,
+                "h": 32.546875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "intro": {
+            "rects": [
+              {
+                "key": "intro",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 157.234375,
+                  "w": 362,
+                  "h": 62.15625
+                },
+                "pixel_box": [
+                  14,
+                  157,
+                  376,
+                  219
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 157.234375,
+                "w": 362,
+                "h": 62.15625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "boton01": {
+            "rects": [
+              {
+                "key": "start1",
+                "prototype_rect": {
+                  "x": 31,
+                  "y": 388.21875,
+                  "w": 328,
+                  "h": 36.84375
+                },
+                "pixel_box": [
+                  31,
+                  388,
+                  359,
+                  425
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 31,
+                "y": 388.21875,
+                "w": 328,
+                "h": 36.84375
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta01": {
+            "rects": [
+              {
+                "key": "card1",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 231.390625,
+                  "w": 362,
+                  "h": 210.671875
+                },
+                "pixel_box": [
+                  14,
+                  231,
+                  376,
+                  442
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 231.390625,
+                "w": 362,
+                "h": 210.671875
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta02": {
+            "rects": [
+              {
+                "key": "card2",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 452.0625,
+                  "w": 362,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  14,
+                  452,
+                  376,
+                  683
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 452.0625,
+                "w": 362,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          },
+          "tarjeta03": {
+            "rects": [
+              {
+                "key": "card3",
+                "prototype_rect": {
+                  "x": 14,
+                  "y": 693.453125,
+                  "w": 362,
+                  "h": 231.390625
+                },
+                "pixel_box": [
+                  14,
+                  693,
+                  376,
+                  844
+                ],
+                "pixels_over": 0,
+                "pixels_over_raw": 0
+              }
+            ],
+            "candidate_rects": [
+              {
+                "x": 14,
+                "y": 693.453125,
+                "w": 362,
+                "h": 231.390625
+              }
+            ],
+            "pixels_over": 0,
+            "pixels_over_raw": 0
+          }
+        },
+        "sum_pixels_over": 0,
+        "region_pixels_over": 148,
+        "remainder_pixels_over": 148,
+        "raw_note": "pixels_over_raw (grupo y rect) cuenta sin mascara de reclamacion: los rects exteriores contienen a los interiores, asi que los crudos se solapan y no suman contra el total de la region.",
+        "remainder_note": "El resto no atribuido a rects del prototipo es inferencia causal (desplazamientos en huecos entre rects, la cabecera compartida sobre el titulo y el topbar); el slicer solo mide los grupos."
+      }
+    }
+  },
+  "journeys": {
+    "_fixture": {
+      "question_task": "HOD-116",
+      "agent_task": "HOD-117",
+      "cli_exits": [
+        0,
+        0
+      ]
+    },
+    "keyboard-coordinate-three-projects": {
+      "tour": "coordinate-three-projects",
+      "title": "Coordinar tres proyectos",
+      "tabs_to_focus": 27,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/board",
+      "destination_path": "/board",
+      "query_ok": true,
+      "bar_title": "Coordinar tres proyectos",
+      "landing_heading": "Hodei Boards",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-coordinate-three-projects",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-question-to-decision": {
+      "tour": "question-to-decision",
+      "title": "Responder y documentar",
+      "tabs_to_focus": 28,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/board?needsFeedback=true",
+      "destination_path": "/board",
+      "query_ok": true,
+      "bar_title": "Responder y documentar",
+      "landing_heading": "Preguntas",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-question-to-decision",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-team-manual": {
+      "tour": "team-manual",
+      "title": "Crear un manual de equipo",
+      "tabs_to_focus": 29,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/documentation",
+      "destination_path": "/documentation",
+      "query_ok": true,
+      "bar_title": "Crear un manual de equipo",
+      "landing_heading": "Documentos",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-team-manual",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-delegate-work": {
+      "tour": "delegate-work",
+      "title": "Delegar trabajo",
+      "tabs_to_focus": 30,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/agents",
+      "destination_path": "/agents",
+      "query_ok": true,
+      "bar_title": "Delegar trabajo",
+      "landing_heading": "Agentes",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-delegate-work",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-test-a-tool": {
+      "tour": "test-a-tool",
+      "title": "Probar una herramienta",
+      "tabs_to_focus": 31,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/agents",
+      "destination_path": "/agents",
+      "query_ok": true,
+      "bar_title": "Probar una herramienta",
+      "landing_heading": "Agentes",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "console_mentions_task_create": true,
+      "focus_after_close": "studio-guide-start-test-a-tool",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-resolve-conflict": {
+      "tour": "resolve-conflict",
+      "title": "Resolver un conflicto",
+      "tabs_to_focus": 32,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/review",
+      "destination_path": "/review",
+      "query_ok": true,
+      "bar_title": "Resolver un conflicto",
+      "landing_heading": "Revisiones",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-resolve-conflict",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-plan-delivery": {
+      "tour": "plan-delivery",
+      "title": "Planificar una entrega",
+      "tabs_to_focus": 33,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/milestones",
+      "destination_path": "/milestones",
+      "query_ok": true,
+      "bar_title": "Planificar una entrega",
+      "landing_heading": "Planificación",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-plan-delivery",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-recover-disconnect": {
+      "tour": "recover-disconnect",
+      "title": "Recuperar tras desconexión",
+      "tabs_to_focus": 34,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/sync",
+      "destination_path": "/sync",
+      "query_ok": true,
+      "bar_title": "Recuperar tras desconexión",
+      "landing_heading": "Sincronización",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-recover-disconnect",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-agent-to-receipt": {
+      "tour": "agent-to-receipt",
+      "title": "Seguir una ejecución",
+      "tabs_to_focus": 35,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/execution",
+      "destination_path": "/execution",
+      "query_ok": true,
+      "bar_title": "Seguir una ejecución",
+      "landing_heading": "Ejecuciones",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "hdb329_visual_note": "Centro de ejecuciones de HDB-329: FAIL visual honesto en 1280/390; aqui solo se registran destino y efecto reales, sin repintarlo a PASS.",
+      "execution_controls_sample": [
+        "",
+        "",
+        "Buscar · Ctrl K",
+        "",
+        "",
+        "",
+        "Emitir solicitud",
+        "Abrir expediente"
+      ],
+      "focus_after_close": "studio-guide-start-agent-to-receipt",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "keyboard-discover-and-safeguard": {
+      "tour": "discover-and-safeguard",
+      "title": "Recuperar elementos",
+      "tabs_to_focus": 36,
+      "destination_url": "http://127.0.0.1:56497/projects/hod/archived",
+      "destination_path": "/archived",
+      "query_ok": true,
+      "bar_title": "Recuperar elementos",
+      "landing_heading": "Archivo",
+      "focus_after_start": "studio-guide-close",
+      "zero_record_writes_on_navigation": true,
+      "focus_after_close": "studio-guide-start-discover-and-safeguard",
+      "closed_url": "http://127.0.0.1:56497/projects/hod/guide",
+      "result": "PASS"
+    },
+    "pregunta-a-decision": {
+      "result": "PASS",
+      "task": "HOD-116",
+      "ask_exit": 0,
+      "ask_out_tail": "Asked Q1 on HOD-116.",
+      "promote_unanswered_exit": 1,
+      "promote_unanswered_out_tail": "Task HOD-116 has no answered question Q1.",
+      "promote_unanswered_zero_writes": true,
+      "answer_exit": 0,
+      "promote_exit": 0,
+      "promote_out_tail": "decision-2 - ¿Qué debe cubrir el recorrido guiado?",
+      "new_decision_files": [
+        "backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md"
+      ],
+      "decision_titles": [
+        "¿Qué debe cubrir el recorrido guiado?"
+      ],
+      "changed_on_promote": [
+        "backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md",
+        "backlog/tasks/hod-116 - Recorrido-HDB-333-pregunta.md"
+      ],
+      "hdb319_risk_note": "Guardado secuencial por pieza sin clave de idempotencia (HDB-319): esta cadena escribe cada pieza una sola vez, sin reintentos; si una respuesta se perdiera, pregunta o comentario podrían duplicarse."
+    },
+    "agente-a-recibo": {
+      "result": "PASS",
+      "task": "HOD-101",
+      "target_reason": "fixture without criteria; seed HOD-101 with criteria",
+      "claim_exit": 0,
+      "evidence_add_exit": 0,
+      "evidence_add_out_tail": "Recorded support ev-925035a888cdd1028706825a04a69c85 for criterion #1 [26e828b0d52ff01f1e2696baa541027c6efb3783c422c14f4fe634dc1d4b9489] task HOD-101 (status unchanged)",
+      "evidence_accept_exit": 0,
+      "evidence_list_exit": 0,
+      "evidence_list_out_tail": "gent method=Recorrido guiado HDB-333 knowledge=declared result=pass state=declared\n  - [acceptance] ev-ffc72d9495095d3716197bf7e0466c24 producer=Ilargia method=acceptance knowledge=declared accepted-by=Ilargia confirmation=recorded-pending\n  criterion: not-fulfilled\nCriterion #2 [a4ca4b596039ae105272480d07496437e6ed6807f47fcc430fe337da218a728b] Comprobar el caso de error\n  criterion: not-fulfilled",
+      "evidence_accept_unknown_criterion_exit": 1,
+      "list_unchanged_after_refusal": true,
+      "execution_request_exit": 0,
+      "execution_request_id": "exec-c8b5b5717d3e3909c9d7e779",
+      "execution_request_out_tail": "Execution request exec-c8b5b5717d3e3909c9d7e779 route=reference-harness replayed=false",
+      "evidence_accept_out_tail": "Recorded acceptance ev-ffc72d9495095d3716197bf7e0466c24 for criterion #1 [26e828b0d52ff01f1e2696baa541027c6efb3783c422c14f4fe634dc1d4b9489] task HOD-101 (status unchanged)",
+      "execution_deliver_out_tail": "nce:d0367c55836692bab2f82622\",\n        \"runtime\": \"reference-harness\"\n      },\n      \"result\": \"pass\",\n      \"deliveryAttempt\": 1,\n      \"issuedAtUnix\": 1798681273\n    },\n    \"workOrderRef\": null,\n    \"runRef\": {\n      \"runId\": \"run:reference:d0367c55836692bab2f82622\",\n      \"runtime\": \"reference-harness\"\n    }\n  },\n  \"harness\": {\n    \"deliveries\": 1,\n    \"effects\": 1,\n    \"perProcess\": true\n  }\n}",
+      "execution_deliver_exit": 0,
+      "execution_state_exit": 0,
+      "execution_state_out_tail": "89\",\n    \"requester\": {\n      \"subject\": \"example-agent\",\n      \"kind\": \"local\"\n    },\n    \"issuer\": {\n      \"subject\": \"example-agent\",\n      \"kind\": \"local\"\n    },\n    \"runRef\": {\n      \"runId\": \"run:reference:d0367c55836692bab2f82622\",\n      \"runtime\": \"reference-harness\"\n    },\n    \"result\": \"pass\",\n    \"deliveryAttempt\": 1,\n    \"issuedAtUnix\": 1798681273\n  },\n  \"workOrderRef\": null,\n  \"runRef\": {\n    \"runId\": \"run:reference:d0367c55836692bab2f82622\",\n    \"runtime\": \"reference-harness\"\n  }\n}",
+      "changed_record_files": []
+    },
+    "_tree_diff": {
+      "ok": true,
+      "changed": [
+        "HOD:backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md",
+        "HOD:backlog/tasks/hod-116 - Recorrido-HDB-333-pregunta.md",
+        "HOD:backlog/tasks/hod-117 - Recorrido-HDB-333-agente.md"
+      ],
+      "expected": [
+        "HOD:backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md",
+        "HOD:backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+        "HOD:backlog/tasks/hod-116 - Recorrido-HDB-333-pregunta.md",
+        "HOD:backlog/tasks/hod-117 - Recorrido-HDB-333-agente.md"
+      ],
+      "unexpected": [],
+      "note": "keyboard navigation phase proved zero writes per card; fixture and chain stages attribute every changed record file"
+    },
+    "_page_errors": []
+  },
+  "negatives_api": {
+    "checks": {
+      "denied-is-denied-not-absent": true,
+      "denied-reason-permission": true,
+      "unknown-is-absent": true,
+      "read-only-alternative-available": true
+    },
+    "denied": {
+      "exit": 1,
+      "status": "denied",
+      "reason": "permission-denied",
+      "out_tail": "     \"cli\": \"task promote-answer <id> <n>\",\n      \"mcp\": \"task_promote_answer\"\n    },\n    \"input\": {\n      \"required\": [\n        \"id\",\n        \"number\"\n      ],\n      \"properties\": [\n        \"decision\",\n        \"id\",\n        \"number\",\n        \"title\"\n      ]\n    },\n    \"output\": \"The handling surface result for the applied change.\",\n    \"cliHelp\": [\n      \"task\",\n      \"promote-answer\"\n    ]\n  }\n}"
+    },
+    "absent": {
+      "exit": 1,
+      "status": "absent",
+      "reason": "unknown-capability"
+    },
+    "available_read_only": {
+      "exit": 0,
+      "status": "available"
+    },
+    "note": "three-way resolution served by Rust capabilities describe; GUI denial profile (snapshot/hosted) declared NOT_RUN"
+  },
+  "tree_diff": {
+    "ok": true,
+    "changed": [
+      "HOD:backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md",
+      "HOD:backlog/tasks/hod-116 - Recorrido-HDB-333-pregunta.md",
+      "HOD:backlog/tasks/hod-117 - Recorrido-HDB-333-agente.md"
+    ],
+    "expected": [
+      "HOD:backlog/decisions/decision-2 - ¿Qué-debe-cubrir-el-recorrido-guiado.md",
+      "HOD:backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+      "HOD:backlog/tasks/hod-116 - Recorrido-HDB-333-pregunta.md",
+      "HOD:backlog/tasks/hod-117 - Recorrido-HDB-333-agente.md"
+    ],
+    "unexpected": [],
+    "note": "keyboard navigation phase proved zero writes per card; fixture and chain stages attribute every changed record file"
+  },
+  "seed_cli": {
+    "run1": {
+      "checked": 16,
+      "mismatches": []
+    },
+    "run2": {
+      "checked": 16,
+      "mismatches": []
+    }
+  },
+  "exceptions": {
+    "region": "guia en recorte de contenido x=[234,W) escritorio / x=[0,W) movil, y=[0,H), para las tres filas R9-26 (Visual.csv y Recorridos.csv); el rail (R9-02) queda fuera y el topbar compartido entra en el recorte, con su residuo en el resto medido (guia: 804 px a 1440, 804 px a 1280, 148 px a 390). Bordes en tolerancia (max 0,0 px escritorio / 0,0 px movil, tolerancia 4/6) y planos a 0 (el suelo del rasterizador del kit sin candidato es 0,0-0,0 %). Ninguna excepcion convierte un FAIL numerico en PASS: el veredicto de producto se lee de los casos, con el exceso descompuesto en bandas y en elementos.",
+    "tarjetas": "slice tarjeta01 de 0 px a 1440 (0 px a 1280, 0 px a 390), tarjeta02 de 0 px a 1440 (0 px a 1280, 0 px a 390) y tarjeta03 de 0 px a 1440 (0 px a 1280, 0 px a 390): la rejilla conserva numero, titulo, descripcion y boton Empezar del prototipo; la separacion visual ejemplo/actividad real vive en la barra contextual del destino (insignia, actor, proyecto y efectos), nunca en la captura pristine de la rejilla.",
+    "destinos": "El destino de la tarjeta 09 (Ejecuciones) conserva el FAIL visual de HDB-329 en 1280/390: el recorrido registra URL, encabezado y controles reales sin repintar ese FAIL; el veredicto de producto de HDB-333 cubre la pagina Recorridos servida. La tarjeta 10 sigue el destino del prototipo (Archivo); el recorrido 10 del catalogo Rust (discover-and-safeguard) se acredita por el focal de denegacion y por instructions.get, sin inventar un catalogo paralelo."
+  },
+  "not_run": [
+    "Lector de pantalla real y pintura en pixeles del anillo de foco (roles, foco y teclado ejercitados por DOM en los recorridos; el recorrido por teclado es del arnes headless, no de un teclado fisico de usuario).",
+    "Navegador real de la persona fuera del Chromium headless del arnes (no se afirma Safari, Firefox ni el navegador instalado).",
+    "Denegacion en la GUI bajo perfil sin escritura (snapshot hospedado): el servidor local del arnes es escribible y con HODEI_BOARDS_HOSTED_MODE=1 el binario local ni arranca; la resolucion denegada/con su alternativa de solo lectura se acredita con Rust (capabilities describe y el focal guided_tours persistido), nunca con un PASS fingido en la barra.",
+    "Recorridos en perfil hospedado (la pagina es superficie del perfil local; no hay cobertura hospedada ejecutable sobre el binario local).",
+    "Correccion independiente (primera evidencia de R9-26)."
+  ],
+  "risks": [
+    "La guia nunca ejecuta pasos: Empezar solo navega y abre la barra contextual; toda escritura exige la accion explicita de la persona en el destino, sobre sus datos reales. Los ejemplos se apoyan en el espacio aislado de HDB-240 (actor, proyecto y efectos declarados en la barra) y el focal de ejemplo prueba que reset/exit preservan el proyecto activo.",
+    "El guardado secuencial por pieza de HDB-319 no lleva clave de idempotencia: si una respuesta se pierde tras escribir, repetir pregunta/comentario puede duplicar. La cadena pregunta-a-decision escribe cada pieza una sola vez y declara el riesgo en su entrada del recibo.",
+    "El centro de ejecuciones (destino de la tarjeta 09) conserva el FAIL visual honesto de HDB-329 en 1280x720 y 390x844: el recorrido registra destino, encabezado y controles reales y no lo convierte en PASS; la cadena agente-a-recibo se valida por la CLI de Rust (claim, evidencia, ejecucion).",
+    "La tarjeta 10 del prototipo (Recuperar elementos -> Archivo) no coincide uno a uno con el recorrido 10 del catalogo Rust (discover-and-safeguard -> instructions.get): la pagina sigue los textos y destinos del prototipo (referencia visual R9-26) y el catalogo Rust conserva su recorrido 10, acreditado por el focal y por la alternativa de solo lectura; no se inventa un catalogo paralelo en la pagina.",
+    "La barra de guia vive en sessionStorage de la pestana: cerrar la pestana descarta el contexto sin tocar dato alguno, y reabrir Recorridos no restaura la barra; el foco solo se devuelve al cerrar con la barra activa."
+  ],
+  "verdict": "PASS",
+  "verdict_detail": "guide region within R9-26 tolerances and journeys pass",
+  "seguridad_regresion": {
+    "isolation": {
+      "seed_only_in_temp_workdir": true,
+      "workdir_removed": true,
+      "user_backlog_unchanged": true,
+      "repo_status_excluding_evidence_unchanged": true,
+      "repo_status_before_excluding_evidence": "",
+      "repo_status_after_excluding_evidence": "",
+      "ok": true
+    }
+  },
+  "harness_integrity": {
+    "status": "PASS",
+    "failures": []
+  },
+  "receipt_sha256": "f849d71a83aca3154e2243cc6e150052ac893c3ac0cca309ee9b141baf24868b"
+}
