@@ -423,7 +423,7 @@ fn cache_hot_freshness_add_delete_rename_and_corruption() {
 #[test]
 fn cache_card_light_keeps_card_fields_and_drops_bodies() {
     let (root, tasks_dir, cache) = cache_test_dirs("card");
-    let content = "---\nid: TASK-7\ntitle: Carded\nstatus: Done\nassignee: [ana]\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one, two]\ndependencies: [TASK-1]\npriority: high\nordinal: 42\ncompleted_at: '2026-02-03T04:05:06Z'\ncompleted_at_origin: shared-write\ncustom_field: keepme\n---\n\n## Description\n\nBody for TASK-7\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n\n## Definition of Done\n\n- [x] dod done\n- [ ] dod pending\n";
+    let content = "---\nid: TASK-7\ntitle: Carded\nstatus: Done\nassignee: [ana]\ncreated_date: '2026-01-02T00:00:00Z'\nlabels: [one, two]\nmilestone: launch\ndependencies: [TASK-1]\npriority: high\nordinal: 42\ncompleted_at: '2026-02-03T04:05:06Z'\ncompleted_at_origin: shared-write\ncustom_field: keepme\n---\n\n## Description\n\nBody for TASK-7\n\n## Acceptance Criteria\n\n- [x] first\n- [ ] second\n\n## Definition of Done\n\n- [x] dod done\n- [ ] dod pending\n";
     fs::write(tasks_dir.join("task-7 - Carded.md"), content).expect("write task");
     let entries: Vec<PathBuf> = vec![tasks_dir.join("task-7 - Carded.md")];
     for _ in 0..2 {
@@ -444,6 +444,7 @@ fn cache_card_light_keeps_card_fields_and_drops_bodies() {
         assert_eq!(task.status, "Done");
         assert_eq!(task.assignee, vec!["ana".to_string()]);
         assert_eq!(task.labels, vec!["one".to_string(), "two".to_string()]);
+        assert_eq!(task.milestone.as_deref(), Some("launch"));
         assert_eq!(task.ordinal, Some(42));
         assert_eq!(
             task.completed_at.as_ref().map(|stamp| stamp.at.as_str()),
