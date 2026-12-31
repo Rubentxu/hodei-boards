@@ -27,7 +27,8 @@
 //! replays the original task, while the same key with a different
 //! body fails with [`MutationError::IntentConflict`] and creates
 //! nothing. Retention is the created record's lifetime in the project
-//! corpus (tasks, archive, completed and drafts, across promotion);
+//! corpus (tasks, archive/tasks, archive/drafts, completed and
+//! drafts, across promotion and archiving);
 //! there is no time-based expiry, and permanently deleting the
 //! record forgets the key. Under a visibility gate
 //! (`visible_ids = Some(..)`) a record the caller cannot see behaves
@@ -1657,16 +1658,18 @@ fn fingerprint_push_list(buf: &mut Vec<u8>, values: &[String]) {
     }
 }
 
-fn draft_intent_records(project: &ProjectContext) -> Result<Vec<Task>, MutationError> {
-    let directory = project.drafts_dir();
-    let entries = match fs::read_dir(&directory) {
+fn draft_intent_records_in(
+    directory: &Path,
+    archived: bool,
+) -> Result<Vec<Task>, MutationError> {
+    let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(io_error(&directory, error)),
+        Err(error) => return Err(io_error(directory, error)),
     };
     let mut paths: Vec<PathBuf> = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|error| io_error(&directory, error))?;
+        let entry = entry.map_err(|error| io_error(directory, error))?;
         let path = entry.path();
         if path.extension().is_some_and(|ext| ext == "md") {
             paths.push(path);
@@ -1679,7 +1682,7 @@ fn draft_intent_records(project: &ProjectContext) -> Result<Vec<Task>, MutationE
         let Ok(mut task) = parse_task(&content, Some(&path)) else {
             continue;
         };
-        task.archived = false;
+        task.archived = archived;
         tasks.push(task);
     }
     Ok(tasks)
@@ -1691,7 +1694,8 @@ fn find_create_intent_matches(
     visible_ids: Option<&BTreeSet<String>>,
 ) -> Result<Vec<Task>, MutationError> {
     let mut records = occupied_task_records(project)?;
-    records.extend(draft_intent_records(project)?);
+    records.extend(draft_intent_records_in(&project.drafts_dir(), false)?);
+    records.extend(draft_intent_records_in(&project.archived_drafts_dir(), true)?);
     Ok(records
         .into_iter()
         .filter(|task| {

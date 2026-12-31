@@ -5,13 +5,14 @@
 //! scope isolation, and the unchanged no-intent behaviour (voluntary
 //! duplicates, including equal titles, still create distinct tasks).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Barrier;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use hodei_boards_backlog::lifecycle::{archive_task, promote_draft};
+use hodei_boards_backlog::lifecycle::{archive_draft, archive_task, promote_draft};
 use hodei_boards_backlog::mutate::{
     create_task, create_task_with_intent, CreateTaskInput, CreateTaskIntent, MutationError,
     TASK_CREATE_INTENT_OPERATION,
@@ -323,6 +324,84 @@ fn archived_and_promoted_records_still_replay_their_intent() {
     assert_eq!(after_promote.task.id, promoted.id);
     assert!(after_promote.intent_replayed);
     assert_eq!(markdown_files(&root.join("backlog/drafts")).len(), 0);
+}
+
+#[test]
+fn archived_draft_still_replays_its_intent() {
+    let (root, project) = temp_project("retention-archived-draft");
+    let mut draft_input = sample_input("Archive draft later");
+    draft_input.status = Some("Draft".to_string());
+    let draft = create_task_with_intent(
+        &project,
+        draft_input.clone(),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-archdraft-001")),
+    )
+    .expect("create draft");
+    archive_draft(&project, &draft.task.id).expect("archive draft");
+    assert_eq!(markdown_files(&root.join("backlog/drafts")).len(), 0);
+    assert_eq!(
+        markdown_files(&root.join("backlog/archive/drafts")).len(),
+        1
+    );
+
+    // Retrying the archived draft's attempt replays it: same ID, one
+    // live record, no second draft.
+    let replay = create_task_with_intent(
+        &project,
+        draft_input.clone(),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-archdraft-001")),
+    )
+    .expect("replay after archiving the draft");
+    assert_eq!(replay.task.id, draft.task.id);
+    assert!(replay.intent_replayed);
+    assert_eq!(markdown_files(&root.join("backlog/drafts")).len(), 0);
+    assert_eq!(
+        markdown_files(&root.join("backlog/archive/drafts")).len(),
+        1
+    );
+
+    // Same key with a different body still conflicts and creates
+    // nothing, even though the record now lives in the archive.
+    let mut different_body = draft_input.clone();
+    different_body.description = Some("A different body under the same key.".to_string());
+    let conflict = create_task_with_intent(
+        &project,
+        different_body.clone(),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-archdraft-001")),
+    );
+    assert!(matches!(
+        conflict,
+        Err(MutationError::IntentConflict { .. })
+    ));
+    assert_eq!(markdown_files(&root.join("backlog/drafts")).len(), 0);
+    assert_eq!(
+        markdown_files(&root.join("backlog/archive/drafts")).len(),
+        1
+    );
+
+    // Under a visibility gate an invisible archived draft behaves as
+    // nonexistent: no conflict oracle, and the retry creates fresh.
+    let invisible: BTreeSet<String> = BTreeSet::new();
+    let gated = create_task_with_intent(
+        &project,
+        different_body,
+        Some(&invisible),
+        &[],
+        Some(&alice_intent("intent-key-archdraft-001")),
+    )
+    .expect("invisible archived draft must not oracle a conflict");
+    assert!(!gated.intent_replayed);
+    assert_eq!(markdown_files(&root.join("backlog/drafts")).len(), 1);
+    assert_eq!(
+        markdown_files(&root.join("backlog/archive/drafts")).len(),
+        1
+    );
 }
 
 #[test]
