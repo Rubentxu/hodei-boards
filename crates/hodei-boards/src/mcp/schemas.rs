@@ -352,7 +352,7 @@ pub(crate) fn task_create_schema(config: &BacklogConfig) -> Value {
             "type": "string",
             "minLength": 8,
             "maxLength": 128,
-            "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. Mint a fresh key for a deliberate new creation."
+            "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. A damaged, incompletely recorded intent also conflicts without creating anything, with the distinct CREATE_INTENT_INCOMPLETE code. Mint a fresh key for a deliberate new creation."
         }),
     );
     properties.insert(

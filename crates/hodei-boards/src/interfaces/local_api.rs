@@ -8423,6 +8423,7 @@ fn change_error_response(error: &crate::task_changes::ChangeError, gated: bool) 
         ChangeError::Proposal(ProposalError::ClaimChanged) => StatusCode::CONFLICT,
         ChangeError::Mutation(MutationError::TaskChanged { .. }) => StatusCode::CONFLICT,
         ChangeError::Mutation(MutationError::IntentConflict { .. }) => StatusCode::CONFLICT,
+        ChangeError::Mutation(MutationError::IntentIncomplete { .. }) => StatusCode::CONFLICT,
         ChangeError::Mutation(MutationError::NotFound { .. } | MutationError::InvalidId { .. }) => {
             StatusCode::NOT_FOUND
         }
@@ -15271,6 +15272,10 @@ fn mutation_response(error: &MutationError) -> Response {
         MutationError::IntentConflict { .. } => json_response(
             StatusCode::CONFLICT,
             json!({ "error": message, "code": "CREATE_INTENT_CONFLICT" }),
+        ),
+        MutationError::IntentIncomplete { .. } => json_response(
+            StatusCode::CONFLICT,
+            json!({ "error": message, "code": "CREATE_INTENT_INCOMPLETE" }),
         ),
         MutationError::Ambiguous { .. } | MutationError::Lock(_) => {
             error_response(StatusCode::CONFLICT, &message)

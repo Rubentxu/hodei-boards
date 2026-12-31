@@ -125,6 +125,9 @@ impl ChangeError {
             Self::Mutation(MutationError::IntentConflict { .. }) => {
                 "CREATE_INTENT_CONFLICT".to_string()
             }
+            Self::Mutation(MutationError::IntentIncomplete { .. }) => {
+                "CREATE_INTENT_INCOMPLETE".to_string()
+            }
             Self::Mutation(MutationError::NotFound { .. })
             | Self::Mutation(MutationError::InvalidId { .. }) => "NOT_FOUND".to_string(),
             Self::Mutation(MutationError::Ambiguous { .. }) => "AMBIGUOUS".to_string(),

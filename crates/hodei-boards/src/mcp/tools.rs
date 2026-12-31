@@ -1476,6 +1476,8 @@ fn task_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         Err(error) => {
             let code = if matches!(error, mutate::MutationError::IntentConflict { .. }) {
                 "CONFLICT"
+            } else if matches!(error, mutate::MutationError::IntentIncomplete { .. }) {
+                "CREATE_INTENT_INCOMPLETE"
             } else {
                 "VALIDATION_ERROR"
             };

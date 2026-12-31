@@ -405,6 +405,143 @@ fn archived_draft_still_replays_its_intent() {
 }
 
 #[test]
+fn intent_record_without_fingerprint_is_incomplete_not_a_body_conflict() {
+    let (root, project) = temp_project("incomplete-no-fingerprint");
+    let created = create_task_with_intent(
+        &project,
+        sample_input("Torn fingerprint title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-fp-00001")),
+    )
+    .expect("create");
+    let raw = fs::read_to_string(&created.file_path).expect("read created file");
+    let torn: String = raw
+        .lines()
+        .filter(|line| !line.starts_with("hodei_intent_fingerprint"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    fs::write(&created.file_path, &torn).expect("simulate torn record");
+
+    let retry = create_task_with_intent(
+        &project,
+        sample_input("Torn fingerprint title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-fp-00001")),
+    );
+    assert!(
+        matches!(
+            &retry,
+            Err(MutationError::IntentIncomplete { operation }) if operation == TASK_CREATE_INTENT_OPERATION
+        ),
+        "a record without fingerprint is incomplete, not a body conflict: {retry:?}"
+    );
+    if let Err(error) = &retry {
+        assert!(
+            !error.to_string().contains("different body"),
+            "the incomplete message must not claim a different body: {error}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(&created.file_path).expect("reread torn file"),
+        torn,
+        "the damaged record is left untouched"
+    );
+    assert_eq!(markdown_files(&root.join("backlog/tasks")).len(), 1);
+
+    // Under a visibility gate the invisible damaged record behaves
+    // as nonexistent: no incomplete oracle, and the retry creates.
+    let invisible: BTreeSet<String> = BTreeSet::new();
+    let gated = create_task_with_intent(
+        &project,
+        sample_input("Torn fingerprint title"),
+        Some(&invisible),
+        &[],
+        Some(&alice_intent("intent-key-torn-fp-00001")),
+    )
+    .expect("invisible incomplete record must not oracle");
+    assert!(!gated.intent_replayed);
+    assert_eq!(markdown_files(&root.join("backlog/tasks")).len(), 2);
+}
+
+#[test]
+fn torn_intent_record_truncated_after_digest_is_incomplete() {
+    // Truncation right after the digest line (crash during the
+    // create write): under the create lock the retry is classified
+    // incomplete, creates nothing and leaves the file untouched.
+    let (root, project) = temp_project("incomplete-truncated");
+    let created = create_task_with_intent(
+        &project,
+        sample_input("Truncated title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-trunc01")),
+    )
+    .expect("create");
+    let raw = fs::read_to_string(&created.file_path).expect("read created file");
+    let digest_at = raw.find("hodei_intent_digest").expect("digest line");
+    let line_end = raw[digest_at..]
+        .find('\n')
+        .map(|offset| digest_at + offset + 1)
+        .expect("digest line end");
+    let truncated = raw[..line_end].to_string();
+    fs::write(&created.file_path, &truncated).expect("simulate truncation");
+
+    let retry = create_task_with_intent(
+        &project,
+        sample_input("Truncated title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-trunc01")),
+    );
+    assert!(
+        matches!(retry, Err(MutationError::IntentIncomplete { .. })),
+        "a record truncated after the digest line is incomplete: {retry:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&created.file_path).expect("reread truncated file"),
+        truncated
+    );
+    assert_eq!(markdown_files(&root.join("backlog/tasks")).len(), 1);
+
+    // Tear inside the digest value itself: only a prefix of the
+    // digest reached disk, the document never closed.
+    let (root2, project2) = temp_project("incomplete-mid-digest");
+    let created2 = create_task_with_intent(
+        &project2,
+        sample_input("Mid digest title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-middig01")),
+    )
+    .expect("create second");
+    let raw2 = fs::read_to_string(&created2.file_path).expect("read second file");
+    let value_at =
+        raw2.find("hodei_intent_digest: ").expect("digest line") + "hodei_intent_digest: ".len();
+    let mid_digest = raw2[..value_at + 10].to_string();
+    fs::write(&created2.file_path, &mid_digest).expect("simulate mid-digest tear");
+
+    let retry2 = create_task_with_intent(
+        &project2,
+        sample_input("Mid digest title"),
+        None,
+        &[],
+        Some(&alice_intent("intent-key-torn-middig01")),
+    );
+    assert!(
+        matches!(retry2, Err(MutationError::IntentIncomplete { .. })),
+        "a digest torn mid-value is incomplete, not a fresh creation: {retry2:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&created2.file_path).expect("reread torn file"),
+        mid_digest
+    );
+    assert_eq!(markdown_files(&root2.join("backlog/tasks")).len(), 1);
+}
+
+#[test]
 fn invalid_intent_is_rejected_without_creating() {
     let (root, project) = temp_project("invalid");
     let short_key = create_task_with_intent(

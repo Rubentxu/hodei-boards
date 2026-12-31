@@ -344,7 +344,7 @@ pub fn tool_descriptors() -> Vec<Value> {
                     "status": { "type": "string" },
                     "assignee": { "type": "array", "items": { "type": "string" } },
                     "labels": { "type": "array", "items": { "type": "string" } },
-                    "intentKey": { "type": "string", "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. Mint a fresh key for a deliberate new creation." }
+                    "intentKey": { "type": "string", "description": "Optional client-generated key for this one creation attempt (HDB-346). Reusing it with the same body returns the originally created task instead of duplicating it; reusing it with a different body conflicts. A damaged, incompletely recorded intent also conflicts without creating anything, with the distinct CREATE_INTENT_INCOMPLETE code. Mint a fresh key for a deliberate new creation." }
                 },
                 "required": ["title"]
             },
