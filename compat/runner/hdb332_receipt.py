@@ -686,6 +686,110 @@ def _align_placeholders(hod_dir: Path) -> dict[str, Any]:
             "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"}
 
 
+def _find_record_title(project_dir: Path, title: str, folders: tuple[str, ...]) -> Path | None:
+    for folder in folders:
+        root = project_dir / "backlog" / folder
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.md")):
+            if _frontmatter(path).get("title") == title:
+                return path
+    return None
+
+
+def _align_dependencies(run_dir: Path, id_map: dict[str, Any], seed_data: dict[str, Any]) -> dict[str, Any]:
+    """Restore prototype dependencies the seed builder drops (lab copy only).
+
+    ``build_seed`` recreates the prototype tasks through the CLI;
+    cross-project dependencies from ``semilla.json`` do not survive
+    that translation (HOD-101/HOD-102 arrive with empty dependency
+    lists), so the served corpus would offer candidates the
+    prototype corpus blocks. The harness rewrites only the
+    ``dependencies`` frontmatter line of the lab copies to the
+    served ids of the same prototype titles, declared here —
+    the same fixture-alignment discipline as the placeholder
+    removal, never applied to any product store.
+    """
+    by_semilla_id = {task.get("id"): task for task in seed_data.get("tasks", [])}
+    project_dirs = {
+        1: run_dir / id_map["projects"]["HOD"]["dir"],
+        2: run_dir / id_map["projects"]["PK"]["dir"],
+        3: run_dir / id_map["projects"]["ND"]["dir"],
+    }
+    served_id_cache: dict[str, str | None] = {}
+
+    def served_id_for(semilla_task: dict[str, Any]) -> str | None:
+        title = str(semilla_task.get("title") or "")
+        if title in served_id_cache:
+            return served_id_cache[title]
+        project_dir = project_dirs.get(int(semilla_task.get("p") or 1))
+        found: str | None = None
+        if project_dir is not None:
+            path = _find_record_title(project_dir, title, TASK_FOLDERS)
+            if path is not None:
+                value = _frontmatter(path).get("id")
+                found = str(value) if value else None
+        served_id_cache[title] = found
+        return found
+
+    aligned: list[dict[str, Any]] = []
+    for semilla_task in seed_data.get("tasks", []):
+        deps = semilla_task.get("dep") or []
+        if not deps:
+            continue
+        project_dir = project_dirs.get(int(semilla_task.get("p") or 1))
+        if project_dir is None:
+            continue
+        path = _find_record_title(project_dir, str(semilla_task.get("title") or ""), TASK_FOLDERS)
+        if path is None:
+            continue
+        mapped: list[str] = []
+        for dep_id in deps:
+            dep_task = by_semilla_id.get(dep_id)
+            if dep_task is None:
+                continue
+            served = served_id_for(dep_task)
+            if served and served not in mapped:
+                mapped.append(served)
+        current = _frontmatter(path).get("dependencies") or []
+        if list(current) == mapped:
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        out_lines: list[str] = []
+        replaced = False
+        skip_list = False
+        for line in lines:
+            if skip_list and re.match(r"^\s*-\s+", line):
+                continue
+            skip_list = False
+            if re.match(r"^dependencies:\s", line) or line.strip() == "dependencies:":
+                flow = "[" + ", ".join(mapped) + "]"
+                out_lines.append(f"dependencies: {flow}")
+                replaced = True
+                skip_list = True
+                continue
+            out_lines.append(line)
+        if not replaced:
+            # Insert before the closing fence.
+            for index in range(len(out_lines) - 1, 0, -1):
+                if out_lines[index].strip() == "---":
+                    flow = "[" + ", ".join(mapped) + "]"
+                    out_lines.insert(index, f"dependencies: {flow}")
+                    replaced = True
+                    break
+        if replaced:
+            path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+            aligned.append({
+                "file": path.relative_to(project_dir).as_posix(),
+                "id": _frontmatter(path).get("id"),
+                "before": list(current), "after": mapped,
+            })
+    return {
+        "aligned_count": len(aligned), "aligned": aligned,
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store",
+    }
+
+
 def _create_task(binary: Path, project_dir: Path, title: str) -> tuple[str | None, int, str]:
     tasks_dir = project_dir / "backlog" / "tasks"
     before_names = {p.name for p in tasks_dir.glob("*.md")} if tasks_dir.is_dir() else set()
@@ -1395,6 +1499,8 @@ def full_run(args: argparse.Namespace) -> int:
     cli_run2: dict[str, Any] = {}
     alignment_run1: dict[str, Any] = {}
     alignment_run2: dict[str, Any] = {}
+    dep_alignment_run1: dict[str, Any] = {}
+    dep_alignment_run2: dict[str, Any] = {}
     try:
         visual_rows, manifest = load_visual(kit_root)
         kit_check = verify_references(kit_root, manifest)
@@ -1474,6 +1580,7 @@ def full_run(args: argparse.Namespace) -> int:
                 if cli_run1["mismatches"]:
                     integrity_failures.append(f"run1 CLI/seed mismatches: {cli_run1['mismatches'][:4]}")
                 alignment_run1 = _align_placeholders(hod_in_run())
+                dep_alignment_run1 = _align_dependencies(run_dir, id_map, seed_data)
                 run1_cases = capture_cases(browser, server1, kit_root, proto, runs_dir, "run1")
             server1.stop()
             fresh_copy()
@@ -1485,6 +1592,7 @@ def full_run(args: argparse.Namespace) -> int:
                 if cli_run2["mismatches"]:
                     integrity_failures.append(f"run2 CLI/seed mismatches: {cli_run2['mismatches'][:4]}")
                 alignment_run2 = _align_placeholders(hod_in_run())
+                dep_alignment_run2 = _align_dependencies(run_dir, id_map, seed_data)
                 run2_cases = capture_cases(browser, server2, kit_root, proto, runs_dir, "run2")
                 journeys, server2 = run_journeys(browser, server2, Path(binary), run_dir, id_map, work_root)
                 negatives_api = api_negatives(server2, Path(binary), run_dir, id_map)
@@ -1502,6 +1610,7 @@ def full_run(args: argparse.Namespace) -> int:
                 if src.is_file():
                     shutil.copy2(src, out_dir / f"{src.stem}-run1{src.suffix}")
         receipt["seed"]["placeholder_alignment"] = {"run1": alignment_run1, "run2": alignment_run2}
+        receipt["seed"]["dependency_alignment"] = {"run1": dep_alignment_run1, "run2": dep_alignment_run2}
         receipt["visual"] = {
             "landmarks_prototype": proto["landmarks"],
             "same_rasterizer_kit_vs_local": proto["same_rasterizer"],
