@@ -1,0 +1,76 @@
+From f150fe0596cd0943eba568c02fee05c1fe867fb7 Mon Sep 17 00:00:00 2001
+From: HDB-332 <hdb332@local>
+Date: Thu, 31 Dec 2026 01:41:43 +0100
+Subject: [PATCH] fix(web): descarga de simulacion y ritmo medido del
+ formulario (HDB-332)
+
+---
+ src/web/components/StudioRecipes.tsx | 8 ++++----
+ src/web/styles/studio-recipes.css    | 8 ++++----
+ 2 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/src/web/components/StudioRecipes.tsx b/src/web/components/StudioRecipes.tsx
+index 4a0c2a5..3182427 100644
+--- a/src/web/components/StudioRecipes.tsx
++++ b/src/web/components/StudioRecipes.tsx
+@@ -117,13 +117,13 @@ function DownloadIcon() {
+ 	);
+ }
+ 
+-function downloadJson(filename: string, document: unknown): void {
+-	const blob = new Blob([JSON.stringify(document, null, 2)], { type: "application/json" });
++function downloadJson(filename: string, payload: unknown): void {
++	const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+ 	const url = URL.createObjectURL(blob);
+-	const link = document.createElement("a");
++	const link = globalThis.document.createElement("a");
+ 	link.href = url;
+ 	link.download = filename;
+-	document.body.appendChild(link);
++	globalThis.document.body.appendChild(link);
+ 	link.click();
+ 	link.remove();
+ 	URL.revokeObjectURL(url);
+diff --git a/src/web/styles/studio-recipes.css b/src/web/styles/studio-recipes.css
+index 0b6eb01..c047763 100644
+--- a/src/web/styles/studio-recipes.css
++++ b/src/web/styles/studio-recipes.css
+@@ -29,7 +29,7 @@
+ 
+ .studio-recipes-form {
+ 	display: grid;
+-	gap: 16px;
++	gap: 12px;
+ 	align-content: start;
+ }
+ 
+@@ -37,7 +37,7 @@
+ 	font-size: 19px;
+ 	font-weight: 700;
+ 	letter-spacing: -0.6px;
+-	line-height: 1.45;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+ 	margin: 0;
+ }
+@@ -46,7 +46,7 @@
+ 	font-size: 14px;
+ 	line-height: 1.48;
+ 	color: var(--studio-ink);
+-	margin: 0;
++	margin: 6px 0 12px;
+ }
+ 
+ .studio-recipes-cols {
+@@ -132,7 +132,7 @@
+ 	font-size: 19px;
+ 	font-weight: 700;
+ 	letter-spacing: -0.6px;
+-	line-height: 1.45;
++	line-height: 1.48;
+ 	color: var(--studio-ink);
+ 	margin: 0;
+ }
+-- 
+2.56.1
+
