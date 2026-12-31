@@ -429,8 +429,9 @@ fn cache_card_light_keeps_card_fields_and_drops_bodies() {
     for _ in 0..2 {
         // First pass builds the cache from full parses; the second is
         // served by the card-light cache decode. Both must agree.
-        let card = read_task_dir_cached(&tasks_dir, false, &entries, &cache, TaskLoadMode::CardLight)
-            .expect("card read");
+        let card =
+            read_task_dir_cached(&tasks_dir, false, &entries, &cache, TaskLoadMode::CardLight)
+                .expect("card read");
         assert_eq!(card.len(), 1);
         let task = &card[0];
         assert_eq!(task.id, "TASK-7");

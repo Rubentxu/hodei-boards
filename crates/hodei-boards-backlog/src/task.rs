@@ -454,7 +454,9 @@ pub struct TaskCardLoadStats {
 }
 
 impl TaskCardLoadStats {
-    fn absorb(&mut self, other: TaskCardLoadStats) {
+    /// Adds another load's measured cost into this one (a history
+    /// page spanning the active and archived directories sums both).
+    pub fn absorb(&mut self, other: TaskCardLoadStats) {
         self.entries_scanned += other.entries_scanned;
         self.markdown_opens += other.markdown_opens;
         self.cache_hits += other.cache_hits;
@@ -488,53 +490,55 @@ fn read_task_dir_counted(
     // depends only on the directory path, so it starts before the listing
     // and overlaps it; small directories simply discard the result.
     let cache_path = task_cache_path(directory);
-    std::thread::scope(|scope| -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
-        let decode_handle = cache_path
-            .as_ref()
-            .map(|cache_path| scope.spawn(move || load_task_cache(cache_path, directory, mode)));
-        let mut entries: Vec<PathBuf> = fs::read_dir(directory)
-            .map_err(|error| TaskError::Io {
-                path: directory.display().to_string(),
-                message: error.to_string(),
-            })?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
-            .collect();
-        // Every entry shares this directory, so ordering by file name is
-        // the same order as ordering by full path, with shorter compares.
-        entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
-        let direct = |entries: &[PathBuf]| {
-            let mut outcomes = read_task_entries(entries);
-            apply_load_mode_strip(&mut outcomes, mode);
-            let stats = TaskCardLoadStats {
-                entries_scanned: entries.len(),
-                // The direct path opens and parses every entry.
-                markdown_opens: entries.len(),
-                cache_hits: 0,
+    std::thread::scope(
+        |scope| -> Result<(Vec<Task>, TaskCardLoadStats), TaskError> {
+            let decode_handle = cache_path.as_ref().map(|cache_path| {
+                scope.spawn(move || load_task_cache(cache_path, directory, mode))
+            });
+            let mut entries: Vec<PathBuf> = fs::read_dir(directory)
+                .map_err(|error| TaskError::Io {
+                    path: directory.display().to_string(),
+                    message: error.to_string(),
+                })?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "md"))
+                .collect();
+            // Every entry shares this directory, so ordering by file name is
+            // the same order as ordering by full path, with shorter compares.
+            entries.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
+            let direct = |entries: &[PathBuf]| {
+                let mut outcomes = read_task_entries(entries);
+                apply_load_mode_strip(&mut outcomes, mode);
+                let stats = TaskCardLoadStats {
+                    entries_scanned: entries.len(),
+                    // The direct path opens and parses every entry.
+                    markdown_opens: entries.len(),
+                    cache_hits: 0,
+                };
+                assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
             };
-            assemble_task_outcomes(outcomes, archived).map(|tasks| (tasks, stats))
-        };
-        if entries.len() < CACHE_MIN_ENTRIES {
-            return direct(&entries);
-        }
-        let Some(cache_path) = cache_path.as_ref() else {
-            return direct(&entries);
-        };
-        let stamps = stat_entries(&entries);
-        let cached_entries = decode_handle
-            .map(|handle| handle.join().expect("task cache decoder panicked"))
-            .flatten();
-        read_task_dir_resolved(
-            directory,
-            archived,
-            &entries,
-            cache_path,
-            mode,
-            stamps,
-            cached_entries,
-        )
-    })
+            if entries.len() < CACHE_MIN_ENTRIES {
+                return direct(&entries);
+            }
+            let Some(cache_path) = cache_path.as_ref() else {
+                return direct(&entries);
+            };
+            let stamps = stat_entries(&entries);
+            let cached_entries = decode_handle
+                .map(|handle| handle.join().expect("task cache decoder panicked"))
+                .flatten();
+            read_task_dir_resolved(
+                directory,
+                archived,
+                &entries,
+                cache_path,
+                mode,
+                stamps,
+                cached_entries,
+            )
+        },
+    )
 }
 
 fn strip_outcomes(outcomes: &mut [TaskReadOutcome], mode: TaskLoadMode) {
@@ -678,7 +682,8 @@ fn read_task_dir_cached(
         mode,
         stamps,
         cached_entries,
-    )?.0)
+    )?
+    .0)
 }
 
 /// Resolves entries against already-statted stamps and already-decoded

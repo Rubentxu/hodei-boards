@@ -967,7 +967,10 @@ pub(super) fn decode_task_cache(
     let (header, ranges, perm) = decode_task_cache_header(bytes, directory)?;
     let mut entries = Vec::new();
     for (start, end) in ranges {
-        entries.push(decode_entry_blob(bytes.get(start..end)?, TaskLoadMode::Full)?);
+        entries.push(decode_entry_blob(
+            bytes.get(start..end)?,
+            TaskLoadMode::Full,
+        )?);
     }
     Some((header, entries, perm))
 }
