@@ -313,21 +313,13 @@ async fn https_get(
     path: &str,
     token: Option<&str>,
 ) -> String {
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let provider = rustls::crypto::CryptoProvider::get_default()
-        .expect("ring provider installed")
-        .clone();
     let mut roots = rustls::RootCertStore::empty();
     let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::Cursor::new(cert_pem.as_bytes()))
         .collect::<Result<Vec<_>, _>>()
         .expect("parse test cert");
     let _ = roots.add_parsable_certificates(certs);
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("TLS 1.2/1.3 with the ring provider")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let config = hodei_boards::tls_config::client_config(roots)
+        .expect("TLS 1.2/1.3 with the central provider");
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
     // The serve future binds inside the spawned task; retry until
     // the listener accepts (bounded, loopback only).
@@ -386,14 +378,13 @@ async fn library_flow_login_create_reread_logout_and_fail_closed() {
         .expect("composition");
     let port = free_port();
     let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
-        setup.config.tls_cert.clone(),
-        setup.config.tls_key.clone(),
-    )
-    .await
-    .expect("server TLS config");
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+        hodei_boards::tls_config::server_config_from_pem_files(
+            &setup.config.tls_cert,
+            &setup.config.tls_key,
+        )
+        .expect("server TLS config"),
+    );
     let handle = axum_server::Handle::new();
     let bound = axum_server::bind_rustls(addr, tls_config).handle(handle.clone());
     let server_task = tokio::spawn(async move {
@@ -1059,6 +1050,71 @@ async fn hostile_echo_invalid_utf8_and_extreme_chunk_never_leak_or_panic() {
     server.join().expect("hostile server thread");
 }
 
+/// HDB-356 both-ends check, negative side: the production
+/// client (central `tls_config` provider) rejects a server
+/// whose certificate does not anchor in the profile CA bundle.
+/// The login fails typed `REMOTE_TLS` and persists nothing;
+/// the valid-anchor positive side is the library flow above.
+#[tokio::test]
+async fn login_with_untrusted_ca_fails_closed_remote_tls() {
+    let setup = setup("untrusted-ca");
+    let composition = compose(&setup.config, setup.audit.clone())
+        .await
+        .expect("composition");
+    let port = free_port();
+    let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+        hodei_boards::tls_config::server_config_from_pem_files(
+            &setup.config.tls_cert,
+            &setup.config.tls_key,
+        )
+        .expect("server TLS config"),
+    );
+    let handle = axum_server::Handle::new();
+    let bound = axum_server::bind_rustls(addr, tls_config).handle(handle.clone());
+    let server_task = tokio::spawn(async move {
+        bound
+            .serve(composition.public_router.into_make_service())
+            .await
+    });
+    let server_url = format!("https://127.0.0.1:{port}");
+
+    // The serve future binds inside the spawned task; wait
+    // (bounded, loopback only) until the listener accepts, as
+    // the https_get probe does, so the login below is the
+    // first real TLS attempt and not a startup race.
+    let mut listening = false;
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(addr).await.is_ok() {
+            listening = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(listening, "composed TLS listener never accepted");
+
+    // A different self-signed cert as the profile CA: valid PEM,
+    // wrong anchor for this server.
+    let other_dir = unique_dir("untrusted-ca-other");
+    std::fs::create_dir_all(&other_dir).expect("other dir");
+    let (other_cert, _other_key) = self_signed_pems(&other_dir);
+
+    let store = MemoryStore::default();
+    let profiles_path = setup.root.join("remote-profiles.json");
+    let rejected = login(
+        &store,
+        &profiles_path,
+        login_request(server_url, &other_cert, ALICE_TOKEN),
+    )
+    .await
+    .expect_err("untrusted CA must fail the TLS handshake");
+    assert_eq!(rejected.code(), "REMOTE_TLS", "rejection: {rejected:?}");
+    assert!(!profiles_path.exists(), "failed login persists nothing");
+
+    handle.shutdown();
+    let _ = server_task.await;
+}
+
 /// N-1 live: the same composed contract WITHOUT the additive
 /// protocol header (a response middleware strips it, simulating
 /// a pre-HDB-287 `serve-team`). Login, create, revision re-read
@@ -1080,14 +1136,13 @@ async fn legacy_server_without_protocol_header_serves_full_flow() {
     ));
     let port = free_port();
     let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
-        setup.config.tls_cert.clone(),
-        setup.config.tls_key.clone(),
-    )
-    .await
-    .expect("server TLS config");
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+        hodei_boards::tls_config::server_config_from_pem_files(
+            &setup.config.tls_cert,
+            &setup.config.tls_key,
+        )
+        .expect("server TLS config"),
+    );
     let handle = axum_server::Handle::new();
     let bound = axum_server::bind_rustls(addr, tls_config).handle(handle.clone());
     let server_task = tokio::spawn(async move { bound.serve(router.into_make_service()).await });

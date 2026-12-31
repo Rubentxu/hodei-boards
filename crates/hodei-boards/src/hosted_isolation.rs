@@ -119,8 +119,6 @@ impl HostedLimits {
     }
 }
 
-/// Clean quota/cancellation rejection. Carries no payload, tenant
-/// content or credential material.
 /// Hard bound on tenants tracked by one [`TenantQuota`] (HDB-307).
 /// At the bound, expired idle tenants are purged first (hot path);
 /// if none expired, the least recently seen idle tenant is evicted
@@ -129,20 +127,62 @@ impl HostedLimits {
 /// with [`QuotaError::TenantCapacityExceeded`].
 pub const TENANT_QUOTA_MAX_TENANTS: usize = 10_000;
 
+/// Clean quota or cancellation rejection of one hosted request
+/// or indexing charge. Carries no payload, tenant content or
+/// credential material.
+///
+/// Scope is always one tenant (the verified account): every
+/// bound counts only that tenant's usage, never other tenants'
+/// or a process-wide total — except
+/// [`QuotaError::TenantCapacityExceeded`], which bounds how many
+/// tenants one [`TenantQuota`] tracks at all. Units are those
+/// of [`HostedLimits`]: a request count per fixed window
+/// (`window` seconds), a count of simultaneously in-flight
+/// requests, payload bytes counted on the actual body, files
+/// per indexing operation, bytes scanned per indexing
+/// operation, and cumulative indexed bytes per tenant.
+///
+/// Recovery differs per variant and never involves partial
+/// admission: a rejection charges nothing (no window slot, no
+/// concurrency slot, no indexing bytes), so retrying the same
+/// request is safe once its own condition clears. The HTTP
+/// status and audit token for each variant are
+/// [`QuotaError::http_status`] and [`QuotaError::audit_outcome`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuotaError {
-    /// The tenant exhausted its per-window request budget.
+    /// The tenant exhausted its per-window request budget
+    /// (count of requests within one `window`). Recovery: wait
+    /// for the fixed window to expire, then retry; the rejected
+    /// request consumed no budget.
     RateLimited,
-    /// The tenant already has the maximum in-flight requests.
+    /// The tenant already has the maximum in-flight requests
+    /// (count of admitted, not yet released permits). Recovery:
+    /// retry once an in-flight request of the same tenant
+    /// finishes or is cancelled and releases its slot.
     ConcurrencyLimit,
-    /// The declared payload exceeds the size bound.
+    /// The payload exceeds the size bound (counted in bytes on
+    /// the actual body). Recovery: send a smaller payload; the
+    /// same payload can never succeed unchanged.
     PayloadTooLarge,
-    /// The indexing operation or accumulated budget is exhausted.
+    /// One indexing operation exceeded its per-operation bound
+    /// (files count and/or scanned bytes) or the tenant's
+    /// cumulative indexed-byte budget. Recovery: for the
+    /// per-operation bound, index fewer files or bytes at once;
+    /// for the cumulative bound, the charge resets only when
+    /// the tenant's idle state is purged or evicted (see
+    /// [`TenantQuota::purge_expired_tenants`]) or the process
+    /// restarts — smaller operations do not help until then.
     IndexBudgetExceeded,
-    /// The operation was cancelled by its owner.
+    /// The operation was cancelled by its owner (scope: that
+    /// one operation, not the tenant). Recovery: none for the
+    /// cancelled operation itself; start a new operation if
+    /// still wanted.
     Cancelled,
-    /// The tracked-tenant bound is reached with no idle tenant to
-    /// evict (HDB-307).
+    /// The tracked-tenant bound ([`TENANT_QUOTA_MAX_TENANTS`],
+    /// a count of tenants) is reached with no idle tenant to
+    /// purge or evict (HDB-307). Recovery: retry later, once a
+    /// tracked tenant goes idle and is purged or evicted; busy
+    /// tenants are never displaced.
     TenantCapacityExceeded,
 }
 

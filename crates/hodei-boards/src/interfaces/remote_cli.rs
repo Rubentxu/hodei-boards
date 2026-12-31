@@ -781,14 +781,11 @@ impl RemoteClient {
         if self.server.scheme == "http" {
             return Ok(Connection::Plain(stream));
         }
-        // TLS with the pinned ring stack. Roots come only from the
-        // profile's CA bundle; without one the store is empty and
-        // validation fails closed as REMOTE_TLS.
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let provider = rustls::crypto::CryptoProvider::get_default()
-            .ok_or_else(|| RemoteError::Tls("no TLS crypto provider available".to_string()))?
-            .clone();
+        // TLS over the central provider (crate::tls_config,
+        // HDB-356): no process-global provider is installed.
+        // Roots come only from the profile's CA bundle; without
+        // one the store is empty and validation fails closed as
+        // REMOTE_TLS.
         let mut roots = rustls::RootCertStore::empty();
         if let Some(ca_cert) = &self.profile.ca_cert {
             let pem = std::fs::read(ca_cert)
@@ -808,11 +805,8 @@ impl RemoteClient {
                 )));
             }
         }
-        let config = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(|e| RemoteError::Tls(format!("TLS configuration failed: {e}")))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let config = crate::tls_config::client_config(roots)
+            .map_err(|e| RemoteError::Tls(format!("TLS configuration failed: {e}")))?;
         let connector = tokio_rustls::TlsConnector::from(std::sync::Arc::new(config));
         let server_name = rustls::pki_types::ServerName::try_from(host.clone())
             .map_err(|_| RemoteError::Tls(format!("invalid server name {host}")))?;
@@ -1117,7 +1111,7 @@ pub async fn login(
         ));
     }
     let server = parse_server(&request.server)?;
-    let mut profile = RemoteProfile {
+    let profile = RemoteProfile {
         name: request.name.clone(),
         server: server.base(),
         account: request.account.clone(),

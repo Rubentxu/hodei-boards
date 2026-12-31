@@ -516,21 +516,13 @@ async fn https_get(
     path: &str,
     token: Option<&str>,
 ) -> String {
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let provider = rustls::crypto::CryptoProvider::get_default()
-        .expect("ring provider installed")
-        .clone();
     let mut roots = rustls::RootCertStore::empty();
     let certs: Vec<_> = rustls_pemfile::certs(&mut std::io::Cursor::new(cert_pem.as_bytes()))
         .collect::<Result<Vec<_>, _>>()
         .expect("parse test cert");
     let _ = roots.add_parsable_certificates(certs);
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .expect("TLS 1.2/1.3 with the ring provider")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let config = hodei_boards::tls_config::client_config(roots)
+        .expect("TLS 1.2/1.3 with the central provider");
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
     // The serve future binds inside the spawned task; retry until
     // the listener accepts (bounded, loopback only).
@@ -575,14 +567,13 @@ async fn tls_socket_serves_composed_router() {
         .await
         .expect("composition");
 
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
-        setup.config.tls_cert.clone(),
-        setup.config.tls_key.clone(),
-    )
-    .await
-    .expect("server TLS config from generated PEM");
+    let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+        hodei_boards::tls_config::server_config_from_pem_files(
+            &setup.config.tls_cert,
+            &setup.config.tls_key,
+        )
+        .expect("server TLS config from generated PEM"),
+    );
 
     let port = free_port();
     let addr = std::net::SocketAddr::new(IpAddr::from([127, 0, 0, 1]), port);

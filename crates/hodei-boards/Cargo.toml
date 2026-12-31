@@ -36,15 +36,19 @@ async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 # Team-server TLS termination (HDB-281 / KUBE-19): the explicit
 # `serve-team` process serves the shared hosted router over HTTPS.
-# The rustls-no-provider feature keeps the crypto provider on the
-# ring backend pinned below instead of aws-lc-rs.
+# The rustls-no-provider feature keeps provider selection in this
+# crate (src/tls_config.rs) instead of axum-server's default.
+# HDB-356: the provider backend is aws-lc-rs, the maintained
+# successor of ring::default_provider (deprecated in rustls
+# 0.23.48); tls_config restricts its key-exchange groups to the
+# former classical ring set, so the negotiated policy is unchanged.
 axum-server = { version = "=0.7.3", features = ["tls-rustls-no-provider"] }
-rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 # Remote CLI transport (HDB-287): the authenticated client speaks
 # the existing hosted/browser contract over the same pinned rustls
 # stack the team server terminates with. PEM parsing feeds the
 # per-profile CA bundle for loopback/self-signed servers.
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
 rustls-pemfile = "=2.2.0"
 cedar-policy = "4"
 hodei-authz = "=0.1.2"

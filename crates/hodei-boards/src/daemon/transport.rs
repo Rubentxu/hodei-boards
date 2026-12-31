@@ -21,7 +21,7 @@ use hodei_boards_store::SyncStore;
 use super::recovery::{parse_recover, process_recover, RecoverJob};
 use super::{err_json, events_json, latency_ms, req_str, DaemonError, Shared};
 
-pub(super) enum WorkerRequest {
+pub(crate) enum WorkerRequest {
     Notify {
         detail: String,
         reply: tokio::sync::oneshot::Sender<Value>,

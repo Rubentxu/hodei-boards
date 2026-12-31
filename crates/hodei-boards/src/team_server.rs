@@ -1078,13 +1078,9 @@ pub fn run(args: &[String]) -> ExitCode {
     if let Err(message) = validate(&config) {
         return fail(&message);
     }
-    // The ring provider must be the process default before any
-    // rustls ServerConfig is built (axum-server no-provider mode).
-    // `ring::default_provider` is marked deprecated upstream only
-    // because it lacks post-quantum key exchange; the TLS 1.2/1.3
-    // ring suites are the pinned offline set for this process.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    // No process-global provider is installed here: the TLS
+    // configuration built below carries the central provider
+    // explicitly (crate::tls_config, HDB-356).
 
     let audit: Arc<dyn AuditSink> = match &config.audit_file {
         Some(path) => match LineAuditSink::to_file(path) {
@@ -1102,12 +1098,10 @@ pub fn run(args: &[String]) -> ExitCode {
         Err(error) => return fail(&format!("cannot start the runtime: {error}")),
     };
     let result = runtime.block_on(async move {
-        let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(
-            config.tls_cert.clone(),
-            config.tls_key.clone(),
-        )
-        .await
-        .map_err(|error| format!("cannot load TLS material: {error}"))?;
+        let tls_config = axum_server::tls_rustls::RustlsConfig::from_config(
+            crate::tls_config::server_config_from_pem_files(&config.tls_cert, &config.tls_key)
+                .map_err(|error| format!("cannot load TLS material: {error}"))?,
+        );
         let composition = compose(&config, audit).await?;
         // HDB-307 AC4: keep the watcher handle; it is stopped and
         // joined once serving ends, on every exit path below.
