@@ -1,0 +1,3173 @@
+From 6df6249026235f595bd612326c759654ecf8f90b Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Thu, 31 Dec 2026 23:34:30 +0100
+Subject: [PATCH] feat(web): tablero paginado por columna con tope de Hecho y
+ ventana virtualizada (HDB-360)
+
+El tablero sin filtros deja de descargar el corpus completo al entrar: App carga solo el cascaron y el resumen, y cada columna lee paginas por cursor de GET /api/board/cards con una peticion en vuelo, AbortController, rechazo de respuestas obsoletas por revision y reinicio ante reanchored o 409. La columna terminal muestra las ultimas N por fecha de cierre (30 por defecto, preferencia personal por proyecto en localStorage entre 1 y 500) sin pedir nunca mas alla del tope restante y sin mover archivos; las paginas son 10, 20 o 40. La ventana monta lo visible mas dos filas por lado con foco, arrastre y posicion retenidos, cache acotada de tres paginas por columna con tope global, boton Cargar mas y estados vacio, error, carga y fin distinguidos. Arrastrar a Hecho confirma la transicion por el camino de escritura existente; las activas reordenan por vecino before/after; los intervalos mayores que una pagina se resuelven en el servidor anunciando su alcance. En exportacion estatica la paginacion es local y lo declara.
+---
+ src/test/web-board-paged.test.tsx      | 956 ++++++++++++++++++++++++
+ src/web/App.tsx                        | 105 ++-
+ src/web/components/Board.tsx           | 212 +++++-
+ src/web/components/Layout.tsx          |  10 +-
+ src/web/components/PagedTaskColumn.tsx | 997 +++++++++++++++++++++++++
+ src/web/components/SideNavigation.tsx  |  13 +-
+ src/web/components/TasksPage.tsx       |  53 +-
+ src/web/lib/api.ts                     | 222 ++++++
+ src/web/lib/board-page-cache.ts        | 104 +++
+ src/web/lib/board-view-prefs.ts        |  91 +++
+ 10 files changed, 2735 insertions(+), 28 deletions(-)
+ create mode 100644 src/test/web-board-paged.test.tsx
+ create mode 100644 src/web/components/PagedTaskColumn.tsx
+ create mode 100644 src/web/lib/board-page-cache.ts
+ create mode 100644 src/web/lib/board-view-prefs.ts
+
+diff --git a/src/test/web-board-paged.test.tsx b/src/test/web-board-paged.test.tsx
+new file mode 100644
+index 0000000..44028ec
+--- /dev/null
++++ b/src/test/web-board-paged.test.tsx
+@@ -0,0 +1,956 @@
++import { afterEach, beforeEach, describe, expect, it } from "bun:test";
++import { JSDOM } from "jsdom";
++import { act } from "react";
++import { createRoot, type Root } from "react-dom/client";
++import { MemoryRouter } from "react-router-dom";
++import type { BacklogConfig, Task } from "../types/index.ts";
++import { ApiClient } from "../web/lib/api.ts";
++import {
++	clearBoardPageCache,
++	putBoardPage,
++} from "../web/lib/board-page-cache.ts";
++import {
++	clampDoneCap,
++	normalizeBoardPageSize,
++	readBoardViewPrefs,
++	writeBoardViewPrefs,
++} from "../web/lib/board-view-prefs.ts";
++import type { BrowserSnapshot } from "../web/lib/browser-snapshot.ts";
++import Board from "../web/components/Board.tsx";
++import { createUnfilteredNesting } from "../web/lib/task-nesting.ts";
++import App from "../web/App.tsx";
++
++// Paged board (HDB-360): the board reads cursor pages per column
++// with a Done cap, a virtual window, neighbour drags and server
++// resolved ranges — this suite drives the real components against
++// an in-memory stand-in for /api/board/cards that mirrors the
++// server contract (manual order for active columns, completion
++// recency for Done, opaque offset cursors, one revision).
++
++const STATUSES = ["To Do", "In Progress", "Done"];
++const PAD = "padding ".repeat(24);
++
++interface FixtureTask {
++	id: string;
++	title: string;
++	status: string;
++	ordinal?: number;
++	completedAt?: string;
++	needsFeedback?: boolean;
++}
++
++interface RecordedRequest {
++	method: string;
++	pathname: string;
++	search: string;
++	body: string;
++	responseBytes: number;
++}
++
++let activeRoot: Root | null = null;
++let activeDom: JSDOM | null = null;
++const realFetch = globalThis.fetch;
++const realWebSocket = globalThis.WebSocket;
++
++let fixture: FixtureTask[] = [];
++let revision = "rev-1";
++let requests: RecordedRequest[] = [];
++let failNextPageFor: string | null = null;
++let reanchorNextPageFor: string | null = null;
++let conflictNextPageFor: string | null = null;
++
++const resetFixture = () => {
++	fixture = [];
++	for (let i = 1; i <= 45; i += 1) {
++		fixture.push({ id: `TASK-${i}`, title: `Todo ${i}`, status: "To Do", ordinal: i * 1000 });
++	}
++	for (let i = 1; i <= 3; i += 1) {
++		fixture.push({ id: `TASK-9${i}`, title: `Doing ${i}`, status: "In Progress", ordinal: i * 1000 });
++	}
++	// Done: TASK-101 is newest; ordinals run the other way on purpose.
++	for (let i = 1; i <= 60; i += 1) {
++		const day = String(28 - (i % 28)).padStart(2, "0");
++		fixture.push({
++			id: `TASK-1${String(i).padStart(2, "0")}`,
++			title: `Done ${i}`,
++			status: "Done",
++			ordinal: (61 - i) * 1000,
++			completedAt: `2026-03-${day}T10:00:00Z`,
++		});
++	}
++	// Make completion order strictly TASK-101..TASK-160 by date+time:
++	for (let i = 1; i <= 60; i += 1) {
++		const task = fixture.find((candidate) => candidate.id === `TASK-1${String(i).padStart(2, "0")}`) as FixtureTask;
++		const stamp = new Date(Date.UTC(2026, 2, 1) + (60 - i) * 3_600_000);
++		task.completedAt = stamp.toISOString().replace(/\.[0-9]+Z$/, "Z");
++	}
++	revision = "rev-1";
++	requests = [];
++	failNextPageFor = null;
++	reanchorNextPageFor = null;
++	conflictNextPageFor = null;
++};
++
++const fullTask = (task: FixtureTask): Task => ({
++	id: task.id,
++	title: task.title,
++	status: task.status,
++	assignee: ["ana"],
++	labels: ["backend"],
++	dependencies: [],
++	createdDate: "2026-01-01",
++	ordinal: task.ordinal,
++	description: PAD,
++	acceptanceCriteriaItems: [
++		{ text: "first", checked: true, index: 0 },
++		{ text: "second", checked: false, index: 1 },
++	],
++	...(task.needsFeedback ? { questions: [{ index: 1, text: "¿Necesita feedback?", answer: "" }] } : {}),
++} as unknown as Task);
++
++const sortedColumn = (status: string): FixtureTask[] => {
++	const column = fixture.filter((task) => task.status === status);
++	if (status === "Done") {
++		return [...column].sort((a, b) =>
++			(b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.id.localeCompare(b.id));
++	}
++	return [...column].sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0) || a.id.localeCompare(b.id));
++};
++
++const cardOf = (task: FixtureTask) => ({
++	taskRef: { project: "local", source: "local", id: task.id },
++	title: task.title,
++	status: task.status,
++	assignee: ["ana"],
++	tags: ["backend"],
++	checklistCounts: { done: 1, total: 2 },
++	claimSummary: { claimState: "free", claimHolderSubject: null, claimGeneration: null, leaseExpiresAtUnix: null },
++	eventTime: task.status === "Done" ? task.completedAt ?? null : null,
++});
++
++const jsonResponse = (data: unknown, status = 200) => {
++	const body = JSON.stringify(data);
++	return { response: new Response(body, { status, headers: { "Content-Type": "application/json" } }), bytes: body.length };
++};
++
++const respond = async (url: URL, method: string, bodyText: string): Promise<Response> => {
++	const record = (bytes: number) => requests.push({ method, pathname: url.pathname, search: url.search, body: bodyText, responseBytes: bytes });
++	if (url.pathname === "/api/board/cards") {
++		const statusId = url.searchParams.get("statusId") ?? "";
++		const limit = Number(url.searchParams.get("limit") ?? "20");
++		const after = url.searchParams.get("after");
++		const offset = after?.startsWith("off:") ? Number(after.slice(4)) : 0;
++		if (offset > 0 && conflictNextPageFor === statusId) {
++			conflictNextPageFor = null;
++			const { response, bytes } = jsonResponse({ error: "stale cursor" }, 409);
++			record(bytes);
++			return response;
++		}
++		if (offset > 0 && failNextPageFor === statusId) {
++			failNextPageFor = null;
++			const { response, bytes } = jsonResponse({ error: "boom" }, 500);
++			record(bytes);
++			return response;
++		}
++		const universe = sortedColumn(statusId);
++		const items = universe.slice(offset, offset + limit).map(cardOf);
++		const nextOffset = offset + items.length;
++		const reanchored = offset > 0 && reanchorNextPageFor === statusId;
++		if (reanchored) reanchorNextPageFor = null;
++		const { response, bytes } = jsonResponse({
++			items,
++			totalVisible: universe.length,
++			nextCursor: nextOffset < universe.length ? `off:${nextOffset}` : null,
++			snapshotRevision: revision,
++			reanchored,
++		});
++		record(bytes);
++		return response;
++	}
++	if (url.pathname === "/api/board/summary") {
++		const done = fixture.filter((task) => task.status === "Done").length;
++		const { response, bytes } = jsonResponse({
++			schemaVersion: 1,
++			project: { id: null, name: "Paged", root: "/tmp/paged", source: "local" },
++			counts: {
++				tasks: { active: fixture.length, archived: 0, drafts: 0, terminal: done, open: fixture.length - done, duplicateIds: 0 },
++				documents: { active: 0, archived: 0 },
++				decisions: { active: 0, archived: 0 },
++				milestones: { active: 0, archived: 0 },
++				archivedTotal: 0,
++			},
++			statusCounts: STATUSES.map((status) => ({ status, count: fixture.filter((task) => task.status === status).length })),
++			facets: { assignees: [{ name: "ana", count: fixture.length }], labels: [], priorities: [] },
++			partial: false,
++			failures: [],
++		});
++		record(bytes);
++		return response;
++	}
++	if (url.pathname === "/api/tasks/move") {
++		const payload = JSON.parse(bodyText) as { taskIds: string[]; targetStatus: string };
++		const changed: Task[] = [];
++		for (const id of payload.taskIds) {
++			const task = fixture.find((candidate) => candidate.id === id);
++			if (!task) continue;
++			task.status = payload.targetStatus;
++			if (payload.targetStatus === "Done") task.completedAt = "2026-04-01T00:00:00Z";
++			else delete task.completedAt;
++			changed.push(fullTask(task));
++		}
++		revision = `rev-${Date.now()}`;
++		const { response, bytes } = jsonResponse({ success: true, tasks: changed, changedTasks: changed, failures: [] });
++		record(bytes);
++		return response;
++	}
++	if (url.pathname === "/api/tasks/reorder") {
++		const payload = JSON.parse(bodyText) as { taskId: string; targetStatus: string; orderedTaskIds: string[] };
++		const task = fixture.find((candidate) => candidate.id === payload.taskId);
++		const changed: Task[] = [];
++		if (task) {
++			task.status = payload.targetStatus;
++			const at = payload.orderedTaskIds.indexOf(payload.taskId);
++			const before = fixture.find((candidate) => candidate.id === payload.orderedTaskIds[at - 1]);
++			const after = fixture.find((candidate) => candidate.id === payload.orderedTaskIds[at + 1]);
++			if (before && after) task.ordinal = Math.round(((before.ordinal ?? 0) + (after.ordinal ?? 0)) / 2);
++			else if (before) task.ordinal = (before.ordinal ?? 0) + 500;
++			else if (after) task.ordinal = Math.floor((after.ordinal ?? 0) / 2);
++			changed.push(fullTask(task));
++		}
++		revision = `rev-${Date.now()}`;
++		const { response, bytes } = jsonResponse({ success: true, task: changed[0], changedTasks: changed });
++		record(bytes);
++		return response;
++	}
++	if (url.pathname === "/api/search") {
++		const { response, bytes } = jsonResponse(fixture.map((task) => ({ type: "task", task: fullTask(task), score: 1 })));
++		record(bytes);
++		return response;
++	}
++	if (url.pathname === "/api/status") return jsonResponse({ initialized: true, projectPath: "/tmp/paged" }).response;
++	if (url.pathname === "/api/statuses") return jsonResponse(STATUSES).response;
++	if (url.pathname === "/api/config") {
++		return jsonResponse({
++			projectName: "Paged",
++			statuses: STATUSES,
++			labels: [],
++			milestones: [],
++			dateFormat: "YYYY-MM-DD",
++			remoteOperations: false,
++		} satisfies Partial<BacklogConfig>).response;
++	}
++	if (url.pathname === "/api/milestones" || url.pathname === "/api/milestones/archived") return jsonResponse([]).response;
++	if (url.pathname === "/api/version") return jsonResponse({ version: "test" }).response;
++	if (url.pathname === "/api/tasks/duplicates") {
++		return jsonResponse({ groups: [], crossBranchFindings: [], changes: [], repairable: false, fingerprint: "empty" }).response;
++	}
++	return jsonResponse([]).response;
++};
++
++const installFetchMock = () => {
++	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
++		const value = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
++		const url = new URL(value, "http://localhost");
++		const method = init?.method ?? "GET";
++		const bodyText = typeof init?.body === "string" ? init.body : "";
++		return respond(url, method, bodyText);
++	}) as typeof fetch;
++};
++
++class FakeWebSocket {
++	static readonly CONNECTING = 0;
++	static readonly OPEN = 1;
++	static readonly CLOSED = 3;
++	readyState = FakeWebSocket.OPEN;
++	onopen: (() => void) | null = null;
++	onclose: (() => void) | null = null;
++	onerror: (() => void) | null = null;
++	onmessage: ((event: { data: string }) => void) | null = null;
++	constructor(readonly url: string) {}
++	close() { this.readyState = FakeWebSocket.CLOSED; }
++}
++
++const setupDom = (path = "/board") => {
++	activeDom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
++		url: `http://localhost${path}`,
++	});
++	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++	globalThis.window = activeDom.window as unknown as Window & typeof globalThis;
++	globalThis.document = activeDom.window.document as Document;
++	globalThis.navigator = activeDom.window.navigator as unknown as Navigator;
++	globalThis.localStorage = activeDom.window.localStorage;
++	globalThis.sessionStorage = activeDom.window.sessionStorage;
++	globalThis.Element = activeDom.window.Element;
++	globalThis.HTMLElement = activeDom.window.HTMLElement;
++	globalThis.Event = activeDom.window.Event as unknown as typeof Event;
++	globalThis.CustomEvent = activeDom.window.CustomEvent as unknown as typeof CustomEvent;
++	globalThis.MouseEvent = activeDom.window.MouseEvent as unknown as typeof MouseEvent;
++	globalThis.KeyboardEvent = activeDom.window.KeyboardEvent as unknown as typeof KeyboardEvent;
++	globalThis.HTMLInputElement = activeDom.window.HTMLInputElement;
++	globalThis.HTMLSelectElement = activeDom.window.HTMLSelectElement;
++	globalThis.HTMLTextAreaElement = activeDom.window.HTMLTextAreaElement;
++	globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => window.setTimeout(callback, 0);
++	globalThis.cancelAnimationFrame = (handle: number) => window.clearTimeout(handle);
++	(globalThis as { WebSocket: unknown }).WebSocket = FakeWebSocket;
++	(globalThis as { ResizeObserver: unknown }).ResizeObserver = class {
++		disconnect() {}
++		observe() {}
++		unobserve() {}
++	};
++	window.matchMedia = () =>
++		({
++			matches: false,
++			media: "",
++			onchange: null,
++			addListener: () => {},
++			removeListener: () => {},
++			removeEventListener: () => {},
++			addEventListener: () => {},
++			dispatchEvent: () => false,
++		}) as MediaQueryList;
++	globalThis.localStorage.setItem("backlog-theme", "light");
++};
++
++const flush = async () => {
++	await act(async () => {
++		for (let turn = 0; turn < 6; turn += 1) {
++			await new Promise((resolve) => setTimeout(resolve, 5));
++			await Promise.resolve();
++		}
++	});
++};
++
++const waitFor = async (check: () => boolean, description: string) => {
++	for (let attempt = 0; attempt < 80; attempt += 1) {
++		if (check()) return;
++		await flush();
++	}
++	throw new Error(`Timed out waiting for ${description}`);
++};
++
++let openedCards: string[] = [];
++
++const renderPagedBoard = async (path = "/board", seedPrefs?: string): Promise<HTMLElement> => {
++	setupDom(path);
++	if (seedPrefs) globalThis.localStorage.setItem("hodei-board-prefs:local", seedPrefs);
++	installFetchMock();
++	const container = document.getElementById("root") as HTMLElement;
++	activeRoot = createRoot(container);
++	await act(async () => {
++		activeRoot?.render(
++			<MemoryRouter initialEntries={[path]}>
++				<Board
++					tasks={[]}
++					visibleTasks={[]}
++					nesting={createUnfilteredNesting([])}
++					onOpenTask={(task) => openedCards.push(task.id)}
++					statuses={STATUSES}
++					isLoading={false}
++					milestoneEntities={[]}
++					archivedMilestones={[]}
++					laneMode="none"
++					paged
++					dataVersion={0}
++					summary={null}
++				/>
++			</MemoryRouter>,
++		);
++	});
++	return container;
++};
++
++const columnOf = (container: HTMLElement, status: string): HTMLElement => {
++	const column = container.querySelector(`[data-board-column="${status}"]`);
++	expect(column).toBeTruthy();
++	return column as HTMLElement;
++};
++
++const rowsOf = (scope: HTMLElement): HTMLElement[] =>
++	Array.from(scope.querySelectorAll<HTMLElement>("[data-board-row]"));
++
++const cardsRequests = (statusId?: string) =>
++	requests.filter((request) =>
++		request.pathname === "/api/board/cards" &&
++		(statusId === undefined || new URLSearchParams(request.search).get("statusId") === statusId));
++
++const scrollColumnTo = async (column: HTMLElement, top: number) => {
++	const scroller = column.querySelector('[data-testid="board-paged-scroll"]') as HTMLElement;
++	expect(scroller).toBeTruthy();
++	await act(async () => {
++		scroller.scrollTop = top;
++		scroller.dispatchEvent(new window.Event("scroll", { bubbles: true }));
++		await Promise.resolve();
++	});
++	await flush();
++};
++
++const unmountActiveRoot = async () => {
++	if (!activeRoot) return;
++	const root = activeRoot;
++	activeRoot = null;
++	await act(async () => root.unmount());
++};
++
++const renderAppEntry = async (path: string, studio: boolean | null): Promise<HTMLElement> => {
++	setupDom(path);
++	if (studio !== null) globalThis.localStorage.setItem("hodei.studioNavigation", studio ? "true" : "false");
++	installFetchMock();
++	const container = document.getElementById("root") as HTMLElement;
++	activeRoot = createRoot(container);
++	await act(async () => {
++		activeRoot?.render(<App />);
++		await Promise.resolve();
++	});
++	return container;
++};
++
++const loadTodoToForty = async (column: HTMLElement) => {
++	await waitFor(() => rowsOf(column).length > 0, "first Todo page");
++	for (let round = 0; round < 6; round += 1) {
++		const button = column.querySelector('[data-testid="board-load-more"]');
++		if (!button || (button.textContent ?? "").includes("40 de 45")) break;
++		await clickLoadMore(column);
++	}
++	await waitFor(
++		() => (column.querySelector('[data-testid="board-load-more"]')?.textContent ?? "").includes("40 de 45"),
++		"forty Todo rows loaded",
++	);
++};
++
++// Force every resident Todo page body out of the shared cache: the
++// per-column cap keeps only the three dummy pages.
++const evictTodoPages = () => {
++	putBoardPage("local|To Do", 90, []);
++	putBoardPage("local|To Do", 91, []);
++	putBoardPage("local|To Do", 92, []);
++};
++
++const clickLoadMore = async (column: HTMLElement) => {
++	const button = column.querySelector('[data-testid="board-load-more"]') as HTMLButtonElement | null;
++	expect(button).toBeTruthy();
++	await act(async () => {
++		button?.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
++		await Promise.resolve();
++	});
++	await flush();
++};
++
++interface FakeTransfer {
++	data: Map<string, string>;
++	setData: (key: string, value: string) => void;
++	getData: (key: string) => string;
++	effectAllowed: string;
++	setDragImage: () => void;
++}
++
++const dispatchDragStart = async (row: HTMLElement): Promise<FakeTransfer> => {
++	const transfer: FakeTransfer = {
++		data: new Map(),
++		setData: (key, value) => { transfer.data.set(key, value); },
++		getData: (key) => transfer.data.get(key) ?? "",
++		effectAllowed: "",
++		setDragImage: () => {},
++	};
++	const event = new window.Event("dragstart", { bubbles: true, cancelable: true });
++	Object.defineProperty(event, "dataTransfer", { value: transfer });
++	await act(async () => {
++		row.dispatchEvent(event);
++		await Promise.resolve();
++	});
++	return transfer;
++};
++
++const dispatchDropOn = async (target: HTMLElement, transfer: FakeTransfer) => {
++	const event = new window.Event("drop", { bubbles: true, cancelable: true });
++	Object.defineProperty(event, "dataTransfer", { value: transfer });
++	await act(async () => {
++		target.dispatchEvent(event);
++		await Promise.resolve();
++	});
++	await flush();
++};
++
++const clickRow = async (row: HTMLElement, modifiers: { ctrlKey?: boolean; shiftKey?: boolean } = {}) => {
++	await act(async () => {
++		row.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, ...modifiers }));
++		await Promise.resolve();
++	});
++	await flush();
++};
++
++beforeEach(() => {
++	resetFixture();
++	clearBoardPageCache();
++	openedCards = [];
++});
++
++afterEach(async () => {
++	if (activeRoot) {
++		const root = activeRoot;
++		activeRoot = null;
++		await act(async () => root.unmount());
++	}
++	globalThis.fetch = realFetch;
++	(globalThis as { WebSocket: unknown }).WebSocket = realWebSocket;
++	activeDom = null;
++});
++
++describe("board view preferences (HDB-360)", () => {
++	it("defaults to 30 done and 20 per page, clamps the cap to 1..500 and round-trips per project", () => {
++		const storage = new Map<string, string>();
++		const fake = {
++			getItem: (key: string) => storage.get(key) ?? null,
++			setItem: (key: string, value: string) => { storage.set(key, value); },
++		};
++		expect(readBoardViewPrefs("docs", fake)).toEqual({ doneCap: 30, pageSize: 20 });
++		expect(clampDoneCap(0)).toBe(1);
++		expect(clampDoneCap(9999)).toBe(500);
++		expect(clampDoneCap(12.9)).toBe(12);
++		expect(normalizeBoardPageSize(40)).toBe(40);
++		expect(normalizeBoardPageSize(15)).toBe(20);
++		writeBoardViewPrefs("docs", { doneCap: 12, pageSize: 40 }, fake);
++		expect(readBoardViewPrefs("docs", fake)).toEqual({ doneCap: 12, pageSize: 40 });
++		expect(readBoardViewPrefs("other", fake)).toEqual({ doneCap: 30, pageSize: 20 });
++	});
++});
++
++describe("paged board entry (AC3)", () => {
++	it("the app entering /board does not download the search corpus; pages plus summary stay bounded", async () => {
++		setupDom("/board");
++		installFetchMock();
++		const container = document.getElementById("root") as HTMLElement;
++		activeRoot = createRoot(container);
++		await act(async () => {
++			activeRoot?.render(<App />);
++			await Promise.resolve();
++		});
++		await waitFor(
++			() => (container.textContent ?? "").includes("board-done-cap-note") || container.querySelector('[data-testid="board-done-cap-note"]') !== null,
++			"paged board columns",
++		);
++		await flush();
++		const paths = requests.map((request) => request.pathname);
++		expect(paths).not.toContain("/api/search");
++		expect(cardsRequests("To Do").length).toBeGreaterThanOrEqual(1);
++		expect(cardsRequests("Done").length).toBeGreaterThanOrEqual(1);
++		const boardEntryBytes = requests
++			.filter((request) => request.pathname.startsWith("/api/board/"))
++			.reduce((sum, request) => sum + request.responseBytes, 0);
++		const corpusBytes = JSON.stringify(fixture.map((task) => ({ type: "task", task: fullTask(task), score: 1 }))).length;
++		expect(boardEntryBytes).toBeLessThan(corpusBytes / 2);
++		// The Done cap defaults to 30: the first Done page asks for 20.
++		const doneLimits = cardsRequests("Done").map((request) => Number(new URLSearchParams(request.search).get("limit")));
++		expect(doneLimits[0]).toBe(20);
++	});
++});
++
++describe("paged columns", () => {
++	it("caps Done requests at the remaining cap for caps 1, 12, 30 and 500 without touching documents", async () => {
++		for (const cap of [1, 12, 30, 500]) {
++			resetFixture();
++			clearBoardPageCache();
++			setupDom("/board");
++			installFetchMock();
++			const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: cap, pageSize: 40 }));
++			const doneColumn = columnOf(container, "Done");
++			await waitFor(() => doneColumn.querySelector('[data-testid="board-done-cap-note"]') !== null, `cap ${cap} note`);
++			// Drain the column through Cargar más until the end note.
++			for (let round = 0; round < 4; round += 1) {
++				const note = doneColumn.textContent ?? "";
++				const button = doneColumn.querySelector('[data-testid="board-load-more"]') as HTMLButtonElement | null;
++				if (!button) break;
++				await clickLoadMore(doneColumn);
++				void note;
++			}
++			expect(container.querySelector('[data-testid="board-history-link"]')).toBeTruthy();
++			const doneRequests = cardsRequests("Done");
++			// Sum limits actually served: each request must ask at most
++			// the remaining cap; record requested limits instead.
++			let asked = 0;
++			for (const request of doneRequests) {
++				const limit = Number(new URLSearchParams(request.search).get("limit"));
++				expect(limit).toBeLessThanOrEqual(Math.max(0, cap - asked));
++				asked += limit;
++			}
++			expect(asked).toBeLessThanOrEqual(cap);
++			const capNote = doneColumn.querySelector('[data-testid="board-done-cap-note"]')?.textContent ?? "";
++			const expectedLoaded = Math.min(cap, 60);
++			expect(capNote).toContain(`Últimas ${expectedLoaded}`);
++			// No write happened while reading: every request was a GET
++			// and the fixture statuses are untouched.
++			expect(requests.every((request) => request.method === "GET")).toBe(true);
++			expect(fixture.filter((task) => task.status === "Done").length).toBe(60);
++			// The only localStorage writes are the seeded preference.
++			const storageKeys = Array.from({ length: globalThis.localStorage.length }, (_, i) => globalThis.localStorage.key(i));
++			expect(storageKeys).toEqual(expect.arrayContaining(["hodei-board-prefs:local"]));
++			if (activeRoot) {
++				const root = activeRoot;
++				activeRoot = null;
++				await act(async () => root.unmount());
++			}
++			clearBoardPageCache();
++		}
++	});
++
++	it("page sizes 10, 20 and 40 drive the request limits", async () => {
++		for (const pageSize of [10, 20, 40]) {
++			resetFixture();
++			clearBoardPageCache();
++			setupDom("/board");
++			installFetchMock();
++			const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize }));
++			const todoColumn = columnOf(container, "To Do");
++			await waitFor(() => rowsOf(todoColumn).length > 0, `rows for page size ${pageSize}`);
++			const first = cardsRequests("To Do")[0];
++			expect(Number(new URLSearchParams(first.search).get("limit"))).toBe(pageSize);
++			if (activeRoot) {
++				const root = activeRoot;
++				activeRoot = null;
++				await act(async () => root.unmount());
++			}
++			clearBoardPageCache();
++		}
++	});
++
++	it("mounts only the visible window plus two overscan rows while more are loaded", async () => {
++		const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize: 40 }));
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "first Todo rows");
++		await clickLoadMore(todoColumn);
++		expect(rowsOf(todoColumn).length).toBeLessThanOrEqual(12);
++		await scrollColumnTo(todoColumn, 25 * 118);
++		const indices = rowsOf(todoColumn).map((row) => Number(row.getAttribute("data-board-row-index")));
++		expect(Math.min(...indices)).toBeGreaterThanOrEqual(23);
++		expect(Math.max(...indices)).toBeLessThan(36);
++	});
++
++	it("Cargar más appends the next page", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "first page");
++		const buttonLabel = todoColumn.querySelector('[data-testid="board-load-more"]')?.textContent ?? "";
++		expect(buttonLabel).toContain("Cargar más");
++		await clickLoadMore(todoColumn);
++		const afterLabel = todoColumn.querySelector('[data-testid="board-load-more"]')?.textContent ?? "";
++		expect(afterLabel).toContain("40 de 45");
++	});
++
++	it("keeps the focused card mounted when it leaves the window", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		const target = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-2") as HTMLElement;
++		await act(async () => {
++			target.focus();
++			await Promise.resolve();
++		});
++		expect(document.activeElement).toBe(target);
++		await scrollColumnTo(todoColumn, 30 * 118);
++		const stillThere = todoColumn.querySelector('[data-task-id="TASK-2"]');
++		expect(stillThere).toBeTruthy();
++		expect(document.activeElement).toBe(stillThere);
++	});
++
++	it("restores the scroll position on return", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		await scrollColumnTo(todoColumn, 15 * 118);
++		const firstRoot = activeRoot;
++		activeRoot = null;
++		await act(async () => firstRoot?.unmount());
++		// Remount into the same document so sessionStorage (the saved
++		// anchor) survives, exactly like navigating away and back.
++		activeRoot = createRoot(container);
++		await act(async () => {
++			activeRoot?.render(
++				<MemoryRouter initialEntries={["/board"]}>
++					<Board
++						tasks={[]}
++						visibleTasks={[]}
++						nesting={createUnfilteredNesting([])}
++						onOpenTask={(task) => openedCards.push(task.id)}
++						statuses={STATUSES}
++						isLoading={false}
++						milestoneEntities={[]}
++						archivedMilestones={[]}
++						laneMode="none"
++						paged
++						dataVersion={0}
++						summary={null}
++					/>
++				</MemoryRouter>,
++			);
++		});
++		const remountedColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(remountedColumn).length > 0, "remounted rows");
++		await flush();
++		const scroller = remountedColumn.querySelector('[data-testid="board-paged-scroll"]') as HTMLElement;
++		expect(scroller.scrollTop).toBe(15 * 118);
++	});
++});
++
++describe("paged drag and drop", () => {
++	it("dragging an open card to Done confirms the transition, stamps it newest and announces it", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		const doneColumn = columnOf(container, "Done");
++		await waitFor(() => rowsOf(todoColumn).length > 0 && rowsOf(doneColumn).length > 0, "both columns");
++		const source = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-1") as HTMLElement;
++		const transfer = await dispatchDragStart(source);
++		expect(transfer.data.get("text/plain")).toBe("TASK-1");
++		await dispatchDropOn(doneColumn, transfer);
++		const moveRequest = requests.find((request) => request.pathname === "/api/tasks/move");
++		expect(moveRequest).toBeTruthy();
++		expect(JSON.parse(moveRequest?.body ?? "{}")).toEqual({ taskIds: ["TASK-1"], targetStatus: "Done" });
++		const announcement = container.querySelector('[data-testid="board-move-announcement"]')?.textContent ?? "";
++		expect(announcement).toContain("pasó a Hecho");
++		// After the board epoch reload, the moved card heads Done
++		// (its new completion stamp is the newest).
++		await waitFor(
++			() => rowsOf(columnOf(container, "Done")).some((row) => row.getAttribute("data-task-id") === "TASK-1"),
++			"moved card in Done",
++		);
++		const firstDoneRow = rowsOf(columnOf(container, "Done"))[0];
++		expect(firstDoneRow?.getAttribute("data-task-id")).toBe("TASK-1");
++		expect(fixture.find((task) => task.id === "TASK-1")?.status).toBe("Done");
++	});
++
++	it("a drop at the loaded edge lands after the last loaded neighbour and says so", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		// Hold the loaded edge at twenty: the preload of page two
++		// fails once, so TASK-20 stays the last loaded neighbour
++		// while more pages exist beyond it.
++		failNextPageFor = "To Do";
++		await scrollColumnTo(todoColumn, 15 * 118);
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') !== null, "held edge");
++		await scrollColumnTo(todoColumn, 0);
++		const source = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-1") as HTMLElement;
++		const transfer = await dispatchDragStart(source);
++		await scrollColumnTo(todoColumn, 15 * 118);
++		const lastLoaded = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-20") as HTMLElement;
++		expect(lastLoaded).toBeTruthy();
++		await dispatchDropOn(lastLoaded, transfer);
++		const reorderRequest = requests.find((request) => request.pathname === "/api/tasks/reorder");
++		expect(reorderRequest).toBeTruthy();
++		const payload = JSON.parse(reorderRequest?.body ?? "{}") as { taskId: string; targetStatus: string; orderedTaskIds: string[] };
++		expect(payload.taskId).toBe("TASK-1");
++		expect(payload.targetStatus).toBe("To Do");
++		expect(payload.orderedTaskIds).toEqual(["TASK-20", "TASK-1"]);
++		const announcement = container.querySelector('[data-testid="board-move-announcement"]')?.textContent ?? "";
++		expect(announcement).toContain("final de lo cargado");
++	});
++});
++
++describe("paged range selection", () => {
++	it("resolves a range beyond one page on the server and announces its scope", async () => {
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		await clickLoadMore(todoColumn);
++		const anchorRow = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-1") as HTMLElement;
++		await clickRow(anchorRow, { ctrlKey: true });
++		await scrollColumnTo(todoColumn, 25 * 118);
++		const targetRow = rowsOf(todoColumn).find((row) => row.getAttribute("data-task-id") === "TASK-26") as HTMLElement;
++		expect(targetRow).toBeTruthy();
++		const requestsBefore = cardsRequests("To Do").length;
++		await clickRow(targetRow, { shiftKey: true });
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("resuelta en el servidor"),
++			"range announcement",
++		);
++		const announcement = todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "";
++		expect(announcement).toContain("Selección de 26 tarjetas");
++		expect(cardsRequests("To Do").length).toBeGreaterThan(requestsBefore);
++		const toolbar = container.textContent ?? "";
++		expect(toolbar).toContain("26");
++	});
++});
++
++describe("paged cursor faults", () => {
++	it("a reanchored page restarts the column with no duplicates", async () => {
++		reanchorNextPageFor = "To Do";
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		await clickLoadMore(todoColumn);
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("recarga desde la primera página"),
++			"reanchored announcement",
++		);
++		await flush();
++		const ids = rowsOf(todoColumn).map((row) => row.getAttribute("data-task-id"));
++		expect(new Set(ids).size).toBe(ids.length);
++		const firstPages = cardsRequests("To Do").filter((request) => !new URLSearchParams(request.search).get("after"));
++		expect(firstPages.length).toBeGreaterThanOrEqual(2);
++	});
++
++	it("a 409 on a later page restarts the column instead of stranding it", async () => {
++		conflictNextPageFor = "To Do";
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		await clickLoadMore(todoColumn);
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("recarga desde la primera página"),
++			"restart announcement",
++		);
++		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
++	});
++
++	it("evicted page re-read after a revision change restarts announced and never mixes snapshots", async () => {
++		const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize: 10 }));
++		const todoColumn = columnOf(container, "To Do");
++		await loadTodoToForty(todoColumn);
++		evictTodoPages();
++		// The server snapshot moves (new revision, new titles) while
++		// the evicted page is needed again: the re-read walk must hit
++		// the revision gate and restart announced instead of applying
++		// a new-snapshot page over the retained old cursor.
++		revision = "rev-2";
++		for (const task of fixture) {
++			if (task.status === "To Do") task.title = task.title.replace("Todo", "Todo v2");
++		}
++		const firstPagesBefore = cardsRequests("To Do").filter((request) => !new URLSearchParams(request.search).get("after")).length;
++		await scrollColumnTo(todoColumn, 18 * 118);
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("recarga desde la primera página"),
++			"announced restart after evicted re-read",
++		);
++		await flush();
++		// The walk asked page 0 and the announced restart asked it
++		// again: no page was applied across the revision change.
++		expect(cardsRequests("To Do").filter((request) => !new URLSearchParams(request.search).get("after")).length).toBeGreaterThan(firstPagesBefore + 1);
++		await scrollColumnTo(todoColumn, 0);
++		const texts = rowsOf(todoColumn).map((row) => row.textContent ?? "");
++		expect(texts.length).toBeGreaterThan(0);
++		expect(texts.every((text) => text.includes("Todo v2"))).toBe(true);
++		expect(rowsOf(todoColumn)[0]?.getAttribute("data-task-id")).toBe("TASK-1");
++		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
++	});
++
++	it("failed evicted-page re-read marks its rows and recovers through the announced restart", async () => {
++		const container = await renderPagedBoard("/board", JSON.stringify({ doneCap: 30, pageSize: 10 }));
++		const todoColumn = columnOf(container, "To Do");
++		await loadTodoToForty(todoColumn);
++		evictTodoPages();
++		// Same revision, but the walk's second page fails: the column
++		// must land in a visible recoverable error, never a silent
++		// row of placeholders.
++		failNextPageFor = "To Do";
++		await scrollColumnTo(todoColumn, 18 * 118);
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') !== null, "re-read error banner");
++		await waitFor(
++			() => (todoColumn.querySelector('[data-testid="board-range-announcement"]')?.textContent ?? "").includes("No se pudo recargar la página expulsada"),
++			"re-read error announcement",
++		);
++		expect(todoColumn.querySelector('[data-testid="board-row-unavailable"]')).toBeTruthy();
++		const retry = Array.from(todoColumn.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Reintentar") as HTMLButtonElement;
++		expect(retry).toBeTruthy();
++		await act(async () => {
++			retry.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
++			await Promise.resolve();
++		});
++		await flush();
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') === null, "error cleared after retry");
++		await scrollColumnTo(todoColumn, 0);
++		expect(rowsOf(todoColumn).length).toBeGreaterThan(0);
++		expect(todoColumn.querySelector('[data-testid="board-row-unavailable"]')).toBeNull();
++	});
++
++	it("a failed page shows a recoverable error, keeps loaded rows and retries cleanly", async () => {
++		failNextPageFor = "To Do";
++		const container = await renderPagedBoard();
++		const todoColumn = columnOf(container, "To Do");
++		await waitFor(() => rowsOf(todoColumn).length > 0, "rows");
++		await clickLoadMore(todoColumn);
++		await waitFor(() => todoColumn.querySelector('[data-testid="board-column-error"]') !== null, "error banner");
++		const loadedIds = new Set(rowsOf(todoColumn).map((row) => row.getAttribute("data-task-id")));
++		expect(loadedIds.has("TASK-21")).toBe(false);
++		const retry = Array.from(todoColumn.querySelectorAll("button")).find((button) => button.textContent?.trim() === "Reintentar") as HTMLButtonElement;
++		expect(retry).toBeTruthy();
++		await act(async () => {
++			retry.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
++			await Promise.resolve();
++		});
++		await flush();
++		expect(todoColumn.querySelector('[data-testid="board-column-error"]')).toBeNull();
++		const label = todoColumn.querySelector('[data-testid="board-load-more"]')?.textContent ?? "";
++		expect(label).toContain("40 de 45");
++	});
++});
++
++describe("feedback badge with deferred corpus", () => {
++	it("shows unknown (never 0) in both frames while the corpus is deferred", async () => {
++		// Studio frame (the default preference).
++		const studioContainer = await renderAppEntry("/board", true);
++		await waitFor(
++			() => studioContainer.querySelector('[data-testid="board-done-cap-note"]') !== null,
++			"deferred board in Studio frame",
++		);
++		await flush();
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(false);
++		const chip = studioContainer.querySelector('[data-testid="studio-nav-feedback"]');
++		expect(chip).toBeTruthy();
++		expect(chip?.textContent ?? "").toContain("—");
++		expect(chip?.querySelector('[aria-label$="count unavailable"]')?.textContent ?? "").toContain("—");
++		await unmountActiveRoot();
++		// Classic frame, where the deferred count used to paint 0.
++		const classicContainer = await renderAppEntry("/board", false);
++		await waitFor(
++			() => classicContainer.querySelector('[data-testid="board-done-cap-note"]') !== null,
++			"deferred board in classic frame",
++		);
++		await flush();
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(false);
++		const link = Array.from(classicContainer.querySelectorAll("a")).find((anchor) => (anchor.textContent ?? "").includes("Needs feedback"));
++		expect(link).toBeTruthy();
++		expect(link?.textContent ?? "").toContain("—");
++		expect(link?.textContent ?? "").not.toContain("0");
++		expect(link?.querySelector('[aria-label="tasks needing feedback count unavailable"]')).toBeTruthy();
++	});
++
++	it("shows the real feedback count once the corpus loads", async () => {
++		const first = fixture[0] as FixtureTask;
++		const second = fixture[1] as FixtureTask;
++		first.needsFeedback = true;
++		second.needsFeedback = true;
++		const container = await renderAppEntry("/documentation", false);
++		const feedbackText = () =>
++			Array.from(container.querySelectorAll("a")).find((anchor) => (anchor.textContent ?? "").includes("Needs feedback"))?.textContent ?? "";
++		await waitFor(
++			() => feedbackText().includes("Needs feedback") && feedbackText().includes("2") && !feedbackText().includes("—"),
++			"real feedback count after corpus load",
++		);
++		expect(requests.some((request) => request.pathname === "/api/search")).toBe(true);
++		expect(feedbackText()).toContain("2");
++	});
++});
++
++describe("static export pagination", () => {
++	it("slices pages locally, orders Done by completion recency and declares local pagination", async () => {
++		const snapshotTasks = fixture.map((task) => {
++			const full = fullTask(task);
++			return { ...full, completedAt: task.completedAt, completed_at: task.completedAt } as unknown as Task;
++		});
++		const config = {
++			projectName: "Snap",
++			statuses: STATUSES,
++			labels: [],
++			milestones: [],
++			dateFormat: "YYYY-MM-DD",
++			remoteOperations: false,
++		} as BacklogConfig;
++		const snapshot: BrowserSnapshot = { version: "test", config, tasks: snapshotTasks };
++		const client = new ApiClient({}, snapshot);
++		const first = await client.fetchBoardCards({ statusId: "Done", limit: 2 });
++		expect(first.localPagination).toBe(true);
++		expect(first.items.map((item) => item.taskRef.id)).toEqual(["TASK-101", "TASK-102"]);
++		expect(first.nextCursor).toBeTruthy();
++		const second = await client.fetchBoardCards({ statusId: "Done", limit: 2, after: first.nextCursor });
++		expect(second.items.map((item) => item.taskRef.id)).toEqual(["TASK-103", "TASK-104"]);
++		expect(first.totalVisible).toBe(60);
++	});
++});
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index 844ce58..d678d00 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -48,7 +48,7 @@ import {
+ 	type TaskSearchResult,
+ } from '../types';
+ import { type ReportDependencyCleanup, useDependencyCleanupNotice } from './hooks/useDependencyCleanupNotice';
+-import { ApiError, UnknownWriteResultError, readMovedFailureState } from './lib/api';
++import { ApiError, UnknownWriteResultError, readMovedFailureState, type BoardSummary } from './lib/api';
+ import { projectIdFromPath, projectPageBase } from './lib/workspace';
+ import type { TaskDetail } from '../core/task-detail';
+ import type { DuplicateRepairPlan } from '../core/duplicate-task-repair';
+@@ -202,8 +202,22 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   // Server-counted duplicated ids from the last board summary (HDB-357):
+   // the local page never decides duplicates, the summary does.
+   const summaryDuplicateIdsRef = useRef<number | null>(null);
++  // Corpus deferral (HDB-360): entering the unfiltered board loads
++  // only the shell (statuses, config, milestones) plus the summary;
++  // the full search corpus loads on demand via ensureCorpus when a
++  // filter, another layout or an open task needs it.
++  const shellLoadedRef = useRef(false);
++  const corpusLoadedRef = useRef(false);
++  const corpusInFlightRef = useRef<Promise<void> | null>(null);
++  const corpusDirtyRef = useRef(false);
++  const locationPathRef = useRef('');
++  const landingPathRef = useRef('');
++  const [corpusLoaded, setCorpusLoaded] = useState(false);
++  const [boardSummary, setBoardSummary] = useState<BoardSummary | null>(null);
+   const protocolOnlyLoadingRef = useRef(false);
+   const location = useLocation();
++  locationPathRef.current = location.pathname;
++  landingPathRef.current = landingPath;
+   const navigate = useNavigate();
+   // The task the address names, if one is open.
+   const taskRoute = taskRouteOf(location);
+@@ -274,6 +288,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     // already-applied update (e.g. after a surgical drag update) is a no-op.
+     const nextTasks = reconcileById(tasksRef.current, tasksList);
+     tasksRef.current = nextTasks;
++    corpusLoadedRef.current = true;
++    setCorpusLoaded(true);
+     setTasks(nextTasks);
+     const nextDocs = reconcileById(docsRef.current, docsList, documentStoreKey);
+     docsRef.current = nextDocs;
+@@ -298,6 +314,47 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     setDuplicateRepairPlan(plan);
+   }, []);
+ 
++  // Whether a route needs the full search corpus before painting.
++  // Only the board route itself (and the board landing) can defer:
++  // its columns read cursor pages, and filters or lanes switch the
++  // page to the corpus board through onEnsureCorpus instead.
++  const corpusNeededForPath = useCallback((pathname: string): boolean => {
++    if (browserSnapshot) return true;
++    const stripped = pathname.replace(/^\/projects\/[^/]+/, '');
++    if (/^\/board(\/.*)?$/.test(stripped)) return false;
++    if (stripped === '/' || stripped === '') {
++      return !/^\/board(\/.*)?$/.test(landingPathRef.current.replace(/^\/projects\/[^/]+/, ''));
++    }
++    return true;
++  }, []);
++
++  const ensureCorpus = useCallback(async () => {
++    if (corpusLoadedRef.current && !corpusDirtyRef.current) return;
++    if (corpusInFlightRef.current) return corpusInFlightRef.current;
++    const run = (async () => {
++      try {
++        const [searchResults, summary] = await Promise.all([
++          apiClient.search({ includeReadiness: true }),
++          apiClient.fetchBoardSummary().catch(() => null),
++        ]);
++        applySearchResults(searchResults);
++        hasLoadedDataRef.current = true;
++        shellLoadedRef.current = true;
++        corpusDirtyRef.current = false;
++        setBoardSummary(summary);
++        summaryDuplicateIdsRef.current = summary?.counts?.tasks?.duplicateIds ?? null;
++      } catch (error) {
++        applyLoadError(error instanceof Error ? error : new Error('Failed to load data'));
++      }
++    })();
++    corpusInFlightRef.current = run;
++    try {
++      await run;
++    } finally {
++      if (corpusInFlightRef.current === run) corpusInFlightRef.current = null;
++    }
++  }, [apiClient, applySearchResults, applyLoadError]);
++
+   const loadAllData = useCallback(async () => {
+     const requestId = loadAllDataRequestRef.current + 1;
+     loadAllDataRequestRef.current = requestId;
+@@ -307,16 +364,17 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+ 		try {
+ 			// Show the blocking skeleton only before the first successful load; later
+ 			// refreshes keep the current content on screen and update it in place.
+-			if (!hasLoadedDataRef.current) setIsLoading(true);
++			if (!shellLoadedRef.current) setIsLoading(true);
+ 			applyLoadError(null);
++      const needsCorpus = corpusLoadedRef.current || corpusNeededForPath(locationPathRef.current);
+       const shellDataPromise = Promise.all([
+         apiClient.fetchStatuses(),
+         apiClient.fetchConfig(),
+         apiClient.fetchMilestones(),
+         apiClient.fetchArchivedMilestones(),
+       ]);
+-      const searchResultsPromise = apiClient.search({ includeReadiness: true });
+-      void searchResultsPromise.catch(() => {});
++      const searchResultsPromise = needsCorpus ? apiClient.search({ includeReadiness: true }) : null;
++      if (searchResultsPromise) void searchResultsPromise.catch(() => {});
+       const summaryPromise = apiClient.fetchBoardSummary().catch(() => null);
+ 
+       const [statusesData, configData, milestonesData, archivedMilestonesData] = await shellDataPromise;
+@@ -330,6 +388,22 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       setConfig(configData);
+       setMilestoneEntities(milestonesData);
+       setArchivedMilestones(archivedMilestonesData);
++      shellLoadedRef.current = true;
++
++      if (!searchResultsPromise) {
++        // Deferred corpus (board entry): paged columns read their own
++        // pages; a dataVersion bump restarts their walks. The duplicate
++        // plan waits for the corpus, which decides it through ensureCorpus.
++        const summary = await summaryPromise;
++        if (loadAllDataRequestRef.current !== requestId) {
++          return;
++        }
++        setBoardSummary(summary);
++        summaryDuplicateIdsRef.current = summary?.counts?.tasks?.duplicateIds ?? null;
++        corpusDirtyRef.current = true;
++        setDataVersion((version) => version + 1);
++        return;
++      }
+ 
+       const searchResults = await searchResultsPromise;
+ 
+@@ -344,7 +418,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       if (loadAllDataRequestRef.current !== requestId) {
+         return;
+       }
+-      summaryDuplicateIdsRef.current = summary?.counts.tasks.duplicateIds ?? null;
++      setBoardSummary(summary);
++      summaryDuplicateIdsRef.current = summary?.counts?.tasks?.duplicateIds ?? null;
+ 
+       if (canWrite) {
+         void apiClient.fetchDuplicateTaskRepairPlan().then((duplicatePlan) => {
+@@ -365,7 +440,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+         setLoadingMessage(null);
+       }
+     }
+-  }, [applySearchResults, applyLoadError, applyDuplicateRepairPlan, canWrite]);
++  }, [apiClient, applySearchResults, applyLoadError, applyDuplicateRepairPlan, canWrite, corpusNeededForPath]);
+ 
+   React.useEffect(() => {
+     // Only load data when initialized
+@@ -374,6 +449,13 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     }
+   }, [loadAllData, isInitialized]);
+ 
++  // Leaving the board for a corpus route loads the corpus once.
++  useEffect(() => {
++    if (isInitialized === true && corpusNeededForPath(location.pathname) && !corpusLoadedRef.current) {
++      void ensureCorpus();
++    }
++  }, [corpusNeededForPath, ensureCorpus, isInitialized, location.pathname]);
++
+   // Update document title when project name changes
+   const projectName = config?.projectName;
+   React.useEffect(() => {
+@@ -517,7 +599,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       // refreshing until the corpus is clean again. An unavailable
+       // summary counts as changed: rescan rather than risk a stale
+       // clean verdict.
+-      const duplicateIds = summary?.counts.tasks.duplicateIds ?? null;
++      const duplicateIds = summary?.counts?.tasks?.duplicateIds ?? null;
++      setBoardSummary(summary);
+       const duplicatesChanged =
+         duplicateIds === null || duplicateIds !== summaryDuplicateIdsRef.current;
+       summaryDuplicateIdsRef.current = duplicateIds;
+@@ -622,6 +705,9 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   const detailId = taskView.kind === 'page' ? taskView.id : null;
+   useEffect(() => {
+     if (detailSession === null || detailId === null) return;
++    // An open task's pickers (dependencies, subtasks) read the
++    // corpus; load it now if the board deferred it.
++    void ensureCorpus();
+     const generation = ++detailReadGenerationRef.current;
+     let active = true;
+     void apiClient
+@@ -645,7 +731,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+     return () => {
+       active = false;
+     };
+-  }, [detailSession, detailId, dataVersion]);
++  }, [apiClient, detailSession, detailId, dataVersion, ensureCorpus]);
+ 
+   const { isOnline, retry } = useBrowserConnection({
+     enabled: canWrite,
+@@ -762,6 +848,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+       onNewTask={handleNewTask}
+       onRefreshData={refreshData}
+       onTasksUpdated={applyReorderedTasks}
++      pagedBoard={{ corpusLoaded, dataVersion, summary: boardSummary, onEnsureCorpus: ensureCorpus }}
+     />
+   );
+ 
+@@ -875,6 +962,8 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+             element={
+               <Layout
+                 pagePath={pageLocation.pathname}
++                corpusLoaded={corpusLoaded}
++                summaryTaskCount={boardSummary?.counts.tasks.active ?? null}
+                 tasks={tasks}
+                 milestoneCount={milestoneEntities.length}
+                 docs={docs}
+diff --git a/src/web/components/Board.tsx b/src/web/components/Board.tsx
+index 6259c22..6eb875d 100644
+--- a/src/web/components/Board.tsx
++++ b/src/web/components/Board.tsx
+@@ -1,6 +1,15 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { Link, useLocation } from 'react-router-dom';
+ import { type Milestone, type Task } from '../../types';
+-import { type ReorderTaskPayload } from '../lib/api';
++import { type BoardSummary, type ReorderTaskPayload } from '../lib/api';
++import {
++	BOARD_PAGE_SIZES,
++	clampDoneCap,
++	readBoardViewPrefs,
++	writeBoardViewPrefs,
++	type BoardViewPrefs,
++} from '../lib/board-view-prefs';
++import PagedTaskColumn from './PagedTaskColumn';
+ import {
+   buildLanes,
+   createLaneMilestoneResolver,
+@@ -63,6 +72,18 @@ interface BoardProps {
+    * counters; the corpus order (manifest order) is the pool order.
+    */
+   preserveTaskOrder?: boolean;
++  /**
++   * Paged columns (HDB-360): when set, each column loads cursor
++   * pages from `/api/board/cards` instead of mounting a slice of
++   * the downloaded corpus. Only offered unfiltered, single-lane.
++   */
++  paged?: boolean;
++  /** Bumped by the app on every data refresh; restarts paged walks. */
++  dataVersion?: number;
++  /** Server summary for the Studio counts while the corpus is deferred. */
++  summary?: BoardSummary | null;
++  /** The paged endpoint is absent: fall back to the corpus board. */
++  onCardsUnavailable?: () => void;
+ }
+ 
+ const SELECTION_CONTROL_CLASS =
+@@ -98,8 +119,106 @@ const Board: React.FC<BoardProps> = ({
+   onClearFilters,
+   onNewTaskInStatus,
+   preserveTaskOrder = false,
++  paged = false,
++  dataVersion = 0,
++  summary = null,
++  onCardsUnavailable,
+ }) => {
+-  const { apiClient, canWrite } = useBrowserAccess();
++  const { apiClient, canWrite, projectId } = useBrowserAccess();
++  const location = useLocation();
++  // Personal per-project board preferences (HDB-360), kept in this
++  // browser's localStorage — never in the task repository.
++  const prefsKey = projectId ?? 'local';
++  const [viewPrefs, setViewPrefs] = useState<BoardViewPrefs>(() => readBoardViewPrefs(prefsKey));
++  const [capInput, setCapInput] = useState(() => String(readBoardViewPrefs(prefsKey).doneCap));
++  const [pageSizeInput, setPageSizeInput] = useState(() => readBoardViewPrefs(prefsKey).pageSize);
++  const [boardEpoch, setBoardEpoch] = useState(0);
++  const [moveNotice, setMoveNotice] = useState<string | null>(null);
++  const pagedActive = paged && laneMode === 'none' && !preserveTaskOrder;
++  const handleBoardChanged = useCallback((message: string) => {
++    setMoveNotice(message);
++    setUpdateError(null);
++    setBoardEpoch((epoch) => epoch + 1);
++  }, []);
++  const handleNotice = useCallback((message: string) => {
++    setMoveNotice(message);
++  }, []);
++  const handleMoveError = useCallback((message: string) => {
++    setUpdateError(message);
++  }, []);
++  const handleCardsUnavailable = useCallback(() => {
++    onCardsUnavailable?.();
++  }, [onCardsUnavailable]);
++  const saveViewPrefs = (event: React.FormEvent) => {
++    event.preventDefault();
++    const next = writeBoardViewPrefs(prefsKey, {
++      doneCap: clampDoneCap(Number(capInput)),
++      pageSize: pageSizeInput,
++    });
++    setViewPrefs(next);
++    setCapInput(String(next.doneCap));
++    setBoardEpoch((epoch) => epoch + 1);
++    setMoveNotice(`Vista guardada: máximo ${next.doneCap} en Hecho y ${next.pageSize} tarjetas por página.`);
++  };
++  const historyPath = location.pathname.includes('/board')
++    ? location.pathname.replace(/\/board(\/.*)?$/, '/archived')
++    : '/archived';
++  const viewSettingsBar = pagedActive ? (
++    <form
++      data-testid="board-view-settings"
++      className="mb-3 flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-2 px-3 py-2"
++      onSubmit={saveViewPrefs}
++    >
++      <label className="text-sm text-ink">
++        Máximo en Hecho{' '}
++        <input
++          data-testid="board-done-cap-input"
++          type="number"
++          min={1}
++          max={500}
++          required
++          value={capInput}
++          onChange={(event) => setCapInput(event.target.value)}
++          className="w-20 rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++        />
++      </label>
++      <label className="text-sm text-ink">
++        Tarjetas por página{' '}
++        <select
++          data-testid="board-page-size-select"
++          value={pageSizeInput}
++          onChange={(event) => setPageSizeInput(Number(event.target.value))}
++          className="rounded-control border border-line bg-surface px-2 py-1 text-sm text-ink focus-ring"
++        >
++          {BOARD_PAGE_SIZES.map((size) => (
++            <option key={size} value={size}>{size}</option>
++          ))}
++        </select>
++      </label>
++      <button
++        type="submit"
++        data-testid="board-prefs-save"
++        className="rounded-control border border-line bg-surface px-2.5 py-1 text-sm font-medium text-ink transition-colors duration-200 hover:bg-hover focus-ring"
++      >
++        Guardar
++      </button>
++      <span className="text-xs text-ink-3">
++        El tablero muestra las últimas tareas terminadas. Las demás siguen en el histórico. Ninguna se archiva automáticamente.
++      </span>
++      <Link
++        data-testid="board-history-link"
++        to={historyPath}
++        className="ml-auto text-sm font-medium text-accent-text hover:underline focus-ring"
++      >
++        Ver histórico
++      </Link>
++      {apiClient.isStaticExport() && (
++        <span data-testid="board-static-note" className="w-full text-xs text-ink-3">
++          Exportación estática: la paginación es local sobre el snapshot ya descargado y no reduce su tamaño.
++        </span>
++      )}
++    </form>
++  ) : null;
+   const [updateError, setUpdateError] = useState<string | null>(null);
+   const [internalSelectedTaskIds, setInternalSelectedTaskIds] = useState<string[]>([]);
+   const selectedTaskIdsRef = useRef<string[]>(controlledSelectedTaskIds ?? []);
+@@ -250,6 +369,32 @@ const Board: React.FC<BoardProps> = ({
+     }
+   };
+ 
++  // Paged batch move (HDB-360): the selection identities already
++  // came from the server pages (a range resolved in the column
++  // announced its scope there); the move itself announces how many
++  // tasks it covers before the epoch reloads every column.
++  const handlePagedBatchDrop = async (targetStatus: string) => {
++    const taskIds = [...selectedTaskIdsRef.current];
++    if (taskIds.length === 0 || !targetStatus) return;
++    clearSelection();
++    setBatchMoveStatus('');
++    try {
++      const result = await apiClient.moveTasks({ taskIds, targetStatus });
++      const moved = result.changedTasks?.length ?? result.tasks?.length ?? taskIds.filter((id) => !result.failures.some((failure) => failure.taskId === id)).length;
++      setMoveNotice(
++        result.failures.length > 0
++          ? `Se movieron ${moved} de ${taskIds.length} tareas a ${targetStatus}. No se pudieron mover: ${result.failures.map((failure) => `${failure.taskId}: ${failure.reason}`).join(' ')}`
++          : `Se movieron ${taskIds.length} tarjetas a ${targetStatus}.`,
++      );
++      if (result.failures.length > 0) {
++        setUpdateError(`Could not move ${result.failures.length} of ${taskIds.length} tasks.`);
++      }
++      setBoardEpoch((epoch) => epoch + 1);
++    } catch (err) {
++      setUpdateError(err instanceof Error ? err.message : 'Failed to move tasks');
++    }
++  };
++
+   const handleTaskReorder = async (payload: ReorderTaskPayload) => {
+     try {
+       const requestResolution = resolveTaskById(tasks, payload.taskId);
+@@ -317,11 +462,14 @@ const Board: React.FC<BoardProps> = ({
+   }, [laneMode, lanes, visibleTasksByLane]);
+ 
+   const visibleStatuses = useMemo(() => {
++    // Paged columns fetch their own totals; the corpus-based
++    // empty-column hiding has nothing to measure there.
++    if (pagedActive) return statuses;
+     // Empty columns are still drop targets while dragging.
+     if (!hideEmptyColumns || hiddenColumnsRevealed) return statuses;
+     const groups = Array.from(visibleTasksByLane.values());
+     return statuses.filter((status) => groups.some((group) => group.get(status)?.length));
+-  }, [hideEmptyColumns, hiddenColumnsRevealed, statuses, visibleTasksByLane]);
++  }, [pagedActive, hideEmptyColumns, hiddenColumnsRevealed, statuses, visibleTasksByLane]);
+ 
+   const cancelHiddenColumnsReveal = () => {
+     if (revealHiddenColumnsTimer.current !== null) clearTimeout(revealHiddenColumnsTimer.current);
+@@ -375,7 +523,7 @@ const Board: React.FC<BoardProps> = ({
+   // hidden part and mutates only the visible one, so pruning would destroy the selection the
+   // person is about to act on in parts.
+   useEffect(() => {
+-    if (!canWrite || studio) return;
++    if (!canWrite || studio || pagedActive) return;
+     const visibleIds = new Set(visibleTasks.map((task) => task.id));
+     if (laneMode === 'milestone') {
+       for (const lane of lanes) {
+@@ -393,7 +541,7 @@ const Board: React.FC<BoardProps> = ({
+     });
+     setSelectionAnchorId((previous) => (previous && visibleIds.has(previous) ? previous : null));
+     // biome-ignore lint/correctness/useExhaustiveDependencies: isLaneCollapsed is a plain render-scope helper; its inputs are listed.
+-  }, [canWrite, studio, visibleTasks, laneMode, lanes, visibleTasksByLane, collapsedLanes]);
++  }, [canWrite, studio, pagedActive, visibleTasks, laneMode, lanes, visibleTasksByLane, collapsedLanes]);
+ 
+   const handleQuickMove = async (task: Task, targetStatus: string, targetMilestone?: string | null) => {
+     if (!targetStatus) return;
+@@ -441,7 +589,45 @@ const Board: React.FC<BoardProps> = ({
+ 
+   const studioTasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+ 
++  const renderPagedColumns = () => {
++    const columns = visibleStatuses.map((status) => (
++      <PagedTaskColumn
++        key={status}
++        status={status}
++        statuses={statuses}
++        isTerminalColumn={terminalStatus !== null && status === terminalStatus}
++        studio={studio}
++        projectKey={prefsKey}
++        pageSize={viewPrefs.pageSize}
++        doneCap={viewPrefs.doneCap}
++        refreshSignal={boardEpoch + dataVersion}
++        canWrite={canWrite}
++        onOpenCard={onOpenTask}
++        onUnavailable={handleCardsUnavailable}
++        onBoardChanged={handleBoardChanged}
++        onNotice={handleNotice}
++        onMoveError={handleMoveError}
++        onNewTaskInColumn={studio ? onNewTaskInStatus : undefined}
++        selectedTaskIds={selectedTaskIds}
++        selectionAnchorId={selectionAnchorId}
++        onToggleTaskSelection={canWrite ? toggleTaskSelection : undefined}
++        onSelectTaskRange={canWrite ? selectTaskRange : undefined}
++        onBatchDrop={canWrite ? (targetStatus) => void handlePagedBatchDrop(targetStatus) : undefined}
++      />
++    ));
++    return studio ? (
++      <div className="studio-board-tri" style={{ '--studio-cols': visibleStatuses.length } as React.CSSProperties}>
++        {columns}
++      </div>
++    ) : (
++      <div className="grid grow grid-flow-col auto-cols-[minmax(11.5rem,1fr)] overflow-x-auto sm:auto-cols-[minmax(14rem,1fr)] lg:auto-cols-[minmax(16rem,1fr)]">
++        {columns}
++      </div>
++    );
++  };
++
+   const renderColumns = (laneKey: string, targetMilestone?: string | null) => (
++    pagedActive ? renderPagedColumns() :
+     studio ? (
+       <div className="studio-board-tri" style={{ '--studio-cols': visibleStatuses.length } as React.CSSProperties}>
+         {visibleStatuses.map((status) => (
+@@ -505,15 +691,19 @@ const Board: React.FC<BoardProps> = ({
+             {updateError}
+           </div>
+         )}
++        {viewSettingsBar}
++        {moveNotice && pagedActive && (
++          <p role="status" data-testid="board-move-announcement" className="mb-3 text-sm text-ink-2">{moveNotice}</p>
++        )}
+         <StudioSummaryRow
+-          visibleCount={visibleTasks.length}
+-          completedCount={completedCount}
++          visibleCount={pagedActive ? summary?.counts.tasks.active ?? visibleTasks.length : visibleTasks.length}
++          completedCount={pagedActive ? summary?.counts.tasks.terminal ?? completedCount : completedCount}
+           isFiltered={isFiltered}
+           onClearFilters={onClearFilters}
+           selectedCount={selectedTaskIds.length}
+           onToggleBatch={() => onStudioBatchOpen?.()}
+           onClearSelection={clearSelection}
+-          onSelectVisible={() => setSelectedTaskIds(visibleTasks.map((task) => task.id))}
++          onSelectVisible={pagedActive ? undefined : () => setSelectedTaskIds(visibleTasks.map((task) => task.id))}
+         />
+         {isLoading ? <BoardLoadingSkeleton columnCount={statuses.length} /> : renderColumns(DEFAULT_LANE_KEY)}
+       </div>
+@@ -533,6 +723,10 @@ const Board: React.FC<BoardProps> = ({
+           {updateError}
+         </div>
+       )}
++      {viewSettingsBar}
++      {moveNotice && pagedActive && (
++        <p role="status" data-testid="board-move-announcement" className="mb-3 text-sm text-ink-2">{moveNotice}</p>
++      )}
+       {selectedTaskIds.length > 0 && (
+         <div
+           className="mb-3 flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-2 px-3 py-2"
+@@ -562,7 +756,7 @@ const Board: React.FC<BoardProps> = ({
+             type="button"
+             className={SELECTION_CONTROL_CLASS}
+             disabled={!batchMoveStatus}
+-            onClick={() => handleBatchMove(batchMoveStatus)}
++            onClick={() => pagedActive ? void handlePagedBatchDrop(batchMoveStatus) : void handleBatchMove(batchMoveStatus)}
+           >
+             Move
+           </button>
+diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
+index 5accceb..2c9f4ee 100644
+--- a/src/web/components/Layout.tsx
++++ b/src/web/components/Layout.tsx
+@@ -13,6 +13,10 @@ import { needsFeedback } from '../../utils/task-questions';
+ interface LayoutProps {
+ 	pagePath: string;
+ 	tasks: Task[];
++	/** False while the board deferred the corpus (HDB-360): counts come from the summary. */
++	corpusLoaded?: boolean;
++	/** Visible active count from `/api/board/summary`, used until the corpus loads. */
++	summaryTaskCount?: number | null;
+ 	milestoneCount: number;
+ 	docs: Document[];
+ 	decisions: Decision[];
+@@ -70,6 +74,8 @@ export function TaskPageLayer({ presentation, children }: { presentation: TaskPr
+ export default function Layout({
+ 	pagePath,
+ 	tasks,
++	corpusLoaded = true,
++	summaryTaskCount = null,
+ 	milestoneCount,
+ 	docs,
+ 	decisions,
+@@ -91,8 +97,8 @@ export default function Layout({
+ 
+ 	return (
+ 		<BrowserFrame navigation={drawer => <SideNavigation
+-			taskCount={tasks.length}
+-			feedbackCount={tasks.filter(task => task.source !== "archived" && needsFeedback(task)).length}
++			taskCount={corpusLoaded ? tasks.length : summaryTaskCount ?? 0}
++			feedbackCount={corpusLoaded ? tasks.filter(task => task.source !== "archived" && needsFeedback(task)).length : null}
+ 			milestoneCount={milestoneCount}
+ 			docs={docs}
+ 			decisions={decisions}
+diff --git a/src/web/components/PagedTaskColumn.tsx b/src/web/components/PagedTaskColumn.tsx
+new file mode 100644
+index 0000000..b1db5ee
+--- /dev/null
++++ b/src/web/components/PagedTaskColumn.tsx
+@@ -0,0 +1,997 @@
++import React, { useCallback, useEffect, useRef, useState } from 'react';
++import type { Task } from '../../types';
++import {
++	ApiError,
++	BoardCardsUnavailableError,
++	type BoardCardSummary,
++} from '../lib/api';
++import {
++	getBoardPage,
++	invalidateBoardColumn,
++	putBoardPage,
++} from '../lib/board-page-cache';
++import { useBrowserAccess } from '../contexts/BrowserAccessContext';
++
++/**
++ * One board column fed by `GET /api/board/cards` cursor pages
++ * (HDB-360), instead of a slice of the fully downloaded corpus:
++ *
++ * - Only the visible window plus two overscan rows per side is
++ *   mounted, with spacer heights preserving the scroll position;
++ *   heights are measured from rendered rows when the browser lays
++ *   them out. The focused row, the dragged row and a row being
++ *   edited stay pinned even when they leave the window.
++ * - One request flies per column at a time, preloading near the
++ *   edge, under an AbortController; stale responses (an older
++ *   generation or a foreign snapshot revision) are discarded.
++ *   A page answered `reanchored: true`, or a 409, restarts the
++ *   traversal from the first page so no walk mixes snapshots.
++ * - Page bodies live in the shared bounded cache (three pages per
++ *   column, global cap); this column keeps only light anchors —
++ *   identity, title, status, event time and boundary cursors — so
++ *   returning to an evicted page refetches it through the same
++ *   revision gate: a moved snapshot restarts the traversal
++ *   announced instead of mixing pages, and a failed re-read lands
++ *   in the recoverable error phase with its rows marked.
++ * - The terminal (Done) column requests at most the remaining
++ *   cap (`doneCap`), reads by completion recency, and offers no
++ *   manual reorder: dropping a card there confirms the status
++ *   transition on the shared write path, whose stamp dates it.
++ *   Active columns reorder by neighbour identity through the
++ *   existing reorder endpoint (before / dragged / after).
++ */
++
++interface AnchorRow {
++	id: string;
++	title: string;
++	status: string;
++	eventTime: string | null;
++}
++
++interface PagedTaskColumnProps {
++	status: string;
++	statuses: string[];
++	isTerminalColumn: boolean;
++	studio?: boolean;
++	projectKey: string;
++	pageSize: number;
++	doneCap: number;
++	refreshSignal: number;
++	canWrite: boolean;
++	onOpenCard: (task: Task) => void;
++	onUnavailable: () => void;
++	/** A successful move: the board bumps its epoch and announces. */
++	onBoardChanged: (message: string) => void;
++	/** A notice that changes nothing on the server. */
++	onNotice: (message: string) => void;
++	/** A failed write, shown by the board's alert area. */
++	onMoveError: (message: string) => void;
++	onNewTaskInColumn?: (status: string) => void;
++	selectedTaskIds?: string[];
++	selectionAnchorId?: string | null;
++	onToggleTaskSelection?: (taskId: string) => void;
++	onSelectTaskRange?: (taskIds: string[]) => void;
++	/** Batch drop of the current selection onto this column. */
++	onBatchDrop?: (targetStatus: string) => void;
++}
++
++const ESTIMATED_ROW_HEIGHT = 118;
++const OVERSCAN_ROWS = 2;
++/** Server pages a cross-page range resolution may walk before it
++ *  must announce the cap instead of pretending completeness. */
++const RANGE_RESOLUTION_MAX_PAGES = 200;
++
++const anchorOf = (card: BoardCardSummary): AnchorRow => ({
++	id: card.taskRef.id,
++	title: card.title,
++	status: card.status,
++	eventTime: card.eventTime,
++});
++
++const scrollStorageKey = (columnKey: string) => `hodei-board-scroll:${columnKey}`;
++
++function readSavedAnchor(columnKey: string): { anchorId: string | null; index: number } | null {
++	try {
++		const raw = sessionStorage.getItem(scrollStorageKey(columnKey));
++		if (!raw) return null;
++		const parsed = JSON.parse(raw) as { anchorId?: unknown; index?: unknown };
++		return {
++			anchorId: typeof parsed.anchorId === "string" ? parsed.anchorId : null,
++			index: typeof parsed.index === "number" && parsed.index >= 0 ? parsed.index : 0,
++		};
++	} catch {
++		return null;
++	}
++}
++
++const formatEventDay = (value: string | null): string => {
++	if (!value) return "Fecha de cierre desconocida";
++	const parsed = new Date(value);
++	return Number.isNaN(parsed.getTime()) ? value.slice(0, 10) : value.slice(0, 10);
++};
++
++const PagedTaskColumn: React.FC<PagedTaskColumnProps> = ({
++	status,
++	statuses,
++	isTerminalColumn,
++	studio = false,
++	projectKey,
++	pageSize,
++	doneCap,
++	refreshSignal,
++	canWrite,
++	onOpenCard,
++	onUnavailable,
++	onBoardChanged,
++	onNotice,
++	onMoveError,
++	onNewTaskInColumn,
++	selectedTaskIds,
++	selectionAnchorId,
++	onToggleTaskSelection,
++	onSelectTaskRange,
++	onBatchDrop,
++}) => {
++	const { apiClient } = useBrowserAccess();
++	const columnKey = `${projectKey}|${status}`;
++	const [anchors, setAnchors] = useState<AnchorRow[]>([]);
++	const [totalVisible, setTotalVisible] = useState<number | null>(null);
++	const [nextCursor, setNextCursor] = useState<string | null>(null);
++	const [pagesFetched, setPagesFetched] = useState(0);
++	const [phase, setPhase] = useState<'loading' | 'ready' | 'error' | 'unavailable'>('loading');
++	const [errorMessage, setErrorMessage] = useState<string | null>(null);
++	const [localPagination, setLocalPagination] = useState(false);
++	const [scrollTop, setScrollTop] = useState(0);
++	const [viewportHeight, setViewportHeight] = useState(640);
++	const [rowHeight, setRowHeight] = useState(ESTIMATED_ROW_HEIGHT);
++	const [focusedId, setFocusedId] = useState<string | null>(null);
++	const [draggingId, setDraggingId] = useState<string | null>(null);
++	const [dropPosition, setDropPosition] = useState<{ index: number; position: 'before' | 'after' } | null>(null);
++	const [columnAnnouncement, setColumnAnnouncement] = useState<string | null>(null);
++	const [pageReloadFailed, setPageReloadFailed] = useState(false);
++	const [restartOnRetry, setRestartOnRetry] = useState(false);
++
++	const scrollRef = useRef<HTMLDivElement>(null);
++	const generationRef = useRef(0);
++	const fetchingRef = useRef(false);
++	const abortRef = useRef<AbortController | null>(null);
++	const revisionRef = useRef<string | null>(null);
++	const pagesFetchedRef = useRef(0);
++	const nextCursorRef = useRef<string | null>(null);
++	const anchorsRef = useRef<AnchorRow[]>(anchors);
++	anchorsRef.current = anchors;
++	const unavailableReportedRef = useRef(false);
++	const restoredRef = useRef(false);
++	const pendingRestoreRef = useRef<{ anchorId: string | null; index: number } | null>(null);
++	const pendingFocusRef = useRef<string | null>(null);
++	const firstRestartDoneRef = useRef(false);
++
++	const effectiveTotal = totalVisible === null
++		? anchors.length
++		: isTerminalColumn
++			? Math.min(totalVisible, doneCap)
++			: totalVisible;
++	const remainingCap = isTerminalColumn
++		? Math.max(0, Math.min(doneCap, totalVisible ?? doneCap) - anchors.length)
++		: Number.POSITIVE_INFINITY;
++	const hasNextPage = nextCursor !== null && anchors.length < effectiveTotal && remainingCap > 0;
++
++	const saveScrollAnchor = useCallback((top: number, rows: AnchorRow[]) => {
++		const index = Math.max(0, Math.floor(top / rowHeight));
++		const anchorId = rows[index]?.id ?? null;
++		try {
++			sessionStorage.setItem(scrollStorageKey(columnKey), JSON.stringify({ anchorId, index }));
++		} catch {
++			// Session storage may be unavailable; position restore is a courtesy.
++		}
++	}, [columnKey, rowHeight]);
++
++	const applyPage = useCallback((pageIndex: number, items: BoardCardSummary[], cursorAfter: string | null, total: number, revision: string) => {
++		putBoardPage(columnKey, pageIndex, items);
++		setAnchors((previous) => {
++			const merged = previous.slice();
++			const pageAnchors = items.map(anchorOf);
++			merged.splice(pageIndex * pageSize, pageAnchors.length, ...pageAnchors);
++			return merged;
++		});
++		pagesFetchedRef.current = Math.max(pagesFetchedRef.current, pageIndex + 1);
++		setPagesFetched(pagesFetchedRef.current);
++		setTotalVisible(total);
++		revisionRef.current = revision;
++		nextCursorRef.current = cursorAfter;
++		setNextCursor(cursorAfter);
++		setPageReloadFailed(false);
++		setRestartOnRetry(false);
++		setPhase('ready');
++	}, [columnKey, pageSize]);
++
++	const fetchPage = useCallback(async (
++		pageIndex: number,
++		after: string | null,
++		generation: number,
++	): Promise<'ok' | 'restart' | 'failed'> => {
++		const limit = isTerminalColumn
++			? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
++			: pageSize;
++		if (limit <= 0) return 'ok';
++		const controller = new AbortController();
++		abortRef.current = controller;
++		try {
++			const page = await apiClient.fetchBoardCards({
++				statusId: status,
++				limit,
++				after: pageIndex === 0 ? null : after,
++				signal: controller.signal,
++			});
++			if (generation !== generationRef.current) return 'failed';
++			if (pageIndex > 0 && page.reanchored) return 'restart';
++			if (revisionRef.current !== null && page.snapshotRevision !== revisionRef.current) {
++				// Same revision gate as every other path: a page from
++				// another snapshot never lands on a walk anchored to
++				// the old revision. Page 0 is re-read only mid-walk
++				// (a fresh traversal clears the known revision), so
++				// a mismatch there restarts announced; a later page
++				// that changed revision without reanchored breaks
++				// the server contract, so it lands in a recoverable
++				// error phase instead of stranding the column.
++				if (pageIndex === 0) return 'restart';
++				setRestartOnRetry(true);
++				setPhase('error');
++				setErrorMessage('La página recibida pertenece a otra vista que las ya cargadas.');
++				setColumnAnnouncement('La vista cambió sin marcar reanclaje: la columna quedó en error recuperable. Reintentar recarga la columna desde la primera página.');
++				return 'failed';
++			}
++			if (page.localPagination) setLocalPagination(true);
++			applyPage(pageIndex, page.items, page.nextCursor, page.totalVisible, page.snapshotRevision);
++			return 'ok';
++		} catch (error) {
++			if (generation !== generationRef.current) return 'failed';
++			if (error instanceof DOMException && error.name === 'AbortError') return 'failed';
++			if (error instanceof BoardCardsUnavailableError) {
++				if (pageIndex === 0 && anchorsRef.current.length === 0 && !unavailableReportedRef.current) {
++					unavailableReportedRef.current = true;
++					setPhase('unavailable');
++					onUnavailable();
++				} else {
++					setPhase('error');
++					setErrorMessage('No se pudo cargar esta página de tarjetas.');
++				}
++				return 'failed';
++			}
++			if (error instanceof ApiError && error.status === 409) return 'restart';
++			setPhase('error');
++			setErrorMessage(error instanceof Error ? error.message : 'No se pudo cargar esta página de tarjetas.');
++			return 'failed';
++		} finally {
++			if (generation === generationRef.current) fetchingRef.current = false;
++		}
++	}, [apiClient, applyPage, doneCap, isTerminalColumn, onUnavailable, pageSize, status]);
++
++	const restart = useCallback(async (reason: 'mount' | 'refresh' | 'reanchored' | 'stale' | 'reload') => {
++		const generation = generationRef.current + 1;
++		generationRef.current = generation;
++		abortRef.current?.abort();
++		fetchingRef.current = true;
++		invalidateBoardColumn(columnKey);
++		revisionRef.current = null;
++		pagesFetchedRef.current = 0;
++		nextCursorRef.current = null;
++		anchorsRef.current = [];
++		setAnchors([]);
++		setTotalVisible(null);
++		setNextCursor(null);
++		setPagesFetched(0);
++		setErrorMessage(null);
++		setPageReloadFailed(false);
++		setRestartOnRetry(false);
++		setPhase('loading');
++		if (reason === 'reanchored') {
++			setColumnAnnouncement('La vista cambió mientras se cargaba: la columna se recarga desde la primera página.');
++		} else if (reason === 'stale') {
++			setColumnAnnouncement('El cursor quedó obsoleto porque la vista cambió: la columna se recarga desde la primera página.');
++		} else if (reason === 'reload') {
++			setColumnAnnouncement('La página expulsada no se pudo recargar: la columna se recarga desde la primera página.');
++		}
++		const outcome = await fetchPage(0, null, generation);
++		if (outcome === 'restart') {
++			void restart(reason === 'mount' ? 'refresh' : reason);
++		}
++		firstRestartDoneRef.current = true;
++	}, [columnKey, fetchPage]);
++
++	const loadNextPage = useCallback(async () => {
++		if (fetchingRef.current) return;
++		const cursor = nextCursorRef.current;
++		if (cursor === null) return;
++		const generation = generationRef.current;
++		fetchingRef.current = true;
++		const outcome = await fetchPage(pagesFetchedRef.current, cursor, generation);
++		if (outcome === 'restart' && generation === generationRef.current) {
++			void restart('reanchored');
++		}
++	}, [fetchPage, restart]);
++
++	// Restart the traversal when the column identity, the page size,
++	// the Done cap or the board epoch changes. The very first mount
++	// restores the saved scroll anchor after loading.
++	useEffect(() => {
++		pendingRestoreRef.current = readSavedAnchor(columnKey);
++		restoredRef.current = false;
++		unavailableReportedRef.current = false;
++		void restart(firstRestartDoneRef.current ? 'refresh' : 'mount');
++		// restart is rebuilt with its inputs; the listed keys are the triggers.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [columnKey, pageSize, doneCap, refreshSignal]);
++
++	useEffect(() => () => {
++		abortRef.current?.abort();
++		generationRef.current += 1;
++	}, []);
++
++	// Measure the viewport and the rendered row height when the
++	// browser provides layout; jsdom reports zeros and the estimate
++	// (with index-anchored restore) keeps the window math stable.
++	useEffect(() => {
++		const element = scrollRef.current;
++		if (!element) return;
++		const measure = () => {
++			if (element.clientHeight > 0) setViewportHeight(element.clientHeight);
++			const rows = element.querySelectorAll<HTMLElement>('[data-board-row]');
++			let total = 0;
++			let counted = 0;
++			rows.forEach((row) => {
++				if (row.offsetHeight > 0) {
++					total += row.offsetHeight;
++					counted += 1;
++				}
++			});
++			if (counted > 0) {
++				const average = Math.round(total / counted);
++				setRowHeight((previous) => (Math.abs(previous - average) > 1 ? average : previous));
++			}
++		};
++		measure();
++		if (typeof ResizeObserver === 'undefined') return;
++		const observer = new ResizeObserver(measure);
++		observer.observe(element);
++		return () => observer.disconnect();
++	}, [anchors.length, phase]);
++
++	// Visible window plus two overscan rows per side, widened only
++	// by the pinned rows (focus, drag) so they stay mounted.
++	const windowStart = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS);
++	const windowEnd = Math.min(
++		anchors.length,
++		Math.ceil((scrollTop + viewportHeight) / rowHeight) + OVERSCAN_ROWS,
++	);
++	const pinnedIndices = anchors
++		.map((anchor, index) => ({ anchor, index }))
++		.filter(({ anchor }) => anchor.id === focusedId || anchor.id === draggingId)
++		.map(({ index }) => index);
++	const renderedIndices = Array.from(
++		new Set([...Array.from({ length: Math.max(0, windowEnd - windowStart) }, (_, offset) => windowStart + offset), ...pinnedIndices]),
++	).sort((a, b) => a - b);
++
++	// Preload the next page only when the window reaches the loaded
++	// edge (within the overscan margin), so entering the board
++	// downloads just the first page per column.
++	useEffect(() => {
++		if (phase !== 'ready' || !hasNextPage || fetchingRef.current) return;
++		if (windowEnd >= anchors.length - OVERSCAN_ROWS * 2) {
++			void loadNextPage();
++		}
++	}, [phase, hasNextPage, windowEnd, anchors.length, loadNextPage]);
++
++	// Refetch an evicted page whose rows are needed again, by the
++	// boundary cursor kept from the original walk. Page 0 needs no
++	// cursor. Single-flight is the shared fetching flag.
++	useEffect(() => {
++		if (phase !== 'ready' || fetchingRef.current) return;
++		const missingPage = renderedIndices
++			.map((index) => Math.floor(index / pageSize))
++			.find((pageIndex) => getBoardPage(columnKey, pageIndex) === undefined);
++		if (missingPage === undefined || missingPage >= pagesFetchedRef.current) return;
++		const generation = generationRef.current;
++		fetchingRef.current = true;
++		void (async () => {
++			// The cursor that opened the next page is the one after the
++			// missing page minus one; without a retained boundary the
++			// only honest route is a fresh walk.
++			const boundary = nextCursorRef.current;
++			if (missingPage === 0) {
++				const outcome = await fetchPage(0, null, generation);
++				if (outcome === 'restart' && generation === generationRef.current) void restart('reanchored');
++				return;
++			}
++			if (boundary === null && pagesFetchedRef.current > missingPage + 1) {
++				void restart('reload');
++				return;
++			}
++			// Walk from the retained next cursor is impossible backwards,
++			// so refetch by restarting the walk up to the missing page:
++			// fetch sequentially with fresh cursors until it lands. The
++			// walk passes the same revision gate as the main path: a
++			// reanchored page, a revision mismatch against the column
++			// snapshot (or between walk pages) or a 409 restarts the
++			// traversal announced, and a page from another snapshot is
++			// never applied over the retained end-of-walk cursor. A
++			// network/server failure lands in the recoverable error
++			// phase with the affected rows marked, never in silence.
++			let cursor: string | null = null;
++			let walkRevision: string | null = null;
++			try {
++				for (let pageIndex = 0; pageIndex <= missingPage; pageIndex += 1) {
++					const page = await apiClient.fetchBoardCards({
++						statusId: status,
++						limit: pageIndex === missingPage && isTerminalColumn
++							? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
++							: pageSize,
++						after: pageIndex === 0 ? null : cursor,
++					});
++					if (generation !== generationRef.current) return;
++					const snapshotMoved = page.reanchored
++						|| (revisionRef.current !== null && page.snapshotRevision !== revisionRef.current)
++						|| (walkRevision !== null && page.snapshotRevision !== walkRevision);
++					if (snapshotMoved) {
++						void restart('reanchored');
++						return;
++					}
++					walkRevision = page.snapshotRevision;
++					if (page.localPagination) setLocalPagination(true);
++					if (pageIndex === missingPage) {
++						applyPage(pageIndex, page.items, nextCursorRef.current, page.totalVisible, page.snapshotRevision);
++					} else if (getBoardPage(columnKey, pageIndex) === undefined) {
++						putBoardPage(columnKey, pageIndex, page.items);
++					}
++					cursor = page.nextCursor;
++					if (cursor === null && pageIndex < missingPage) {
++						void restart('reload');
++						return;
++					}
++				}
++			} catch (error) {
++				if (generation !== generationRef.current) return;
++				if (error instanceof DOMException && error.name === 'AbortError') return;
++				if (error instanceof ApiError && error.status === 409) {
++					void restart('reanchored');
++					return;
++				}
++				setPageReloadFailed(true);
++				setRestartOnRetry(true);
++				setPhase('error');
++				setErrorMessage(
++					error instanceof BoardCardsUnavailableError
++						? 'No se pudo recargar la página expulsada de esta columna.'
++						: error instanceof Error
++							? error.message
++							: 'No se pudo recargar la página expulsada de esta columna.',
++				);
++				setColumnAnnouncement(`No se pudo recargar la página expulsada de ${status}: las filas afectadas quedan marcadas y Reintentar recarga la columna desde la primera página.`);
++			} finally {
++				if (generation === generationRef.current) fetchingRef.current = false;
++			}
++		})();
++		// renderedIndices is derived; the concrete deps are its inputs.
++		// eslint-disable-next-line react-hooks/exhaustive-deps
++	}, [phase, renderedIndices.join(','), pagesFetched, columnKey, pageSize]);
++
++	// Restore the saved scroll anchor once its row is loaded; fetch
++	// further pages (bounded by the Done cap) until it appears.
++	useEffect(() => {
++		if (restoredRef.current || phase !== 'ready') return;
++		const pending = pendingRestoreRef.current;
++		if (!pending) {
++			restoredRef.current = true;
++			return;
++		}
++		const at = pending.anchorId
++			? anchors.findIndex((anchor) => anchor.id === pending.anchorId)
++			: -1;
++		const targetIndex = at !== -1 ? at : pending.index;
++		if (targetIndex < anchors.length) {
++			const top = targetIndex * rowHeight;
++			const element = scrollRef.current;
++			if (element) element.scrollTop = top;
++			setScrollTop(top);
++			restoredRef.current = true;
++			pendingRestoreRef.current = null;
++			return;
++		}
++		if (hasNextPage && !fetchingRef.current) {
++			void loadNextPage();
++			return;
++		}
++		if (!hasNextPage) {
++			restoredRef.current = true;
++			pendingRestoreRef.current = null;
++		}
++	}, [phase, anchors, hasNextPage, loadNextPage, rowHeight]);
++
++	// Return focus to a keyboard-reordered card once it is rendered.
++	useEffect(() => {
++		const pendingId = pendingFocusRef.current;
++		if (!pendingId || phase !== 'ready') return;
++		const row = scrollRef.current?.querySelector<HTMLElement>(`[data-task-id="${pendingId}"]`);
++		if (row) {
++			row.focus();
++			pendingFocusRef.current = null;
++		}
++	}, [anchors, phase, renderedIndices.join(',')]);
++
++	const cardAt = (index: number): BoardCardSummary | undefined =>
++		getBoardPage(columnKey, Math.floor(index / pageSize))?.[index % pageSize];
++
++	const openCard = (card: BoardCardSummary) => {
++		onOpenCard({
++			id: card.taskRef.id,
++			title: card.title,
++			status: card.status,
++			assignee: card.assignee,
++			labels: card.tags,
++			dependencies: [],
++			createdDate: card.eventTime ?? '',
++		} as Task);
++	};
++
++	// Range selection beyond one page is resolved against the
++	// server pages themselves (same column filter, one snapshot),
++	// never inferred from identities held locally.
++	const resolveRangeViaServer = async (
++		fromId: string,
++		toId: string,
++	): Promise<{ ids: string[]; hitCap: boolean; resolvedRows: number }> => {
++		let hitCap = false;
++		let resolvedRows = 0;
++		for (let attempt = 0; attempt < 2; attempt += 1) {
++			const collected: BoardCardSummary[] = [];
++			let cursor: string | null = null;
++			let revision: string | null = null;
++			let moved = false;
++			let pagesWalked = 0;
++			for (let pageIndex = 0; pageIndex < RANGE_RESOLUTION_MAX_PAGES; pageIndex += 1) {
++				const limit = isTerminalColumn
++					? Math.min(pageSize, Math.max(0, doneCap - pageIndex * pageSize))
++					: pageSize;
++				if (limit <= 0) break;
++				const page = await apiClient.fetchBoardCards({ statusId: status, limit, after: cursor });
++				if (revision === null) revision = page.snapshotRevision;
++				else if (page.snapshotRevision !== revision || page.reanchored) {
++					moved = true;
++					break;
++				}
++				collected.push(...page.items);
++				pagesWalked += 1;
++				const fromAt = collected.findIndex((card) => card.taskRef.id === fromId);
++				const toAt = collected.findIndex((card) => card.taskRef.id === toId);
++				if (fromAt !== -1 && toAt !== -1) {
++					const [lo, hi] = fromAt <= toAt ? [fromAt, toAt] : [toAt, fromAt];
++					return { ids: collected.slice(lo, hi + 1).map((card) => card.taskRef.id), hitCap: false, resolvedRows: collected.length };
++				}
++				cursor = page.nextCursor;
++				if (cursor === null) break;
++			}
++			hitCap = pagesWalked >= RANGE_RESOLUTION_MAX_PAGES && cursor !== null;
++			resolvedRows = collected.length;
++			if (moved) continue;
++			const fromAt = collected.findIndex((card) => card.taskRef.id === fromId);
++			const toAt = collected.findIndex((card) => card.taskRef.id === toId);
++			if (fromAt === -1 || toAt === -1) return { ids: [], hitCap, resolvedRows };
++			const [lo, hi] = fromAt <= toAt ? [fromAt, toAt] : [toAt, fromAt];
++			return { ids: collected.slice(lo, hi + 1).map((card) => card.taskRef.id), hitCap: false, resolvedRows: collected.length };
++		}
++		return { ids: [], hitCap, resolvedRows };
++	};
++
++	const handleRangeSelection = async (targetId: string) => {
++		if (!selectionAnchorId || !onSelectTaskRange) return;
++		const fromAt = anchors.findIndex((anchor) => anchor.id === selectionAnchorId);
++		const toAt = anchors.findIndex((anchor) => anchor.id === targetId);
++		if (fromAt === -1 || toAt === -1) return;
++		const span = Math.abs(toAt - fromAt) + 1;
++		if (span <= pageSize) {
++			const [lo, hi] = fromAt <= toAt ? [fromAt, toAt] : [toAt, fromAt];
++			const ids = anchors.slice(lo, hi + 1).map((anchor) => anchor.id);
++			onSelectTaskRange(ids);
++			setColumnAnnouncement(`Selección de ${ids.length} tarjetas en ${status}.`);
++			return;
++		}
++		try {
++			const range = await resolveRangeViaServer(selectionAnchorId, targetId);
++			const ids = range.ids;
++			if (ids.length === 0) {
++				setColumnAnnouncement(
++					range.hitCap
++						? `Tope de resolución por rango alcanzado en ${status}: se recorrieron ${range.resolvedRows} filas (${RANGE_RESOLUTION_MAX_PAGES} páginas) y el rango quedó incompleto; recarga la columna antes de actuar.`
++						: 'El intervalo ya no está completo en la vista actual; recarga la columna antes de actuar.',
++				);
++				return;
++			}
++			onSelectTaskRange(ids);
++			setColumnAnnouncement(
++				`Selección de ${ids.length} tarjetas entre «${anchors[fromAt]?.title ?? selectionAnchorId}» y «${anchors[toAt]?.title ?? targetId}», resuelta en el servidor para ${status} con el mismo snapshot.`,
++			);
++		} catch {
++			setColumnAnnouncement('No se pudo resolver el intervalo en el servidor; inténtalo de nuevo.');
++		}
++	};
++
++	const handleRowClick = (card: BoardCardSummary, event: React.MouseEvent) => {
++		if (event.shiftKey && selectionAnchorId && selectionAnchorId !== card.taskRef.id && onSelectTaskRange) {
++			void handleRangeSelection(card.taskRef.id);
++			return;
++		}
++		if ((event.ctrlKey || event.metaKey) && onToggleTaskSelection) {
++			onToggleTaskSelection(card.taskRef.id);
++			return;
++		}
++		openCard(card);
++	};
++
++	// --- Drag and drop -------------------------------------------------
++	// Drops resolve by neighbour identity in the loaded anchors:
++	// active columns reorder through the existing endpoint with
++	// [before, dragged, after]; the terminal column only accepts a
++	// status transition. A drop past the last loaded row lands after
++	// that row and says so — past the loaded edge is not the column
++	// end while more pages exist.
++
++	const handleDrop = async (event: React.DragEvent) => {
++		event.preventDefault();
++		setDropPosition(null);
++		if (!canWrite) return;
++		const droppedId = event.dataTransfer.getData('text/plain');
++		const sourceStatus = event.dataTransfer.getData('text/status');
++		if (!droppedId) return;
++		const droppedAnchor = anchors.find((anchor) => anchor.id === droppedId);
++		if (selectedTaskIds && selectedTaskIds.length > 1 && selectedTaskIds.includes(droppedId) && onBatchDrop) {
++			onBatchDrop(status);
++			return;
++		}
++		try {
++			if (isTerminalColumn) {
++				if (sourceStatus === status) {
++					onNotice(`«${droppedAnchor?.title ?? droppedId}» ya está en Hecho: la columna se ordena por fecha de cierre y no admite reordenación manual.`);
++					return;
++				}
++				const result = await apiClient.moveTasks({ taskIds: [droppedId], targetStatus: status });
++				if (result.failures.length > 0) {
++					onMoveError(`No se pudo mover «${droppedAnchor?.title ?? droppedId}» a Hecho: ${result.failures.map((failure) => failure.reason).join(' ')}`);
++					return;
++				}
++				onBoardChanged(`«${droppedAnchor?.title ?? droppedId}» pasó a Hecho: el cierre quedó registrado con su fecha.`);
++				return;
++			}
++			const rowElement = (event.target as HTMLElement).closest<HTMLElement>('[data-board-row]');
++			let insertIndex = anchors.length;
++			if (rowElement && scrollRef.current?.contains(rowElement)) {
++				const at = Number(rowElement.getAttribute('data-board-row-index'));
++				if (Number.isFinite(at)) {
++					const rect = rowElement.getBoundingClientRect();
++					const after = rect.height > 0 ? event.clientY - rect.top >= rect.height / 2 : true;
++					insertIndex = after ? at + 1 : at;
++				}
++			}
++			const sameColumn = sourceStatus === status;
++			const withoutDropped = anchors.filter((anchor) => anchor.id !== droppedId);
++			if (sameColumn) {
++				const currentAt = anchors.findIndex((anchor) => anchor.id === droppedId);
++				const adjusted = insertIndex > currentAt ? insertIndex - 1 : insertIndex;
++				insertIndex = adjusted;
++				const before = withoutDropped[insertIndex - 1];
++				const after = withoutDropped[insertIndex];
++				const currentBefore = anchors[currentAt - 1];
++				const currentAfter = anchors[currentAt + 1];
++				if (before?.id === currentBefore?.id && after?.id === currentAfter?.id) return;
++			}
++			const before = withoutDropped[insertIndex - 1];
++			const after = withoutDropped[insertIndex];
++			const orderedTaskIds = [...(before ? [before.id] : []), droppedId, ...(after ? [after.id] : [])];
++			await apiClient.reorderTask({ taskId: droppedId, targetStatus: status, orderedTaskIds });
++			const boundaryNote = !after && hasNextPage
++				? ' Es el final de lo cargado: puede haber más tarjetas después en esta columna.'
++				: '';
++			onBoardChanged(
++				before
++					? `«${droppedAnchor?.title ?? droppedId}» se ubicó tras «${before.title}» en ${status}.${boundaryNote}`
++					: `«${droppedAnchor?.title ?? droppedId}» se ubicó al principio de ${status}.${boundaryNote}`,
++			);
++		} catch (error) {
++			onMoveError(error instanceof Error ? error.message : `No se pudo mover «${droppedAnchor?.title ?? droppedId}».`);
++		}
++	};
++
++	const handleDragOverColumn = (event: React.DragEvent) => {
++		if (!canWrite) return;
++		event.preventDefault();
++		const rowElement = (event.target as HTMLElement).closest<HTMLElement>('[data-board-row]');
++		if (!rowElement) {
++			setDropPosition(null);
++			return;
++		}
++		const at = Number(rowElement.getAttribute('data-board-row-index'));
++		if (!Number.isFinite(at)) return;
++		const rect = rowElement.getBoundingClientRect();
++		setDropPosition({ index: at, position: event.clientY - rect.top < rect.height / 2 ? 'before' : 'after' });
++	};
++
++	const handleKeyboardReorder = async (card: BoardCardSummary, direction: 'up' | 'down') => {
++		if (!canWrite || isTerminalColumn) return;
++		const at = anchors.findIndex((anchor) => anchor.id === card.taskRef.id);
++		if (at === -1) return;
++		const swapWith = direction === 'up' ? at - 1 : at + 1;
++		if (swapWith < 0 || swapWith >= anchors.length) return;
++		const reordered = anchors.map((anchor) => anchor.id);
++		const [moved] = reordered.splice(at, 1);
++		if (!moved) return;
++		reordered.splice(swapWith, 0, moved);
++		const beforeId = reordered[swapWith - 1];
++		const afterId = reordered[swapWith + 1];
++		const orderedTaskIds = [
++			...(beforeId ? [beforeId] : []),
++			moved,
++			...(afterId ? [afterId] : []),
++		];
++		try {
++			await apiClient.reorderTask({ taskId: moved, targetStatus: status, orderedTaskIds });
++			pendingFocusRef.current = moved;
++			onBoardChanged(`«${card.title}» se movió ${direction === 'up' ? 'hacia arriba' : 'hacia abajo'} en ${status}.`);
++		} catch (error) {
++			onMoveError(error instanceof Error ? error.message : 'No se pudo reordenar la tarjeta.');
++		}
++	};
++
++	const handleRowKeyDown = (card: BoardCardSummary, event: React.KeyboardEvent) => {
++		if (event.altKey && event.key === 'ArrowUp') {
++			event.preventDefault();
++			void handleKeyboardReorder(card, 'up');
++		} else if (event.altKey && event.key === 'ArrowDown') {
++			event.preventDefault();
++			void handleKeyboardReorder(card, 'down');
++		} else if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
++			event.preventDefault();
++			openCard(card);
++		}
++	};
++
++	const headingId = React.useId();
++	const isEmpty = phase === 'ready' && totalVisible === 0;
++	const showCount = totalVisible ?? anchors.length;
++
++	// Contiguous rendered groups with spacer heights between them
++	// (window plus pinned rows), and a trailing spacer standing in
++	// for rows not downloaded yet so the scrollbar tells the truth.
++	const renderGroups: Array<{ start: number; end: number }> = [];
++	for (const index of renderedIndices) {
++		const group = renderGroups[renderGroups.length - 1];
++		if (group && index === group.end) group.end = index + 1;
++		else renderGroups.push({ start: index, end: index + 1 });
++	}
++	let spacerCursor = 0;
++	const spacerBefore = (index: number) => {
++		const height = Math.max(0, index - spacerCursor) * rowHeight;
++		spacerCursor = index;
++		return height;
++	};
++
++	const renderRow = (index: number) => {
++		const anchor = anchors[index];
++		if (!anchor) return null;
++		const card = cardAt(index);
++		const selected = selectedTaskIds?.includes(anchor.id) ?? false;
++		return (
++			<React.Fragment key={anchor.id}>
++				{dropPosition?.index === index && dropPosition.position === 'before' && !isTerminalColumn && (
++					<div data-drop-indicator className="mb-2 h-1 animate-pulse rounded-full bg-accent-strong" />
++				)}
++				<div
++					data-board-row
++					data-board-row-index={index}
++					data-task-id={anchor.id}
++					role="listitem"
++					aria-selected={selected || undefined}
++					tabIndex={0}
++					draggable={canWrite || undefined}
++					className={`flex items-start gap-2 rounded-control border border-line-soft bg-surface px-2.5 py-2 ${selected ? 'ring-2 ring-accent-strong' : ''} ${draggingId === anchor.id ? 'opacity-60' : ''}`}
++					onClick={card ? (event) => handleRowClick(card, event) : undefined}
++					onKeyDown={card ? (event) => handleRowKeyDown(card, event) : undefined}
++					onFocus={() => setFocusedId(anchor.id)}
++					onBlur={(event) => {
++						if (!event.currentTarget.contains(event.relatedTarget as Node)) setFocusedId(null);
++					}}
++					onDragStart={(event) => {
++						event.dataTransfer.setData('text/plain', anchor.id);
++						event.dataTransfer.setData('text/status', status);
++						event.dataTransfer.effectAllowed = 'move';
++						setDraggingId(anchor.id);
++					}}
++					onDragEnd={() => {
++						setDraggingId(null);
++						setDropPosition(null);
++					}}
++				>
++					{onToggleTaskSelection && (
++						<button
++							type="button"
++							aria-pressed={selected}
++							aria-label={`Seleccionar ${anchor.title}`}
++							className="mt-0.5"
++							onClick={(event) => {
++								event.stopPropagation();
++								onToggleTaskSelection(anchor.id);
++							}}
++						>
++							<span aria-hidden="true">{selected ? '☑' : '☐'}</span>
++						</button>
++					)}
++					<div className="min-w-0 flex-1">
++						<div className="wrap-anywhere text-sm font-medium text-ink">{anchor.title}</div>
++						<div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
++							<span className="font-mono">{anchor.id}</span>
++							{card && card.assignee.length > 0 && <span>{card.assignee.join(', ')}</span>}
++							{card && card.tags.length > 0 && <span>{card.tags.join(', ')}</span>}
++							{card && card.checklistCounts.total > 0 && (
++								<span>✓ {card.checklistCounts.done}/{card.checklistCounts.total}</span>
++							)}
++							{card?.claimSummary && card.claimSummary.claimState !== 'free' && (
++								<span>{card.claimSummary.claimState}{card.claimSummary.claimHolderSubject ? ` · ${card.claimSummary.claimHolderSubject}` : ''}</span>
++							)}
++							{isTerminalColumn && <span>{formatEventDay(anchor.eventTime)}</span>}
++							{!card && (pageReloadFailed
++								? <span data-testid="board-row-unavailable" className="font-medium text-blocked">No cargada · error en la columna</span>
++								: <span>…</span>)}
++						</div>
++					</div>
++					{isTerminalColumn && <span aria-hidden="true" className="text-accent-text">✓</span>}
++				</div>
++				{dropPosition?.index === index && dropPosition.position === 'after' && !isTerminalColumn && (
++					<div data-drop-indicator className="mt-2 h-1 animate-pulse rounded-full bg-accent-strong" />
++				)}
++			</React.Fragment>
++		);
++	};
++
++	return (
++		<div
++			role="group"
++			aria-labelledby={headingId}
++			data-board-column={status}
++			className={studio ? 'studio-board-lane' : 'flex min-h-0 flex-col border-l border-line-soft px-2.5 pb-3 first:border-l-0'}
++			onDragOver={canWrite ? handleDragOverColumn : undefined}
++			onDrop={canWrite ? handleDrop : undefined}
++			onDragLeave={(event) => {
++				if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropPosition(null);
++			}}
++		>
++			<div className={studio ? 'studio-row studio-board-lane-head' : 'relative flex h-[42px] shrink-0 items-center gap-2'}>
++				<h2 id={headingId} className={studio ? undefined : 'min-w-0 text-sm font-semibold text-ink wrap-anywhere'}>{status}</h2>
++				<span className={studio ? 'studio-badge' : 'font-mono text-[11.5px] font-medium text-ink-3'}>{showCount}</span>
++				{studio && onNewTaskInColumn && (
++					<button
++						type="button"
++						className="studio-flat studio-push"
++						aria-label={`Crear en ${status}`}
++						title={`Crear en ${status}`}
++						onClick={() => onNewTaskInColumn(status)}
++					>
++						+
++					</button>
++				)}
++				{isTerminalColumn && (
++					<span className="ml-auto text-xs text-ink-3" data-testid="board-done-recency-note">por fecha de cierre</span>
++				)}
++			</div>
++
++			{columnAnnouncement && (
++				<p role="status" data-testid="board-range-announcement" className="mb-2 text-xs text-ink-2">{columnAnnouncement}</p>
++			)}
++
++			<div
++				ref={scrollRef}
++				role="list"
++				aria-label={status}
++				data-testid="board-paged-scroll"
++				className="min-h-0 flex-1 space-y-2 overflow-y-auto pb-1 pr-1"
++				style={{ maxHeight: studio ? '65vh' : '70vh' }}
++				onScroll={(event) => {
++					setScrollTop(event.currentTarget.scrollTop);
++					saveScrollAnchor(event.currentTarget.scrollTop, anchorsRef.current);
++				}}
++			>
++				{phase === 'loading' && anchors.length === 0 && (
++					<p role="status" className="py-3 text-center text-sm text-ink-3">Cargando tarjetas…</p>
++				)}
++				{phase === 'unavailable' && (
++					<p role="status" className="py-3 text-center text-sm text-ink-3">Las tarjetas paginadas no están disponibles en este servidor.</p>
++				)}
++				{/* Flat keyed children: rows keep their DOM node (and with
++				    it focus) while the window slides around them; only
++				    the spacer heights move. */}
++				{(() => {
++					const children: React.ReactNode[] = [];
++					for (const group of renderGroups) {
++						const spacer = spacerBefore(group.start);
++						spacerCursor = group.end;
++						if (spacer > 0) {
++							children.push(<div key={`spacer-${group.start}`} aria-hidden="true" style={{ height: spacer }} />);
++						}
++						for (let index = group.start; index < group.end; index += 1) {
++							children.push(renderRow(index));
++						}
++					}
++					const trailing = Math.max(0, effectiveTotal - spacerCursor) * rowHeight;
++					if (trailing > 0) {
++						children.push(<div key="spacer-end" aria-hidden="true" style={{ height: trailing }} />);
++					}
++					return children;
++				})()}
++				{isEmpty && (
++					<div className="py-2 text-center text-xs text-ink-3">{studio ? 'Sin tareas' : 'Empty'}</div>
++				)}
++				{draggingId && !isTerminalColumn && (
++					<div className="rounded-control border-2 border-dashed border-accent-strong p-4 text-center text-sm font-medium text-accent-text">
++						Suelta para ubicar tras la tarjeta señalada
++					</div>
++				)}
++			</div>
++
++			{phase === 'error' && (
++				<div role="alert" data-testid="board-column-error" className="mt-2 rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
++					<span>{errorMessage ?? 'No se pudo cargar esta página de tarjetas.'}</span>{' '}
++					<button
++						type="button"
++						className="font-medium underline decoration-blocked underline-offset-2 hover:no-underline focus-ring"
++						onClick={() => {
++							if (restartOnRetry) {
++								setRestartOnRetry(false);
++								void restart('reload');
++								return;
++							}
++							setPhase(anchors.length === 0 ? 'loading' : 'ready');
++							setErrorMessage(null);
++							if (anchors.length === 0) void restart('refresh');
++							else void loadNextPage();
++						}}
++					>
++						Reintentar
++					</button>
++				</div>
++			)}
++
++			<div className="mt-2 shrink-0 space-y-1">
++				{isTerminalColumn && phase === 'ready' && totalVisible !== null && totalVisible > 0 && (
++					<p className="text-xs text-ink-3" data-testid="board-done-cap-note">
++						Últimas {anchors.length} por fecha de cierre{totalVisible > doneCap ? ` de ${totalVisible} en total` : ''}.
++					</p>
++				)}
++				{localPagination && (
++					<p className="text-xs text-ink-3" data-testid="board-local-pagination-note">
++						Paginación local sobre la exportación ya descargada: no reduce el tamaño original descargado.
++					</p>
++				)}
++				{hasNextPage && (
++					<button
++						type="button"
++						data-testid="board-load-more"
++						data-status={status}
++						className="w-full rounded-control border border-line bg-surface px-2.5 py-1.5 text-sm text-ink transition-colors duration-200 hover:bg-hover focus-ring"
++						onClick={() => void loadNextPage()}
++					>
++						Cargar más · {anchors.length} de {effectiveTotal}
++					</button>
++				)}
++				{phase === 'ready' && totalVisible !== null && totalVisible > 0 && !hasNextPage && anchors.length >= effectiveTotal && (
++					<p className="text-center text-xs text-ink-3">
++						{isTerminalColumn && totalVisible > doneCap
++							? `Fin del tope: ${doneCap} de ${totalVisible}. El resto sigue en el histórico.`
++							: 'Fin de resultados'}
++					</p>
++				)}
++			</div>
++		</div>
++	);
++};
++
++export default PagedTaskColumn;
++
++
++
+diff --git a/src/web/components/SideNavigation.tsx b/src/web/components/SideNavigation.tsx
+index 007b1d4..b725eaa 100644
+--- a/src/web/components/SideNavigation.tsx
++++ b/src/web/components/SideNavigation.tsx
+@@ -173,7 +173,9 @@ const navItemClass = (isActive: boolean) =>
+ 
+ interface SideNavigationProps {
+ 	taskCount?: number;
+-	feedbackCount?: number;
++	/** `null` while the task corpus is deferred (HDB-360): the count
++	 *  is unknown, never zero, and renders as unavailable. */
++	feedbackCount?: number | null;
+ 	milestoneCount?: number;
+ 	docs?: Document[];
+ 	decisions?: Decision[];
+@@ -187,7 +189,7 @@ interface SideNavigationProps {
+ 
+ const SideNavigation = memo(function SideNavigation({ 
+ 	taskCount = 0,
+-	feedbackCount = 0,
++	feedbackCount,
+ 	milestoneCount,
+ 	docs = [],
+ 	decisions = [],
+@@ -438,7 +440,7 @@ const SideNavigation = memo(function SideNavigation({
+ 	};
+ 	const pageLinks: Array<{ path: string; label: string; Icon: ComponentType; visible: boolean; count?: ReactNode; testId?: string }> = [
+ 		{ path: tasksPath, label: APP_PAGES.tasks.label, Icon: Icons.Tasks, visible: sections.tasks, count: countBadge(taskCount, 'task') },
+-		{ path: feedbackPath, label: "Needs feedback", Icon: Icons.Feedback, visible: sections.tasks, count: countBadge(feedbackCount, "tasks needing feedback") },
++		{ path: feedbackPath, label: "Needs feedback", Icon: Icons.Feedback, visible: sections.tasks, count: feedbackCount === null ? <NavigationCount count={0} isLoading={false} error={new Error('Feedback count unavailable until the task corpus loads')} label="tasks needing feedback" /> : countBadge(feedbackCount ?? undefined, "tasks needing feedback") },
+ 		...(isCollapsed && !inWorkspace ? [draftLink, milestoneLink] : [milestoneLink, draftLink]),
+ 		{ ...APP_PAGES.documents, Icon: Icons.DocumentPage, visible: sections.docs, count: countBadge(docs.length, 'document') },
+ 		{ ...APP_PAGES.decisions, Icon: Icons.Decision, visible: sections.decisions, count: countBadge(decisions.length, 'decision') },
+@@ -559,7 +561,7 @@ const SideNavigation = memo(function SideNavigation({
+ 		};
+ 	}, [studioEnabled, apiClient, storedActor, location.pathname]);
+ 
+-	const studioCounts: Partial<Record<StudioDestinationKey, number | undefined>> = {
++	const studioCounts: Partial<Record<StudioDestinationKey, number | null | undefined>> = {
+ 			portfolio: inWorkspace ? workspace!.projects.length : 1,
+ 			mine: studioMineCount,
+ 			board: taskCount,
+@@ -601,6 +603,9 @@ const SideNavigation = memo(function SideNavigation({
+ 			const label = `${dest.label} count`;
+ 			if (isLoading) return <span className="studio-nav-count studio-nav-count-loading" aria-label={`Loading ${label}`} />;
+ 			if (error) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
++			// Deferred corpus (HDB-360): unknown is shown as unavailable,
++			// never as the prototype's hidden zero.
++			if (value === null) return <span className="studio-nav-count" aria-label={`${label} unavailable`}>—</span>;
+ 			return <span className="studio-nav-count">{value ?? 0}</span>;
+ 		};
+ 		// The side search panel's suggestions (HDB-310): the visible destinations in the prototype's
+diff --git a/src/web/components/TasksPage.tsx b/src/web/components/TasksPage.tsx
+index 0a91a35..86140d2 100644
+--- a/src/web/components/TasksPage.tsx
++++ b/src/web/components/TasksPage.tsx
+@@ -6,7 +6,7 @@ import { resolveTaskById } from "../../utils/task-id.ts";
+ import { applyTaskFilters, createTaskSearchIndex } from "../../utils/task-search.ts";
+ import { createTaskHierarchy } from "../../utils/task-subtasks.ts";
+ import { createStatusResolver, isTerminalStatus } from "../../utils/terminal-status.ts";
+-import { ApiError, type SavedQuery, type WorkFilterInput } from "../lib/api";
++import { ApiError, type BoardSummary, type SavedQuery, type WorkFilterInput } from "../lib/api";
+ import { LOCAL_ACTOR_CHANGED_EVENT, readStoredLocalActor } from "../lib/local-actor";
+ import { getMilestoneLabel } from "../utils/milestones";
+ import { useAddressBarLocation } from "../contexts/AddressBarLocationContext.tsx";
+@@ -44,6 +44,19 @@ import StudioDependencyFlow from "./StudioFlow";
+ import StudioSummaryRow from "./StudioSummaryRow";
+ import { fetchRelationCorpus, projectPageBase, type RelationTask } from "../lib/workspace";
+ 
++/**
++ * What the app hands the page so the board can run paged
++ * (HDB-360): the corpus stays unloaded while the unfiltered board
++ * reads cursor pages, and `onEnsureCorpus` loads it on demand the
++ * moment a filter, a lane layout or the list layout needs it.
++ */
++export interface PagedBoardContext {
++	corpusLoaded: boolean;
++	dataVersion: number;
++	summary: BoardSummary | null;
++	onEnsureCorpus: () => void;
++}
++
+ interface TasksPageProps {
+ 	/** Which layout this route shows: /tasks is the list, /board the board. */
+ 	layout: TaskLayout;
+@@ -74,6 +87,8 @@ interface TasksPageProps {
+ 	mineMode?: boolean;
+ 	onRefreshData: () => Promise<void>;
+ 	onTasksUpdated: (tasks: Task[], requestTask: Task) => void;
++	/** Present only from the app shell: enables the paged board. */
++	pagedBoard?: PagedBoardContext;
+ }
+ 
+ const FILTER_PANEL_ID = "task-filters";
+@@ -277,6 +292,7 @@ export default function TasksPage({
+ 	onRefreshData,
+ 	onTasksUpdated,
+ 	mineMode = false,
++	pagedBoard,
+ }: TasksPageProps) {
+ 	const { apiClient, canWrite } = useBrowserAccess();
+ 	const [searchParams, setSearchParams] = useSearchParams();
+@@ -544,6 +560,20 @@ export default function TasksPage({
+ 	}, [baseTasks, milestoneEntities, archivedMilestones]);
+ 	const filtered = isFiltered(filters);
+ 
++	// Paged board eligibility (HDB-360): only the unfiltered,
++	// single-lane board reads cursor pages; every filter, lane mode
++	// or the list layout keeps the corpus board and loads the corpus
++	// on demand. An absent cards endpoint falls back the same way.
++	const [cardsUnavailable, setCardsUnavailable] = useState(false);
++	const pagedEligible = !!pagedBoard && !cardsUnavailable && layout === "board" && laneMode === "none" && !mineMode && !filtered;
++	const handleCardsUnavailable = useCallback(() => setCardsUnavailable(true), []);
++	const boardIsLoading = isLoading || (!!pagedBoard && !pagedBoard.corpusLoaded && !pagedEligible && layout === "board");
++	useEffect(() => {
++		if (pagedBoard && !pagedBoard.corpusLoaded && !pagedEligible) {
++			pagedBoard.onEnsureCorpus();
++		}
++	}, [pagedBoard, pagedEligible]);
++
+ 	// Parents and subtasks, read once per task list: among every task, which markers count, and among the tasks the
+ 	// filters keep, which an opened parent lists.
+ 	const taskHierarchy = useMemo(() => createTaskHierarchy(baseTasks), [baseTasks]);
+@@ -844,7 +874,12 @@ export default function TasksPage({
+ 	const openBatchDrawer = useCallback(() => {
+ 		setBatchResults(null);
+ 		setOrganizeDrawer("batch");
+-	}, []);
++		// The batch drawer counts and mutates over the corpus; load
++		// it on first use while the board itself stays paged.
++		if (pagedEligible && pagedBoard && !pagedBoard.corpusLoaded) {
++			pagedBoard.onEnsureCorpus();
++		}
++	}, [pagedEligible, pagedBoard]);
+ 
+ 	const closeBatchDrawer = useCallback(() => {
+ 		if (batchBusy) return;
+@@ -1141,7 +1176,7 @@ export default function TasksPage({
+ 											onRefreshData={onRefreshData}
+ 											onTasksUpdated={onTasksUpdated}
+ 											statuses={statuses}
+-											isLoading={isLoading}
++											isLoading={boardIsLoading}
+ 											milestoneEntities={milestoneEntities}
+ 											archivedMilestones={archivedMilestones}
+ 											laneMode={laneMode}
+@@ -1158,7 +1193,11 @@ export default function TasksPage({
+ 											onClearFilters={clearAllFilters}
+ 											onNewTaskInStatus={mineMode ? undefined : () => onNewTask()}
+ 											preserveTaskOrder={mineMode}
+-										/>
++											paged={pagedEligible}
++											dataVersion={pagedBoard?.dataVersion ?? 0}
++											summary={pagedBoard?.summary ?? null}
++											onCardsUnavailable={handleCardsUnavailable}
++									/>
+ 									)}
+ 								</div>
+ 							</>
+@@ -1282,7 +1321,7 @@ export default function TasksPage({
+ 									onRefreshData={onRefreshData}
+ 									onTasksUpdated={onTasksUpdated}
+ 									statuses={statuses}
+-									isLoading={isLoading}
++									isLoading={boardIsLoading}
+ 									milestoneEntities={milestoneEntities}
+ 									archivedMilestones={archivedMilestones}
+ 									laneMode={laneMode}
+@@ -1291,6 +1330,10 @@ export default function TasksPage({
+ 									hideEmptyColumns={hideEmptyColumns}
+ 									dateFormat={dateFormat}
+ 									onCleanup={openCleanup}
++									paged={pagedEligible}
++									dataVersion={pagedBoard?.dataVersion ?? 0}
++									summary={pagedBoard?.summary ?? null}
++									onCardsUnavailable={handleCardsUnavailable}
+ 								/>
+ 							)}
+ 						</div>
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 860160b..752746f 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1072,6 +1072,158 @@ function snapshotBoardSummary(snapshot: BrowserSnapshot): BoardSummary {
+ 	};
+ }
+ 
++/**
++ * One light board card as `GET /api/board/cards` serves it
++ * (HDB-359): identity plus the fields a board row paints, never a
++ * task body. `eventTime` is the stored completion stamp or null.
++ */
++export interface BoardCardSummary {
++	taskRef: { project: string; source: string; id: string };
++	title: string;
++	status: string;
++	assignee: string[];
++	tags: string[];
++	checklistCounts: { done: number; total: number };
++	claimSummary: {
++		claimState: string;
++		claimHolderSubject: string | null;
++		claimGeneration: number | null;
++		leaseExpiresAtUnix: number | null;
++	} | null;
++	eventTime: string | null;
++}
++
++/**
++ * One stable cursor page of board cards. `reanchored: true` means
++ * the snapshot moved and the page resumed by identity in the new
++ * snapshot — a consumer that needs a gapless walk must restart
++ * the column traversal (the paged board does). `localPagination`
++ * is only set by the static-export branch, where paging is local
++ * and does not shrink the already-downloaded snapshot.
++ */
++export interface BoardCardPage {
++	items: BoardCardSummary[];
++	totalVisible: number;
++	nextCursor: string | null;
++	snapshotRevision: string;
++	reanchored: boolean;
++	localPagination?: boolean;
++}
++
++/**
++ * The board-cards endpoint is absent (older server, 404/405) or
++ * answered something that is not a card page. The paged board
++ * falls back to the corpus board in that case, declared, instead
++ * of stranding the reader on an error.
++ */
++export class BoardCardsUnavailableError extends Error {
++	constructor(message = "Board cards endpoint unavailable") {
++		super(message);
++		this.name = "BoardCardsUnavailableError";
++	}
++}
++
++/**
++ * Static-export counterpart of `GET /api/board/cards` (HDB-360):
++ * local pagination over the published snapshot. The whole snapshot
++ * was already downloaded to open the export, so this declares
++ * `localPagination` and never pretends the transfer shrank; it
++ * only bounds how much is mounted and fetched per page. Ordering
++ * mirrors the server: manual position for active columns,
++ * completion recency for the terminal column.
++ */
++function snapshotBoardCards(
++	snapshot: BrowserSnapshot,
++	request: { statusId?: string; limit: number; after?: string | null },
++): BoardCardPage {
++	const configured = publishedStatuses(snapshot.config);
++	const terminalStatus = [...configured].reverse().find((status) => status.trim())?.trim().toLowerCase();
++	const wanted = request.statusId?.trim().toLowerCase();
++	const isTerminalRequest = wanted !== undefined && wanted === terminalStatus;
++	const completionOf = (task: Task): string | null => {
++		const stamped = task as unknown as { completedAt?: unknown; completed_at?: unknown };
++		const value = typeof stamped.completedAt === "string" ? stamped.completedAt
++			: typeof stamped.completed_at === "string" ? stamped.completed_at
++			: null;
++		return value && !Number.isNaN(Date.parse(value)) ? value : null;
++	};
++	const universe = (snapshot.tasks ?? []).filter(
++		(task) => !wanted || String(task.status ?? "").trim().toLowerCase() === wanted,
++	);
++	const byIdentity = (left: Task, right: Task) =>
++		String(left.id).localeCompare(String(right.id)) || String(left.filePath ?? "").localeCompare(String(right.filePath ?? ""));
++	const sorted = [...universe].sort((left, right) => {
++		if (isTerminalRequest) {
++			const a = completionOf(left);
++			const b = completionOf(right);
++			if (a && b) return Date.parse(b) - Date.parse(a) || byIdentity(left, right);
++			if (a) return -1;
++			if (b) return 1;
++			return byIdentity(left, right);
++		}
++		const statusRank = (task: Task) => {
++			const at = configured.findIndex(
++				(status) => status.trim().toLowerCase() === String(task.status ?? "").trim().toLowerCase(),
++			);
++			return at === -1 ? configured.length : at;
++		};
++		const byStatus = statusRank(left) - statusRank(right);
++		if (byStatus !== 0) return byStatus;
++		if (left.ordinal !== undefined && right.ordinal !== undefined) {
++			if (left.ordinal !== right.ordinal) return left.ordinal - right.ordinal;
++		} else if (left.ordinal !== undefined) return -1;
++		else if (right.ordinal !== undefined) return 1;
++		return byIdentity(left, right);
++	});
++	let revision = 5381;
++	for (const task of sorted) {
++		const seed = `${task.id}|${task.status}|${task.updatedDate ?? ""}|${completionOf(task) ?? ""}`;
++		for (let at = 0; at < seed.length; at++) revision = ((revision * 33) ^ seed.charCodeAt(at)) >>> 0;
++	}
++	const snapshotRevision = `local-${revision.toString(16)}`;
++	let offset = 0;
++	if (request.after) {
++		const match = /^local:(\d+)$/.exec(request.after);
++		if (!match) throw new ApiError("Invalid local board cursor", 400);
++		offset = Number(match[1]);
++	}
++	const pageTasks = sorted.slice(offset, offset + request.limit);
++	const items: BoardCardSummary[] = pageTasks.map((task) => {
++		const criteria = [...(task.acceptanceCriteriaItems ?? []), ...(task.definitionOfDoneItems ?? [])];
++		return {
++			taskRef: {
++				project: snapshot.config.projectName ?? "",
++				source: task.source === "archived" ? "archived" : "local",
++				id: task.id,
++			},
++			title: task.title,
++			status: task.status,
++			assignee: task.assignee ?? [],
++			tags: task.labels ?? [],
++			checklistCounts: {
++				done: criteria.filter((item) => item.checked).length,
++				total: criteria.length,
++			},
++			claimSummary: {
++				claimState: task.claimState ?? "free",
++				claimHolderSubject: task.claimHolderSubject ?? null,
++				claimGeneration: task.claimGeneration ?? null,
++				leaseExpiresAtUnix: task.leaseExpiresAtUnix ?? null,
++			},
++			eventTime: completionOf(task),
++		};
++	});
++	const nextOffset = offset + pageTasks.length;
++	return {
++		items,
++		totalVisible: sorted.length,
++		nextCursor: nextOffset < sorted.length ? `local:${nextOffset}` : null,
++		snapshotRevision,
++		reanchored: false,
++		localPagination: true,
++	};
++}
++
+ function searchValues(values: string | string[] = []): string[] {
+ 	return Array.isArray(values) ? values : [values];
+ }
+@@ -1333,6 +1485,76 @@ export class ApiClient {
+ 		return this.fetchJson<BoardSummary>(`${API_BASE}/board/summary`);
+ 	}
+ 
++	/** Whether this client serves a static export (no server). */
++	isStaticExport(): boolean {
++		return this.snapshot !== undefined;
++	}
++
++	/**
++	 * One cursor page of light board cards (HDB-359 consumption,
++	 * HDB-360): a single attempt under the caller's AbortSignal —
++	 * the paged board owns single-flight and stale-response
++	 * rejection per column, so the generic retry would only blur
++	 * aborts. A 409 surfaces as ApiError for the caller's restart;
++	 * a missing endpoint or a non-page answer surfaces as
++	 * BoardCardsUnavailableError for the declared corpus fallback.
++	 * In a static export the page is sliced locally from the
++	 * published snapshot and marked `localPagination`.
++	 */
++	async fetchBoardCards(request: {
++		statusId?: string;
++		limit: number;
++		after?: string | null;
++		signal?: AbortSignal;
++	}): Promise<BoardCardPage> {
++		if (this.snapshot) {
++			return snapshotBoardCards(this.snapshot, request);
++		}
++		const params = new URLSearchParams();
++		if (request.statusId) params.set("statusId", request.statusId);
++		params.set("limit", String(request.limit));
++		if (request.after) params.set("after", request.after);
++		const response = await this.fetchLive(`${API_BASE}/board/cards?${params}`, {
++			signal: request.signal,
++		});
++		if (!response.ok) {
++			if (response.status === 404 || response.status === 405) {
++				throw new BoardCardsUnavailableError(
++					`Board cards endpoint unavailable (HTTP ${response.status})`,
++				);
++			}
++			let errorData: unknown = null;
++			try {
++				errorData = await response.json();
++			} catch {
++				// Status alone remains as evidence.
++			}
++			throw ApiError.fromResponse(response, errorData);
++		}
++		let data: unknown;
++		try {
++			data = await response.json();
++		} catch {
++			throw new BoardCardsUnavailableError("Board cards endpoint answered a non-JSON page");
++		}
++		const page = data as Partial<BoardCardPage> | null;
++		if (
++			!page ||
++			!Array.isArray(page.items) ||
++			typeof page.totalVisible !== "number" ||
++			typeof page.snapshotRevision !== "string"
++		) {
++			throw new BoardCardsUnavailableError("Board cards endpoint answered an unrecognized page");
++		}
++		return {
++			items: page.items,
++			totalVisible: page.totalVisible,
++			nextCursor: page.nextCursor ?? null,
++			snapshotRevision: page.snapshotRevision,
++			reanchored: page.reanchored ?? false,
++		};
++	}
++
+ 	/** Reads one task through the detail path, so the response already carries its dependency graph. */
+ 	async fetchTask(id: string): Promise<TaskDetail> {
+ 		if (this.snapshot) {
+diff --git a/src/web/lib/board-page-cache.ts b/src/web/lib/board-page-cache.ts
+new file mode 100644
+index 0000000..8c1cda4
+--- /dev/null
++++ b/src/web/lib/board-page-cache.ts
+@@ -0,0 +1,104 @@
++// Shared page-body cache for the paged board columns (HDB-360).
++//
++// Card bodies are the expensive part of a page, so only a bounded
++// slice stays resident: at most three pages per column and a global
++// cap shared by every column of every project shown in this browser
++// session (the multi-project workspace mounts one board at a time,
++// but the cap is global so switching projects cannot grow memory
++// without bound). Eviction is least-recently-used. Columns keep
++// their own light anchors (identities and boundary cursors) after
++// an eviction, so scrolling back to an evicted page refetches that
++// page by cursor instead of restarting the whole traversal.
++
++import type { BoardCardSummary } from "./api.ts";
++
++export const BOARD_PAGE_CACHE_PER_COLUMN = 3;
++export const BOARD_PAGE_CACHE_GLOBAL_MAX_PAGES = 24;
++
++interface CacheEntry {
++	columnKey: string;
++	items: BoardCardSummary[];
++}
++
++const entries = new Map<string, CacheEntry>();
++const columnPages = new Map<string, string[]>();
++
++function cacheKey(columnKey: string, pageIndex: number): string {
++	return `${columnKey}#${pageIndex}`;
++}
++
++function evictColumnOverflow(columnKey: string): void {
++	const pages = columnPages.get(columnKey);
++	if (!pages) return;
++	while (pages.length > BOARD_PAGE_CACHE_PER_COLUMN) {
++		const oldest = pages.shift() as string;
++		entries.delete(oldest);
++	}
++	if (pages.length === 0) columnPages.delete(columnKey);
++}
++
++function evictGlobalOverflow(): void {
++	while (entries.size > BOARD_PAGE_CACHE_GLOBAL_MAX_PAGES) {
++		const oldest = entries.keys().next().value as string;
++		const entry = entries.get(oldest);
++		entries.delete(oldest);
++		if (!entry) continue;
++		const pages = columnPages.get(entry.columnKey);
++		if (pages) {
++			const at = pages.indexOf(oldest);
++			if (at !== -1) pages.splice(at, 1);
++			if (pages.length === 0) columnPages.delete(entry.columnKey);
++		}
++	}
++}
++
++/** Stores one page body, evicting the least recent pages beyond the caps. */
++export function putBoardPage(columnKey: string, pageIndex: number, items: BoardCardSummary[]): void {
++	const key = cacheKey(columnKey, pageIndex);
++	entries.delete(key);
++	entries.set(key, { columnKey, items });
++	const pages = (columnPages.get(columnKey) ?? []).filter((candidate) => candidate !== key);
++	pages.push(key);
++	columnPages.set(columnKey, pages);
++	evictColumnOverflow(columnKey);
++	evictGlobalOverflow();
++}
++
++/** Returns a cached page body and marks it most-recently used. */
++export function getBoardPage(columnKey: string, pageIndex: number): BoardCardSummary[] | undefined {
++	const key = cacheKey(columnKey, pageIndex);
++	const entry = entries.get(key);
++	if (!entry) return undefined;
++	entries.delete(key);
++	entries.set(key, entry);
++	const pages = (columnPages.get(columnKey) ?? []).filter((candidate) => candidate !== key);
++	pages.push(key);
++	columnPages.set(columnKey, pages);
++	return entry.items;
++}
++
++/** Drops every cached page of one column (its snapshot changed). */
++export function invalidateBoardColumn(columnKey: string): void {
++	const pages = columnPages.get(columnKey) ?? [];
++	for (const key of pages) entries.delete(key);
++	columnPages.delete(columnKey);
++}
++
++/** Drops the whole shared cache (tests and project switches). */
++export function clearBoardPageCache(): void {
++	entries.clear();
++	columnPages.clear();
++}
++
++export interface BoardPageCacheStats {
++	pages: number;
++	cards: number;
++	columns: number;
++}
++
++/** Resident bodies right now — the bounded part of board memory. */
++export function boardPageCacheStats(): BoardPageCacheStats {
++	let cards = 0;
++	for (const entry of entries.values()) cards += entry.items.length;
++	return { pages: entries.size, cards, columns: columnPages.size };
++}
+diff --git a/src/web/lib/board-view-prefs.ts b/src/web/lib/board-view-prefs.ts
+new file mode 100644
+index 0000000..c0cf30c
+--- /dev/null
++++ b/src/web/lib/board-view-prefs.ts
+@@ -0,0 +1,91 @@
++// Per-project board view preferences (HDB-360): how many finished
++// tasks the Done column keeps on screen and how large each fetched
++// page is. The preference is personal to this browser — it lives in
++// localStorage under a key derived from the project identity (the
++// workspace project id when present, otherwise the summary root or
++// "local") and is never written into the task repository. The Done
++// cap is a view limit only: tasks beyond it stay exactly where they
++// are until the integrated history view (HDB-361) shows them.
++
++export interface BoardViewPrefs {
++	/** Finished tasks shown in the terminal column, 1..500. */
++	doneCap: number;
++	/** Cards fetched per page: one of 10, 20 or 40. */
++	pageSize: number;
++}
++
++export const BOARD_PAGE_SIZES = [10, 20, 40] as const;
++export const BOARD_DONE_CAP_MIN = 1;
++export const BOARD_DONE_CAP_MAX = 500;
++export const DEFAULT_BOARD_VIEW_PREFS: BoardViewPrefs = { doneCap: 30, pageSize: 20 };
++
++const STORAGE_PREFIX = "hodei-board-prefs:";
++
++export function boardPrefsStorageKey(projectKey: string | null | undefined): string {
++	const key = (projectKey ?? "").trim();
++	return `${STORAGE_PREFIX}${key.length > 0 ? key : "local"}`;
++}
++
++/** Clamps a requested Done cap into the supported 1..500 range. */
++export function clampDoneCap(value: number): number {
++	if (!Number.isFinite(value)) return DEFAULT_BOARD_VIEW_PREFS.doneCap;
++	return Math.min(BOARD_DONE_CAP_MAX, Math.max(BOARD_DONE_CAP_MIN, Math.floor(value)));
++}
++
++/** Normalizes a requested page size to one of the selectable sizes. */
++export function normalizeBoardPageSize(value: number): number {
++	return (BOARD_PAGE_SIZES as readonly number[]).includes(value)
++		? value
++		: DEFAULT_BOARD_VIEW_PREFS.pageSize;
++}
++
++export function normalizeBoardViewPrefs(value: Partial<BoardViewPrefs> | null | undefined): BoardViewPrefs {
++	return {
++		doneCap: clampDoneCap(value?.doneCap ?? DEFAULT_BOARD_VIEW_PREFS.doneCap),
++		pageSize: normalizeBoardPageSize(value?.pageSize ?? DEFAULT_BOARD_VIEW_PREFS.pageSize),
++	};
++}
++
++type PrefsStorage = Pick<Storage, "getItem" | "setItem">;
++
++function defaultStorage(): PrefsStorage | null {
++	try {
++		return typeof localStorage === "undefined" ? null : localStorage;
++	} catch {
++		return null;
++	}
++}
++
++/** Reads the stored preference for one project, falling back to defaults. */
++export function readBoardViewPrefs(
++	projectKey: string | null | undefined,
++	storage: PrefsStorage | null = defaultStorage(),
++): BoardViewPrefs {
++	if (!storage) return { ...DEFAULT_BOARD_VIEW_PREFS };
++	try {
++		const raw = storage.getItem(boardPrefsStorageKey(projectKey));
++		if (!raw) return { ...DEFAULT_BOARD_VIEW_PREFS };
++		const parsed = JSON.parse(raw) as Partial<BoardViewPrefs>;
++		return normalizeBoardViewPrefs(parsed);
++	} catch {
++		return { ...DEFAULT_BOARD_VIEW_PREFS };
++	}
++}
++
++/** Persists the preference for one project in this browser only. */
++export function writeBoardViewPrefs(
++	projectKey: string | null | undefined,
++	prefs: BoardViewPrefs,
++	storage: PrefsStorage | null = defaultStorage(),
++): BoardViewPrefs {
++	const normalized = normalizeBoardViewPrefs(prefs);
++	if (storage) {
++		try {
++			storage.setItem(boardPrefsStorageKey(projectKey), JSON.stringify(normalized));
++		} catch {
++			// Private-mode or quota failures keep the in-memory choice
++			// for this session; the preference simply does not persist.
++		}
++	}
++	return normalized;
++}
+-- 
+2.56.1
+

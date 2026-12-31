@@ -279,6 +279,96 @@ async fn board_and_history_pages_walk_without_skips_or_repeats() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+fn tree_snapshot(root: &Path) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    fn visit(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).expect("dir") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                visit(&path, root, out);
+            } else {
+                let relative = path
+                    .strip_prefix(root)
+                    .expect("prefix")
+                    .to_string_lossy()
+                    .into_owned();
+                let content = std::fs::read_to_string(&path).expect("read file");
+                out.push((relative, content));
+            }
+        }
+    }
+    visit(root, root, &mut entries);
+    entries.sort();
+    entries
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn terminal_column_pages_by_completion_recency_without_mutating_tree() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb360-http-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let backlog = root.join("backlog");
+    for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+        std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+    }
+    std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+    // Ordinals deliberately oppose recency: ordinal order would read
+    // 31, 34, 33, 32; completion recency must read 32, 33, 31 and
+    // the unstamped task last.
+    write_task(
+        &root,
+        false,
+        31,
+        "Done oldest",
+        "Done",
+        "ordinal: 1\ncompleted_at: '2026-01-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        32,
+        "Done newest",
+        "Done",
+        "ordinal: 9\ncompleted_at: '2026-03-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        33,
+        "Done middle",
+        "Done",
+        "ordinal: 5\ncompleted_at: '2026-02-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(&root, false, 34, "Done unstamped", "Done", "ordinal: 2\n");
+    let before = tree_snapshot(&root);
+    let address = start_server(&root).await;
+
+    let pages = walk(address, "/api/board/cards?statusId=Done", 2);
+    assert_eq!(
+        item_ids(&pages),
+        ["TASK-32", "TASK-33", "TASK-31", "TASK-34"]
+    );
+    for page in &pages {
+        assert_eq!(page["totalVisible"], 4, "{page}");
+    }
+    let flat: Vec<&Value> = pages
+        .iter()
+        .flat_map(|p| p["items"].as_array().expect("items"))
+        .collect();
+    assert_eq!(flat[0]["eventTime"], "2026-03-01T10:00:00Z");
+    assert_eq!(flat[3]["eventTime"], Value::Null);
+
+    // Reading pages never moves or rewrites a document: any cap the
+    // board applies later is a view limit, not an archive action.
+    assert_eq!(tree_snapshot(&root), before);
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stale_anchor_is_409_and_moved_revision_reanchors() {
     let root = fixture_root("cursors");
@@ -338,6 +428,162 @@ async fn stale_anchor_is_409_and_moved_revision_reanchors() {
         second_ids,
         ["TASK-6", "TASK-7", "TASK-8", "TASK-9", "TASK-10"]
     );
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cursor_from_manual_variant_does_not_paginate_terminal_and_viceversa() {
+    let root = fixture_root("cross-variant");
+    let address = start_server(&root).await;
+
+    // Manual-order cursor: an active column (ordinal order).
+    let (_, first_todo, _) = page(address, "/api/board/cards?statusId=Todo", 5, None);
+    let manual_cursor = first_todo["nextCursor"]
+        .as_str()
+        .expect("manual cursor")
+        .to_string();
+    // Terminal-order cursor: the Done column by completion recency.
+    let (_, first_done, _) = page(address, "/api/board/cards?statusId=Done", 2, None);
+    let terminal_cursor = first_done["nextCursor"]
+        .as_str()
+        .expect("terminal cursor")
+        .to_string();
+    // Whole-board cursor (also manual order, no single column).
+    let (status, all_body) = request(address, "/api/board/cards?limit=5");
+    assert_eq!(status, 200, "{all_body}");
+    let all: Value = serde_json::from_str(&all_body).expect("all board json");
+    let all_board_cursor = all["nextCursor"].as_str().expect("all cursor").to_string();
+
+    // Each cursor paginates only the variant that issued it. The
+    // fingerprint binds route, order and status filter, so a cross
+    // presentation is foreign (400), never a silent re-read in the
+    // other order.
+    for (path, cursor) in [
+        (
+            "/api/board/cards?statusId=Done&limit=5",
+            &manual_cursor,
+        ),
+        (
+            "/api/board/cards?statusId=Todo&limit=5",
+            &terminal_cursor,
+        ),
+        (
+            "/api/board/cards?statusId=Done&limit=5",
+            &all_board_cursor,
+        ),
+        (
+            "/api/board/cards?limit=5",
+            &terminal_cursor,
+        ),
+    ] {
+        let (status, body) = request(address, &format!("{path}&after={cursor}"));
+        assert_eq!(status, 400, "{path}: {body}");
+        assert!(body.contains("does not belong"), "{body}");
+    }
+
+    // Controls: each cursor still paginates its own variant.
+    let (status, second_todo, _) = page(
+        address,
+        "/api/board/cards?statusId=Todo",
+        5,
+        Some(&manual_cursor),
+    );
+    assert_eq!(status, 200);
+    // First manual page is TASK-13 (ordinal 1) then TASK-1..TASK-4
+    // (tied ordinal 5 by identity), so the cursor resumes at TASK-5.
+    assert_eq!(second_todo["items"][0]["taskRef"]["id"], "TASK-5");
+    let (status, second_done, _) = page(
+        address,
+        "/api/board/cards?statusId=Done",
+        2,
+        Some(&terminal_cursor),
+    );
+    assert_eq!(status, 200);
+    let done_ids: Vec<String> = second_done["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|i| i["taskRef"]["id"].as_str().expect("id").to_string())
+        .collect();
+    assert_eq!(done_ids, ["TASK-17"]);
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn terminal_walk_with_equal_completion_stamps_neither_repeats_nor_skips() {
+    let root = std::env::temp_dir().join(format!(
+        "hodei-boards-hdb360-equal-stamps-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    let backlog = root.join("backlog");
+    for dir in ["tasks", "drafts", "archive/tasks", ".locks"] {
+        std::fs::create_dir_all(backlog.join(dir)).expect("fixture dir");
+    }
+    std::fs::write(backlog.join("config.yml"), CONFIG).expect("config");
+    // Two pairs share a completion stamp each; ordinals oppose the
+    // identity tiebreak on purpose so only (stamp desc, id asc) can
+    // produce the expected walk. The unstamped row closes it.
+    write_task(
+        &root,
+        false,
+        41,
+        "Done tied newest a",
+        "Done",
+        "ordinal: 9\ncompleted_at: '2026-03-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        42,
+        "Done tied newest b",
+        "Done",
+        "ordinal: 1\ncompleted_at: '2026-03-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        43,
+        "Done tied older a",
+        "Done",
+        "ordinal: 8\ncompleted_at: '2026-02-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(
+        &root,
+        false,
+        44,
+        "Done tied older b",
+        "Done",
+        "ordinal: 2\ncompleted_at: '2026-02-01T10:00:00Z'\ncompleted_at_origin: shared-write\n",
+    );
+    write_task(&root, false, 45, "Done unstamped", "Done", "ordinal: 3\n");
+    let address = start_server(&root).await;
+
+    let pages = walk(address, "/api/board/cards?statusId=Done", 2);
+    let ids = item_ids(&pages);
+    assert_eq!(
+        ids,
+        ["TASK-41", "TASK-42", "TASK-43", "TASK-44", "TASK-45"]
+    );
+    let unique: std::collections::HashSet<&String> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "no row repeats across pages");
+    for page in &pages {
+        assert_eq!(page["totalVisible"], 5, "{page}");
+    }
+    let flat: Vec<&Value> = pages
+        .iter()
+        .flat_map(|p| p["items"].as_array().expect("items"))
+        .collect();
+    assert_eq!(flat[0]["eventTime"], "2026-03-01T10:00:00Z");
+    assert_eq!(flat[1]["eventTime"], "2026-03-01T10:00:00Z");
+    assert_eq!(flat[2]["eventTime"], "2026-02-01T10:00:00Z");
+    assert_eq!(flat[3]["eventTime"], "2026-02-01T10:00:00Z");
+    assert_eq!(flat[4]["eventTime"], Value::Null);
 
     std::fs::remove_dir_all(&root).ok();
 }
