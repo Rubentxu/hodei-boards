@@ -2,17 +2,17 @@
   "all_match": true,
   "assets": {
     "NOTICE.md": {
-      "built_bytes": 113630,
+      "built_bytes": 114076,
       "built_name": "NOTICE.md",
-      "built_sha256": "53766b59fa79a7cc15005ab5d99eecf8147a874bc7197c1254312bba63281cee",
+      "built_sha256": "9ea6e3e025e056aee3057ebb5ce6f4a0a543c18f41fb35b6e3898186faeae7a7",
       "byte_identical": true,
-      "embedded_bytes": 113630,
-      "embedded_sha256": "53766b59fa79a7cc15005ab5d99eecf8147a874bc7197c1254312bba63281cee",
+      "embedded_bytes": 114076,
+      "embedded_sha256": "9ea6e3e025e056aee3057ebb5ce6f4a0a543c18f41fb35b6e3898186faeae7a7",
       "route": "/legal/NOTICE-web.md"
     },
     "chunk-sv6qq5ky.js": {
       "built_bytes": 7830680,
-      "built_name": "chunk-1avvzxz0.js",
+      "built_name": "chunk-yeb01qbc.js",
       "built_sha256": "9cc75dbb89ce381d4e0b6f7b5b174007c1a02a14183fcd6d9a0b928fddccd4b2",
       "byte_identical": true,
       "embedded_bytes": 7830680,
@@ -24,12 +24,12 @@
       "route": "/chunk-sv6qq5ky.js"
     },
     "chunk-t03whq8k.css": {
-      "built_bytes": 502604,
-      "built_name": "chunk-g775ejj2.css",
-      "built_sha256": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
+      "built_bytes": 502865,
+      "built_name": "chunk-6m5q1jx7.css",
+      "built_sha256": "f004da88aab10203b6c1bca4e3c8f5e98c9ca753f2972dff2b24b034a6a77520",
       "byte_identical": true,
-      "embedded_bytes": 502604,
-      "embedded_sha256": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
+      "embedded_bytes": 502865,
+      "embedded_sha256": "f004da88aab10203b6c1bca4e3c8f5e98c9ca753f2972dff2b24b034a6a77520",
       "route": "/chunk-t03whq8k.css"
     },
     "favicon-nj6r3f8v.png": {
@@ -1837,9 +1837,14 @@
       "bytes": 2158,
       "file": "0162-fix-web-retira-el-velo-duplicado-bg-black-25-del-overlay-de-la-ficha-en-marco-Studio-HDB-342.patch",
       "sha256": "0ee95e1ef56bf5b87befb83ccaf8e4c00624907c7d1e7779caa00ad97a48d6e0"
+    },
+    {
+      "bytes": 3223,
+      "file": "0163-fix-web-tematiza-el-topbar-studio-con-la-clase-dark-y-tokens-studio-HDB-343.patch",
+      "sha256": "88efd38d9ef4f2dec3623dbf9f5f6e72e5a561f8748dc95aa0637be38d3b62a9"
     }
   ],
-  "patches_count": 162,
+  "patches_count": 163,
   "schema": "hodei-boards/web-bundle-manifest@1",
   "separate_hodei_assets": {
     "changes.html": {

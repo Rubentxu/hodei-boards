@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 08:00:00 +0100
+Subject: [PATCH] fix(web): tematiza el topbar Studio con la clase .dark y
+ tokens studio en modo oscuro (HDB-343)
+
+La cabecera Studio pintaba su fondo con #ffffff fijo (background de
+.studio-topbar y de sus botones, parche 0038) sin variante oscura: con
+el tema oscuro activo (clase .dark en <html>, backlog-theme=dark) la
+barra superior se servia en blanco rgb(255,255,255) frente a la
+referencia tematizada #1c2537 (28,37,55). Medido en HDB-341: la franja
+superior aporta 6,651 (1440), 8,311 (1280) y 11,682 (390, la barra
+envuelve hasta ~y=99) de los 7,775/9,499/14,804 puntos de oscuro. El
+tema no viaja por data-theme (0 ocurrencias en el candidato) sino por
+la clase .dark de <html>, y los valores oscuros ya existen en
+.dark .studio-settings-root (parche 0046, --studio-paper #1c2537).
+Anadir el token --studio-topbar-paper (#ffffff en claro, sin cambio) y
+redefinir los tokens --studio-topbar-* bajo .dark .studio-topbar con
+los valores .dark ya versionados (paper #1c2537, line #36425a, ink
+#f2f5ff, tint #342f59, accent #b8afff), reutilizados por el fondo de
+la barra y de sus botones. Tras el arreglo el estado oscuro seguira
+en DIFERENCIA por el dato residual medido en HDB-341 (1,124/1,188/3,122
+puntos); este parche cierra solo el sub-defecto de la franja superior.
+---
+ src/web/styles/studio-topbar.css | 20 ++++++++++---
+ 1 file changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/src/web/styles/studio-topbar.css b/src/web/styles/studio-topbar.css
+index 2df1703..d50bfcb 100644
+--- a/src/web/styles/studio-topbar.css
++++ b/src/web/styles/studio-topbar.css
+@@ -7,6 +7,7 @@
+    Studio navigation enabled. */
+ 
+ .studio-topbar {
++	--studio-topbar-paper: #ffffff;
+ 	--studio-topbar-line: #dfe3ed;
+ 	--studio-topbar-ink: #172239;
+ 	--studio-topbar-tint: #ececff;
+@@ -18,7 +19,7 @@
+ 	gap: 8px;
+ 	min-height: 60px;
+ 	padding: 10px 2vw;
+-	background: #ffffff;
++	background: var(--studio-topbar-paper);
+ 	border-bottom: 1px solid var(--studio-topbar-line);
+ 	color: var(--studio-topbar-ink);
+ 	font: 13px/1.48 Inter, Arial, sans-serif;
+@@ -27,6 +28,19 @@
+ 	flex: none;
+ }
+ 
++/* Dark theme (HDB-343): the app toggles the .dark class on <html>;
++   reuse the prototype .dark values already carried by
++   .dark .studio-settings-root (patch 0046) so the bar, its
++   buttons and its text stay legible instead of the light
++   #ffffff background rgb(255,255,255) measured in HDB-341. */
++.dark .studio-topbar {
++	--studio-topbar-paper: #1c2537;
++	--studio-topbar-line: #36425a;
++	--studio-topbar-ink: #f2f5ff;
++	--studio-topbar-tint: #342f59;
++	--studio-topbar-accent: #b8afff;
++}
++
+ .studio-topbar-pill {
+ 	display: inline-flex;
+ 	align-items: center;
+@@ -71,7 +85,7 @@
+ 	height: auto;
+ 	border: 1px solid var(--studio-topbar-line);
+ 	border-radius: 8px;
+-	background: #ffffff;
++	background: var(--studio-topbar-paper);
+ 	color: inherit;
+ 	font: inherit;
+ 	font-weight: 550;
+@@ -93,7 +107,7 @@
+ }
+ 
+ .studio-topbar button:disabled:hover {
+-	background: #ffffff;
++	background: var(--studio-topbar-paper);
+ 	color: inherit;
+ 	border-color: var(--studio-topbar-line);
+ }
+-- 
+2.56.1
