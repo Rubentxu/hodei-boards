@@ -122,6 +122,9 @@ impl ChangeError {
             Self::NotFound(_) => "NOT_FOUND".to_string(),
             Self::Proposal(error) => error.code().to_string(),
             Self::Mutation(MutationError::TaskChanged { .. }) => CODE_TASK_CHANGED.to_string(),
+            Self::Mutation(MutationError::IntentConflict { .. }) => {
+                "CREATE_INTENT_CONFLICT".to_string()
+            }
             Self::Mutation(MutationError::NotFound { .. })
             | Self::Mutation(MutationError::InvalidId { .. }) => "NOT_FOUND".to_string(),
             Self::Mutation(MutationError::Ambiguous { .. }) => "AMBIGUOUS".to_string(),

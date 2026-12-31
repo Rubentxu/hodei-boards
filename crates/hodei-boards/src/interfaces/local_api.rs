@@ -4590,7 +4590,7 @@ async fn create_task(
             let mut response = json_response(StatusCode::CREATED, value);
             if created.intent_replayed {
                 response.headers_mut().insert(
-                    "x-hodei-intent-replayed".parse().expect("header name"),
+                    axum::http::HeaderName::from_static("x-hodei-intent-replayed"),
                     "true".parse().expect("header value"),
                 );
             }
@@ -8422,6 +8422,7 @@ fn change_error_response(error: &crate::task_changes::ChangeError, gated: bool) 
         ) => StatusCode::BAD_REQUEST,
         ChangeError::Proposal(ProposalError::ClaimChanged) => StatusCode::CONFLICT,
         ChangeError::Mutation(MutationError::TaskChanged { .. }) => StatusCode::CONFLICT,
+        ChangeError::Mutation(MutationError::IntentConflict { .. }) => StatusCode::CONFLICT,
         ChangeError::Mutation(MutationError::NotFound { .. } | MutationError::InvalidId { .. }) => {
             StatusCode::NOT_FOUND
         }
