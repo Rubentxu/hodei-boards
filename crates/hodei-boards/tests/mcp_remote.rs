@@ -872,6 +872,85 @@ async fn call_get_task(app: Router, token: &str, session: &str, id: u64) {
     );
 }
 
+async fn cancel_request_value(app: Router, token: &str, session: &str, request_id: Value) {
+    let reply = post(
+        app,
+        Some(token),
+        Some(session),
+        None,
+        MCP_PATH,
+        notification("notifications/cancelled", json!({"requestId": request_id})),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "cancel: {}", reply.body);
+}
+
+async fn call_get_task_value(app: Router, token: &str, session: &str, id: Value) {
+    let reply = post(
+        app,
+        Some(token),
+        Some(session),
+        None,
+        MCP_PATH,
+        rpc(
+            id,
+            "tools/call",
+            json!({"name": "get_task", "arguments": {"taskId": "TASK-1"}}),
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "get_task: {}", reply.body);
+    assert_eq!(
+        reply.body["result"]["isError"], false,
+        "get_task: {}",
+        reply.body
+    );
+}
+
+async fn call_get_task_with_protocol_version(
+    app: Router,
+    token: &str,
+    session: &str,
+    id: u64,
+    version: &str,
+) -> Reply {
+    let body = rpc(
+        json!(id),
+        "tools/call",
+        json!({"name": "get_task", "arguments": {"taskId": "TASK-1"}}),
+    );
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(MCP_PATH)
+                .header("host", "127.0.0.1:6420")
+                .header("accept", "application/json, text/event-stream")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .header("mcp-session-id", session)
+                .header("mcp-protocol-version", version)
+                .body(Body::from(body.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body bytes");
+    let body: Value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    Reply {
+        status,
+        session_id: None,
+        body,
+    }
+}
+
 /// Outcomes of `tools/call` receipts for one (session, request
 /// id) pair, in emission order.
 fn call_outcomes(receipts: &[Value], session: &str, request_id: u64) -> Vec<String> {
@@ -1186,4 +1265,66 @@ async fn receipts_window_is_bounded_paginated_and_audited_before_eviction() {
     let page = state.receipts_page(0, 0);
     assert!(page.entries.is_empty());
     assert_eq!(page.next_seq, 8);
+}
+
+/// An oversized request id cancels and is consumed end to end:
+/// the marker is digest-normalized on both sides, so the huge
+/// id's call reports `cancelled` once, its repeat reports
+/// `allowed`, and a different huge id (same length, last char
+/// changed) is not cancelled by the first one's marker.
+#[tokio::test]
+async fn oversized_request_id_cancellation_is_consumed() {
+    let setup = setup("cancel-oversized").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let (alice, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+
+    let huge = "x".repeat(8_192);
+    let other_huge = format!("{}y", "x".repeat(8_191));
+    cancel_request_value(app.clone(), ALICE_TOKEN, &alice, json!(huge)).await;
+    call_get_task_value(app.clone(), ALICE_TOKEN, &alice, json!(huge)).await;
+    call_get_task_value(app.clone(), ALICE_TOKEN, &alice, json!(huge)).await;
+    call_get_task_value(app.clone(), ALICE_TOKEN, &alice, json!(other_huge)).await;
+
+    let receipts = state.receipts();
+    let outcomes: Vec<String> = receipts
+        .iter()
+        .filter(|entry| {
+            entry["method"] == "tools/call" && entry["sessionId"] == json!(alice.as_str())
+        })
+        .filter_map(|entry| entry["outcome"].as_str().map(str::to_string))
+        .collect();
+    assert_eq!(
+        outcomes,
+        vec!["cancelled", "allowed", "allowed"],
+        "oversized id cancels once and is consumed; distinct huge id allowed"
+    );
+}
+
+/// A call rejected for an unsupported `mcp-protocol-version`
+/// completes as an error without dispatch; its cancellation
+/// marker is consumed there, so reusing the request id in a
+/// well-formed call afterwards is plain `allowed`, not
+/// cancelled by the stale marker.
+#[tokio::test]
+async fn protocol_version_rejection_consumes_cancellation_marker() {
+    let setup = setup("protocol-version-consumes-cancel").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let (alice, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+
+    cancel_request(app.clone(), ALICE_TOKEN, &alice, 31_415).await;
+    let rejected =
+        call_get_task_with_protocol_version(app.clone(), ALICE_TOKEN, &alice, 31_415, "1999-01-01")
+            .await;
+    assert_eq!(rejected.status, StatusCode::BAD_REQUEST);
+    assert_eq!(rejected.body["error"]["code"], json!(-32602));
+
+    call_get_task(app.clone(), ALICE_TOKEN, &alice, 31_415).await;
+    let receipts = state.receipts();
+    assert_eq!(
+        call_outcomes(&receipts, &alice, 31_415),
+        vec!["protocol_version_rejected", "allowed"],
+        "the rejected call must consume the marker"
+    );
 }

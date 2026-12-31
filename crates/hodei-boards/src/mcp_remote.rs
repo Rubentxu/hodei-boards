@@ -109,10 +109,44 @@ pub const MAX_RETAINED_RECEIPTS: usize = 10_000;
 /// before the window copy, keeps the full operation key).
 pub const MAX_RECEIPT_BYTES: usize = 4_096;
 
+/// Ceiling for [`McpRemoteLimits::session_ttl`]: seven days of
+/// idle resumption window at most, sixteen times the default
+/// thirty minutes.
+pub const MAX_SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// Ceiling for [`McpRemoteLimits::max_sessions`]: sixteen times
+/// the default global session cap.
+pub const MAX_SESSIONS: usize = 16_384;
+
+/// Ceiling for [`McpRemoteLimits::max_sessions_per_credential`]:
+/// thirty-two times the default per-credential cap.
+pub const MAX_SESSIONS_PER_CREDENTIAL: usize = 1_024;
+
+/// Ceiling for [`McpRemoteLimits::max_cancelled_per_session`]:
+/// four times the default pending-cancellation queue. Each
+/// stored marker is additionally byte-bounded (see
+/// `cancellation_marker_key`), so this count ceiling and the
+/// per-entry byte ceiling bound a session's queue together.
+pub const MAX_CANCELLED_PER_SESSION: usize = 1_024;
+
+/// Ceiling for [`McpRemoteLimits::max_receipts`]: ten times the
+/// default retained-receipt window ([`MAX_RETAINED_RECEIPTS`]).
+pub const MAX_RECEIPTS_LIMIT: usize = 100_000;
+
+/// Ceiling for [`McpRemoteLimits::receipts_page_max_entries`]:
+/// four times the default page entry cap.
+pub const MAX_RECEIPTS_PAGE_ENTRIES: usize = 1_024;
+
+/// Ceiling for [`McpRemoteLimits::receipts_page_max_bytes`]:
+/// sixteen times the default page byte cap.
+pub const MAX_RECEIPTS_PAGE_BYTES: usize = 1024 * 1024;
+
 /// Retention bounds for sessions, pending cancellations and the
-/// receipt window of one endpoint. Every value is clamped to at
-/// least one when installed, so a zero can never silently mean
-/// "unbounded" or "retain nothing".
+/// receipt window of one endpoint. Every value is clamped into
+/// `[1, MAX_*]` when installed (the TTL into `[1ms,
+/// MAX_SESSION_TTL]`), so a zero can never silently mean
+/// "unbounded" or "retain nothing" and an absurd value such as
+/// `usize::MAX` is never admitted as-is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpRemoteLimits {
     /// Idle session TTL: a session with no successful
@@ -159,21 +193,31 @@ impl Default for McpRemoteLimits {
 }
 
 impl McpRemoteLimits {
-    /// Clamps every bound to at least the smallest useful value.
+    /// Clamps every bound into `[1, MAX_*]` (the TTL into
+    /// `[1ms, MAX_SESSION_TTL]`): at least the smallest useful
+    /// value, at most the documented ceiling for its field.
     #[must_use]
     pub fn normalized(self) -> Self {
         Self {
             session_ttl: if self.session_ttl.is_zero() {
                 Duration::from_millis(1)
             } else {
-                self.session_ttl
+                self.session_ttl.min(MAX_SESSION_TTL)
             },
-            max_sessions: self.max_sessions.max(1),
-            max_sessions_per_credential: self.max_sessions_per_credential.max(1),
-            max_cancelled_per_session: self.max_cancelled_per_session.max(1),
-            max_receipts: self.max_receipts.max(1),
-            receipts_page_max_entries: self.receipts_page_max_entries.max(1),
-            receipts_page_max_bytes: self.receipts_page_max_bytes.max(1),
+            max_sessions: self.max_sessions.clamp(1, MAX_SESSIONS),
+            max_sessions_per_credential: self
+                .max_sessions_per_credential
+                .clamp(1, MAX_SESSIONS_PER_CREDENTIAL),
+            max_cancelled_per_session: self
+                .max_cancelled_per_session
+                .clamp(1, MAX_CANCELLED_PER_SESSION),
+            max_receipts: self.max_receipts.clamp(1, MAX_RECEIPTS_LIMIT),
+            receipts_page_max_entries: self
+                .receipts_page_max_entries
+                .clamp(1, MAX_RECEIPTS_PAGE_ENTRIES),
+            receipts_page_max_bytes: self
+                .receipts_page_max_bytes
+                .clamp(1, MAX_RECEIPTS_PAGE_BYTES),
         }
     }
 
@@ -262,13 +306,33 @@ struct Session {
     /// Pending cancellation markers (serialized request ids) in
     /// insertion order; bounded by
     /// `McpRemoteLimits::max_cancelled_per_session` with FIFO
-    /// eviction. Markers are consumed when their tool call
-    /// completes, so a reused request id in the same session is
-    /// not cancelled twice and a marker can never outlive its
-    /// session into another session's receipt.
+    /// eviction and, per entry, by the [`MAX_RECEIPT_BYTES`]
+    /// byte cap via `cancellation_marker_key`. Markers are
+    /// consumed when their tool call completes, so a reused
+    /// request id in the same session is not cancelled twice
+    /// and a marker can never outlive its session into another
+    /// session's receipt.
     cancelled: VecDeque<String>,
     created_millis: u64,
     last_seen_millis: u64,
+}
+
+/// Canonical stored form of one pending-cancellation marker
+/// for a serialized request id. Ids within
+/// [`MAX_RECEIPT_BYTES`] are stored verbatim; longer ones are
+/// stored as `sha256:<hex digest>` of the full serialized id,
+/// so no marker ever retains more than the receipt byte cap
+/// (a huge marker collapses to 71 bytes) while distinct huge
+/// ids still cancel distinctly. The same normalization runs
+/// when recording and when looking up, so a cancellation for
+/// an oversized id is consumed by its own call exactly like a
+/// small one.
+fn cancellation_marker_key(serialized: &str) -> String {
+    if serialized.len() <= MAX_RECEIPT_BYTES {
+        serialized.to_string()
+    } else {
+        format!("sha256:{}", sha256_hex(serialized.as_bytes()))
+    }
 }
 
 impl Session {
@@ -289,8 +353,11 @@ impl Session {
 
     /// Records a pending cancellation; repeats are idempotent
     /// and never refresh the marker's FIFO position. Beyond the
-    /// per-session bound the oldest marker is evicted.
+    /// per-session bound the oldest marker is evicted. The key
+    /// is byte-normalized through `cancellation_marker_key`, so
+    /// retention is bounded per entry as well as by count.
     fn record_cancellation(&mut self, key: String, max_cancelled: usize) {
+        let key = cancellation_marker_key(&key);
         if self.cancelled.contains(&key) {
             return;
         }
@@ -301,8 +368,11 @@ impl Session {
     }
 
     /// Consumes the cancellation marker for `key`, if present.
+    /// Applies the same byte normalization as recording, so an
+    /// oversized id matches its digest marker.
     fn take_cancellation(&mut self, key: &str) -> bool {
-        if let Some(position) = self.cancelled.iter().position(|pending| pending == key) {
+        let key = cancellation_marker_key(key);
+        if let Some(position) = self.cancelled.iter().position(|pending| pending == &key) {
             self.cancelled.remove(position);
             true
         } else {
@@ -542,9 +612,9 @@ impl McpRemoteState {
         }
     }
 
-    /// Installs retention limits (normalized to at least one per
-    /// bound). Intended for composition and tests; safe to call
-    /// on any clone.
+    /// Installs retention limits (normalized into `[1, MAX_*]`
+    /// per bound; see [`McpRemoteLimits::normalized`]). Intended
+    /// for composition and tests; safe to call on any clone.
     pub fn set_limits(&self, limits: McpRemoteLimits) {
         if let Ok(mut slot) = self.shared.limits.lock() {
             *slot = limits.normalized();
@@ -1385,6 +1455,14 @@ async fn handle_post(
         .and_then(|v| v.to_str().ok())
     {
         if !SUPPORTED_PROTOCOL_VERSIONS.contains(&version) {
+            // The call completes here as an error and is never
+            // dispatched; consume its cancellation marker like
+            // every other completion branch, so a reused request
+            // id is not cancelled by this stale marker later.
+            let cancelled_key = request_id
+                .as_ref()
+                .map_or_else(|| "-".into(), Value::to_string);
+            let _ = state.take_cancellation(&session_id, &cancelled_key);
             state.receipt(
                 Some(&auth.subject),
                 Some(&session_id),
@@ -1868,5 +1946,92 @@ mod tests {
         .normalized();
         assert!(zeroed.max_sessions >= 1 && zeroed.max_receipts >= 1);
         assert!(!zeroed.session_ttl.is_zero());
+    }
+
+    #[test]
+    fn absurd_limits_are_clamped_to_the_documented_ceilings() {
+        let absurd = McpRemoteLimits {
+            session_ttl: Duration::MAX,
+            max_sessions: usize::MAX,
+            max_sessions_per_credential: usize::MAX,
+            max_cancelled_per_session: usize::MAX,
+            max_receipts: usize::MAX,
+            receipts_page_max_entries: usize::MAX,
+            receipts_page_max_bytes: usize::MAX,
+        }
+        .normalized();
+        assert_eq!(absurd.session_ttl, MAX_SESSION_TTL);
+        assert_eq!(absurd.max_sessions, MAX_SESSIONS);
+        assert_eq!(
+            absurd.max_sessions_per_credential,
+            MAX_SESSIONS_PER_CREDENTIAL
+        );
+        assert_eq!(absurd.max_cancelled_per_session, MAX_CANCELLED_PER_SESSION);
+        assert_eq!(absurd.max_receipts, MAX_RECEIPTS_LIMIT);
+        assert_eq!(absurd.receipts_page_max_entries, MAX_RECEIPTS_PAGE_ENTRIES);
+        assert_eq!(absurd.receipts_page_max_bytes, MAX_RECEIPTS_PAGE_BYTES);
+        // Values at or below each ceiling pass through unchanged.
+        let at_ceiling = McpRemoteLimits {
+            session_ttl: MAX_SESSION_TTL,
+            max_sessions: MAX_SESSIONS,
+            max_sessions_per_credential: MAX_SESSIONS_PER_CREDENTIAL,
+            max_cancelled_per_session: MAX_CANCELLED_PER_SESSION,
+            max_receipts: MAX_RECEIPTS_LIMIT,
+            receipts_page_max_entries: MAX_RECEIPTS_PAGE_ENTRIES,
+            receipts_page_max_bytes: MAX_RECEIPTS_PAGE_BYTES,
+        }
+        .normalized();
+        assert_eq!(at_ceiling, absurd);
+        let defaults = McpRemoteLimits::default().normalized();
+        assert!(defaults.max_sessions <= MAX_SESSIONS);
+        assert!(defaults.max_receipts <= MAX_RECEIPTS_LIMIT);
+        assert!(defaults.session_ttl <= MAX_SESSION_TTL);
+    }
+
+    #[test]
+    fn oversized_cancellation_keys_are_digest_bounded_and_match_on_take() {
+        let mut session = test_session(0, 0);
+        let huge = "x".repeat(8_192);
+        let other_huge = format!("{}y", "x".repeat(8_191));
+        session.record_cancellation(huge.clone(), MAX_CANCELLED_PER_SESSION);
+        session.record_cancellation(huge.clone(), MAX_CANCELLED_PER_SESSION);
+        assert_eq!(
+            session.cancelled.len(),
+            1,
+            "repeat oversized cancellation must be idempotent"
+        );
+        let stored = &session.cancelled[0];
+        assert!(stored.len() <= MAX_RECEIPT_BYTES, "entry byte bound");
+        assert_eq!(stored.len(), 71, "oversized marker collapses to a digest");
+        assert!(stored.starts_with("sha256:"), "stored: {stored}");
+        assert!(
+            !huge.starts_with(stored.as_str()),
+            "the verbatim oversized id must not be retained"
+        );
+        assert!(
+            !session.take_cancellation(&other_huge),
+            "a distinct oversized id must not match the digest marker"
+        );
+        assert!(
+            session.take_cancellation(&huge),
+            "the oversized id must match its own digest marker"
+        );
+        assert!(!session.take_cancellation(&huge), "consumed once only");
+
+        // Many oversized markers: every retained entry stays
+        // within the per-entry byte cap.
+        for i in 0..10u64 {
+            session.record_cancellation(
+                format!("{}-{i}", "z".repeat(8_192)),
+                MAX_CANCELLED_PER_SESSION,
+            );
+        }
+        assert!(
+            session
+                .cancelled
+                .iter()
+                .all(|entry| entry.len() <= MAX_RECEIPT_BYTES),
+            "every retained marker must respect the byte cap"
+        );
     }
 }
