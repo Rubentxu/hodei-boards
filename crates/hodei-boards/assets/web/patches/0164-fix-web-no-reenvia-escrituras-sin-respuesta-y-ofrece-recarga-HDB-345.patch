@@ -1,0 +1,152 @@
+From 1bd5cdf4c3caa900367cb13c76670b062bc6a007 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 18:31:16 +0100
+Subject: [PATCH] fix(web): no reenvia escrituras tras perder la respuesta y
+ ofrece recarga (HDB-345)
+
+fetchWithRetry solo reintenta por defecto lecturas seguras (GET/HEAD): una escritura sin respuesta puede haber sido procesada por el servidor, y reenviarla duplicaba el alta (replay R10: un clic, dos POST 201, TASK-2 y TASK-3). En ese caso el transporte lanza UnknownWriteResultError con resultado desconocido visible, sin reenvio automatico; la GUI ofrece recargar las tareas antes de repetir. Las lecturas conservan el reintento limitado. WebMCP (create_task/update_task_status) y los lotes pasan por el mismo ApiClient/fetchJson, asi que quedan cubiertos por el transporte; las escrituras con fetch directo ya eran de un solo intento. Dos altas voluntarias con igual titulo siguen creando dos tareas: no hay deduplicacion por titulo ni contenido.
+---
+ src/web/App.tsx    | 50 ++++++++++++++++++++++++++++++++++++++++------
+ src/web/lib/api.ts | 28 ++++++++++++++++++++++++--
+ 2 files changed, 70 insertions(+), 8 deletions(-)
+
+diff --git a/src/web/App.tsx b/src/web/App.tsx
+index b12ee56..88af871 100644
+--- a/src/web/App.tsx
++++ b/src/web/App.tsx
+@@ -52,7 +52,7 @@ import {
+ 	type TaskSearchResult,
+ } from '../types';
+ import { type ReportDependencyCleanup, useDependencyCleanupNotice } from './hooks/useDependencyCleanupNotice';
+-import { ApiError, readMovedFailureState } from './lib/api';
++import { ApiError, UnknownWriteResultError, readMovedFailureState } from './lib/api';
+ import { projectIdFromPath, projectPageBase } from './lib/workspace';
+ import type { TaskDetail } from '../core/task-detail';
+ import type { DuplicateRepairPlan } from '../core/duplicate-task-repair';
+@@ -162,6 +162,9 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+   const [archivedMilestones, setArchivedMilestones] = useState<Milestone[]>([]);
+   const [showReconnectToast, setShowReconnectToast] = useState(false);
+   const [taskConfirmation, setTaskConfirmation] = useState<{task: Task, isDraft: boolean} | null>(null);
++  // A creation whose response was lost may already exist: offer a reload to
++  // check before any repetition instead of resending the write (HDB-345).
++  const [createUnknownResult, setCreateUnknownResult] = useState(false);
+   
+   // Initialization state
+   const [isInitialized, setIsInitialized] = useState<boolean | null>(canWrite ? null : true);
+@@ -678,11 +681,17 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+ 
+   const handleCreateTask = async (taskData: Partial<Task>) => {
+     const finalTaskData = isCreatingDraft ? { ...taskData, status: 'Draft' } : taskData;
+-    const createdTask = await apiClient.createTask(finalTaskData as Omit<Task, "id" | "createdDate">);
+-    setTaskConfirmation({ task: createdTask, isDraft: isCreatingDraft });
+-    setTimeout(() => setTaskConfirmation(null), 4000);
+-    clearTaskView();
+-    await refreshData();
++    try {
++      const createdTask = await apiClient.createTask(finalTaskData as Omit<Task, "id" | "createdDate">);
++      setCreateUnknownResult(false);
++      setTaskConfirmation({ task: createdTask, isDraft: isCreatingDraft });
++      setTimeout(() => setTaskConfirmation(null), 4000);
++      clearTaskView();
++      await refreshData();
++    } catch (error) {
++      if (error instanceof UnknownWriteResultError) setCreateUnknownResult(true);
++      throw error;
++    }
+   };
+ 
+   const handleArchiveTask = async (taskId: string, session: number) => {
+@@ -906,6 +915,35 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
+         <TaskRouteNotice message={taskRouteError} onDismiss={() => navigate(location, { replace: true, state: null })} />
+       )}
+ 
++      {createUnknownResult && (
++        <div
++          role="alert"
++          aria-live="assertive"
++          aria-atomic="true"
++          data-testid="task-create-unknown-result"
++          className="fixed left-1/2 top-4 z-[70] flex w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-center justify-between gap-4 rounded-control border border-blocked bg-blocked-bg px-4 py-3 text-sm text-blocked shadow-lg focus-ring motion-reduce:transition-none"
++        >
++          <span className="min-w-0 break-words">The task creation result is unknown: the response was lost and the task may already exist. Reload the tasks before trying again.</span>
++          <span className="flex shrink-0 items-center gap-3">
++            <button
++              type="button"
++              data-testid="task-create-unknown-reload"
++              className="font-medium underline decoration-blocked underline-offset-2 hover:no-underline focus-ring"
++              onClick={() => { setCreateUnknownResult(false); void refreshData(); }}
++            >
++              Reload tasks
++            </button>
++            <button
++              type="button"
++              className="font-medium underline decoration-blocked underline-offset-2 hover:no-underline focus-ring"
++              onClick={() => setCreateUnknownResult(false)}
++            >
++              Dismiss
++            </button>
++          </span>
++        </div>
++      )}
++
+       {canWrite && taskView.kind === 'create' && (
+         <TaskDetails
+           studio={studioNavigation}
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 321a27b..3277560 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -874,6 +874,20 @@ export class NetworkError extends Error {
+ 	}
+ }
+ 
++/**
++ * A write failed without a response, so its result is unknown: the server
++ * may already have processed it. Callers must offer a reload/query before
++ * any repetition; the transport never resends a write automatically.
++ */
++export class UnknownWriteResultError extends NetworkError {
++	constructor(
++		message = "The write may already have been processed before the response was lost. Reload or check the current state before trying again; it will not be resent automatically.",
++	) {
++		super(message);
++		this.name = "UnknownWriteResultError";
++	}
++}
++
+ /** Builds an ApiError that keeps the server's message when the response body carries one. */
+ async function toApiError(response: Response, fallbackMessage: string): Promise<ApiError> {
+ 	const data = await response.json().catch(() => undefined);
+@@ -1014,10 +1028,15 @@ export class ApiClient {
+ 		return fetch(this.routeBase + url, options);
+ 	}
+ 
+-	// Enhanced fetch with retry logic and better error handling
++	// Enhanced fetch with retry logic and better error handling.
++	// Only safe reads (GET/HEAD) are retried by default: a write whose
++	// response is lost may already have been processed, so resending it
++	// could duplicate the operation (HDB-345).
+ 	private async fetchWithRetry(url: string, options: RequestInit = {}, retriesOverride?: number): Promise<Response> {
+ 		const { retries: configuredRetries = 3, timeout = 10000 } = this.config;
+-		const retries = retriesOverride ?? configuredRetries;
++		const method = (options.method ?? "GET").toUpperCase();
++		const isSafeRead = method === "GET" || method === "HEAD";
++		const retries = isSafeRead ? (retriesOverride ?? configuredRetries) : 0;
+ 		let lastError: Error | undefined;
+ 
+ 		for (let attempt = 0; attempt <= retries; attempt++) {
+@@ -1066,6 +1085,11 @@ export class ApiClient {
+ 		if (lastError instanceof ApiError) {
+ 			throw lastError;
+ 		}
++		if (!isSafeRead) {
++			throw new UnknownWriteResultError(
++				`The write may already have been processed before the response was lost. Reload or check the current state before trying again; it will not be resent automatically. (${lastError?.message})`,
++			);
++		}
+ 		const attempts = retries > 0 ? ` after ${retries + 1} attempts` : "";
+ 		throw new NetworkError(`Request failed${attempts}: ${lastError?.message}`);
+ 	}
+-- 
+2.56.1
+
