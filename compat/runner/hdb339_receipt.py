@@ -6,7 +6,9 @@ cold review): with the task sheet opened by keyboard, 29 of 30 Tab
 stops stay inside the ``aria-modal`` panel and Tab 30 escapes from
 ``studio-task-save`` to ``BODY``, continuing through the page behind
 the backdrop. This harness proves the HDB-339 correction (patch 0159,
-which reuses the HDB-327 drawer trap pattern in ``StudioTaskPanel``)
+which reuses the HDB-327 drawer trap pattern in ``StudioTaskPanel``,
+plus patch 0160 for the nested archive confirmation the cold review
+caught on 0159)
 with the exact keyboard sequences that detected the escape:
 
 - ``tab_cycle``: open the sheet by Tab+Enter on the HOD-101 card, then
@@ -22,6 +24,15 @@ with the exact keyboard sequences that detected the escape:
   first control must wrap to the last control
   (``studio-task-save``), followed by more Shift+Tab steps backwards
   and Escape with focus return to the opener.
+- ``nested_dialog_cycle`` (patch 0160): the cold review of patch 0159
+  found that opening the archive confirmation from the sheet expelled
+  focus back to the panel on the first Tab (the dialog lives outside
+  the panel subtree, so the 0159 outside-panel branch fired). This
+  sequence opens the sheet by keyboard, Tabs to
+  ``studio-task-archive``, presses Enter, then Tab x4 + Shift+Tab x2
+  must all stay inside ``task-archive-dialog`` (Cancel reachable by
+  Tab), and Escape must close only the dialog and return focus to
+  ``studio-task-archive`` with the sheet still open.
 
 Visual regression (AC3) is measured, never repainted: the ``detalle``
 state is captured fresh at 1440x900 / 1280x720 / 390x844 in two runs
@@ -114,9 +125,9 @@ NOT_RUN = [
         "substitute": "Real Tab/Shift+Tab/Enter/Escape key events in Chromium headless (no pointer, no DOM .focus() shortcuts in the measured sequences)",
     },
     {
-        "item": "Revision independiente en frio (goldfish) de esta entrega",
-        "cause": "This receipt is the first evidence of HDB-339; the independent cold review that detected the defect in HDB-334 has not re-run on this patch.",
-        "substitute": "Exact detecting sequences from HDB-334 re-executed here and recorded stop by stop",
+        "item": "Revision independiente en frio (goldfish) del parche 0160",
+        "cause": "The cold review re-ran on patch 0159 and detected exactly one new defect (the nested archive dialog lost Tab to the panel); patch 0160 corrects it and is measured here, but no independent cold re-review of 0160 itself has run yet.",
+        "substitute": "Exact detecting sequences from HDB-334 plus the reviewer's nested-dialog probe (Tab to studio-task-archive, Enter, Tab x4 + Shift+Tab x2, Escape) re-executed here and recorded stop by stop",
     },
 ]
 
@@ -139,6 +150,32 @@ def _raw_active(page: Any) -> dict[str, Any] | None:
 def _is_opener(raw: dict[str, Any] | None, aid: str) -> bool:
     return bool(raw and raw.get("tag") == "A"
                 and (raw.get("aria") or "").startswith(f"Open {aid}:"))
+
+
+ARCHIVE_DIALOG_JS = """() => { const a = document.activeElement;
+  const dlg = document.querySelector('[data-testid="task-archive-dialog"]');
+  return {tag: a ? a.tagName : null,
+    testid: a ? a.getAttribute('data-testid') : null,
+    aria: a ? a.getAttribute('aria-label') : null,
+    archiveDialogOpen: Boolean(dlg),
+    archiveDialogIsActive: a === dlg,
+    inArchiveDialog: Boolean(a && dlg && dlg.contains(a)),
+    inPanel: Boolean(a && a.closest && a.closest('[data-testid="studio-task-panel"]')),
+    panelOpen: Boolean(document.querySelector('[data-testid="studio-task-panel"]'))}; }"""
+
+
+def _archive_dialog_state(page: Any) -> dict[str, Any] | None:
+    """Focus classification against the nested archive dialog (raw DOM)."""
+    try:
+        return page.evaluate(ARCHIVE_DIALOG_JS)
+    except Exception:
+        return None
+
+
+def _dialog_stop_inside(state: dict[str, Any] | None) -> bool:
+    """True when the recorded stop sits inside the open archive dialog."""
+    return bool(state and state.get("archiveDialogOpen")
+                and state.get("inArchiveDialog"))
 
 
 def _shift_tab_sequence(page: Any, count: int) -> list[dict[str, Any] | None]:
@@ -412,11 +449,94 @@ def keyboard_journeys(browser: Any, server: WsServer,
             and escape_b.get("focus_returned_to_opener")) else "FAIL",
     }
     page.close()
+    # --- Sequence C: the nested archive confirmation owns Tab (0160) ---
+    page = ctx.new_page()
+    page.on("pageerror", lambda exc: page_errors.append(f"nested_dialog_cycle: {exc}"))
+    opening_c = _open_by_keyboard(page, server, aid)
+    nested_legs: dict[str, Any] = {}
+    if opening_c["opened_panel"]:
+        to_archive = _tab_until_key(page, "studio-task-archive")
+        dialog_opened = False
+        initial_dialog_state: dict[str, Any] | None = None
+        tab_stops: list[dict[str, Any]] = []
+        shift_stops: list[dict[str, Any]] = []
+        escape_c: dict[str, Any] = {}
+        archive_raw_before_enter: dict[str, Any] | None = None
+        if to_archive.get("found"):
+            archive_raw_before_enter = _raw_active(page)
+            page.keyboard.press("Enter")
+            try:
+                page.wait_for_selector('[data-testid="task-archive-dialog"]', timeout=15000)
+                dialog_opened = True
+            except Exception:
+                dialog_opened = False
+            page.wait_for_timeout(700)
+            if dialog_opened:
+                initial_dialog_state = _archive_dialog_state(page)
+                for _ in range(4):
+                    page.keyboard.press("Tab")
+                    page.wait_for_timeout(35)
+                    tab_stops.append({"focused": _focused(page),
+                                      "dialog_state": _archive_dialog_state(page)})
+                for _ in range(2):
+                    page.keyboard.press("Shift+Tab")
+                    page.wait_for_timeout(35)
+                    shift_stops.append({"focused": _focused(page),
+                                        "dialog_state": _archive_dialog_state(page)})
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(700)
+                raw_after_c = _raw_active(page)
+                escape_c = {
+                    "escape_closed_dialog": page.locator(
+                        '[data-testid="task-archive-dialog"]').count() == 0,
+                    "panel_still_open": page.locator(
+                        '[data-testid="studio-task-panel"]').count() > 0,
+                    "focus_after_escape": _focused(page),
+                    "document_active_element_after_escape": raw_after_c,
+                    "focus_returned_to_archive": bool(
+                        raw_after_c and raw_after_c.get("testid") == "studio-task-archive"),
+                }
+        tab_keys_c = [_focus_key(s["focused"]) for s in tab_stops]
+        shift_keys_c = [_focus_key(s["focused"]) for s in shift_stops]
+        all_stops_c = tab_stops + shift_stops
+        nested_legs = {
+            "tab_until_archive": to_archive,
+            "archive_button_focused_before_enter": archive_raw_before_enter,
+            "dialog_opened": dialog_opened,
+            "initial_dialog_state": initial_dialog_state,
+            "tab_stops": tab_stops,
+            "tab_keys": tab_keys_c,
+            "shift_tab_stops": shift_stops,
+            "shift_tab_keys": shift_keys_c,
+            "all_stops_inside_dialog": bool(all_stops_c) and all(
+                _dialog_stop_inside(s["dialog_state"]) for s in all_stops_c),
+            "cancel_reached_by_tab": "task-archive-cancel" in tab_keys_c,
+            "no_panel_close_stop": "studio-task-close" not in (tab_keys_c + shift_keys_c),
+            "escape_after_dialog_cycle": escape_c,
+        }
+    nested_cycle = {
+        **opening_c,
+        "sequence": "fresh keyboard open; Tab until studio-task-archive; Enter opens task-archive-dialog (focus on its container); Tab x4 + Shift+Tab x2 must stay inside the dialog with Cancel reachable by Tab; Escape closes only the dialog and returns focus to studio-task-archive with the sheet still open",
+        **nested_legs,
+        "result": "PASS" if (
+            opening_c["reached_by_tab"] and opening_c["opened_panel"]
+            and (nested_legs.get("tab_until_archive") or {}).get("found")
+            and nested_legs.get("dialog_opened")
+            and (nested_legs.get("initial_dialog_state") or {}).get("inArchiveDialog")
+            and nested_legs.get("all_stops_inside_dialog")
+            and nested_legs.get("cancel_reached_by_tab")
+            and nested_legs.get("no_panel_close_stop")
+            and (nested_legs.get("escape_after_dialog_cycle") or {}).get("escape_closed_dialog")
+            and (nested_legs.get("escape_after_dialog_cycle") or {}).get("panel_still_open")
+            and (nested_legs.get("escape_after_dialog_cycle") or {}).get("focus_returned_to_archive")) else "FAIL",
+    }
+    page.close()
     ctx.close()
     return {
         "browser": browser.version,
         "tab_cycle": tab_cycle,
         "shift_tab_cycle": shift_cycle,
+        "nested_dialog_cycle": nested_cycle,
         "page_errors": page_errors,
     }
 
@@ -462,6 +582,7 @@ def full_run(args: argparse.Namespace) -> int:
         "metodo": {
             "keyboard_tab_cycle": "Tab+Enter opens the sheet on the HOD-101 card (no pointer); Tab x30 recording document.activeElement after each real press; Escape immediately after Tab 30. Trap PASS requires Tab 29 = studio-task-save (last, as HDB-334), Tab 30 = Tab 1 key (wrap to first), 30/30 stops inside the panel and no BODY stop.",
             "keyboard_shift_tab_cycle": "fresh keyboard open; Shift+Tab x1 from the initial focus; Tab until studio-task-close (first); Shift+Tab x3 (first wraps to studio-task-save); Tab until studio-task-save; Tab x1 wraps to first; Escape. Every stop must stay inside the panel.",
+            "keyboard_nested_dialog": "fresh keyboard open; Tab until studio-task-archive; Enter opens task-archive-dialog with focus on its container; Tab x4 + Shift+Tab x2 recorded against the dialog subtree (Cancel reachable by Tab, no studio-task-close stop); Escape closes only the dialog, leaves the sheet open and returns focus to studio-task-archive. Patch 0160 makes the panel handler bail without preventDefault while another aria-modal dialog is open or focused, so the Modal capture trap owns Tab.",
             "escape_focus_return": "raw document.activeElement (tag/aria-label/testid) after Escape must be the opener card link (tag A, aria-label starting 'Open HOD-101:'); panel must be gone from the DOM.",
             "visual": "fresh detalle captures x3 sizes in 2 runs (determinism), kit-reference pixel budget (max RGB diff > 32, <= 1%) in the HDB-334 region (x=[234,W) desktop / x=[0,W) mobile, y=[0,H)); edges/flats inherited declared from HDB-314 receipt, never repainted",
             "visual_delta_vs_hdb334": "per-size pixel delta between the fresh run2 PNG and the persisted HDB-334 run2 PNG in the same region, plus pct_over_threshold delta in percentage points against the HDB-334 receipt; inherited DIFERENCIA verdicts are preserved as measured",
@@ -657,7 +778,8 @@ def full_run(args: argparse.Namespace) -> int:
             integrity_failures.append(f"page errors during journeys: {journeys['page_errors'][:6]}")
         keyboard_pass = bool(
             (journeys.get("tab_cycle") or {}).get("result") == "PASS"
-            and (journeys.get("shift_tab_cycle") or {}).get("result") == "PASS")
+            and (journeys.get("shift_tab_cycle") or {}).get("result") == "PASS"
+            and (journeys.get("nested_dialog_cycle") or {}).get("result") == "PASS")
         receipt["keyboard_pass"] = keyboard_pass
         receipt["not_run"] = NOT_RUN
         product_pass = bool(keyboard_pass and visual_no_worsening
@@ -665,9 +787,9 @@ def full_run(args: argparse.Namespace) -> int:
                             and len(run1_cases) == 3 and len(run2_cases) == 3)
         receipt["verdict"] = "PASS" if product_pass else "FAIL"
         receipt["verdict_detail"] = (
-            "HDB-339 ACs met: Tab x30 and Shift+Tab cycles stay inside the sheet (Tab 30 wraps from studio-task-save to the first control; Shift+Tab from the first control wraps to studio-task-save), Escape closes and returns focus to the opener card link measured on document.activeElement in both sequences; detalle visual percentages unchanged vs HDB-334 within 0.05pp (inherited DIFERENCIA preserved, delta measured per size)."
+            "HDB-339 ACs met: Tab x30 and Shift+Tab cycles stay inside the sheet (Tab 30 wraps from studio-task-save to the first control; Shift+Tab from the first control wraps to studio-task-save), Escape closes and returns focus to the opener card link measured on document.activeElement in both sequences, and the nested archive confirmation (patch 0160) keeps Tab/Shift+Tab inside task-archive-dialog with Cancel reachable by Tab and Escape returning focus to studio-task-archive with the sheet still open; detalle visual percentages unchanged vs HDB-334 within 0.05pp (inherited DIFERENCIA preserved, delta measured per size)."
             if product_pass else
-            "HDB-339 product FAIL: see journeys.tab_cycle / journeys.shift_tab_cycle results and visual.delta_vs_hdb334; inherited failures are never repainted as PASS.")
+            "HDB-339 product FAIL: see journeys.tab_cycle / journeys.shift_tab_cycle / journeys.nested_dialog_cycle results and visual.delta_vs_hdb334; inherited failures are never repainted as PASS.")
     except Exception as exc:  # noqa: BLE001
         import traceback
         traceback.print_exc()
@@ -703,7 +825,7 @@ def full_run(args: argparse.Namespace) -> int:
     receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for case in receipt.get("visual", {}).get("run2", []):
         print(f"HDB339 visual detalle {case.get('width')}: {case.get('verdict')} pct={case.get('pct_over_threshold')}")
-    print(f"HDB339 keyboard tab_cycle: {(receipt.get('journeys') or {}).get('tab_cycle', {}).get('result')} shift_tab_cycle: {(receipt.get('journeys') or {}).get('shift_tab_cycle', {}).get('result')}")
+    print(f"HDB339 keyboard tab_cycle: {(receipt.get('journeys') or {}).get('tab_cycle', {}).get('result')} shift_tab_cycle: {(receipt.get('journeys') or {}).get('shift_tab_cycle', {}).get('result')} nested_dialog_cycle: {(receipt.get('journeys') or {}).get('nested_dialog_cycle', {}).get('result')}")
     print(f"HDB339 product verdict: {receipt.get('verdict')}")
     print(f"HDB339 harness integrity: {receipt['harness_integrity']['status']} failures={integrity_failures}")
     print(f"HDB339 receipt: {receipt_path} sha256={sha256_file(receipt_path)}")
@@ -740,6 +862,12 @@ def self_test() -> int:
         {"tag": "BUTTON", "aria": "Cambiar tema"}, "HOD-101"))
     expect("focus-key-testid-first", _focus_key(
         {"testid": "studio-task-close", "tag": "BUTTON"}) == "studio-task-close")
+    expect("nested-dialog-inside-accepts", _dialog_stop_inside(
+        {"archiveDialogOpen": True, "inArchiveDialog": True}))
+    expect("nested-dialog-panel-stop-rejected", not _dialog_stop_inside(
+        {"archiveDialogOpen": True, "inArchiveDialog": False}))
+    expect("nested-dialog-closed-rejected", not _dialog_stop_inside(
+        {"archiveDialogOpen": False, "inArchiveDialog": False}))
     inh = inherited_edge_flat("detalle", 1440)
     expect("inherited-detalle-found", bool(inh["found"]), str(inh))
     base = baseline_334()

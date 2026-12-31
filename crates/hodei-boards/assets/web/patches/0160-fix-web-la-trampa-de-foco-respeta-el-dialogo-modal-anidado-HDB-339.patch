@@ -1,0 +1,54 @@
+From d33927d93cabcf258f85d41c54785fc02b486f3b Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 06:02:48 +0100
+Subject: [PATCH] fix(web): la trampa de foco respeta el dialogo modal anidado
+ (HDB-339)
+
+La trampa de 0159 expulsa el foco del dialogo de confirmacion de
+archivar (task-archive-dialog, aria-modal fuera del subarbol del
+panel): al no estar el foco dentro del panel, su rama fuera-del-panel
+lo llevaba a studio-task-close en el primer Tab. Ahora el handler
+sale sin preventDefault cuando otro dialogo aria-modal esta abierto
+o tiene el foco, dejando que la trampa del Modal propio (captura)
+ciclicle el dialogo anidado. Escape sigue cerrando solo el dialogo
+con retorno de foco a studio-task-archive, y Tab/Shift+Tab sin modal
+anidado conserva el comportamiento de 0159.
+---
+ src/web/components/StudioTaskPanel.tsx | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index f7a294f..149360a 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -264,6 +264,19 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 			if (event.key !== "Tab") return;
+ 			const panel = panelRef.current;
+ 			if (!panel) return;
++			// A nested aria-modal dialog (for example the archive
++			// confirmation, rendered outside this panel) owns Tab
++			// while it is open or holds focus: its own trap (Modal,
++			// on capture) cycles focus inside it. Bail without
++			// preventDefault so that trap, not this panel's wrap,
++			// decides the next stop. Escape still closes only the
++			// nested dialog and returns focus to its opener here.
++			const active = panel.ownerDocument.activeElement;
++			const focusedDialog = active?.closest?.('[role="dialog"][aria-modal="true"]');
++			const anotherModalOpen = Array.from(
++				panel.ownerDocument.querySelectorAll('[role="dialog"][aria-modal="true"]'),
++			).some((dialog) => dialog !== panel);
++			if (anotherModalOpen || (focusedDialog && focusedDialog !== panel)) return;
+ 			const focusable = Array.from(
+ 				panel.querySelectorAll<HTMLElement>(
+ 					'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]',
+@@ -275,7 +288,6 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 				event.preventDefault();
+ 				return;
+ 			}
+-			const active = panel.ownerDocument.activeElement;
+ 			if (!panel.contains(active) || active === panel) {
+ 				event.preventDefault();
+ 				(event.shiftKey ? last : first).focus();
+-- 
+2.56.1
+
