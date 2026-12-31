@@ -1,0 +1,232 @@
+{
+  "task": "HDB-350",
+  "method": "Real release binary (browser command) over a seeded 500-task project with a dependency chain (worst case R10). One fresh HTTP/1.1 connection per request. S0: 20 concurrent small detail reads alone. S1: 5 sequential large lists. S2: 20 small detail reads while 20 large GET /api/tasks run concurrently (3 rounds, n=60). S3: same with 20 filtered lists (?status=Done). S4: abort 20 large lists after 10 ms, then time 5 small reads (3 rounds). S5: 20 small reads while 80 large lists run (2 rounds). Runs at default workers (64 logical CPUs) and TOKIO_WORKER_THREADS=4 (small machine). Equivalence: parsed JSON of /api/tasks, /api/tasks/TASK-7 and ?status=Done identical before/after on the same seed.",
+  "decision": "BUILD the bounded pool: with 4 workers, S2 small-read p95 degraded 3.3x under 20 large lists (61->199 ms) and S5 p95 reached 685 ms. After: S2 p50 131->58 ms and p95 199->161 ms; S5 p50 287->120 ms and p95 685->228 ms; S4 recovery p50 111->56 ms. S0/S1 unchanged (no alone regression). LIMIT=4 concurrent list reads; queued callers wait async (cancellable, no budget consumed); permit moves into the blocking closure so a mid-flight cancellation frees the slot only when the detached read ends.",
+  "binaries": {
+    "before": {
+      "sha256": "ddb242feeea4da4be663026b8a6955f3f68e9239e5f4af5b21b5244f6a25cd81",
+      "revision": "2d22506d527d",
+      "profile": "release"
+    },
+    "after": {
+      "sha256": "bc23f4657b2c2199f3d7efa9887f5098f044224366972a7c673a1a7363e43fcb",
+      "revision": "2d22506d527d-dirty",
+      "profile": "release"
+    }
+  },
+  "results": {
+    "workers_default_64": {
+      "before": {
+        "binary": "/tmp/hdb350-4ZlKQy/hodei-boards-antes",
+        "workers_env": null,
+        "n_tasks": 500,
+        "S0_small_alone": {
+          "n": 20,
+          "p50_ms": 32.47,
+          "p95_ms": 39.67,
+          "max_ms": 39.67,
+          "mean_ms": 31.7,
+          "errors": 0
+        },
+        "S1_large_alone_seq": {
+          "n": 5,
+          "p50_ms": 21.05,
+          "p95_ms": 43.05,
+          "max_ms": 43.05,
+          "mean_ms": 25.9
+        },
+        "S2_small_under_20_large": {
+          "n": 60,
+          "p50_ms": 56.24,
+          "p95_ms": 169.58,
+          "max_ms": 174.92,
+          "mean_ms": 69.08,
+          "errors": 0
+        },
+        "S3_filtered_under_20_large": {
+          "n": 60,
+          "p50_ms": 61.5,
+          "p95_ms": 176.25,
+          "max_ms": 183.53,
+          "mean_ms": 80.98,
+          "errors": 0
+        },
+        "S4_recovery_small_after_cancel": {
+          "n": 15,
+          "p50_ms": 64.52,
+          "p95_ms": 92.21,
+          "max_ms": 92.21,
+          "mean_ms": 68.42,
+          "errors": 0
+        },
+        "S5_small_under_80_large": {
+          "n": 40,
+          "p50_ms": 199.85,
+          "p95_ms": 338.32,
+          "max_ms": 355.15,
+          "mean_ms": 179.16,
+          "errors": 0
+        }
+      },
+      "after": {
+        "binary": "/tmp/hdb350-4ZlKQy/hodei-boards-despues",
+        "workers_env": null,
+        "n_tasks": 500,
+        "S0_small_alone": {
+          "n": 20,
+          "p50_ms": 28.88,
+          "p95_ms": 36.38,
+          "max_ms": 36.38,
+          "mean_ms": 29.45,
+          "errors": 0
+        },
+        "S1_large_alone_seq": {
+          "n": 5,
+          "p50_ms": 24.5,
+          "p95_ms": 26.75,
+          "max_ms": 26.75,
+          "mean_ms": 22.47
+        },
+        "S2_small_under_20_large": {
+          "n": 60,
+          "p50_ms": 28.07,
+          "p95_ms": 114.1,
+          "max_ms": 119.79,
+          "mean_ms": 44.63,
+          "errors": 0
+        },
+        "S3_filtered_under_20_large": {
+          "n": 60,
+          "p50_ms": 55.95,
+          "p95_ms": 162.6,
+          "max_ms": 164.54,
+          "mean_ms": 64.61,
+          "errors": 0
+        },
+        "S4_recovery_small_after_cancel": {
+          "n": 15,
+          "p50_ms": 65.63,
+          "p95_ms": 74.11,
+          "max_ms": 74.11,
+          "mean_ms": 50.8,
+          "errors": 0
+        },
+        "S5_small_under_80_large": {
+          "n": 40,
+          "p50_ms": 85.77,
+          "p95_ms": 384.29,
+          "max_ms": 406.79,
+          "mean_ms": 125.37,
+          "errors": 0
+        }
+      }
+    },
+    "workers_4": {
+      "before": {
+        "binary": "/tmp/hdb350-4ZlKQy/hodei-boards-antes",
+        "workers_env": "4",
+        "n_tasks": 500,
+        "S0_small_alone": {
+          "n": 20,
+          "p50_ms": 36.05,
+          "p95_ms": 60.79,
+          "max_ms": 60.79,
+          "mean_ms": 36.27,
+          "errors": 0
+        },
+        "S1_large_alone_seq": {
+          "n": 5,
+          "p50_ms": 25.41,
+          "p95_ms": 35.57,
+          "max_ms": 35.57,
+          "mean_ms": 27.68
+        },
+        "S2_small_under_20_large": {
+          "n": 60,
+          "p50_ms": 131.46,
+          "p95_ms": 198.95,
+          "max_ms": 201.91,
+          "mean_ms": 120.5,
+          "errors": 0
+        },
+        "S3_filtered_under_20_large": {
+          "n": 60,
+          "p50_ms": 114.45,
+          "p95_ms": 203.63,
+          "max_ms": 218.67,
+          "mean_ms": 116.03,
+          "errors": 0
+        },
+        "S4_recovery_small_after_cancel": {
+          "n": 15,
+          "p50_ms": 111.11,
+          "p95_ms": 156.62,
+          "max_ms": 156.62,
+          "mean_ms": 112.2,
+          "errors": 0
+        },
+        "S5_small_under_80_large": {
+          "n": 40,
+          "p50_ms": 286.93,
+          "p95_ms": 685.44,
+          "max_ms": 697.18,
+          "mean_ms": 341.93,
+          "errors": 0
+        }
+      },
+      "after": {
+        "binary": "/tmp/hdb350-4ZlKQy/hodei-boards-despues",
+        "workers_env": "4",
+        "n_tasks": 500,
+        "S0_small_alone": {
+          "n": 20,
+          "p50_ms": 35.88,
+          "p95_ms": 61.84,
+          "max_ms": 61.84,
+          "mean_ms": 35.33,
+          "errors": 0
+        },
+        "S1_large_alone_seq": {
+          "n": 5,
+          "p50_ms": 19.38,
+          "p95_ms": 29.37,
+          "max_ms": 29.37,
+          "mean_ms": 20.96
+        },
+        "S2_small_under_20_large": {
+          "n": 60,
+          "p50_ms": 58.35,
+          "p95_ms": 160.68,
+          "max_ms": 193.4,
+          "mean_ms": 65.21,
+          "errors": 0
+        },
+        "S3_filtered_under_20_large": {
+          "n": 60,
+          "p50_ms": 62.53,
+          "p95_ms": 110.89,
+          "max_ms": 119.22,
+          "mean_ms": 62.13,
+          "errors": 0
+        },
+        "S4_recovery_small_after_cancel": {
+          "n": 15,
+          "p50_ms": 56.05,
+          "p95_ms": 92.31,
+          "max_ms": 92.31,
+          "mean_ms": 57.18,
+          "errors": 0
+        },
+        "S5_small_under_80_large": {
+          "n": 40,
+          "p50_ms": 119.94,
+          "p95_ms": 228.2,
+          "max_ms": 251.3,
+          "mean_ms": 126.94,
+          "errors": 0
+        }
+      }
+    }
+  },
+  "residual": "Detail/archived/draft reads (get_task, list_archived_tasks, list_drafts) keep the synchronous path; their own corpus load dominates the remaining S2/S5 latency on 4 workers. Out of HDB-350 scope (list route)."
+}

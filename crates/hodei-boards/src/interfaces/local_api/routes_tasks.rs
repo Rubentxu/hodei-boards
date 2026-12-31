@@ -58,16 +58,80 @@ fn parse_task_list_request(raw_query: Option<&str>) -> TaskListRequest {
     }
 }
 
+/// Maximum concurrent synchronous list reads admitted by the
+/// local API (HDB-350). One readiness index and claim batch per
+/// read keeps a single read cheap, but on a 500-task corpus it
+/// still performs synchronous file IO for tens of milliseconds:
+/// admitting only a few at once keeps the async workers free for
+/// small reads and connection handling while a large list is
+/// being served, instead of letting every concurrent list occupy
+/// a worker for its whole scan.
+pub(super) const LIST_READ_CONCURRENCY: usize = 4;
+
+/// Bounded executor for synchronous work behind an async route
+/// (HDB-350).
+///
+/// At most `permits` closures run at once on the blocking pool;
+/// excess callers wait on the semaphore in async context, where
+/// dropping their future (client cancellation) abandons the wait
+/// without consuming budget. The permit moves into the blocking
+/// closure, so a caller cancelled while its work is already
+/// running cannot release the slot early: the work finishes
+/// detached and the permit returns only when it ends. Synchronous
+/// IO cannot be interrupted mid-flight, so a cancelled loaded
+/// read still completes in the background (bounded by the read
+/// itself); only its result is discarded.
+pub(super) struct BoundedBlockingPool {
+    semaphore: std::sync::Arc<tokio::sync::Semaphore>,
+}
+
+impl BoundedBlockingPool {
+    pub(super) fn new(permits: usize) -> Self {
+        Self {
+            semaphore: std::sync::Arc::new(tokio::sync::Semaphore::new(permits)),
+        }
+    }
+
+    /// Runs `work` on the blocking pool once a permit is free.
+    pub(super) async fn run<T, F>(&self, work: F) -> Result<T, tokio::task::JoinError>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        let permit = std::sync::Arc::clone(&self.semaphore)
+            .acquire_owned()
+            .await
+            .expect("read pool semaphore is never closed");
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
+    }
+}
+
 /// Lists the tasks of the project.
+///
+/// The corpus read is synchronous file IO, so it runs through
+/// the bounded pool (HDB-350) instead of occupying an async
+/// worker: the snapshot it returns is still only a read model —
+/// mutations re-read the current record and revision before
+/// writing, never this snapshot.
 pub(super) async fn list_tasks(
     State(state): State<super::LocalApiState>,
     context: Option<Extension<VerifiedContext>>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
     let request = parse_task_list_request(raw_query.as_deref());
-    match read_task_list(&state, &context, &request) {
-        Ok(read) => render_task_list(&state, read),
-        Err(error) => error.into_response(),
+    let blocking_state = state.clone();
+    let read = state
+        .list_read_pool
+        .run(move || read_task_list(&blocking_state, &context, &request))
+        .await;
+    match read {
+        Ok(Ok(read)) => render_task_list(&state, read),
+        Ok(Err(error)) => error.into_response(),
+        Err(_) => super::error_response(StatusCode::INTERNAL_SERVER_ERROR, "task list read failed"),
     }
 }
 
@@ -177,4 +241,141 @@ fn render_task_collection(
         })
         .collect();
     json_response(StatusCode::OK, Value::Array(body))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::BoundedBlockingPool;
+
+    fn flag() -> Arc<AtomicBool> {
+        Arc::new(AtomicBool::new(false))
+    }
+
+    /// The queue is limited: never more than the permit count of
+    /// blocking closures run at once, however many callers arrive.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn pool_bounds_concurrent_blocking_work() {
+        let pool = Arc::new(BoundedBlockingPool::new(2));
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let mut set = tokio::task::JoinSet::new();
+        for _ in 0..6 {
+            let pool = Arc::clone(&pool);
+            let in_flight = Arc::clone(&in_flight);
+            let peak = Arc::clone(&peak);
+            set.spawn(async move {
+                pool.run(move || {
+                    let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(60));
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+                })
+                .await
+                .expect("blocking work runs");
+            });
+        }
+        while set.join_next().await.is_some() {}
+        assert!(
+            peak.load(Ordering::SeqCst) <= 2,
+            "peak concurrency {} exceeded the permit count 2",
+            peak.load(Ordering::SeqCst)
+        );
+    }
+
+    /// Cancelling a caller still queued for a permit abandons the
+    /// wait: its work never runs and the budget is intact for the
+    /// next caller once the holder finishes.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn cancelling_a_queued_caller_releases_no_budget() {
+        let pool = Arc::new(BoundedBlockingPool::new(1));
+        let holder_started = flag();
+        let holder_done = flag();
+        let waiter_ran = flag();
+
+        let holder = {
+            let pool = Arc::clone(&pool);
+            let holder_started = Arc::clone(&holder_started);
+            let holder_done = Arc::clone(&holder_done);
+            tokio::spawn(async move {
+                pool.run(move || {
+                    holder_started.store(true, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(150));
+                    holder_done.store(true, Ordering::SeqCst);
+                })
+                .await
+                .expect("holder runs");
+            })
+        };
+        while !holder_started.load(Ordering::SeqCst) {
+            tokio::task::yield_now().await;
+        }
+
+        let waiter = {
+            let pool = Arc::clone(&pool);
+            let waiter_ran = Arc::clone(&waiter_ran);
+            tokio::spawn(async move {
+                let _ = pool
+                    .run(move || {
+                        waiter_ran.store(true, Ordering::SeqCst);
+                    })
+                    .await;
+            })
+        };
+        // Let the waiter queue on the semaphore, then cancel it.
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        waiter.abort();
+        let _ = waiter.await;
+        holder.await.expect("holder completes");
+
+        assert!(holder_done.load(Ordering::SeqCst));
+        assert!(
+            !waiter_ran.load(Ordering::SeqCst),
+            "a caller cancelled while queued must never run its work"
+        );
+        // Budget intact: the next caller is admitted immediately.
+        let value = tokio::time::timeout(Duration::from_secs(2), pool.run(|| 7))
+            .await
+            .expect("next caller admitted after cancellation")
+            .expect("blocking work runs");
+        assert_eq!(value, 7);
+    }
+
+    /// Cancelling a caller whose work already runs cannot free
+    /// the permit early: the detached work finishes first and
+    /// only then is the next caller admitted.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn permit_returns_only_when_detached_work_ends() {
+        let pool = Arc::new(BoundedBlockingPool::new(1));
+        let work_done = flag();
+        let running = {
+            let pool = Arc::clone(&pool);
+            let work_done = Arc::clone(&work_done);
+            tokio::spawn(async move {
+                let _ = pool
+                    .run(move || {
+                        std::thread::sleep(Duration::from_millis(120));
+                        work_done.store(true, Ordering::SeqCst);
+                    })
+                    .await;
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        running.abort();
+        let _ = running.await;
+        assert!(
+            !work_done.load(Ordering::SeqCst),
+            "synchronous work cannot be interrupted mid-flight"
+        );
+
+        let value = tokio::time::timeout(Duration::from_secs(2), pool.run(|| 9))
+            .await
+            .expect("permit returns once detached work ends")
+            .expect("blocking work runs");
+        assert_eq!(value, 9);
+        assert!(work_done.load(Ordering::SeqCst));
+    }
 }
