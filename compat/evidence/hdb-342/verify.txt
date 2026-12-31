@@ -1,0 +1,1 @@
+HDB342 VERIFY PASS cases=18 rederived-pixels=18 product=PASS classic=PASS keyboard={'tab_cycle': 'PASS', 'shift_tab_cycle': 'PASS', 'nested_dialog_cycle': 'PASS'}

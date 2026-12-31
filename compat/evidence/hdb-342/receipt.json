@@ -1,0 +1,6570 @@
+{
+  "tarea": "HDB-342",
+  "alcance": "Retirar el velo duplicado bg-black/25 del overlay de la ficha en marco Studio (parche 0162): remedida fresca de los 12 casos desktop de ficha del kit R9-28 menos la franja de tablero tras la ficha, delta a 390 frente a HDB-341, sonda de composicion de velo unico, presentacion panel clasica sin regresion y teclado de la ficha de HDB-339 intacto, sobre UN artefacto build-once con el parche 0162",
+  "metodo": {
+    "references": "kit matrices/Visual.csv R9-28 verified by SHA; oracle never regenerated from the candidate",
+    "pixels": "fresh re-measurement: delivered-region pixels with max RGB > 32 must be <= 1.0%; sheet crop x=[W-980,W) reported separately",
+    "regions": "x=[234,W) desktop / x=[0,W) mobile, y=[0,H) (HDB-334 convention)",
+    "navigation_seed": "HDB-335 pipeline verbatim: build_seed + placeholders/dependencies/library/ADR alignments + per-copy review preview; owner openers via _prepare_state335",
+    "composition_probe": "DOM probe at (300,300): TaskPageLayer wrapper (isolate ancestor of .studio-task-backdrop-fill) class/computed bg/position, backdrop fill computed bg, layer stack",
+    "strip_probe": "pixel at (260,300) and whole-strip mean RGB, candidate vs kit reference, from PNG bytes (single veil => equal within raster tolerance)",
+    "classic": "Studio navigation off (localStorage hodei.studioNavigation=false), /projects/hod/board?task=<HOD-101>: isolate wrapper must keep bg-black/25 with non-transparent computed bg",
+    "keyboard": "hdb339_receipt.keyboard_journeys verbatim: Tab x30 wrap + Escape to opener, Shift+Tab cycle, nested archive-dialog cycle",
+    "prior341": "HDB-341 receipt and PNGs read-only; antes-detalle copies byte-identical to the persisted 341 captures",
+    "residual": "relaciones-1440 sheet 1.048% (HDB-341, data, class C) declared in product.residual_case; never repainted"
+  },
+  "not_run": [
+    {
+      "item": "Lector de pantalla real (recorrido hablado de la ficha)",
+      "cause": "Sin canal de captura de voz en el arnes headless (Orca presente, no conducido sobre Chromium headless; misma causa que HDB-334/HDB-339/HDB-340).",
+      "substitute": "Arbol de accesibilidad de Chromium por CDP sobre la ficha abierta (ax_tree_open_sheet de la secuencia tab_cycle de HDB-339) e inventario DOM de roles/nombres registrado en journeys."
+    },
+    {
+      "item": "Pintura en pixeles del anillo de foco",
+      "cause": "El foco visible se midio a nivel de estilo computado (outlineStyle/outlineWidth/boxShadow de document.activeElement en cada parada de HDB-339); los pixeles del anillo no se segmentan por control.",
+      "substitute": "getComputedStyle del elemento enfocado por parada, registrado en journeys."
+    },
+    {
+      "item": "Navegador real fuera de Chromium headless",
+      "cause": "Solo Chromium headless via Playwright ejercitado; ningun Safari/Firefox reclamado.",
+      "substitute": "Eventos reales de teclado/puntero en Chromium headless."
+    },
+    {
+      "item": "Revision independiente en frio del parche 0162",
+      "cause": "El dictamen goldfish que fijo el alcance (suprimir solo cuando coverFrame) viene de HDB-341; una re-revision independiente del propio 0162 no se ha ejecutado en esta tarea.",
+      "substitute": "Secuencias exactas de HDB-339 re-ejecutadas aqui parada a parada y remedida de pixeles contra el kit con re-derivacion en --verify."
+    },
+    {
+      "item": "cargo test del workspace completo",
+      "cause": "Fuera del alcance por disciplina de memoria: solo el focal capability_traversal -j2.",
+      "substitute": "Focal capability_traversal persistido a 162 en capability-traversal.txt."
+    }
+  ],
+  "kit": {
+    "unique_references": 138,
+    "checked": 138,
+    "missing": [],
+    "altered": [],
+    "reference_manifest_sha256": null
+  },
+  "binario": {
+    "path": "x86_64-unknown-linux-gnu/release/hodei-boards",
+    "sha256": "c191670aa32cbaa83788e5bcb3764ebe7974c84b38c1c19e0bab5ba9866ff1e4",
+    "size_bytes": 38284760,
+    "version_line": "hodei-boards 0.1.0 (revision f84e7479268e, profile release)",
+    "build_once_receipt": {
+      "file": "build-once-receipt.json",
+      "sha256": "07ae090fe42d616195815c4c3d48bb1a30bd68e6fb42c48db1133dbf584c9e12",
+      "source_sha": "f84e7479268edca390f86b5ba6b660e0fa7812b6",
+      "artifact_sha256": "c191670aa32cbaa83788e5bcb3764ebe7974c84b38c1c19e0bab5ba9866ff1e4",
+      "artifact_matches": true
+    }
+  },
+  "bundle": {
+    "assets_dir": "crates/hodei-boards/assets/web",
+    "files_sha256": {
+      "Geist-OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+      "NOTICE.md": "53766b59fa79a7cc15005ab5d99eecf8147a874bc7197c1254312bba63281cee",
+      "chunk-sv6qq5ky.js": "9cc75dbb89ce381d4e0b6f7b5b174007c1a02a14183fcd6d9a0b928fddccd4b2",
+      "chunk-t03whq8k.css": "75e5b37e8355761588ff44356745fa1252ab86e1ce0f7465b7089999ba121e67",
+      "favicon-nj6r3f8v.png": "3fd9e867f854efd0ba9cbf0ba7a763af02c9fa901deffec8c152fcc0ec8daf70",
+      "index.html": "98843b6cbd050dbe3ccf2c066895de5806ac7db9049395b046558b2d768133dd",
+      "manifest.json": "fa8be8bde4aa0da0825a908dd47f4dfe1047deb4a5cabbe1f5ee29b6ef8021bd",
+      "webmcp-shim.js": "4577a1b6326e74336917cf324e83d3b234be20dbbea2015aae39762d1454308f"
+    }
+  },
+  "seed": {
+    "projects": {
+      "HOD": {
+        "seed_project_id": 1,
+        "name": "Hodei Boards",
+        "prefix": "HOD",
+        "dir": "project-hod",
+        "milestones": {
+          "1": "Entrega verificable"
+        },
+        "docs": {
+          "1": "doc-1",
+          "5": "doc-2"
+        },
+        "decisions": {
+          "4": "decision-1"
+        }
+      },
+      "PK": {
+        "seed_project_id": 2,
+        "name": "PipelineK",
+        "prefix": "PK",
+        "dir": "project-pk",
+        "milestones": {
+          "2": "Consola 1.0"
+        },
+        "docs": {
+          "2": "doc-1"
+        },
+        "decisions": {}
+      },
+      "ND": {
+        "seed_project_id": 3,
+        "name": "NextDraw",
+        "prefix": "ND",
+        "dir": "project-nd",
+        "milestones": {
+          "3": "Movimiento"
+        },
+        "docs": {
+          "3": "doc-1"
+        },
+        "decisions": {}
+      }
+    },
+    "board_counts_hod": {
+      "Pendiente": 4,
+      "En curso": 3,
+      "Terminada": 3
+    },
+    "board_counts_ok": true,
+    "allocated": {
+      "HOD-101": "HOD-101",
+      "HOD-102": "HOD-102",
+      "HOD-103": "HOD-103",
+      "HOD-104": "HOD-104",
+      "HOD-105": "HOD-105",
+      "HOD-106": "HOD-106",
+      "HOD-107": "HOD-107",
+      "HOD-108": "HOD-108",
+      "HOD-109": "HOD-109",
+      "HOD-114": "DRAFT-1",
+      "HOD-115": "HOD-115",
+      "HOD-116": "HOD-104.1",
+      "PK-101": "PK-101",
+      "PK-102": "PK-102",
+      "ND-101": "ND-101",
+      "ND-102": "ND-102"
+    },
+    "conditions": {
+      "placeholders": {
+        "removed_placeholder_count": 105,
+        "removed_placeholder_files": [
+          "hod-1 - R9-01-placeholder-1.md",
+          "hod-10 - R9-01-placeholder-10.md",
+          "hod-100 - R9-01-placeholder-100.md",
+          "hod-11 - R9-01-placeholder-11.md",
+          "hod-110 - R9-01-placeholder-110.md",
+          "hod-111 - R9-01-placeholder-111.md",
+          "hod-112 - R9-01-placeholder-112.md",
+          "hod-113 - R9-01-placeholder-113.md",
+          "hod-114 - R9-01-placeholder-114.md",
+          "hod-12 - R9-01-placeholder-12.md",
+          "hod-13 - R9-01-placeholder-13.md",
+          "hod-14 - R9-01-placeholder-14.md",
+          "hod-15 - R9-01-placeholder-15.md",
+          "hod-16 - R9-01-placeholder-16.md",
+          "hod-17 - R9-01-placeholder-17.md",
+          "hod-18 - R9-01-placeholder-18.md",
+          "hod-19 - R9-01-placeholder-19.md",
+          "hod-2 - R9-01-placeholder-2.md",
+          "hod-20 - R9-01-placeholder-20.md",
+          "hod-21 - R9-01-placeholder-21.md",
+          "hod-22 - R9-01-placeholder-22.md",
+          "hod-23 - R9-01-placeholder-23.md",
+          "hod-24 - R9-01-placeholder-24.md",
+          "hod-25 - R9-01-placeholder-25.md",
+          "hod-26 - R9-01-placeholder-26.md",
+          "hod-27 - R9-01-placeholder-27.md",
+          "hod-28 - R9-01-placeholder-28.md",
+          "hod-29 - R9-01-placeholder-29.md",
+          "hod-3 - R9-01-placeholder-3.md",
+          "hod-30 - R9-01-placeholder-30.md",
+          "hod-31 - R9-01-placeholder-31.md",
+          "hod-32 - R9-01-placeholder-32.md",
+          "hod-33 - R9-01-placeholder-33.md",
+          "hod-34 - R9-01-placeholder-34.md",
+          "hod-35 - R9-01-placeholder-35.md",
+          "hod-36 - R9-01-placeholder-36.md",
+          "hod-37 - R9-01-placeholder-37.md",
+          "hod-38 - R9-01-placeholder-38.md",
+          "hod-39 - R9-01-placeholder-39.md",
+          "hod-4 - R9-01-placeholder-4.md",
+          "hod-40 - R9-01-placeholder-40.md",
+          "hod-41 - R9-01-placeholder-41.md",
+          "hod-42 - R9-01-placeholder-42.md",
+          "hod-43 - R9-01-placeholder-43.md",
+          "hod-44 - R9-01-placeholder-44.md",
+          "hod-45 - R9-01-placeholder-45.md",
+          "hod-46 - R9-01-placeholder-46.md",
+          "hod-47 - R9-01-placeholder-47.md",
+          "hod-48 - R9-01-placeholder-48.md",
+          "hod-49 - R9-01-placeholder-49.md",
+          "hod-5 - R9-01-placeholder-5.md",
+          "hod-50 - R9-01-placeholder-50.md",
+          "hod-51 - R9-01-placeholder-51.md",
+          "hod-52 - R9-01-placeholder-52.md",
+          "hod-53 - R9-01-placeholder-53.md",
+          "hod-54 - R9-01-placeholder-54.md",
+          "hod-55 - R9-01-placeholder-55.md",
+          "hod-56 - R9-01-placeholder-56.md",
+          "hod-57 - R9-01-placeholder-57.md",
+          "hod-58 - R9-01-placeholder-58.md",
+          "hod-59 - R9-01-placeholder-59.md",
+          "hod-6 - R9-01-placeholder-6.md",
+          "hod-60 - R9-01-placeholder-60.md",
+          "hod-61 - R9-01-placeholder-61.md",
+          "hod-62 - R9-01-placeholder-62.md",
+          "hod-63 - R9-01-placeholder-63.md",
+          "hod-64 - R9-01-placeholder-64.md",
+          "hod-65 - R9-01-placeholder-65.md",
+          "hod-66 - R9-01-placeholder-66.md",
+          "hod-67 - R9-01-placeholder-67.md",
+          "hod-68 - R9-01-placeholder-68.md",
+          "hod-69 - R9-01-placeholder-69.md",
+          "hod-7 - R9-01-placeholder-7.md",
+          "hod-70 - R9-01-placeholder-70.md",
+          "hod-71 - R9-01-placeholder-71.md",
+          "hod-72 - R9-01-placeholder-72.md",
+          "hod-73 - R9-01-placeholder-73.md",
+          "hod-74 - R9-01-placeholder-74.md",
+          "hod-75 - R9-01-placeholder-75.md",
+          "hod-76 - R9-01-placeholder-76.md",
+          "hod-77 - R9-01-placeholder-77.md",
+          "hod-78 - R9-01-placeholder-78.md",
+          "hod-79 - R9-01-placeholder-79.md",
+          "hod-8 - R9-01-placeholder-8.md",
+          "hod-80 - R9-01-placeholder-80.md",
+          "hod-81 - R9-01-placeholder-81.md",
+          "hod-82 - R9-01-placeholder-82.md",
+          "hod-83 - R9-01-placeholder-83.md",
+          "hod-84 - R9-01-placeholder-84.md",
+          "hod-85 - R9-01-placeholder-85.md",
+          "hod-86 - R9-01-placeholder-86.md",
+          "hod-87 - R9-01-placeholder-87.md",
+          "hod-88 - R9-01-placeholder-88.md",
+          "hod-89 - R9-01-placeholder-89.md",
+          "hod-9 - R9-01-placeholder-9.md",
+          "hod-90 - R9-01-placeholder-90.md",
+          "hod-91 - R9-01-placeholder-91.md",
+          "hod-92 - R9-01-placeholder-92.md",
+          "hod-93 - R9-01-placeholder-93.md",
+          "hod-94 - R9-01-placeholder-94.md",
+          "hod-95 - R9-01-placeholder-95.md",
+          "hod-96 - R9-01-placeholder-96.md",
+          "hod-97 - R9-01-placeholder-97.md",
+          "hod-98 - R9-01-placeholder-98.md",
+          "hod-99 - R9-01-placeholder-99.md"
+        ],
+        "kept_archived_tasks": [
+          {
+            "file": "hod-115 - Importar-la-versión-antigua.md",
+            "id": "HOD-115",
+            "title": "Importar la versión antigua"
+          }
+        ],
+        "note": "placeholders exist only in the lab copy seed; removed there before capture in both runs, declared, never in the product store"
+      },
+      "dependencies": {
+        "aligned_count": 2,
+        "aligned": [
+          {
+            "file": "backlog/tasks/hod-101 - Validar-el-destino-de-cada-propuesta.md",
+            "id": "HOD-101",
+            "before": [],
+            "after": [
+              "ND-101"
+            ]
+          },
+          {
+            "file": "backlog/tasks/hod-102 - Vincular-la-salida-de-pruebas-al-expediente.md",
+            "id": "HOD-102",
+            "before": [],
+            "after": [
+              "PK-101"
+            ]
+          }
+        ],
+        "note": "build_seed drops cross-project semilla dependencies; restored on lab copies only from semilla.json titles, declared, run1 and run2, never in the product store"
+      },
+      "library_folders": {
+        "method": "doc update <id> --path <folder-semilla> --type guide via CLI on the master seed",
+        "applied": [
+          {
+            "project_prefix": "HOD",
+            "seed_doc_id": 1,
+            "doc_id": "doc-1",
+            "folder": "Guías",
+            "rc": 0,
+            "output_tail": "Updated document doc-1\nPath: backlog/docs/Guías/doc-1 - Guía-de-revisión-de-cambios.md",
+            "path_line": "Path: backlog/docs/Guías/doc-1 - Guía-de-revisión-de-cambios.md"
+          },
+          {
+            "project_prefix": "HOD",
+            "seed_doc_id": 5,
+            "doc_id": "doc-2",
+            "folder": "Operaciones",
+            "rc": 0,
+            "output_tail": "Updated document doc-2\nPath: backlog/docs/Operaciones/doc-2 - Protocolo-de-relevo-entre-agentes.md",
+            "path_line": "Path: backlog/docs/Operaciones/doc-2 - Protocolo-de-relevo-entre-agentes.md"
+          },
+          {
+            "project_prefix": "ND",
+            "seed_doc_id": 3,
+            "doc_id": "doc-1",
+            "folder": "Guías",
+            "rc": 0,
+            "output_tail": "Updated document doc-1\nPath: backlog/docs/Guías/doc-1 - Manual-de-animación.md",
+            "path_line": "Path: backlog/docs/Guías/doc-1 - Manual-de-animación.md"
+          },
+          {
+            "project_prefix": "PK",
+            "seed_doc_id": 2,
+            "doc_id": "doc-1",
+            "folder": "Guías",
+            "rc": 0,
+            "output_tail": "Updated document doc-1\nPath: backlog/docs/Guías/doc-1 - Salida-de-consola-y-eventos.md",
+            "path_line": "Path: backlog/docs/Guías/doc-1 - Salida-de-consola-y-eventos.md"
+          }
+        ]
+      },
+      "adr_body": {
+        "method": "decision edit <id> --status accepted --context/--decision/--consequences from semilla.json via CLI on the master seed",
+        "applied": [
+          {
+            "project_prefix": "HOD",
+            "seed_doc_id": 4,
+            "decision_id": "decision-1",
+            "rc": 0,
+            "output_tail": "Updated decision decision-1",
+            "cli_status": "accepted",
+            "cli_sections_present": true
+          }
+        ]
+      }
+    }
+  },
+  "seed_cli": {
+    "checked": 16,
+    "mismatches": [],
+    "tasks": [
+      {
+        "seed_key": "HOD-101",
+        "allocated_id": "HOD-101",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Validar el destino de cada propuesta",
+            "actual": "Validar el destino de cada propuesta",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ilargia"
+            ],
+            "actual": [
+              "Ilargia"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Contratos"
+            ],
+            "actual": [
+              "Contratos"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "decision-1",
+              "doc-1"
+            ],
+            "actual": [
+              "decision-1",
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-102",
+        "allocated_id": "HOD-102",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Vincular la salida de pruebas al expediente",
+            "actual": "Vincular la salida de pruebas al expediente",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ane"
+            ],
+            "actual": [
+              "Ane"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Integración"
+            ],
+            "actual": [
+              "Integración"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "media",
+            "actual": "media",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-103",
+        "allocated_id": "HOD-103",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Ajustar la navegación con teclado",
+            "actual": "Ajustar la navegación con teclado",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Mikel"
+            ],
+            "actual": [
+              "Mikel"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Interfaz"
+            ],
+            "actual": [
+              "Interfaz"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "baja",
+            "actual": "baja",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-104",
+        "allocated_id": "HOD-104",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Comparar cambios antes de confirmar",
+            "actual": "Comparar cambios antes de confirmar",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "En curso",
+            "actual": "En curso",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ada"
+            ],
+            "actual": [
+              "Ada"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Agentes"
+            ],
+            "actual": [
+              "Agentes"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              false
+            ],
+            "actual": [
+              true,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-105",
+        "allocated_id": "HOD-105",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Recuperar el borrador al volver",
+            "actual": "Recuperar el borrador al volver",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "En curso",
+            "actual": "En curso",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ilargia"
+            ],
+            "actual": [
+              "Ilargia"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Interfaz"
+            ],
+            "actual": [
+              "Interfaz"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "media",
+            "actual": "media",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              false
+            ],
+            "actual": [
+              true,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-106",
+        "allocated_id": "HOD-106",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Reintentar solo los elementos pendientes",
+            "actual": "Reintentar solo los elementos pendientes",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "En curso",
+            "actual": "En curso",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ane"
+            ],
+            "actual": [
+              "Ane"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Motor"
+            ],
+            "actual": [
+              "Motor"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "baja",
+            "actual": "baja",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-107",
+        "allocated_id": "HOD-107",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Verificar tareas con el mismo nombre",
+            "actual": "Verificar tareas con el mismo nombre",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Terminada",
+            "actual": "Terminada",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Mikel"
+            ],
+            "actual": [
+              "Mikel"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Calidad"
+            ],
+            "actual": [
+              "Calidad"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-108",
+        "allocated_id": "HOD-108",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Documentar el traspaso entre agentes",
+            "actual": "Documentar el traspaso entre agentes",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Terminada",
+            "actual": "Terminada",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ilargia"
+            ],
+            "actual": [
+              "Ilargia"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Guía"
+            ],
+            "actual": [
+              "Guía"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "media",
+            "actual": "media",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-2"
+            ],
+            "actual": [
+              "doc-2"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-109",
+        "allocated_id": "HOD-109",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Mostrar el historial por revisión",
+            "actual": "Mostrar el historial por revisión",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Terminada",
+            "actual": "Terminada",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ane"
+            ],
+            "actual": [
+              "Ane"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Interfaz"
+            ],
+            "actual": [
+              "Interfaz"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "baja",
+            "actual": "baja",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-114",
+        "allocated_id": "DRAFT-1",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "draft_listing",
+            "expected": "DRAFT-1 Explorar una cola por equipo",
+            "actual": "found",
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-115",
+        "allocated_id": "HOD-115",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Importar la versión antigua",
+            "actual": "Importar la versión antigua",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Terminada",
+            "actual": "Terminada",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ane"
+            ],
+            "actual": [
+              "Ane"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Migración"
+            ],
+            "actual": [
+              "Migración"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "baja",
+            "actual": "baja",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": true,
+            "actual": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "HOD-116",
+        "allocated_id": "HOD-104.1",
+        "project_dir": "project-hod",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Comprobar el orden del diff",
+            "actual": "Comprobar el orden del diff",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Unai"
+            ],
+            "actual": [
+              "Unai"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Calidad"
+            ],
+            "actual": [
+              "Calidad"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": "HOD-104",
+            "actual": "HOD-104",
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [
+              "HOD-101"
+            ],
+            "actual": [
+              "HOD-101"
+            ],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "PK-101",
+        "allocated_id": "PK-101",
+        "project_dir": "project-pk",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Emitir la salida de Maven en directo",
+            "actual": "Emitir la salida de Maven en directo",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "En curso",
+            "actual": "En curso",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Mikel"
+            ],
+            "actual": [
+              "Mikel"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Consola"
+            ],
+            "actual": [
+              "Consola"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              false
+            ],
+            "actual": [
+              true,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "PK-102",
+        "allocated_id": "PK-102",
+        "project_dir": "project-pk",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Publicar resultados del pipeline",
+            "actual": "Publicar resultados del pipeline",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ada"
+            ],
+            "actual": [
+              "Ada"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Artefactos"
+            ],
+            "actual": [
+              "Artefactos"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "media",
+            "actual": "media",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "ND-101",
+        "allocated_id": "ND-101",
+        "project_dir": "project-nd",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Conservar el orden de los fotogramas",
+            "actual": "Conservar el orden de los fotogramas",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Pendiente",
+            "actual": "Pendiente",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ilargia"
+            ],
+            "actual": [
+              "Ilargia"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Motion"
+            ],
+            "actual": [
+              "Motion"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "baja",
+            "actual": "baja",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              false,
+              false
+            ],
+            "actual": [
+              false,
+              false
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "seed_key": "ND-102",
+        "allocated_id": "ND-102",
+        "project_dir": "project-nd",
+        "status": "PASS",
+        "fields": [
+          {
+            "field": "title",
+            "expected": "Exportar una escena a SVG",
+            "actual": "Exportar una escena a SVG",
+            "ok": true
+          },
+          {
+            "field": "status",
+            "expected": "Terminada",
+            "actual": "Terminada",
+            "ok": true
+          },
+          {
+            "field": "assignees",
+            "expected": [
+              "Ilargia"
+            ],
+            "actual": [
+              "Ilargia"
+            ],
+            "ok": true
+          },
+          {
+            "field": "labels",
+            "expected": [
+              "Dibujo"
+            ],
+            "actual": [
+              "Dibujo"
+            ],
+            "ok": true
+          },
+          {
+            "field": "prioridad",
+            "expected": "alta",
+            "actual": "alta",
+            "ok": true
+          },
+          {
+            "field": "parent",
+            "expected": null,
+            "actual": null,
+            "ok": true
+          },
+          {
+            "field": "dependencies",
+            "expected": [],
+            "actual": [],
+            "ok": true
+          },
+          {
+            "field": "documentation",
+            "expected": [
+              "doc-1"
+            ],
+            "actual": [
+              "doc-1"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_texts",
+            "expected": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "actual": [
+              "Confirmar el resultado al reabrir",
+              "Comprobar el caso de error"
+            ],
+            "ok": true
+          },
+          {
+            "field": "ac_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_texts",
+            "expected": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "actual": [
+              "Pruebas reproducibles",
+              "Revisión independiente"
+            ],
+            "ok": true
+          },
+          {
+            "field": "dod_checked",
+            "expected": [
+              true,
+              true
+            ],
+            "actual": [
+              true,
+              true
+            ],
+            "ok": true
+          },
+          {
+            "field": "archived",
+            "expected": false,
+            "actual": false,
+            "ok": true
+          }
+        ]
+      }
+    ]
+  },
+  "browser_version": "160.0.8195.19",
+  "antes": [
+    {
+      "case": "detalle-1440",
+      "source": "compat/evidence/hdb-341/detalle-1440.png",
+      "source_sha256": "620906a951d751d5f3e92738a55f1494b9ed3e5ea637e50bdc74bf7eb4ed1f7a",
+      "copy": "antes-detalle-1440.png",
+      "copy_sha256": "620906a951d751d5f3e92738a55f1494b9ed3e5ea637e50bdc74bf7eb4ed1f7a"
+    },
+    {
+      "case": "detalle-1280",
+      "source": "compat/evidence/hdb-341/detalle-1280.png",
+      "source_sha256": "3d919a7a81cadf0a8d92b3aa1dc0abd6c827b8346b3e053450d30de9e6d2553c",
+      "copy": "antes-detalle-1280.png",
+      "copy_sha256": "3d919a7a81cadf0a8d92b3aa1dc0abd6c827b8346b3e053450d30de9e6d2553c"
+    }
+  ],
+  "visual": {
+    "expected_cases": 18,
+    "cases": [
+      {
+        "state": "conversacion",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/conversacion-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.011,
+          "sheet_crop_pct": 0.164,
+          "candidate_sha256": "ffe2fcc79796864ec4c1395da27a7e44d0e9ff7e79f752bf2b69bb57dcedc3a3",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.163,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.176,
+        "pixels_over": 1913,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            1271,
+            822
+          ],
+          "pixels": 1913
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 477,
+              "region_pixels": 203400,
+              "pct": 0.235
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 1436,
+              "region_pixels": 882000,
+              "pct": 0.163
+            }
+          ],
+          "total_over": 1913
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            164.04,
+            166.88,
+            178.0
+          ],
+          "strip_mean_candidate_rgb": [
+            164.17,
+            167.01,
+            178.13
+          ],
+          "strip_mean_max_delta": 0.13
+        },
+        "candidate": "conversacion-1440.png",
+        "candidate_sha256": "fd6367abc3a9c00b7e49d325f3ae8cc12ede3f64fd3d51e7c3d37ca4eb7a1a47"
+      },
+      {
+        "state": "ejecucion",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/ejecucion-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-317/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.011,
+          "sheet_crop_pct": 0.164,
+          "candidate_sha256": "6537333e7316f3e1cce5a15e261b6d59686afbbf9042d942f80d1f86e22b61b3",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.163,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.176,
+        "pixels_over": 1912,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            832,
+            867
+          ],
+          "pixels": 1912
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 477,
+              "region_pixels": 203400,
+              "pct": 0.235
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 1435,
+              "region_pixels": 882000,
+              "pct": 0.163
+            }
+          ],
+          "total_over": 1912
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            164.04,
+            166.88,
+            178.0
+          ],
+          "strip_mean_candidate_rgb": [
+            164.17,
+            167.01,
+            178.13
+          ],
+          "strip_mean_max_delta": 0.13
+        },
+        "candidate": "ejecucion-1440.png",
+        "candidate_sha256": "c2403b351e0f26dd027171d08eb93d2718bd1ce504bf2ee13788e023ab319ab5"
+      },
+      {
+        "state": "expediente",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/expediente-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-320/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.11,
+          "sheet_crop_pct": 0.286,
+          "candidate_sha256": "610ab1f5cf0aeb4350984cbfe70712774b5c185af71740b1932a6607a0009e14",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.29,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.279,
+        "pixels_over": 3031,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            857,
+            867
+          ],
+          "pixels": 3031
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 477,
+              "region_pixels": 203400,
+              "pct": 0.235
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 2554,
+              "region_pixels": 882000,
+              "pct": 0.29
+            }
+          ],
+          "total_over": 3031
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            164.04,
+            166.88,
+            178.0
+          ],
+          "strip_mean_candidate_rgb": [
+            164.17,
+            167.01,
+            178.13
+          ],
+          "strip_mean_max_delta": 0.13
+        },
+        "candidate": "expediente-1440.png",
+        "candidate_sha256": "73936a5b83b74089d3a52d1a9193d1525798a3ee24835340e975a54e4910e2bb"
+      },
+      {
+        "state": "responder",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/estados/responder-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.601,
+          "sheet_crop_pct": 0.16,
+          "candidate_sha256": "22f8ad6317d8a389f944e646de22b650eb5113543e606d43b3d57e480ec11b23",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.182,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.155,
+        "pixels_over": 1686,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            1271,
+            851
+          ],
+          "pixels": 1686
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 79,
+              "region_pixels": 203400,
+              "pct": 0.039
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 1607,
+              "region_pixels": 882000,
+              "pct": 0.182
+            }
+          ],
+          "total_over": 1686
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            165.69,
+            169.6,
+            181.74
+          ],
+          "strip_mean_candidate_rgb": [
+            165.72,
+            169.62,
+            181.78
+          ],
+          "strip_mean_max_delta": 0.04
+        },
+        "candidate": "responder-1440.png",
+        "candidate_sha256": "cd394bb5ed4d4fcc93abbcf3c7b77f6f30e1d2e99e7ce52f8d3d8950c4313640"
+      },
+      {
+        "state": "detalle",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/detalle-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 59.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": false,
+        "flat_max_delta_inherited": 32,
+        "flat_pass_inherited": false,
+        "inherited_source": "compat/evidence/hdb-314/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.16,
+          "sheet_crop_pct": 0.348,
+          "candidate_sha256": "620906a951d751d5f3e92738a55f1494b9ed3e5ea637e50bdc74bf7eb4ed1f7a",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.347,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.326,
+        "pixels_over": 3537,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            832,
+            867
+          ],
+          "pixels": 3537
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 477,
+              "region_pixels": 203400,
+              "pct": 0.235
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 3060,
+              "region_pixels": 882000,
+              "pct": 0.347
+            }
+          ],
+          "total_over": 3537
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            164.04,
+            166.88,
+            178.0
+          ],
+          "strip_mean_candidate_rgb": [
+            164.17,
+            167.01,
+            178.13
+          ],
+          "strip_mean_max_delta": 0.13
+        },
+        "candidate": "detalle-1440.png",
+        "candidate_sha256": "8fe6b91f694104be84e182837c4adb0ba8aeedd45acca896d98b754d224c66db"
+      },
+      {
+        "state": "relaciones",
+        "width": 1440,
+        "height": 900,
+        "reference": "referencia/pantallas/relaciones-1440.png",
+        "region_box": [
+          234,
+          0,
+          1440,
+          900
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-318/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 18.73,
+          "sheet_crop_pct": 1.048,
+          "candidate_sha256": "3a96ff03d88a1c05c3c292f825a515d3452979eaadac94a682dcd641fc04a177",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1206,
+                900
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1440,
+                900
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1440,
+              900
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 1.048,
+        "sheet_verdict": "DIFERENCIA",
+        "pct_over_threshold": 0.895,
+        "pixels_over": 9716,
+        "region_pixels": 1085400,
+        "outlier_bbox": {
+          "bbox_region": [
+            272,
+            25,
+            908,
+            867
+          ],
+          "pixels": 9716
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,460)",
+              "pixels_over": 477,
+              "region_pixels": 203400,
+              "pct": 0.235
+            },
+            {
+              "band": "sheet x=[460,1440)",
+              "pixels_over": 9239,
+              "region_pixels": 882000,
+              "pct": 1.048
+            }
+          ],
+          "total_over": 9716
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            460
+          ],
+          "pixel_260_300_reference_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_candidate_rgb": [
+            168,
+            172,
+            184
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            164.04,
+            166.88,
+            178.0
+          ],
+          "strip_mean_candidate_rgb": [
+            164.17,
+            167.01,
+            178.13
+          ],
+          "strip_mean_max_delta": 0.13
+        },
+        "candidate": "relaciones-1440.png",
+        "candidate_sha256": "7bc0013e022c92505cd51eab506eaabd63ebede8b2a24438f9ff723d2cb53e7b"
+      },
+      {
+        "state": "conversacion",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/conversacion-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.28,
+          "sheet_crop_pct": 0.205,
+          "candidate_sha256": "c47cbd25f9b6d3f017cd24f36763c9f5ab5f17ab2393db702a3f768fdb6d11a6",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.203,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.202,
+        "pixels_over": 1519,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            672,
+            663
+          ],
+          "pixels": 1519
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 84,
+              "region_pixels": 47520,
+              "pct": 0.177
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 1435,
+              "region_pixels": 705600,
+              "pct": 0.203
+            }
+          ],
+          "total_over": 1519
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            151,
+            156,
+            172
+          ],
+          "pixel_260_300_candidate_rgb": [
+            151,
+            156,
+            173
+          ],
+          "pixel_260_300_max_delta": 1,
+          "strip_mean_reference_rgb": [
+            161.04,
+            164.45,
+            177.28
+          ],
+          "strip_mean_candidate_rgb": [
+            161.27,
+            164.81,
+            177.73
+          ],
+          "strip_mean_max_delta": 0.45
+        },
+        "candidate": "conversacion-1280.png",
+        "candidate_sha256": "6918d7d0e1fe6ea0b2f21e1e01f509d3211835d6d54141c0ba87a7b706323553"
+      },
+      {
+        "state": "ejecucion",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/ejecucion-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-317/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.28,
+          "sheet_crop_pct": 0.205,
+          "candidate_sha256": "78064429b756bd4ce0cc91bb5d8de6e4122c6d9fd97b526a986bd6f2d2ca4eb1",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.203,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.202,
+        "pixels_over": 1519,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            672,
+            687
+          ],
+          "pixels": 1519
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 84,
+              "region_pixels": 47520,
+              "pct": 0.177
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 1435,
+              "region_pixels": 705600,
+              "pct": 0.203
+            }
+          ],
+          "total_over": 1519
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            151,
+            156,
+            172
+          ],
+          "pixel_260_300_candidate_rgb": [
+            151,
+            156,
+            173
+          ],
+          "pixel_260_300_max_delta": 1,
+          "strip_mean_reference_rgb": [
+            161.04,
+            164.45,
+            177.28
+          ],
+          "strip_mean_candidate_rgb": [
+            161.27,
+            164.81,
+            177.73
+          ],
+          "strip_mean_max_delta": 0.45
+        },
+        "candidate": "ejecucion-1280.png",
+        "candidate_sha256": "bd34ad3d255e799993a9852fb6f24e2952cffa3f9c465313518afea81ed7df53"
+      },
+      {
+        "state": "expediente",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/expediente-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-320/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.424,
+          "sheet_crop_pct": 0.358,
+          "candidate_sha256": "7ff015a1669885ca5046fa4e40b8f4ad9f94de0039b1c2d0b25828cf1278f2f7",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.362,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.35,
+        "pixels_over": 2638,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            697,
+            687
+          ],
+          "pixels": 2638
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 84,
+              "region_pixels": 47520,
+              "pct": 0.177
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 2554,
+              "region_pixels": 705600,
+              "pct": 0.362
+            }
+          ],
+          "total_over": 2638
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            151,
+            156,
+            172
+          ],
+          "pixel_260_300_candidate_rgb": [
+            151,
+            156,
+            173
+          ],
+          "pixel_260_300_max_delta": 1,
+          "strip_mean_reference_rgb": [
+            161.04,
+            164.45,
+            177.28
+          ],
+          "strip_mean_candidate_rgb": [
+            161.27,
+            164.81,
+            177.73
+          ],
+          "strip_mean_max_delta": 0.45
+        },
+        "candidate": "expediente-1280.png",
+        "candidate_sha256": "8d56007efc4ccbf725b0190abf18fa1fc62043767728951fa6c0df53e08ef34b"
+      },
+      {
+        "state": "responder",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/estados/responder-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.409,
+          "sheet_crop_pct": 0.2,
+          "candidate_sha256": "88d653f9bf1eda3141c26c8dc4d3802c4e5f3749a55fcc4fca2ecfcb0c8bd420",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.228,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.223,
+        "pixels_over": 1683,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            679,
+            687
+          ],
+          "pixels": 1683
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 77,
+              "region_pixels": 47520,
+              "pct": 0.162
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 1606,
+              "region_pixels": 705600,
+              "pct": 0.228
+            }
+          ],
+          "total_over": 1683
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            166,
+            170,
+            182
+          ],
+          "pixel_260_300_candidate_rgb": [
+            166,
+            170,
+            182
+          ],
+          "pixel_260_300_max_delta": 0,
+          "strip_mean_reference_rgb": [
+            162.41,
+            166.29,
+            178.92
+          ],
+          "strip_mean_candidate_rgb": [
+            162.52,
+            166.4,
+            179.06
+          ],
+          "strip_mean_max_delta": 0.14
+        },
+        "candidate": "responder-1280.png",
+        "candidate_sha256": "0a834db0568eb9d40702806f1491c2a285569d775f43bfc3405a62351bb2e815"
+      },
+      {
+        "state": "detalle",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/detalle-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 59.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": false,
+        "flat_max_delta_inherited": 32,
+        "flat_pass_inherited": false,
+        "inherited_source": "compat/evidence/hdb-314/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.496,
+          "sheet_crop_pct": 0.435,
+          "candidate_sha256": "3d919a7a81cadf0a8d92b3aa1dc0abd6c827b8346b3e053450d30de9e6d2553c",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.434,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.417,
+        "pixels_over": 3144,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            672,
+            687
+          ],
+          "pixels": 3144
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 84,
+              "region_pixels": 47520,
+              "pct": 0.177
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 3060,
+              "region_pixels": 705600,
+              "pct": 0.434
+            }
+          ],
+          "total_over": 3144
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            151,
+            156,
+            172
+          ],
+          "pixel_260_300_candidate_rgb": [
+            151,
+            156,
+            173
+          ],
+          "pixel_260_300_max_delta": 1,
+          "strip_mean_reference_rgb": [
+            161.04,
+            164.45,
+            177.28
+          ],
+          "strip_mean_candidate_rgb": [
+            161.27,
+            164.81,
+            177.73
+          ],
+          "strip_mean_max_delta": 0.45
+        },
+        "candidate": "detalle-1280.png",
+        "candidate_sha256": "2b5b53fb60b0d6e7e844bfd8d5a87fea3a275202e5ff1a91a19f865e6c11354c"
+      },
+      {
+        "state": "relaciones",
+        "width": 1280,
+        "height": 720,
+        "reference": "referencia/pantallas/relaciones-1280.png",
+        "region_box": [
+          234,
+          0,
+          1280,
+          720
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 4.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-318/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 6.461,
+          "sheet_crop_pct": 0.398,
+          "candidate_sha256": "a27997af06249768a56c068bbd2cbf5707f59f2f52503639584ae57c8cf7a62b",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                300,
+                0,
+                980,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                234,
+                0,
+                1046,
+                720
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                1280,
+                720
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              1280,
+              720
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": 0.397,
+        "sheet_verdict": "REQUIERE_REVISION",
+        "pct_over_threshold": 0.383,
+        "pixels_over": 2883,
+        "region_pixels": 753120,
+        "outlier_bbox": {
+          "bbox_region": [
+            269,
+            25,
+            672,
+            687
+          ],
+          "pixels": 2883
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "visible-board-strip x=[234,300)",
+              "pixels_over": 84,
+              "region_pixels": 47520,
+              "pct": 0.177
+            },
+            {
+              "band": "sheet x=[300,1280)",
+              "pixels_over": 2799,
+              "region_pixels": 705600,
+              "pct": 0.397
+            }
+          ],
+          "total_over": 2883
+        },
+        "strip_probe": {
+          "applies": true,
+          "strip_x": [
+            234,
+            300
+          ],
+          "pixel_260_300_reference_rgb": [
+            151,
+            156,
+            172
+          ],
+          "pixel_260_300_candidate_rgb": [
+            151,
+            156,
+            173
+          ],
+          "pixel_260_300_max_delta": 1,
+          "strip_mean_reference_rgb": [
+            161.04,
+            164.45,
+            177.28
+          ],
+          "strip_mean_candidate_rgb": [
+            161.27,
+            164.81,
+            177.73
+          ],
+          "strip_mean_max_delta": 0.45
+        },
+        "candidate": "relaciones-1280.png",
+        "candidate_sha256": "8cb00b60cc874eef738bb84a3c286f457370b41415bfe0c3b8f66826d2a9ee84"
+      },
+      {
+        "state": "conversacion",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/conversacion-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "REQUIERE_REVISION",
+          "pct_over_threshold": 0.438,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "394952ca653c219dcdefe30b2f5e9cd6b488cc822fca6f9467e8d331b0d29342",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 0.436,
+        "pixels_over": 1435,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            71,
+            162,
+            366,
+            723
+          ],
+          "pixels": 1435
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 377,
+              "region_pixels": 109720,
+              "pct": 0.344
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 593,
+              "region_pixels": 109720,
+              "pct": 0.54
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 465,
+              "region_pixels": 109720,
+              "pct": 0.424
+            }
+          ],
+          "total_over": 1435
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "conversacion-390.png",
+        "candidate_sha256": "234badd3e0c8876acdbbfe537479cf74e5f3c85419b348f6778b8224084f5644",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1242,
+          "pixels_any_difference": 1890,
+          "region_pixels": 329160,
+          "pct_over_32": 0.3773,
+          "byte_identical": false,
+          "before_sha256": "394952ca653c219dcdefe30b2f5e9cd6b488cc822fca6f9467e8d331b0d29342",
+          "after_sha256": "234badd3e0c8876acdbbfe537479cf74e5f3c85419b348f6778b8224084f5644",
+          "before_file": "compat/evidence/hdb-341/conversacion-390.png"
+        }
+      },
+      {
+        "state": "ejecucion",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/ejecucion-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-317/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "REQUIERE_REVISION",
+          "pct_over_threshold": 0.438,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "c83e5726dd6610f746d4339fd6af80077b0abaeb2a60776f4bf45210ef44a859",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 0.435,
+        "pixels_over": 1433,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            71,
+            162,
+            366,
+            174
+          ],
+          "pixels": 1433
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 377,
+              "region_pixels": 109720,
+              "pct": 0.344
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 591,
+              "region_pixels": 109720,
+              "pct": 0.539
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 465,
+              "region_pixels": 109720,
+              "pct": 0.424
+            }
+          ],
+          "total_over": 1433
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "ejecucion-390.png",
+        "candidate_sha256": "5d6af2fc260f72fd7c21e2e814505f42f7ad68d41e21bc54186b43af4862070f",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1242,
+          "pixels_any_difference": 1896,
+          "region_pixels": 329160,
+          "pct_over_32": 0.3773,
+          "byte_identical": false,
+          "before_sha256": "c83e5726dd6610f746d4339fd6af80077b0abaeb2a60776f4bf45210ef44a859",
+          "after_sha256": "5d6af2fc260f72fd7c21e2e814505f42f7ad68d41e21bc54186b43af4862070f",
+          "before_file": "compat/evidence/hdb-341/ejecucion-390.png"
+        }
+      },
+      {
+        "state": "expediente",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/expediente-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-320/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "REQUIERE_REVISION",
+          "pct_over_threshold": 0.766,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "e4e25051e97cadf246130d844dec347afe293e41065a927dae015e4e27e9a10c",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 0.775,
+        "pixels_over": 2552,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            42,
+            162,
+            366,
+            578
+          ],
+          "pixels": 2552
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 891,
+              "region_pixels": 109720,
+              "pct": 0.812
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 1196,
+              "region_pixels": 109720,
+              "pct": 1.09
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 465,
+              "region_pixels": 109720,
+              "pct": 0.424
+            }
+          ],
+          "total_over": 2552
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "expediente-390.png",
+        "candidate_sha256": "35a9c5dd1d0a7ad3ccb1761c9df069bd406e0f1bcf23e239095b08500f193a57",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1714,
+          "pixels_any_difference": 2543,
+          "region_pixels": 329160,
+          "pct_over_32": 0.5207,
+          "byte_identical": false,
+          "before_sha256": "e4e25051e97cadf246130d844dec347afe293e41065a927dae015e4e27e9a10c",
+          "after_sha256": "35a9c5dd1d0a7ad3ccb1761c9df069bd406e0f1bcf23e239095b08500f193a57",
+          "before_file": "compat/evidence/hdb-341/expediente-390.png"
+        }
+      },
+      {
+        "state": "responder",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/estados/responder-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 0.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": true,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-319/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "REQUIERE_REVISION",
+          "pct_over_threshold": 0.428,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "cbe30fa862dd7c5248ccf9127ebec974e85d3868e6e4e283d8f25dabd6d1d74a",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 0.487,
+        "pixels_over": 1604,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            34,
+            162,
+            360,
+            580
+          ],
+          "pixels": 1604
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 430,
+              "region_pixels": 109720,
+              "pct": 0.392
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 677,
+              "region_pixels": 109720,
+              "pct": 0.617
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 497,
+              "region_pixels": 109720,
+              "pct": 0.453
+            }
+          ],
+          "total_over": 1604
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "responder-390.png",
+        "candidate_sha256": "717a240bda529a10b924ffa9f326144f4a36f036779e26206bc4a2421e725940",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1362,
+          "pixels_any_difference": 2057,
+          "region_pixels": 329160,
+          "pct_over_32": 0.4138,
+          "byte_identical": false,
+          "before_sha256": "cbe30fa862dd7c5248ccf9127ebec974e85d3868e6e4e283d8f25dabd6d1d74a",
+          "after_sha256": "717a240bda529a10b924ffa9f326144f4a36f036779e26206bc4a2421e725940",
+          "before_file": "compat/evidence/hdb-341/responder-390.png"
+        }
+      },
+      {
+        "state": "detalle",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/detalle-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 59.0,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": false,
+        "flat_max_delta_inherited": 32,
+        "flat_pass_inherited": false,
+        "inherited_source": "compat/evidence/hdb-314/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "REQUIERE_REVISION",
+          "pct_over_threshold": 0.931,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "807f613e4157bc57ec0ef521fa2bdaa97fae73ded9f0662c41aa8cea21d8bc88",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "REQUIERE_REVISION",
+        "pixel_verdict_region": "REQUIERE_REVISION",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 0.929,
+        "pixels_over": 3058,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            27,
+            162,
+            366,
+            826
+          ],
+          "pixels": 3058
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 1552,
+              "region_pixels": 109720,
+              "pct": 1.415
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 1041,
+              "region_pixels": 109720,
+              "pct": 0.949
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 465,
+              "region_pixels": 109720,
+              "pct": 0.424
+            }
+          ],
+          "total_over": 3058
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "detalle-390.png",
+        "candidate_sha256": "5d8061e18711389ce199d16e37c129ab6f77ae86e5c9f9d53110b40ad3d8f33f",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1242,
+          "pixels_any_difference": 1890,
+          "region_pixels": 329160,
+          "pct_over_32": 0.3773,
+          "byte_identical": false,
+          "before_sha256": "807f613e4157bc57ec0ef521fa2bdaa97fae73ded9f0662c41aa8cea21d8bc88",
+          "after_sha256": "5d8061e18711389ce199d16e37c129ab6f77ae86e5c9f9d53110b40ad3d8f33f",
+          "before_file": "compat/evidence/hdb-341/detalle-390.png"
+        }
+      },
+      {
+        "state": "relaciones",
+        "width": 390,
+        "height": 844,
+        "reference": "referencia/pantallas/relaciones-390.png",
+        "region_box": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "edge_max_delta_inherited": 18.58,
+        "edge_tolerance_px": 6.0,
+        "edge_pass_inherited": false,
+        "flat_max_delta_inherited": 0,
+        "flat_pass_inherited": true,
+        "inherited_source": "compat/evidence/hdb-318/receipt.json",
+        "inherited_found": true,
+        "prior341": {
+          "verdict": "DIFERENCIA",
+          "pct_over_threshold": 2.056,
+          "sheet_crop_pct": null,
+          "candidate_sha256": "47d0648c3be9b7b59d6736f40e554e2077f0d8bf11e60dd67223c4258ae6f990",
+          "receipt_sha256": "20ad9746ce85536db246ffa966053e64f75bf7b0e9363c388433b23f3f87b4fb"
+        },
+        "composition_probe": {
+          "layersAt300x300": [
+            {
+              "tag": "DIV",
+              "testid": "studio-task-panel",
+              "cls": "studio-task-panel",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop-fill",
+              "bg": "rgba(17, 27, 55, 0.34)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "studio-task-backdrop",
+              "bg": "rgba(0, 0, 0, 0)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "DIV",
+              "testid": null,
+              "cls": "flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden rounded-panel border border-line bg-surface transition-colors durat",
+              "bg": "rgb(255, 255, 255)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            },
+            {
+              "tag": "BODY",
+              "testid": null,
+              "cls": "",
+              "bg": "rgb(242, 245, 247)",
+              "opacity": "1",
+              "rect": [
+                0,
+                0,
+                390,
+                844
+              ]
+            }
+          ],
+          "backdropFill": {
+            "bg": "rgba(17, 27, 55, 0.34)",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "taskLayer": {
+            "cls": "fixed inset-0 isolate ",
+            "bg": "rgba(0, 0, 0, 0)",
+            "position": "fixed",
+            "rect": [
+              0,
+              0,
+              390,
+              844
+            ]
+          },
+          "panelPresent": true
+        },
+        "verdict": "DIFERENCIA",
+        "pixel_verdict_region": "DIFERENCIA",
+        "sheet_crop_pct": null,
+        "sheet_verdict": null,
+        "pct_over_threshold": 2.054,
+        "pixels_over": 6761,
+        "region_pixels": 329160,
+        "outlier_bbox": {
+          "bbox_region": [
+            27,
+            162,
+            366,
+            827
+          ],
+          "pixels": 6761
+        },
+        "bands": {
+          "bands": [
+            {
+              "band": "x-third-1",
+              "pixels_over": 2704,
+              "region_pixels": 109720,
+              "pct": 2.464
+            },
+            {
+              "band": "x-third-2",
+              "pixels_over": 2620,
+              "region_pixels": 109720,
+              "pct": 2.388
+            },
+            {
+              "band": "x-third-3",
+              "pixels_over": 1437,
+              "region_pixels": 109720,
+              "pct": 1.31
+            }
+          ],
+          "total_over": 6761
+        },
+        "strip_probe": {
+          "applies": false,
+          "reason": "390: sheet covers the full width, no visible strip"
+        },
+        "candidate": "relaciones-390.png",
+        "candidate_sha256": "042820cca2c008a3bc8ed1acef9908f39015f47b4d49ed65794217814587c83e",
+        "delta_vs_hdb341_390": {
+          "pixels_over_32": 1242,
+          "pixels_any_difference": 1890,
+          "region_pixels": 329160,
+          "pct_over_32": 0.3773,
+          "byte_identical": false,
+          "before_sha256": "47d0648c3be9b7b59d6736f40e554e2077f0d8bf11e60dd67223c4258ae6f990",
+          "after_sha256": "042820cca2c008a3bc8ed1acef9908f39015f47b4d49ed65794217814587c83e",
+          "before_file": "compat/evidence/hdb-341/relaciones-390.png"
+        }
+      }
+    ]
+  },
+  "classic_panel": {
+    "url": "/projects/hod/board?task=HOD-101",
+    "probe": {
+      "isolateLayers": [
+        {
+          "cls": "absolute inset-0 isolate bg-black/25 dark:bg-black/60",
+          "bg": "oklab(0 0 0 / 0.25)",
+          "position": "absolute",
+          "rect": [
+            241,
+            9,
+            1190,
+            882
+          ]
+        }
+      ],
+      "studioBackdropFillPresent": false,
+      "studioTaskPanelPresent": false,
+      "studioFlagOff": true
+    },
+    "candidate": "classic-detalle-1440.png",
+    "candidate_sha256": "53b761634f7e7122f2d5f6088639aa3b17b22cb355b5e3c928b7de6b841f61fa",
+    "task_layer_with_bg_black_25": {
+      "cls": "absolute inset-0 isolate bg-black/25 dark:bg-black/60",
+      "bg": "oklab(0 0 0 / 0.25)",
+      "position": "absolute",
+      "rect": [
+        241,
+        9,
+        1190,
+        882
+      ]
+    },
+    "result": "PASS"
+  },
+  "journeys": {
+    "browser": "160.0.8195.19",
+    "tab_cycle": {
+      "reached_by_tab": true,
+      "tabs_to_opener": 39,
+      "opener_key": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+      "opener_document_active_element": {
+        "tag": "A",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+        "text": "Validar el destino de cada propuesta",
+        "inPanel": false,
+        "isPanelItself": false
+      },
+      "opened_panel": true,
+      "initial_focus": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b7",
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(23, 34, 57)",
+        "boxShadow": "rgba(20, 22, 46, 0.13) -8px 0px 50px 0px",
+        "inPanel": true,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "initial_document_active_element": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b76Esc conserva la edición en es",
+        "inPanel": true,
+        "isPanelItself": true
+      },
+      "ax_tree_open_sheet": {
+        "nodes": 319,
+        "named_nodes": 225,
+        "roles": {
+          "StaticText": 70,
+          "InlineTextBox": 70,
+          "none": 60,
+          "option": 22,
+          "button": 21,
+          "link": 20,
+          "generic": 15,
+          "LabelText": 8,
+          "combobox": 6,
+          "MenuListPopup": 6,
+          "textbox": 5,
+          "spinbutton": 3,
+          "strong": 2,
+          "checkbox": 2,
+          "RootWebArea": 1
+        },
+        "headings": 1
+      },
+      "sequence": "Tab x30 from the keyboard-opened sheet, recording document.activeElement after each press; Escape immediately after Tab 30 with no further navigation",
+      "trap_tabs_total": 30,
+      "trap_tabs_inside_panel": 30,
+      "trap_all_inside": true,
+      "trap_keys": [
+        "studio-task-close",
+        "studio-task-title",
+        "studio-task-proposal",
+        "studio-tab-detalle",
+        "studio-tab-ejecución",
+        "studio-tab-relaciones",
+        "studio-tab-conversación",
+        "studio-tab-expediente",
+        "studio-task-status",
+        "studio-task-assignee",
+        "studio-task-priority",
+        "studio-task-milestone",
+        "studio-task-due",
+        "studio-task-due",
+        "studio-task-due",
+        "studio-task-due",
+        "studio-task-labels",
+        "studio-task-description",
+        "studio-criteria-check-0",
+        "studio-criteria-input-0",
+        "studio-criteria-remove-0",
+        "studio-criteria-check-1",
+        "studio-criteria-input-1",
+        "studio-criteria-remove-1",
+        "studio-criteria-add",
+        "studio-task-discard",
+        "studio-task-archive",
+        "studio-task-draft-toggle",
+        "studio-task-save",
+        "studio-task-close"
+      ],
+      "tab_stops": [
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-close",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Cerrar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-title",
+          "id": null,
+          "role": null,
+          "aria": "Título",
+          "text": "Validar el destino de cada propuesta",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-proposal",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Proponer cambio",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-tab-detalle",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Detalle",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-tab-ejecución",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Ejecución",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-tab-relaciones",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Relaciones",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-tab-conversación",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Conversación",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-tab-expediente",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Expediente",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "SELECT",
+          "testid": "studio-task-status",
+          "id": null,
+          "role": null,
+          "aria": "Estado",
+          "text": "PendienteEn cursoTerminada",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "SELECT",
+          "testid": "studio-task-assignee",
+          "id": null,
+          "role": null,
+          "aria": "Responsable",
+          "text": "Sin asignarAdaAneIlargiaMikelUnai",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "SELECT",
+          "testid": "studio-task-priority",
+          "id": null,
+          "role": null,
+          "aria": "Prioridad",
+          "text": "AltaMediaBaja",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "SELECT",
+          "testid": "studio-task-milestone",
+          "id": null,
+          "role": null,
+          "aria": "Hito",
+          "text": "Sin hitoEntrega verificable",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-due",
+          "id": null,
+          "role": null,
+          "aria": "Fecha límite",
+          "text": "2027-01-08",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-due",
+          "id": null,
+          "role": null,
+          "aria": "Fecha límite",
+          "text": "2027-01-08",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-due",
+          "id": null,
+          "role": null,
+          "aria": "Fecha límite",
+          "text": "2027-01-08",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-due",
+          "id": null,
+          "role": null,
+          "aria": "Fecha límite",
+          "text": "2027-01-08",
+          "outlineStyle": "none",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(23, 34, 57)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-task-labels",
+          "id": null,
+          "role": null,
+          "aria": "Etiquetas",
+          "text": "Contratos",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "TEXTAREA",
+          "testid": "studio-task-description",
+          "id": null,
+          "role": null,
+          "aria": "Descripción",
+          "text": "Comprobar que la cuenta, la fuente y el proyecto c",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-criteria-check-0",
+          "id": null,
+          "role": null,
+          "aria": "Completar criterio 1",
+          "text": "on",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-criteria-input-0",
+          "id": null,
+          "role": null,
+          "aria": "Criterio 1",
+          "text": "Confirmar el resultado al reabrir",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-criteria-remove-0",
+          "id": null,
+          "role": null,
+          "aria": "Quitar elemento 1",
+          "text": "",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-criteria-check-1",
+          "id": null,
+          "role": null,
+          "aria": "Completar criterio 2",
+          "text": "on",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "INPUT",
+          "testid": "studio-criteria-input-1",
+          "id": null,
+          "role": null,
+          "aria": "Criterio 2",
+          "text": "Comprobar el caso de error",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-criteria-remove-1",
+          "id": null,
+          "role": null,
+          "aria": "Quitar elemento 2",
+          "text": "",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-criteria-add",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Añadir criterio",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-discard",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Descartar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-draft-toggle",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Pasar a borrador",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-save",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Guardar cambios",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-close",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Cerrar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        }
+      ],
+      "tab29_key": "studio-task-save",
+      "tab30_key": "studio-task-close",
+      "tab1_key": "studio-task-close",
+      "tab30_wraps_to_first": true,
+      "no_body_stop": true,
+      "escape_after_tab30": {
+        "escape_closed_panel": true,
+        "focus_after_escape": {
+          "tag": "A",
+          "testid": null,
+          "id": null,
+          "role": null,
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "text": "Validar el destino de cada propuesta",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "document_active_element_after_escape": {
+          "tag": "A",
+          "testid": null,
+          "id": null,
+          "role": null,
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "text": "Validar el destino de cada propuesta",
+          "inPanel": false,
+          "isPanelItself": false
+        },
+        "focus_returned_to_opener": true,
+        "returned_to_opener_element": {
+          "tag": "A",
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "testid": null
+        }
+      },
+      "result": "PASS"
+    },
+    "shift_tab_cycle": {
+      "reached_by_tab": true,
+      "tabs_to_opener": 39,
+      "opener_key": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+      "opener_document_active_element": {
+        "tag": "A",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+        "text": "Validar el destino de cada propuesta",
+        "inPanel": false,
+        "isPanelItself": false
+      },
+      "opened_panel": true,
+      "initial_focus": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b7",
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(23, 34, 57)",
+        "boxShadow": "rgba(20, 22, 46, 0.13) -8px 0px 50px 0px",
+        "inPanel": true,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "initial_document_active_element": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b76Esc conserva la edición en es",
+        "inPanel": true,
+        "isPanelItself": true
+      },
+      "sequence": "fresh keyboard open; Shift+Tab x1 from the initial focus; Tab until studio-task-close (first); Shift+Tab x3 (first must wrap to studio-task-save); Tab until studio-task-save; Tab x1 (must wrap to first); Escape",
+      "shift_tab_from_initial": [
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-save",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Guardar cambios",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        }
+      ],
+      "shift_tab_from_initial_key": "studio-task-save",
+      "shift_tab_from_initial_inside": true,
+      "tab_until_first": {
+        "found": true,
+        "tabs": 1,
+        "focused": {
+          "tag": "BUTTON",
+          "testid": "studio-task-close",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Cerrar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "seen": [
+          "studio-task-close"
+        ]
+      },
+      "shift_tab_from_first_sequence": [
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-save",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Guardar cambios",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-draft-toggle",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Pasar a borrador",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        }
+      ],
+      "shift_tab_from_first_keys": [
+        "studio-task-save",
+        "studio-task-draft-toggle",
+        "studio-task-archive"
+      ],
+      "shift_tab_from_first_inside": [
+        true,
+        true,
+        true
+      ],
+      "tab_until_last": {
+        "found": true,
+        "tabs": 2,
+        "focused": {
+          "tag": "BUTTON",
+          "testid": "studio-task-save",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Guardar cambios",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "seen": [
+          "studio-task-draft-toggle",
+          "studio-task-save"
+        ]
+      },
+      "tab_after_last_key": "studio-task-close",
+      "tab_after_last_inside": true,
+      "escape_after_shift_cycle": {
+        "escape_closed_panel": true,
+        "focus_after_escape": {
+          "tag": "A",
+          "testid": null,
+          "id": null,
+          "role": null,
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "text": "Validar el destino de cada propuesta",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": false,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "document_active_element_after_escape": {
+          "tag": "A",
+          "testid": null,
+          "id": null,
+          "role": null,
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "text": "Validar el destino de cada propuesta",
+          "inPanel": false,
+          "isPanelItself": false
+        },
+        "focus_returned_to_opener": true,
+        "returned_to_opener_element": {
+          "tag": "A",
+          "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+          "testid": null
+        }
+      },
+      "shift_tab_from_first_wraps_to_last": true,
+      "result": "PASS"
+    },
+    "nested_dialog_cycle": {
+      "reached_by_tab": true,
+      "tabs_to_opener": 39,
+      "opener_key": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+      "opener_document_active_element": {
+        "tag": "A",
+        "testid": null,
+        "id": null,
+        "role": null,
+        "aria": "Open HOD-101: Validar el destino de cada propuesta. Acceptance criteria progress: 0 of 2",
+        "text": "Validar el destino de cada propuesta",
+        "inPanel": false,
+        "isPanelItself": false
+      },
+      "opened_panel": true,
+      "initial_focus": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b7",
+        "outlineStyle": "none",
+        "outlineWidth": "3px",
+        "outlineColor": "rgb(23, 34, 57)",
+        "boxShadow": "rgba(20, 22, 46, 0.13) -8px 0px 50px 0px",
+        "inPanel": true,
+        "inSearch": false,
+        "inGuideBar": false,
+        "inNav": false
+      },
+      "initial_document_active_element": {
+        "tag": "DIV",
+        "testid": "studio-task-panel",
+        "id": null,
+        "role": "dialog",
+        "aria": "HOD-101 · Hodei Boards",
+        "text": "HOD-101 · Hodei BoardsCerrarTítuloRevisión 34a67b76Esc conserva la edición en es",
+        "inPanel": true,
+        "isPanelItself": true
+      },
+      "sequence": "fresh keyboard open; Tab until studio-task-archive; Enter opens task-archive-dialog (focus on its container); Tab x4 + Shift+Tab x2 must stay inside the dialog with Cancel reachable by Tab; Escape closes only the dialog and returns focus to studio-task-archive with the sheet still open",
+      "tab_until_archive": {
+        "found": true,
+        "tabs": 27,
+        "focused": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "seen": [
+          "studio-task-close",
+          "studio-task-title",
+          "studio-task-proposal",
+          "studio-tab-detalle",
+          "studio-tab-ejecución",
+          "studio-tab-relaciones",
+          "studio-tab-conversación",
+          "studio-tab-expediente",
+          "studio-task-status",
+          "studio-task-assignee",
+          "studio-task-priority",
+          "studio-task-milestone",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-due",
+          "studio-task-labels",
+          "studio-task-description",
+          "studio-criteria-check-0",
+          "studio-criteria-input-0",
+          "studio-criteria-remove-0",
+          "studio-criteria-check-1",
+          "studio-criteria-input-1",
+          "studio-criteria-remove-1",
+          "studio-criteria-add",
+          "studio-task-discard",
+          "studio-task-archive"
+        ]
+      },
+      "archive_button_focused_before_enter": {
+        "tag": "BUTTON",
+        "testid": "studio-task-archive",
+        "id": null,
+        "role": null,
+        "aria": null,
+        "text": "Archivar",
+        "inPanel": true,
+        "isPanelItself": false
+      },
+      "dialog_opened": true,
+      "initial_dialog_state": {
+        "tag": "DIV",
+        "testid": "task-archive-dialog",
+        "aria": null,
+        "archiveDialogOpen": true,
+        "archiveDialogIsActive": true,
+        "inArchiveDialog": true,
+        "inPanel": false,
+        "panelOpen": true
+      },
+      "tab_stops": [
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": null,
+            "id": null,
+            "role": null,
+            "aria": "Close modal",
+            "text": "×",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": null,
+            "aria": "Close modal",
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Cancel",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Archive",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": null,
+            "id": null,
+            "role": null,
+            "aria": "Close modal",
+            "text": "×",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": null,
+            "aria": "Close modal",
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        }
+      ],
+      "tab_keys": [
+        "Close modal",
+        "task-archive-cancel",
+        "task-archive-confirm",
+        "Close modal"
+      ],
+      "shift_tab_stops": [
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Archive",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-confirm",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        },
+        {
+          "focused": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "id": null,
+            "role": null,
+            "aria": null,
+            "text": "Cancel",
+            "outlineStyle": "solid",
+            "outlineWidth": "2px",
+            "outlineColor": "rgb(0, 138, 147)",
+            "boxShadow": "none",
+            "inPanel": false,
+            "inSearch": false,
+            "inGuideBar": false,
+            "inNav": false
+          },
+          "dialog_state": {
+            "tag": "BUTTON",
+            "testid": "task-archive-cancel",
+            "aria": null,
+            "archiveDialogOpen": true,
+            "archiveDialogIsActive": false,
+            "inArchiveDialog": true,
+            "inPanel": false,
+            "panelOpen": true
+          }
+        }
+      ],
+      "shift_tab_keys": [
+        "task-archive-confirm",
+        "task-archive-cancel"
+      ],
+      "all_stops_inside_dialog": true,
+      "cancel_reached_by_tab": true,
+      "no_panel_close_stop": true,
+      "escape_after_dialog_cycle": {
+        "escape_closed_dialog": true,
+        "panel_still_open": true,
+        "focus_after_escape": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "outlineStyle": "solid",
+          "outlineWidth": "3px",
+          "outlineColor": "rgb(148, 135, 255)",
+          "boxShadow": "none",
+          "inPanel": true,
+          "inSearch": false,
+          "inGuideBar": false,
+          "inNav": false
+        },
+        "document_active_element_after_escape": {
+          "tag": "BUTTON",
+          "testid": "studio-task-archive",
+          "id": null,
+          "role": null,
+          "aria": null,
+          "text": "Archivar",
+          "inPanel": true,
+          "isPanelItself": false
+        },
+        "focus_returned_to_archive": true
+      },
+      "result": "PASS"
+    },
+    "page_errors": []
+  },
+  "product": {
+    "verdict": "PASS",
+    "desktop_region_failing": [],
+    "desktop_sheet_failing_except_residual": [],
+    "residual_case": {
+      "case": "relaciones-1440",
+      "sheet_crop_pct": 1.048,
+      "pct_over_threshold": 0.895,
+      "verdict": "DIFERENCIA (residual de dato, clase C de HDB-341, declarado; no repintado)",
+      "note": "1,048 % de hoja medido en HDB-341 por filas de subtareas/documentos frente a la demo del prototipo (EXC-318-2/3); este parche no toca datos y no voltea este veredicto."
+    },
+    "strip_failing": [],
+    "composition_failing": [],
+    "mobile390_failing": [],
+    "mobile390_max_delta_pct_over_32_vs_hdb341": 0.5207,
+    "mobile390_region_pct_delta_vs_hdb341": {
+      "conversacion-390": 0.002,
+      "ejecucion-390": 0.003,
+      "expediente-390": 0.009,
+      "responder-390": 0.059,
+      "detalle-390": 0.002,
+      "relaciones-390": 0.002
+    },
+    "mobile390_max_region_pct_delta_vs_hdb341": 0.059,
+    "mobile390_criterion": "abs(region pct - HDB-341 region pct) <= 0.1 pp per case; pct_over_32 vs 341 PNGs recorded as run-to-run raster noise (HDB-339 floor ~0.43% at 390)",
+    "classic_result": "PASS",
+    "keyboard_results": {
+      "tab_cycle": "PASS",
+      "shift_tab_cycle": "PASS",
+      "nested_dialog_cycle": "PASS"
+    },
+    "keyboard_ok": true
+  },
+  "harness_integrity": {
+    "ok": true,
+    "failures": [],
+    "repo_status_before_excluding_evidence": "",
+    "mem_available_gib_at_start": 63.5
+  },
+  "receipt_sha256": "a3775a9964944553d89079ead9c16d78a46fc62944214d35f4914b5c4aeb8002"
+}
