@@ -327,6 +327,14 @@ pub(super) fn promote_draft_with(
     promoted.id = new_id.clone();
     promoted.status = promoted_status;
     promoted.archived = false;
+    // Promotion itself is the observed transition when the promoted
+    // status is terminal (or retires the draft's stamp when it is not).
+    crate::task::apply_completion_transition(
+        &mut promoted,
+        &draft.status,
+        &project.config,
+        &crate::locks::utc_now_timestamp(),
+    );
     let content =
         fs::read_to_string(&source_path).map_err(|error| io_error(&source_path, error))?;
     let document = rewrite_identity_document(&content, &promoted, &["id", "status"])?;

@@ -1,12 +1,12 @@
-//! Restoring moves an archived task file back to the board folder
-//! without rewriting its bytes.
+//! Restoring moves an archived task file back to the board folder,
+//! recording the restoration as a lifecycle stamp on the moved document.
 
-use super::{find_task, move_record, LifecycleError};
+use super::{find_task, move_record, stamp_moved_record, LifecycleError};
 use crate::locks::{acquire_create_lock, acquire_task_lock};
 use crate::project::ProjectContext;
 use crate::task::Task;
 
-/// Moves an archived task file back to the board folder without rewriting its bytes.
+/// Moves an archived task file back to the board folder and stamps the restoration on it.
 pub fn restore_task(project: &ProjectContext, requested: &str) -> Result<Task, LifecycleError> {
     restore_task_with(project, requested, &|| {})
 }
@@ -32,7 +32,7 @@ pub(super) fn restore_task_with(
         })?;
     let guard = acquire_task_lock(project, &initial.id, &path)?;
     let create_guard = acquire_create_lock(project)?;
-    let mut current = find_task(project, &initial.id)?;
+    let current = find_task(project, &initial.id)?;
     if !current.archived {
         return Err(LifecycleError::NotArchived {
             id: current.id,
@@ -69,7 +69,14 @@ pub(super) fn restore_task_with(
         },
         &verify_owner,
     )?;
-    current.file_path = Some(target);
-    current.archived = false;
-    Ok(current)
+    // Restoration is recorded on the document once it lands back on the
+    // board; the archive stamp stays as the last archiving fact.
+    let stamp = crate::task::LifecycleStamp::shared_write(&crate::locks::utc_now_timestamp());
+    let stamped = stamp_moved_record(
+        &from,
+        &target,
+        &[("restored_at", Some(&stamp))],
+        &verify_owner,
+    )?;
+    Ok(stamped)
 }

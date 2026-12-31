@@ -122,6 +122,105 @@ pub struct ChecklistItem {
     pub checked: bool,
 }
 
+/// Provenance of a recorded lifecycle date.
+///
+/// A lifecycle stamp is only ever created by a writer that observed the
+/// transition itself. There is no per-task transition diary in the corpus,
+/// so no writer currently derives a stamp from one; the `journal` origin
+/// is reserved for a future derivation that can point at dated evidence.
+/// Absence of a stamp (`None`) is the `Unknown` case: the transition
+/// happened (or not) without reliable dated evidence, and no date is
+/// ever synthesized from `updated_date` or a file modification time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LifecycleDateOrigin {
+    /// Recorded by the shared write path that performed the transition.
+    #[default]
+    SharedWrite,
+    /// Derived from dated diary or journal evidence of the transition.
+    Journal,
+}
+
+impl LifecycleDateOrigin {
+    /// Stable stored spelling of this origin.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SharedWrite => "shared-write",
+            Self::Journal => "journal",
+        }
+    }
+
+    /// Parses a stored origin spelling; unknown spellings fall back to
+    /// [`Self::SharedWrite`], the only origin a document writer can claim
+    /// without dated journal evidence.
+    #[must_use]
+    pub fn parse(value: &str) -> Self {
+        match value.trim() {
+            "journal" => Self::Journal,
+            _ => Self::SharedWrite,
+        }
+    }
+}
+
+/// One reliably dated lifecycle transition: the instant it happened and
+/// where that knowledge comes from. The instant is stored as written by
+/// the stamping writer (UTC, second precision); deriving a calendar day
+/// in the project's timezone is the reader's job, never the stamp's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LifecycleStamp {
+    /// Instant of the transition, as recorded (for example
+    /// `2026-01-01T00:00:00Z`).
+    pub at: String,
+    /// Provenance of the recorded instant.
+    pub origin: LifecycleDateOrigin,
+}
+
+impl LifecycleStamp {
+    /// Builds a stamp recorded by the shared write path at `at`.
+    #[must_use]
+    pub fn shared_write(at: &str) -> Self {
+        Self {
+            at: at.to_string(),
+            origin: LifecycleDateOrigin::SharedWrite,
+        }
+    }
+}
+
+/// The stamp that dates a task in the history view: the archive stamp
+/// while the task is archived, otherwise its completion stamp. `None`
+/// is `Unknown` (no reliable dated evidence); callers sort unknown
+/// stamps last with a stable identity tiebreak.
+#[must_use]
+pub fn history_stamp(task: &Task) -> Option<&LifecycleStamp> {
+    if task.archived {
+        task.archived_at.as_ref()
+    } else {
+        task.completed_at.as_ref()
+    }
+}
+
+/// Applies the completion lifecycle rule to `task` after its status was
+/// reassigned from `previous_status`: entering the configured terminal
+/// status stamps the completion, leaving it clears the stamp, and any
+/// other edit preserves the existing stamp untouched. The stamp is only
+/// ever written here (and by the archive/restore and creation writers);
+/// a plain edit never moves it, because `updated_date` is not a
+/// completion date.
+pub fn apply_completion_transition(
+    task: &mut Task,
+    previous_status: &str,
+    config: &BacklogConfig,
+    at: &str,
+) {
+    let was_terminal = is_terminal_status(previous_status, config);
+    let is_terminal = is_terminal_status(&task.status, config);
+    if is_terminal && !was_terminal {
+        task.completed_at = Some(LifecycleStamp::shared_write(at));
+    } else if was_terminal && !is_terminal {
+        task.completed_at = None;
+    }
+}
+
 /// A task read from the local working copy.
 #[derive(Debug, Clone, Default)]
 pub struct Task {
@@ -141,6 +240,16 @@ pub struct Task {
     pub updated_date: Option<String>,
     /// Normalized due date.
     pub due_date: Option<String>,
+    /// Reliable stamp of the current completion, when the shared write
+    /// path observed the transition into the terminal status. `None`
+    /// (absent in older documents) means unknown, never a guessed date.
+    pub completed_at: Option<LifecycleStamp>,
+    /// Reliable stamp of the latest archiving, when observed by the
+    /// shared write path. `None` means unknown.
+    pub archived_at: Option<LifecycleStamp>,
+    /// Reliable stamp of the latest restoration from the archive, when
+    /// observed by the shared write path. `None` means unknown.
+    pub restored_at: Option<LifecycleStamp>,
     /// Labels.
     pub labels: Vec<String>,
     /// Milestone identifier or title.

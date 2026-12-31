@@ -9,7 +9,7 @@ use crate::task::Task;
 
 use super::MutationError;
 
-const OWNED_KEYS: [&str; 21] = [
+const OWNED_KEYS: [&str; 27] = [
     "id",
     "title",
     "status",
@@ -18,6 +18,12 @@ const OWNED_KEYS: [&str; 21] = [
     "created_date",
     "updated_date",
     "due_date",
+    "completed_at",
+    "completed_at_origin",
+    "archived_at",
+    "archived_at_origin",
+    "restored_at",
+    "restored_at_origin",
     "labels",
     "milestone",
     "dependencies",
@@ -155,6 +161,25 @@ pub(crate) fn serialize_owned_frontmatter(task: &Task, eol: &str) -> String {
     }
     if let Some(due) = task.due_date.as_ref().filter(|value| !value.is_empty()) {
         out.push_str(&format!("due_date: {}{eol}", yaml_scalar(due)));
+    }
+    // Lifecycle stamps serialize only when present, each with its
+    // origin, so documents without reliable evidence stay byte-clean
+    // and keep reading as unknown.
+    let mut push_stamp = |key: &str, stamp: &crate::task::LifecycleStamp| {
+        out.push_str(&format!("{key}: {}{eol}", yaml_scalar(&stamp.at)));
+        out.push_str(&format!(
+            "{key}_origin: {}{eol}",
+            yaml_scalar(stamp.origin.as_str())
+        ));
+    };
+    if let Some(stamp) = task.completed_at.as_ref() {
+        push_stamp("completed_at", stamp);
+    }
+    if let Some(stamp) = task.archived_at.as_ref() {
+        push_stamp("archived_at", stamp);
+    }
+    if let Some(stamp) = task.restored_at.as_ref() {
+        push_stamp("restored_at", stamp);
     }
     out.push_str(&yaml_list("labels", &task.labels, eol));
     if let Some(milestone) = task.milestone.as_ref().filter(|value| !value.is_empty()) {

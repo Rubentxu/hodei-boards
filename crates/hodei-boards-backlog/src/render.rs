@@ -21,7 +21,7 @@ mod plain;
 pub use json::{
     api_dependency_graph_json, normalize_public_date, render_draft_list_json,
     render_task_list_json, render_task_view_json, summaries_of, summary_of, summary_with_index,
-    TaskSummaryJson,
+    LifecycleStampJson, TaskSummaryJson,
 };
 pub use ordering::sort_for_list;
 pub use plain::{

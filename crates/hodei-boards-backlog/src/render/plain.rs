@@ -528,6 +528,26 @@ pub fn render_task_view_plain(
             format_display_date(Some(due.as_str()), false)
         ));
     }
+    // Lifecycle stamps render only when reliably recorded; an unknown
+    // transition prints nothing rather than borrowing another date.
+    if let Some(stamp) = &task.completed_at {
+        lines.push(format!(
+            "Completed: {}",
+            format_display_date(Some(stamp.at.as_str()), true)
+        ));
+    }
+    if let Some(stamp) = &task.archived_at {
+        lines.push(format!(
+            "Archived: {}",
+            format_display_date(Some(stamp.at.as_str()), true)
+        ));
+    }
+    if let Some(stamp) = &task.restored_at {
+        lines.push(format!(
+            "Restored: {}",
+            format_display_date(Some(stamp.at.as_str()), true)
+        ));
+    }
     if !task.labels.is_empty() {
         lines.push(format!("Labels: {}", task.labels.join(", ")));
     }

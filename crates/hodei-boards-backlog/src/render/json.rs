@@ -11,6 +11,24 @@ use crate::task::{task_readiness, ChecklistItem, ReadinessIndex, Task};
 use super::graph::build_dependency_graph_data;
 use super::ordering::{default_task_prefix, direct_subtask_tasks};
 
+/// Public lifecycle stamp: the recorded instant plus its provenance.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleStampJson {
+    /// Instant of the transition, normalized like the other dates.
+    pub at: Option<String>,
+    /// Provenance of the recorded instant (`shared-write` or `journal`).
+    pub origin: String,
+}
+
+/// Projects a stored lifecycle stamp; absent stays absent (unknown).
+fn lifecycle_stamp_json(stamp: &Option<crate::task::LifecycleStamp>) -> Option<LifecycleStampJson> {
+    stamp.as_ref().map(|stamp| LifecycleStampJson {
+        at: normalize_public_date(Some(&stamp.at)),
+        origin: stamp.origin.as_str().to_string(),
+    })
+}
+
 /// Public summary of one task.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +76,12 @@ pub struct TaskSummaryJson {
     pub updated_at: Option<String>,
     /// Public due date.
     pub due_date: Option<String>,
+    /// Reliable completion stamp; `null` when unknown.
+    pub completed_at: Option<LifecycleStampJson>,
+    /// Reliable latest-archiving stamp; `null` when unknown.
+    pub archived_at: Option<LifecycleStampJson>,
+    /// Reliable latest-restoration stamp; `null` when unknown.
+    pub restored_at: Option<LifecycleStampJson>,
     /// Whether the task has no open blocker.
     pub is_ready: bool,
     /// Whether the task has unanswered questions.
@@ -186,6 +210,9 @@ struct TaskDetailsJson {
     created_at: Option<String>,
     updated_at: Option<String>,
     due_date: Option<String>,
+    completed_at: Option<LifecycleStampJson>,
+    archived_at: Option<LifecycleStampJson>,
+    restored_at: Option<LifecycleStampJson>,
     is_ready: bool,
     needs_feedback: bool,
     path: Option<String>,
@@ -302,6 +329,9 @@ fn summary_with_ready(task: &Task, is_ready: bool) -> TaskSummaryJson {
         created_at: normalize_public_date(Some(task.created_date.as_str())),
         updated_at: normalize_public_date(task.updated_date.as_deref()),
         due_date: normalize_public_date(task.due_date.as_deref()),
+        completed_at: lifecycle_stamp_json(&task.completed_at),
+        archived_at: lifecycle_stamp_json(&task.archived_at),
+        restored_at: lifecycle_stamp_json(&task.restored_at),
         is_ready,
         needs_feedback: crate::questions::needs_feedback(task),
     }
@@ -457,6 +487,9 @@ fn details_of(
         created_at: summary.created_at,
         updated_at: summary.updated_at,
         due_date: summary.due_date,
+        completed_at: summary.completed_at,
+        archived_at: summary.archived_at,
+        restored_at: summary.restored_at,
         is_ready: summary.is_ready,
         needs_feedback: summary.needs_feedback,
         path: relative_path,

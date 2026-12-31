@@ -1,19 +1,19 @@
-//! Archiving moves: task and draft files into the archive folder without
-//! rewriting their bytes. A task ID stays reserved and no other record
-//! is changed.
+//! Archiving moves: task and draft files into the archive folder, recording
+//! the transition as a lifecycle stamp on the moved document. A task ID
+//! stays reserved and no other record is changed.
 
 use std::fs;
 
 use super::draft::resolve_draft_path;
 use super::{
     acquire_draft_record_lock, find_task, io_error, move_and_verify_owner, move_record,
-    LifecycleError,
+    stamp_moved_record, LifecycleError,
 };
 use crate::locks::{acquire_create_lock, acquire_task_lock};
 use crate::project::ProjectContext;
 use crate::task::Task;
 
-/// Moves an active task file into the archive folder without rewriting its bytes.
+/// Moves an active task file into the archive folder and stamps the archiving on it.
 ///
 /// The ID stays reserved and no other record is changed.
 pub fn archive_task(project: &ProjectContext, requested: &str) -> Result<Task, LifecycleError> {
@@ -38,7 +38,7 @@ pub(super) fn archive_task_with(
         })?;
     let guard = acquire_task_lock(project, &initial.id, &path)?;
     let create_guard = acquire_create_lock(project)?;
-    let mut current = find_task(project, &initial.id)?;
+    let current = find_task(project, &initial.id)?;
     if current.archived {
         return Err(LifecycleError::ArchivedReadOnly { id: current.id });
     }
@@ -72,12 +72,20 @@ pub(super) fn archive_task_with(
         },
         &verify_owner,
     )?;
-    current.file_path = Some(target);
-    current.archived = true;
-    Ok(current)
+    // The move is recorded on the document itself once it lands in the
+    // archive; a stamp failure rolls the move back (see stamp_moved_record).
+    let stamp = crate::task::LifecycleStamp::shared_write(&crate::locks::utc_now_timestamp());
+    let mut stamped = stamp_moved_record(
+        &from,
+        &target,
+        &[("archived_at", Some(&stamp))],
+        &verify_owner,
+    )?;
+    stamped.archived = true;
+    Ok(stamped)
 }
 
-/// Archives one draft by moving its file to archive/drafts without rewriting it.
+/// Archives one draft by moving its file to archive/drafts and stamping it.
 pub fn archive_draft(project: &ProjectContext, requested: &str) -> Result<String, LifecycleError> {
     archive_draft_with(project, requested, &|| {})
 }
@@ -115,5 +123,12 @@ pub(super) fn archive_draft_with(
     verify_owner()?;
     before_move();
     move_and_verify_owner(&path, &target, &verify_owner)?;
+    let stamp = crate::task::LifecycleStamp::shared_write(&crate::locks::utc_now_timestamp());
+    stamp_moved_record(
+        &path,
+        &target,
+        &[("archived_at", Some(&stamp))],
+        &verify_owner,
+    )?;
     Ok(canonical_id)
 }

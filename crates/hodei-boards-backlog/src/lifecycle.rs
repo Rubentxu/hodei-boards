@@ -1,7 +1,8 @@
 //! Draft and task lifecycle: promote, demote, archive, restore and delete.
 //!
-//! Moves between folders preserve the record bytes (or its preserving document
-//! representation), release or reserve IDs exactly like the pinned oracle at the
+//! Moves between folders preserve the record bytes except for the lifecycle
+//! stamp lines recording the move (or its preserving document representation),
+//! release or reserve IDs exactly like the pinned oracle at the
 //! local working copy, and clean dependencies/references that would otherwise
 //! rebind to a reused task ID.
 //!
@@ -497,6 +498,14 @@ fn demote_task_with(
         if current.status != "Draft" {
             demoted.updated_date = Some(utc_now_timestamp());
         }
+        // Leaving the terminal status retires the completion stamp, as
+        // in the shared edit path.
+        crate::task::apply_completion_transition(
+            &mut demoted,
+            &current.status,
+            &project.config,
+            &utc_now_timestamp(),
+        );
     }
     // The record keeps its own links under a new draft identity: drop references
     // to the task ID it is vacating before writing the draft.
@@ -645,6 +654,142 @@ fn rollback_created_file(path: &Path, content: &str) -> Result<(), String> {
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Applies lifecycle stamp lines to a document's frontmatter in place.
+///
+/// Only the stamp lines change: every other byte (unknown fields, body,
+/// line endings outside the edited lines) is preserved, so archiving or
+/// restoring a record never rewrites its content beyond recording the
+/// transition. A `Some` stamp replaces or inserts its `<key>` and
+/// `<key>_origin` lines; a `None` stamp removes them. Documents without
+/// frontmatter cannot carry a stamp and refuse.
+fn apply_lifecycle_stamps(
+    content: &str,
+    stamps: &[(&str, Option<&crate::task::LifecycleStamp>)],
+) -> Result<String, LifecycleError> {
+    let split = split_document(content).ok_or_else(|| {
+        LifecycleError::Validation("Cannot update record without YAML frontmatter.".to_string())
+    })?;
+    let eol = split.eol;
+    let mut lines: Vec<String> = split
+        .header
+        .split_inclusive('\n')
+        .map(|line| line.trim_end_matches(['\r', '\n']).to_string())
+        .collect();
+    let mut entries: Vec<(String, Option<String>)> = Vec::new();
+    for (key, stamp) in stamps {
+        match stamp {
+            Some(stamp) => {
+                entries.push((key.to_string(), Some(stamp.at.clone())));
+                entries.push((
+                    format!("{key}_origin"),
+                    Some(stamp.origin.as_str().to_string()),
+                ));
+            }
+            None => {
+                entries.push((key.to_string(), None));
+                entries.push((format!("{key}_origin"), None));
+            }
+        }
+    }
+    for (key, value) in &entries {
+        let found = lines.iter().position(|line| {
+            crate::mutate::top_level_key_of(line).as_deref() == Some(key.as_str())
+        });
+        match (found, value) {
+            (Some(index), Some(value)) => {
+                lines[index] = format!("{key}: {}", crate::mutate::yaml_scalar(value));
+                let mut end = index + 1;
+                while end < lines.len()
+                    && (lines[end].starts_with(' ') || lines[end].starts_with('\t'))
+                {
+                    end += 1;
+                }
+                lines.drain(index + 1..end);
+            }
+            (Some(index), None) => {
+                let mut end = index + 1;
+                while end < lines.len()
+                    && (lines[end].starts_with(' ') || lines[end].starts_with('\t'))
+                {
+                    end += 1;
+                }
+                lines.drain(index..end);
+            }
+            (None, Some(value)) => {
+                lines.push(format!("{key}: {}", crate::mutate::yaml_scalar(value)));
+            }
+            (None, None) => {}
+        }
+    }
+    let mut out = String::new();
+    out.push_str(split.bom);
+    out.push_str("---");
+    out.push_str(eol);
+    for line in &lines {
+        out.push_str(line);
+        out.push_str(eol);
+    }
+    out.push_str("---");
+    out.push_str(eol);
+    out.push_str(split.body);
+    Ok(out)
+}
+
+/// Stamps a record that was just moved `from -> to`, in place at its new
+/// path, rolling the move back when the stamp cannot be written so the
+/// corpus never shows an archived record carrying the previous
+/// transition's stamp (or none) as if the move had been recorded. The
+/// moved record is re-parsed from the stamped document on success.
+fn stamp_moved_record(
+    from: &Path,
+    to: &Path,
+    stamps: &[(&str, Option<&crate::task::LifecycleStamp>)],
+    verify_owner: &dyn Fn() -> Result<(), LifecycleError>,
+) -> Result<Task, LifecycleError> {
+    let attempt = || -> Result<Task, LifecycleError> {
+        verify_owner()?;
+        let bytes = fs::read(to).map_err(|error| io_error(to, error))?;
+        let content = String::from_utf8(bytes.clone()).map_err(|error| LifecycleError::Io {
+            path: to.display().to_string(),
+            message: format!("file is not valid UTF-8: {error}"),
+        })?;
+        let stamped = apply_lifecycle_stamps(&content, stamps)?;
+        if stamped != content {
+            let revision = crate::locks::sha256_hex(&bytes);
+            let verify = || {
+                verify_owner().map_err(|error| MutationError::Io {
+                    path: to.display().to_string(),
+                    message: error.to_string(),
+                })
+            };
+            let changed = || MutationError::TaskChanged { id: String::new() };
+            let spec = crate::mutate::AtomicWrite {
+                expected_preimage: &revision,
+                verify_owner: &verify,
+                changed: &changed,
+            };
+            crate::mutate::write_document_atomically(to, to, &stamped, &spec)
+                .map_err(LifecycleError::from)?;
+        }
+        let mut task = crate::task::parse_task(&stamped, Some(to))?;
+        task.file_path = Some(to.to_path_buf());
+        Ok(task)
+    };
+    match attempt() {
+        Ok(task) => Ok(task),
+        Err(error) => match crate::mutate::move_to_new_path(to, from) {
+            Ok(()) => Err(error),
+            Err(rollback_error) => Err(LifecycleError::Applied {
+                message: format!(
+                    "Record was moved from {} to {} but stamping it failed ({error}) and the move could not be rolled back ({rollback_error}).",
+                    from.display(),
+                    to.display()
+                ),
+            }),
+        },
     }
 }
 
