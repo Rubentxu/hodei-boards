@@ -708,9 +708,11 @@ pub(super) fn strip_to_view_light(task: &mut Task) {
 }
 
 /// Drops every field a board/history card never reads (HDB-359),
-/// keeping identity, title, status, assignee, labels, lifecycle
-/// stamps, checklist items, priority, ordinal, origin and the file
-/// path. The
+/// keeping identity, title, status, assignee, labels, milestone,
+/// lifecycle stamps, checklist items, priority, ordinal, origin and
+/// the file path. The milestone scalar stays since HDB-361: the
+/// history milestone filter reads it on the card-light path, and a
+/// frontmatter scalar costs no body retention. The
 /// counterpart of [`decode_cached_task_card`] on the direct-parse
 /// path: both produce the same card keys, and neither retains a body.
 /// A card-light task must never be rendered as a full task; the
@@ -720,7 +722,6 @@ pub(super) fn strip_to_card_light(task: &mut Task) {
     task.created_date.clear();
     task.updated_date = None;
     task.due_date = None;
-    task.milestone = None;
     task.dependencies.clear();
     task.references.clear();
     task.documentation.clear();
@@ -744,6 +745,7 @@ pub(super) fn strip_to_card_light(task: &mut Task) {
 /// Card-light counterpart of [`decode_cached_task`] (HDB-359): walks
 /// the same field order but only materializes the fields a board or
 /// history card reads — identity, title, status, assignee, labels,
+/// milestone (HDB-361, kept for the history milestone filter),
 /// lifecycle stamps, checklist items, priority and ordinal — skipping
 /// every body and relation field by length without allocating (the
 /// loader stamps `origin` after decode). The
@@ -763,7 +765,7 @@ fn decode_cached_task_card(reader: &mut CacheReader<'_>) -> Option<Task> {
     let archived_at = reader.opt_stamp()?;
     let restored_at = reader.opt_stamp()?;
     let labels = reader.string_vec()?;
-    reader.skip_opt_string()?;
+    let milestone = reader.opt_string()?;
     reader.skip_string_vec()?;
     reader.skip_string_vec()?;
     reader.skip_string_vec()?;
@@ -831,6 +833,7 @@ fn decode_cached_task_card(reader: &mut CacheReader<'_>) -> Option<Task> {
         archived_at,
         restored_at,
         labels,
+        milestone,
         acceptance_criteria_items,
         definition_of_done_items,
         priority,

@@ -18,8 +18,13 @@
 //!   the board's finished column is a recency view with no manual
 //!   reordering. Its cursor fingerprint binds that order, so a
 //!   cursor issued for the manual order never paginates it.
-//! - `GET /api/history/tasks?scope=all|completed|archived&from=...&until=...&limit=20&after=...`
-//!   — finished work, newest first. `completed` is the set of active
+//! - `GET /api/history/tasks?scope=all|completed|archived&from=...&until=...&q=...&assignee=...&tag=...&milestone=...&unknownDate=0|1&tzOffsetMinutes=...&limit=20&after=...`
+//!   — finished work, newest first (HDB-361 adds the combined
+//!   filters the integrated history view needs: case-insensitive
+//!   substring `q` over id and title, exact `assignee` and `tag`
+//!   matches, exact `milestone` match — the card-light projection
+//!   retains the milestone scalar — and `unknownDate=1` for the
+//!   Unknown-only universe). `completed` is the set of active
 //!   tasks in the project's terminal status (`is_terminal_status`
 //!   per project); `archived` is the archived set; `all` (default)
 //!   is their union. A task lives in exactly one source directory,
@@ -41,12 +46,29 @@
 //! that dates the archived group. An unparseable stored stamp also
 //! reads as `Unknown`.
 //!
-//! Date bounds accept an ISO date (`2026-01-31`, expanded to its
-//! whole UTC day) or a UTC instant (`2026-01-31T12:00:00Z`, offsets
-//! allowed). `from` is inclusive; `until` as a date is exclusive
-//! at the next midnight (semi-open interval), as an instant it is
-//! inclusive. Bounds compare against the stored instant, never
-//! against `updated_date` or file mtimes.
+//! Date bounds accept an ISO date or a UTC instant
+//! (`2026-01-31T12:00:00Z`, offsets allowed). `from` is inclusive;
+//! `until` as a date expands to the whole natural day — exclusive
+//! at the next midnight (semi-open interval) — while as an instant
+//! it is inclusive. Bounds compare against the stored instant,
+//! never against `updated_date` or file mtimes.
+//!
+//! Natural days need a zone, and the project configuration carries
+//! none (verified on `BacklogConfig` for this delivery): date-only
+//! bounds therefore expand in the fixed offset named by
+//! `tzOffsetMinutes` (minutes east of UTC, -840..=840, default 0 —
+//! the server's UTC). The web sends its browser offset so presets
+//! count natural days in the reader's zone and declares that zone
+//! in the UI; an instant bound is absolute and ignores the offset.
+//! The cursor fingerprint binds the RESOLVED range (microsecond
+//! bounds, `until` canonicalized to its exclusive bound), not the
+//! raw spelling, so `from=2026-01-01` at offset 0 and
+//! `from=2026-01-01T00:00:00Z` — or `until=2026-01-31` and
+//! `until=2026-01-31T23:59:59.999999Z` — share one fingerprint,
+//! while any bound that resolves differently (other zone, other
+//! day, inclusive midnight) stays foreign (400).
+//! `unknownDate=1` selects only Unknown rows and cannot combine
+//! with `from`/`until` (400).
 //!
 //! The cursor is opaque hex (JSON inside, no alphabet surprises in
 //! a query string) and binds, through a SHA-256 fingerprint, the
@@ -100,11 +122,13 @@
 //! its frontmatter; the deviation is bounded to that key scan and
 //! never retains bodies.
 //!
-//! Out of scope for this delivery, by design: the separate
-//! all-events audit view (it needs a new surface and belongs to
-//! the history UI delivery), text/assignee/tag/milestone filters
-//! (later deliveries), and any web consumption (no existing
-//! surface needs these routes to satisfy the server contract).
+//! Out of scope, by design and declared in HDB-361: the separate
+//! all-events audit view. The lifecycle model carries a `journal`
+//! stamp origin, but no writer in this tree produces it (verified:
+//! no non-test code stamps `Journal`), and a re-close overwrites
+//! the single vigente stamp — without a transition journal there
+//! is no honest complete audit to serve, so none is simulated.
+//! The history rows themselves carry the vigente stamps only.
 
 use std::cmp::Ordering;
 
@@ -122,7 +146,11 @@ use serde_json::{json, Value};
 use super::task_read::{list_claim_summaries_counted, TaskClaimSummary};
 use super::{configured_statuses, error_response, json_response, query_first, query_pairs};
 
-const CURSOR_VERSION: u32 = 2;
+/// Cursor wire version. Bumped to 3 by HDB-361: the fingerprint now
+/// binds the resolved date range and the combined history filters,
+/// so a version-2 cursor is foreign to this contract (400), never
+/// silently reinterpreted.
+const CURSOR_VERSION: u32 = 3;
 const ROUTE_BOARD_CARDS: &str = "board-cards";
 const ROUTE_HISTORY_TASKS: &str = "history-tasks";
 const ORDER_BOARD: &str = "status,ordinal,id,origin,file";
@@ -194,12 +222,26 @@ impl HistoryScope {
     }
 }
 
-/// `GET /api/history/tasks` parameters.
+/// `GET /api/history/tasks` parameters (scope and date range from
+/// HDB-359; combined text/assignee/tag/milestone filters, the
+/// Unknown-only selector and the fixed zone offset from HDB-361).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct HistoryTasksRequest {
     pub(super) scope: HistoryScope,
     pub(super) from: Option<String>,
     pub(super) until: Option<String>,
+    /// Case-insensitive substring over task id and title.
+    pub(super) q: Option<String>,
+    /// Exact assignee match (leading `@` ignored, case-insensitive).
+    pub(super) assignee: Option<String>,
+    /// Exact label match (case-insensitive).
+    pub(super) tag: Option<String>,
+    /// Exact milestone match (case-insensitive).
+    pub(super) milestone: Option<String>,
+    /// `true` selects only rows whose event stamp is Unknown.
+    pub(super) unknown_date: bool,
+    /// Fixed offset east of UTC, in minutes, for date-only bounds.
+    pub(super) tz_offset_minutes: i32,
     pub(super) limit: usize,
     pub(super) after: Option<String>,
 }
@@ -215,6 +257,9 @@ pub(super) struct CardSummary {
     pub(super) status: String,
     pub(super) assignee: Vec<String>,
     pub(super) tags: Vec<String>,
+    /// Milestone scalar retained by the card-light projection
+    /// (HDB-361); `None` when the task names no milestone.
+    pub(super) milestone: Option<String>,
     pub(super) checklist_done: usize,
     pub(super) checklist_total: usize,
     /// Live claim dimension on board cards; `None` (JSON null) on
@@ -590,6 +635,28 @@ impl DateRange {
         self.from.is_some() || self.until.is_some()
     }
 
+    /// Canonical fingerprint form of the resolved range: the
+    /// inclusive `from` microsecond and the EXCLUSIVE `until`
+    /// microsecond bound (an inclusive instant `until` at `v`
+    /// admits exactly the microseconds `<= v`, i.e. `< v + 1`, so
+    /// it canonicalizes to `v + 1`; a date-only `until` is already
+    /// exclusive at the next local midnight). Equivalent spellings
+    /// of one range — date at offset 0 vs midnight instant, whole
+    /// day vs its last microsecond — share this form; ranges that
+    /// resolve differently never collide.
+    fn canonical_parts(&self) -> (String, String) {
+        let from = self
+            .from
+            .map(|micros| format!("from={micros}"))
+            .unwrap_or_else(|| "from=".to_string());
+        let until = match self.until {
+            None => "until-excl=".to_string(),
+            Some(BoundHi::Exclusive(micros)) => format!("until-excl={micros}"),
+            Some(BoundHi::Inclusive(micros)) => format!("until-excl={}", micros + 1),
+        };
+        (from, until)
+    }
+
     fn contains(&self, micros: i128) -> bool {
         if self.from.is_some_and(|from| micros < from) {
             return false;
@@ -602,18 +669,32 @@ impl DateRange {
     }
 }
 
-fn parse_date_range(from: Option<&str>, until: Option<&str>) -> CardPageResult<DateRange> {
+/// Resolves `from`/`until` to microsecond bounds. A date-only
+/// bound names a natural day in the fixed zone offset
+/// `tz_offset_minutes` east of UTC: its local midnight is the UTC
+/// midnight minus the offset. An instant bound is absolute and
+/// ignores the offset. Callers validate the offset range.
+fn parse_date_range(
+    from: Option<&str>,
+    until: Option<&str>,
+    tz_offset_minutes: i32,
+) -> CardPageResult<DateRange> {
+    let offset_micros = i128::from(tz_offset_minutes) * 60_000_000;
     let mut range = DateRange::default();
     if let Some(raw) = from.filter(|v| !v.trim().is_empty()) {
-        let (micros, _) = parse_instant_micros(raw)
+        let (micros, date_only) = parse_instant_micros(raw)
             .ok_or_else(|| CardPageError::bad_request("invalid from date"))?;
-        range.from = Some(micros);
+        range.from = Some(if date_only {
+            micros - offset_micros
+        } else {
+            micros
+        });
     }
     if let Some(raw) = until.filter(|v| !v.trim().is_empty()) {
         let (micros, date_only) = parse_instant_micros(raw)
             .ok_or_else(|| CardPageError::bad_request("invalid until date"))?;
         range.until = Some(if date_only {
-            BoundHi::Exclusive(micros + 86_400_000_000)
+            BoundHi::Exclusive(micros - offset_micros + 86_400_000_000)
         } else {
             BoundHi::Inclusive(micros)
         });
@@ -792,6 +873,86 @@ fn check_cursor(
     Ok(Some(payload))
 }
 
+/// Normalized form of one exact-match filter value (assignee, tag,
+/// milestone): trimmed and lowercased. `None` when the request
+/// carries no usable value. The same normalization feeds both the
+/// row match and the cursor fingerprint, so spellings that differ
+/// only in case or padding share one cursor identity.
+fn normalized_exact(raw: Option<&str>, strip_at: bool) -> Option<String> {
+    let text = raw?.trim();
+    let text = if strip_at {
+        text.trim_start_matches('@').trim()
+    } else {
+        text
+    };
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_lowercase())
+    }
+}
+
+/// Normalized `q` substring: trimmed and lowercased; `None` when
+/// absent or blank.
+fn normalized_query(raw: Option<&str>) -> Option<String> {
+    let text = raw?.trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_lowercase())
+    }
+}
+
+/// Applies the combined text filters (HDB-361) to one history row:
+/// `q` is a case-insensitive substring over id and title; assignee,
+/// tag and milestone are exact normalized matches. `None` filters
+/// admit every row.
+fn history_text_filters_match(
+    task: &Task,
+    query: &Option<String>,
+    assignee: &Option<String>,
+    tag: &Option<String>,
+    milestone: &Option<String>,
+) -> bool {
+    if let Some(needle) = query {
+        if !task.id.to_lowercase().contains(needle.as_str())
+            && !task.title.to_lowercase().contains(needle.as_str())
+        {
+            return false;
+        }
+    }
+    if let Some(want) = assignee {
+        if !task
+            .assignee
+            .iter()
+            .any(|value| normalized_exact(Some(value), true).as_deref() == Some(want.as_str()))
+        {
+            return false;
+        }
+    }
+    if let Some(want) = tag {
+        if !task
+            .labels
+            .iter()
+            .any(|value| normalized_exact(Some(value), false).as_deref() == Some(want.as_str()))
+        {
+            return false;
+        }
+    }
+    if let Some(want) = milestone {
+        let matches = task
+            .milestone
+            .as_deref()
+            .and_then(|value| normalized_exact(Some(value), false))
+            .as_deref()
+            == Some(want.as_str());
+        if !matches {
+            return false;
+        }
+    }
+    true
+}
+
 fn checklist_counts(task: &Task) -> (usize, usize) {
     let done = task
         .acceptance_criteria_items
@@ -818,6 +979,12 @@ fn card_summary(
         status: task.status.clone(),
         assignee: task.assignee.clone(),
         tags: task.labels.clone(),
+        milestone: task
+            .milestone
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
         checklist_done,
         checklist_total,
         claim,
@@ -947,7 +1114,21 @@ pub(super) fn read_history_tasks(
     let project = state.project.read().expect("project lock");
     let (task_ref_project, root, source) = project_identity(state, &project);
     let configured = configured_statuses(&project);
-    let range = parse_date_range(request.from.as_deref(), request.until.as_deref())?;
+    let range = parse_date_range(
+        request.from.as_deref(),
+        request.until.as_deref(),
+        request.tz_offset_minutes,
+    )?;
+    if request.unknown_date && range.is_bounded() {
+        return Err(CardPageError::bad_request(
+            "unknownDate cannot be combined with from/until",
+        ));
+    }
+    let query = normalized_query(request.q.as_deref());
+    let assignee = normalized_exact(request.assignee.as_deref(), true);
+    let tag = normalized_exact(request.tag.as_deref(), false);
+    let milestone = normalized_exact(request.milestone.as_deref(), false);
+    let (from_part, until_part) = range.canonical_parts();
     let fingerprint = request_fingerprint(
         state,
         context,
@@ -957,14 +1138,13 @@ pub(super) fn read_history_tasks(
         ORDER_HISTORY,
         &[
             format!("scope={}", request.scope.canonical()),
-            format!(
-                "from={}",
-                request.from.as_deref().unwrap_or("").trim().to_lowercase()
-            ),
-            format!(
-                "until={}",
-                request.until.as_deref().unwrap_or("").trim().to_lowercase()
-            ),
+            from_part,
+            until_part,
+            format!("unknown={}", u8::from(request.unknown_date)),
+            format!("q={}", query.as_deref().unwrap_or("")),
+            format!("assignee={}", assignee.as_deref().unwrap_or("")),
+            format!("tag={}", tag.as_deref().unwrap_or("")),
+            format!("milestone={}", milestone.as_deref().unwrap_or("")),
         ],
     );
     let cursor = check_cursor(request.after.as_deref(), ROUTE_HISTORY_TASKS, &fingerprint)?;
@@ -999,7 +1179,12 @@ pub(super) fn read_history_tasks(
             });
         }
     }
-    if range.is_bounded() {
+    rows.retain(|row| {
+        history_text_filters_match(&row.task, &query, &assignee, &tag, &milestone)
+    });
+    if request.unknown_date {
+        rows.retain(|row| row.event_micros.is_none());
+    } else if range.is_bounded() {
         rows.retain(|row| {
             row.event_micros
                 .is_some_and(|micros| range.contains(micros))
@@ -1065,6 +1250,7 @@ fn card_summary_json(card: &CardSummary) -> Value {
         "status": card.status,
         "assignee": card.assignee,
         "tags": card.tags,
+        "milestone": card.milestone,
         "checklistCounts": {
             "done": card.checklist_done,
             "total": card.checklist_total,
@@ -1136,10 +1322,45 @@ fn parse_history_tasks_request(raw_query: Option<&str>) -> CardPageResult<Histor
             ));
         }
     };
+    let unknown_date = match query_first(&pairs, "unknownDate")
+        .filter(|v| !v.trim().is_empty())
+        .map(|v| v.trim().to_lowercase())
+        .as_deref()
+    {
+        None | Some("0") | Some("false") => false,
+        Some("1") | Some("true") => true,
+        Some(_) => {
+            return Err(CardPageError::bad_request(
+                "invalid unknownDate: expected 1 or 0",
+            ));
+        }
+    };
+    let tz_offset_minutes = match query_first(&pairs, "tzOffsetMinutes") {
+        None => 0,
+        Some(raw) => {
+            let value: i32 = raw.trim().parse().map_err(|_| {
+                CardPageError::bad_request(
+                    "invalid tzOffsetMinutes: expected an integer between -840 and 840",
+                )
+            })?;
+            if !(-840..=840).contains(&value) {
+                return Err(CardPageError::bad_request(
+                    "invalid tzOffsetMinutes: expected an integer between -840 and 840",
+                ));
+            }
+            value
+        }
+    };
     Ok(HistoryTasksRequest {
         scope,
         from: query_first(&pairs, "from").filter(|v| !v.trim().is_empty()),
         until: query_first(&pairs, "until").filter(|v| !v.trim().is_empty()),
+        q: query_first(&pairs, "q").filter(|v| !v.trim().is_empty()),
+        assignee: query_first(&pairs, "assignee").filter(|v| !v.trim().is_empty()),
+        tag: query_first(&pairs, "tag").filter(|v| !v.trim().is_empty()),
+        milestone: query_first(&pairs, "milestone").filter(|v| !v.trim().is_empty()),
+        unknown_date,
+        tz_offset_minutes,
         limit: parse_limit(query_first(&pairs, "limit"))?,
         after: query_first(&pairs, "after"),
     })
@@ -1253,6 +1474,9 @@ mod tests {
         ordinal: Option<i64>,
         completed_at: Option<String>,
         archived_at: Option<String>,
+        assignee: Option<Vec<String>>,
+        labels: Option<Vec<String>>,
+        milestone: Option<String>,
     }
 
     fn write_task(root: &Path, archived_dir: bool, file_name: &str, spec: &TaskSpec) {
@@ -1265,10 +1489,25 @@ mod tests {
     }
 
     fn write_task_file(dir: &Path, file_name: &str, spec: &TaskSpec) {
+        let assignees = spec
+            .assignee
+            .clone()
+            .unwrap_or_else(|| vec!["ana".to_string()]);
+        let labels = spec
+            .labels
+            .clone()
+            .unwrap_or_else(|| vec!["backend".to_string()]);
         let mut front = format!(
-            "---\nid: {}\ntitle: {}\nstatus: {}\nassignee: [ana]\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: [backend]\ndependencies: []\npriority: medium\n",
-            spec.id, spec.title, spec.status
+            "---\nid: {}\ntitle: {}\nstatus: {}\nassignee: [{}]\ncreated_date: '2026-01-01T00:00:00Z'\nupdated_date: '2026-01-01T00:00:00Z'\nlabels: [{}]\ndependencies: []\npriority: medium\n",
+            spec.id,
+            spec.title,
+            spec.status,
+            assignees.join(", "),
+            labels.join(", ")
         );
+        if let Some(milestone) = &spec.milestone {
+            front.push_str(&format!("milestone: {milestone}\n"));
+        }
         if let Some(ordinal) = spec.ordinal {
             front.push_str(&format!("ordinal: {ordinal}\n"));
         }
@@ -1332,6 +1571,12 @@ mod tests {
             scope,
             from: from.map(str::to_string),
             until: until.map(str::to_string),
+            q: None,
+            assignee: None,
+            tag: None,
+            milestone: None,
+            unknown_date: false,
+            tz_offset_minutes: 0,
             limit,
             after,
         }
@@ -2116,7 +2361,8 @@ mod tests {
         assert_eq!(parse_instant_micros("not-a-date"), None);
         assert_eq!(parse_instant_micros("2026-01-31T25:00:00Z"), None);
 
-        let range = parse_date_range(Some("2026-01-31"), Some("2026-01-31")).expect("range");
+        let range =
+            parse_date_range(Some("2026-01-31"), Some("2026-01-31"), 0).expect("range");
         let (last_second, _) = parse_instant_micros("2026-01-31T23:59:59Z").expect("bound");
         let (next_day, _) = parse_instant_micros("2026-02-01T00:00:00Z").expect("bound");
         assert!(range.contains(day));
@@ -2125,5 +2371,174 @@ mod tests {
             !range.contains(next_day),
             "until date is exclusive at next midnight"
         );
+    }
+
+    /// HDB-361: a stamp near midnight falls on different natural
+    /// days under different fixed offsets, and the resolved range
+    /// reflects the requested zone; equivalent spellings of one
+    /// range canonicalize to the same fingerprint parts.
+    #[test]
+    fn tz_offset_moves_natural_day_bounds_and_canonicalizes() {
+        let (stamp, _) = parse_instant_micros("2026-01-31T23:30:00Z").expect("stamp");
+        let feb_west = parse_date_range(Some("2026-02-01"), Some("2026-02-01"), 0).expect("feb0");
+        let feb_east =
+            parse_date_range(Some("2026-02-01"), Some("2026-02-01"), 120).expect("feb+2");
+        let jan_west =
+            parse_date_range(Some("2026-01-31"), Some("2026-01-31"), 0).expect("jan0");
+        let jan_east =
+            parse_date_range(Some("2026-01-31"), Some("2026-01-31"), 120).expect("jan+2");
+        assert!(!feb_west.contains(stamp), "23:30Z is still Jan 31 in UTC");
+        assert!(feb_east.contains(stamp), "23:30Z is Feb 1 at UTC+2");
+        assert!(jan_west.contains(stamp));
+        assert!(!jan_east.contains(stamp));
+
+        // Semi-open boundary at the exact local midnight (UTC+2):
+        // Feb 1 starts at Jan 31 22:00Z.
+        let (midnight, _) = parse_instant_micros("2026-01-31T22:00:00Z").expect("midnight");
+        assert!(!jan_east.contains(midnight), "until day excludes next midnight");
+        assert!(feb_east.contains(midnight), "from day includes its midnight");
+
+        // Fingerprint normalization: date at offset 0 and the
+        // midnight instant are one range; the whole day and its
+        // last microsecond are one range; an inclusive midnight
+        // instant is one microsecond wider and stays distinct.
+        let date_from = parse_date_range(Some("2026-02-01"), None, 0).expect("date from");
+        let instant_from =
+            parse_date_range(Some("2026-02-01T00:00:00Z"), None, 0).expect("instant from");
+        assert_eq!(date_from.canonical_parts(), instant_from.canonical_parts());
+        let date_until = parse_date_range(None, Some("2026-01-31"), 0).expect("date until");
+        let last_micro_until =
+            parse_date_range(None, Some("2026-01-31T23:59:59.999999Z"), 0).expect("last micro");
+        assert_eq!(date_until.canonical_parts(), last_micro_until.canonical_parts());
+        let inclusive_midnight =
+            parse_date_range(None, Some("2026-02-01T00:00:00Z"), 0).expect("incl midnight");
+        assert_ne!(date_until.canonical_parts(), inclusive_midnight.canonical_parts());
+        // A different zone resolves the same calendar dates elsewhere.
+        let east_from = parse_date_range(Some("2026-02-01"), None, 120).expect("east from");
+        assert_ne!(date_from.canonical_parts(), east_from.canonical_parts());
+    }
+
+    /// HDB-361: combined text filters, zone-shifted day ranges, the
+    /// Unknown-only selector and cross-filter cursor rejection.
+    #[test]
+    fn history_combined_filters_unknown_and_cross_cursor() {
+        let root = fixture("history-filters");
+        let mut one = spec("TASK-1", "Alpha fix", "Done", None);
+        one.completed_at = Some("2026-01-31T23:30:00Z".to_string());
+        one.milestone = Some("launch".to_string());
+        write_task(&root, false, "task-1 - Alpha fix.md", &one);
+        let mut two = spec("TASK-2", "Beta fix", "Done", None);
+        two.completed_at = Some("2026-02-01T00:30:00Z".to_string());
+        two.assignee = Some(vec!["bob".to_string()]);
+        two.labels = Some(vec!["frontend".to_string()]);
+        two.milestone = Some("Launch".to_string());
+        write_task(&root, false, "task-2 - Beta fix.md", &two);
+        let mut three = spec("TASK-3", "Gamma alpha", "Done", None);
+        three.completed_at = Some("2026-01-15T10:00:00Z".to_string());
+        write_task(&root, false, "task-3 - Gamma alpha.md", &three);
+        let mut four = spec("TASK-4", "Delta hidden", "Done", None);
+        four.milestone = Some("launch".to_string());
+        write_task(&root, false, "task-4 - Delta hidden.md", &four);
+        let mut five = spec("TASK-5", "Epsilon alpha", "Done", None);
+        five.archived_at = Some("2026-01-31T23:45:00Z".to_string());
+        five.labels = Some(vec!["ops".to_string()]);
+        five.milestone = Some("launch".to_string());
+        write_task(&root, true, "task-5 - Epsilon alpha.md", &five);
+        let state = state_for(&root);
+
+        // Every filter at once: only TASK-1 satisfies q + assignee
+        // + tag + milestone (case and `@` normalized away).
+        let mut combined = history_request(HistoryScope::All, None, None, 10, None);
+        combined.q = Some("alpha".to_string());
+        combined.assignee = Some("@ANA".to_string());
+        combined.tag = Some("Backend".to_string());
+        combined.milestone = Some("LAUNCH".to_string());
+        let pages = walk_history(&state, &combined);
+        assert_eq!(ids(&pages), vec!["TASK-1".to_string()]);
+        assert_eq!(
+            pages[0].items[0].milestone.as_deref(),
+            Some("launch"),
+            "the card exposes the retained milestone scalar"
+        );
+
+        // `q` matches the id as well as the title.
+        let mut by_id = history_request(HistoryScope::All, None, None, 10, None);
+        by_id.q = Some("task-3".to_string());
+        assert_eq!(ids(&walk_history(&state, &by_id)), vec!["TASK-3".to_string()]);
+
+        // Zone shift: Feb 1 at UTC+2 admits the Jan-31-evening UTC
+        // stamps; at UTC only the Feb-1T00:30Z stamp qualifies.
+        let mut feb_east =
+            history_request(HistoryScope::All, Some("2026-02-01"), Some("2026-02-01"), 10, None);
+        feb_east.tz_offset_minutes = 120;
+        let east_ids = ids(&walk_history(&state, &feb_east));
+        assert!(east_ids.contains(&"TASK-1".to_string()), "{east_ids:?}");
+        assert!(east_ids.contains(&"TASK-5".to_string()), "{east_ids:?}");
+        let feb_west =
+            history_request(HistoryScope::All, Some("2026-02-01"), Some("2026-02-01"), 10, None);
+        assert_eq!(ids(&walk_history(&state, &feb_west)), vec!["TASK-2".to_string()]);
+
+        // Unknown-only: the unstamped completion (TASK-4) alone;
+        // combined with a range it is a bad request.
+        let mut unknown = history_request(HistoryScope::All, None, None, 10, None);
+        unknown.unknown_date = true;
+        assert_eq!(ids(&walk_history(&state, &unknown)), vec!["TASK-4".to_string()]);
+        let mut unknown_ranged =
+            history_request(HistoryScope::All, Some("2026-01-01"), None, 10, None);
+        unknown_ranged.unknown_date = true;
+        let error = read_history_tasks(&state, &no_context(), &unknown_ranged)
+            .expect_err("unknownDate with a range must be rejected");
+        assert_eq!(error.status, axum::http::StatusCode::BAD_REQUEST);
+
+        // Cross-filter cursors are foreign (400); the same filter
+        // set paginates, and an equivalently spelled range too.
+        let mut first = history_request(HistoryScope::All, None, None, 1, None);
+        first.q = Some("alpha".to_string());
+        let page = read_history_tasks(&state, &no_context(), &first).expect("first page");
+        let cursor = page.next_cursor.clone().expect("more alpha rows");
+        let mut foreign = first.clone();
+        foreign.q = Some("beta".to_string());
+        foreign.after = Some(cursor.clone());
+        let error = read_history_tasks(&state, &no_context(), &foreign)
+            .expect_err("cursor of another q must not paginate");
+        assert_eq!(error.status, axum::http::StatusCode::BAD_REQUEST);
+        let mut same = first.clone();
+        same.after = Some(cursor.clone());
+        assert!(read_history_tasks(&state, &no_context(), &same).is_ok());
+
+        let ranged = history_request(
+            HistoryScope::All,
+            Some("2026-01-01"),
+            Some("2026-01-31"),
+            1,
+            None,
+        );
+        let page = read_history_tasks(&state, &no_context(), &ranged).expect("ranged page");
+        let cursor = page.next_cursor.clone().expect("more january rows");
+        let mut respelled = history_request(
+            HistoryScope::All,
+            Some("2026-01-01T00:00:00Z"),
+            Some("2026-01-31T23:59:59.999999Z"),
+            1,
+            Some(cursor.clone()),
+        );
+        assert!(
+            read_history_tasks(&state, &no_context(), &respelled).is_ok(),
+            "an equivalently spelled range shares the fingerprint"
+        );
+        // Instant bounds are absolute: the offset never enters their
+        // resolution, so it cannot make this cursor foreign either.
+        respelled.tz_offset_minutes = 120;
+        assert!(read_history_tasks(&state, &no_context(), &respelled).is_ok());
+        // The genuinely foreign case: date bounds in another zone
+        // resolve to different microseconds.
+        let mut zoned = ranged.clone();
+        zoned.tz_offset_minutes = 120;
+        zoned.after = Some(cursor);
+        let error = read_history_tasks(&state, &no_context(), &zoned)
+            .expect_err("date bounds in another zone must not paginate");
+        assert_eq!(error.status, axum::http::StatusCode::BAD_REQUEST);
+        drop(state);
+        std::fs::remove_dir_all(&root).ok();
     }
 }
