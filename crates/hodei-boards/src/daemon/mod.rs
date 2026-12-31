@@ -32,19 +32,30 @@
 //! `run_cli` coordination; `recovery`, `observation` and
 //! `transport` keep consuming this surface unchanged.
 
-use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hodei_boards_core::RemoteEvent;
-use hodei_boards_store::daemon::DaemonMetrics;
-use hodei_boards_store::SqliteOperationStore;
 use serde_json::{json, Value};
 
+// Test-only surface for the daemon submodules' `#[cfg(test)]`
+// code, which reaches these names through `super::*` (HDB-356
+// moved the imports out of the production build, where they
+// are unused, without breaking the test build).
+#[cfg(test)]
+use std::collections::{HashMap, HashSet};
+#[cfg(test)]
+use std::path::PathBuf;
+#[cfg(test)]
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+#[cfg(test)]
+use std::sync::{Arc, Mutex};
+#[cfg(test)]
+use hodei_boards_store::daemon::DaemonMetrics;
+#[cfg(test)]
+use hodei_boards_store::SqliteOperationStore;
+#[cfg(test)]
 use recovery::SystemClock;
 
 mod config;
