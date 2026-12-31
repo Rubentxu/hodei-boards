@@ -1,0 +1,63 @@
+From 9b13843ed99ee9156bf8aa77d8008abb6ff647ef Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 04:25:48 +0100
+Subject: [PATCH] fix(web): trampa de foco en la ficha de tarea
+
+La ficha se anuncia aria-modal pero Tab escapaba tras studio-task-save a BODY y Shift+Tab desde el primer control salia a la pagina. Se aplica el patron del drawer de Agentes (HDB-327): Tab y Shift+Tab ciclan dentro del panel, el panel mismo cuenta como antes del primer foco, y Escape sigue cerrando en captura con retorno de foco al abridor via TaskPageLayer. (HDB-339)
+---
+ src/web/components/StudioTaskPanel.tsx | 39 ++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/src/web/components/StudioTaskPanel.tsx b/src/web/components/StudioTaskPanel.tsx
+index 71631f1..f7a294f 100644
+--- a/src/web/components/StudioTaskPanel.tsx
++++ b/src/web/components/StudioTaskPanel.tsx
+@@ -252,6 +252,45 @@ export default function StudioTaskPanel(props: StudioTaskPanelProps) {
+ 		if (!props.autoFocusTitle) panelRef.current?.focus({ preventScroll: true });
+ 	}, [props.autoFocusTitle]);
+ 
++	// Focus trap (HDB-339): the sheet is announced as aria-modal, so Tab
++	// and Shift+Tab must cycle inside it instead of escaping to the page
++	// behind the backdrop (the HDB-327 drawer pattern). Escape stays the
++	// exit, handled on capture by TaskDetails, and TaskPageLayer returns
++	// focus to the opener when the sheet unmounts. The panel itself
++	// (tabIndex -1) counts as before the first focusable, so Shift+Tab
++	// from the initial panel focus wraps to the last control too.
++	useEffect(() => {
++		const onKeyDown = (event: KeyboardEvent) => {
++			if (event.key !== "Tab") return;
++			const panel = panelRef.current;
++			if (!panel) return;
++			const focusable = Array.from(
++				panel.querySelectorAll<HTMLElement>(
++					'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]',
++				),
++			).filter((element) => element.tabIndex >= 0);
++			const first = focusable[0];
++			const last = focusable.at(-1);
++			if (!first || !last) {
++				event.preventDefault();
++				return;
++			}
++			const active = panel.ownerDocument.activeElement;
++			if (!panel.contains(active) || active === panel) {
++				event.preventDefault();
++				(event.shiftKey ? last : first).focus();
++			} else if (event.shiftKey && active === first) {
++				event.preventDefault();
++				last.focus();
++			} else if (!event.shiftKey && active === last) {
++				event.preventDefault();
++				first.focus();
++			}
++		};
++		window.addEventListener("keydown", onKeyDown);
++		return () => window.removeEventListener("keydown", onKeyDown);
++	}, []);
++
+ 	// Saving can disable the focused button (the conflict blocks Guardar), which
+ 	// drops focus to <body> and takes Escape away from the sheet. While focus
+ 	// is dropped, the window keydown still closes (keeping the draft) or saves.
+-- 
+2.56.1
+
