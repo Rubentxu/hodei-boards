@@ -1660,3 +1660,49 @@ async fn board_summary_counts_only_visible_subset_and_hides_rest() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// HDB-359 (R11-C): card pages authorize before counting and
+/// projecting — alice's board universe is exactly the visible
+/// TASK-1, her history is empty (the terminal and archived records
+/// are withheld and move no total), a cross-account principal gets
+/// a uniform 404, and no-ReadSource gets no page at all.
+#[tokio::test]
+async fn board_cards_count_only_visible_subset_and_hide_rest() {
+    let root = copy_fixture("board-cards");
+    let app = gated_local_app(&root, LOCAL_GATE_POLICY, "board-cards");
+
+    let (status, body) = local_call(app.clone(), "GET", Some("alice"), "/api/board/cards").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page: serde_json::Value = serde_json::from_str(&body).expect("card page json");
+    assert_eq!(page["totalVisible"], serde_json::json!(1), "{body}");
+    assert_eq!(page["items"][0]["taskRef"]["id"], serde_json::json!("TASK-1"), "{body}");
+    assert!(!body.contains("Beta") && !body.contains("Gamma") && !body.contains("TASK-2"), "{body}");
+
+    let (status, body) = local_call(
+        app.clone(),
+        "GET",
+        Some("alice"),
+        "/api/history/tasks?scope=all",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page: serde_json::Value = serde_json::from_str(&body).expect("history page json");
+    assert_eq!(page["totalVisible"], serde_json::json!(0), "{body}");
+    assert_eq!(page["items"].as_array().expect("items").len(), 0, "{body}");
+    assert!(!body.contains("Archived") && !body.contains("TASK-3") && !body.contains("TASK-10"), "{body}");
+
+    // Cross-account principal: uniform 404, no totals.
+    let (status, body) = local_call(app.clone(), "GET", Some("carol"), "/api/board/cards").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("totalVisible"), "{body}");
+    let (status, body) = local_call(app.clone(), "GET", Some("carol"), "/api/history/tasks").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(!body.contains("totalVisible"), "{body}");
+
+    // No ReadSource at all (bob under this policy): denied before counting.
+    let (status, body) = local_call(app.clone(), "GET", Some("bob"), "/api/board/cards").await;
+    assert_ne!(status, StatusCode::OK, "{body}");
+    assert!(!body.contains("totalVisible"), "{body}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}

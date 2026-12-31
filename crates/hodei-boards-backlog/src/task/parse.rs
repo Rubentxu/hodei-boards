@@ -384,6 +384,7 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         unknown_fields,
         archived: false,
         file_path: path.map(Path::to_path_buf),
+        origin: super::TaskOrigin::Local,
         raw_content: body,
     })
 }
