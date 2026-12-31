@@ -495,3 +495,82 @@ fn mcp_view_and_dossier_capsule_agree_on_promoted_decision_links() {
         }
     }
 }
+
+/// HDB-351: the MCP task_edit surface speaks the same tri-state
+/// patch as every other surface — an absent dueDate/milestone
+/// keeps the current value, a string sets it, and null clears
+/// it (a set-and-clear contradiction is unrepresentable here).
+/// A stale expectedRevision refuses without altering the file.
+#[test]
+fn task_edit_due_date_and_milestone_patch_matrix() {
+    let root = temporary("patch-matrix");
+    let root = project(&root);
+    let mut session = Session::start(&root);
+    session.initialize();
+
+    let read_task_file = |root: &Path| -> String {
+        let tasks = root.join("backlog/tasks");
+        let mut combined = String::new();
+        for entry in std::fs::read_dir(&tasks).expect("tasks dir") {
+            let entry = entry.expect("task entry");
+            combined.push_str(&std::fs::read_to_string(entry.path()).expect("read task"));
+        }
+        combined
+    };
+
+    let created = session.call_tool(
+        "task_create",
+        json!({"title": "Dated", "dueDate": "2026-01-15", "milestone": "Release"}),
+    );
+    assert!(!is_error(&created), "{}", session.text(&created));
+    let before = read_task_file(&root);
+    assert!(before.contains("due_date"), "{before}");
+    assert!(before.contains("2026-01-15"), "{before}");
+
+    // Omission keeps both fields.
+    let kept = session.call_tool(
+        "task_edit",
+        json!({"id": "task-1", "title": "Dated Kept"}),
+    );
+    assert!(!is_error(&kept), "{}", session.text(&kept));
+    let text = read_task_file(&root);
+    assert!(text.contains("2026-01-15"), "keep must preserve due date: {text}");
+    assert!(text.contains("Release"), "keep must preserve milestone: {text}");
+
+    // Strings set both fields.
+    let set = session.call_tool(
+        "task_edit",
+        json!({"id": "task-1", "dueDate": "2026-02-01", "milestone": "Other"}),
+    );
+    assert!(!is_error(&set), "{}", session.text(&set));
+    let text = read_task_file(&root);
+    assert!(text.contains("2026-02-01"), "set must replace due date: {text}");
+    assert!(text.contains("Other"), "set must replace milestone: {text}");
+
+    // Nulls clear both fields.
+    let cleared = session.call_tool(
+        "task_edit",
+        json!({"id": "task-1", "dueDate": null, "milestone": null}),
+    );
+    assert!(!is_error(&cleared), "{}", session.text(&cleared));
+    let text = read_task_file(&root);
+    assert!(!text.contains("due_date"), "clear must drop due date: {text}");
+    assert!(!text.contains("milestone:"), "clear must drop milestone: {text}");
+
+    // A stale expected revision refuses and alters nothing.
+    let before = read_task_file(&root);
+    let stale = session.call_tool(
+        "task_edit",
+        json!({
+            "id": "task-1",
+            "dueDate": "2026-03-01",
+            "expectedRevision": "0".repeat(64)
+        }),
+    );
+    assert!(is_error(&stale), "{}", session.text(&stale));
+    assert_eq!(
+        read_task_file(&root),
+        before,
+        "a stale MCP edit must not alter the file"
+    );
+}

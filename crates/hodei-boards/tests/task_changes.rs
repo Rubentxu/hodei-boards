@@ -197,3 +197,5 @@ mod preview;
 mod receipts;
 #[path = "task_changes/review.rs"]
 mod review;
+#[path = "task_changes/patch_matrix.rs"]
+mod patch_matrix;
