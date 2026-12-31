@@ -1,0 +1,17 @@
+HDB339-SELFTEST genuine-receipt-verifies: PASS
+HDB339-SELFTEST forged-receipt-detected: PASS receipt_sha256 mismatch: stored=9c9da2b1b5e5c512 recomputed=5615ef72723f4911
+HDB339-SELFTEST region-desktop: PASS
+HDB339-SELFTEST region-mobile: PASS
+HDB339-SELFTEST edge-tolerances: PASS
+HDB339-SELFTEST opener-raw-active-element: PASS
+HDB339-SELFTEST opener-rejects-body: PASS
+HDB339-SELFTEST opener-rejects-other-card: PASS
+HDB339-SELFTEST opener-rejects-theme-button: PASS
+HDB339-SELFTEST focus-key-testid-first: PASS
+HDB339-SELFTEST inherited-detalle-found: PASS {'owner_task': 'HDB-314', 'source': 'compat/evidence/hdb-314/receipt.json', 'edge_max_delta': 59.0, 'flat_max_delta': 32, 'found': True, 'owner_verdict': 'DIFERENCIA'}
+HDB339-SELFTEST baseline-334-detalle-3-sizes: PASS [390, 1280, 1440]
+HDB339-SELFTEST pixel-identical-passes: PASS 0.0
+HDB339-SELFTEST pixel-shift-detected: PASS 4.5
+HDB339-SELFTEST delta-identical-zero: PASS {'pixels_over_32': 0, 'pixels_any_difference': 0, 'region_pixels': 80000, 'pct_over_32': 0.0, 'byte_identical': True, 'before_sha256': 'd636e616736f72fc8e49ae5c1a720e37d3891cb818d8b0fe48c6f97a8c19a01f', 'after_sha256': 'd636e616736f72fc8e49ae5c1a720e37d3891cb818d8b0fe48c6f97a8c19a01f'}
+HDB339-SELFTEST delta-shift-detected: PASS 3600
+HDB339-SELFTEST result: PASS
