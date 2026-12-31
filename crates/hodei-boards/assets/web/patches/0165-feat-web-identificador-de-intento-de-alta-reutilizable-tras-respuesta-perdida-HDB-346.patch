@@ -1,0 +1,74 @@
+From 157836ca1c1702a7bed53ddd99272312c56fcda3 Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 19:03:52 +0100
+Subject: [PATCH] feat(web): identificador de intento de alta reutilizable tras
+ respuesta perdida (HDB-346)
+
+ApiClient.createTask genera una clave de intento al enviar y la incluye como createIntentKey: el servidor la persiste junto a la tarea creada dentro del mismo documento, por proyecto, actor y operacion. La clave se conserva solo mientras el resultado es desconocido (sin respuesta) y el cuerpo coincide, asi que reintentar manualmente el mismo alta tras recargar devuelve la tarea ya creada en lugar de duplicarla; cualquier respuesta recibida (exito o ApiError) cierra el intento y el siguiente alta genera una clave nueva. Cubre la GUI, el WebMCP del navegador y la consola de Agentes, que comparten este cliente. Dos altas voluntarias con igual titulo siguen creando dos tareas: el titulo nunca es la identidad.
+---
+ src/web/lib/api.ts | 38 ++++++++++++++++++++++++++++++++++----
+ 1 file changed, 34 insertions(+), 4 deletions(-)
+
+diff --git a/src/web/lib/api.ts b/src/web/lib/api.ts
+index 3277560..f2be030 100644
+--- a/src/web/lib/api.ts
++++ b/src/web/lib/api.ts
+@@ -1002,10 +1002,21 @@ function publishedTaskCorpus(snapshot: BrowserSnapshot): TaskCorpus {
+ 	};
+ }
+ 
++let createIntentFallbackCounter = 0;
++
++/** Mints the client-generated identity of one creation attempt (HDB-346). */
++function mintCreateIntentKey(): string {
++	const cryptoObject = globalThis.crypto;
++	if (cryptoObject && typeof cryptoObject.randomUUID === "function") return cryptoObject.randomUUID();
++	createIntentFallbackCounter += 1;
++	return `intent-${Date.now().toString(36)}-${createIntentFallbackCounter.toString(36)}-${Math.random().toString(36).slice(2)}`;
++}
++
+ export class ApiClient {
+ 	private readonly config: RequestConfig;
+ 	private readonly routeBase: string;
+ 	private readonly snapshotSearch?: SearchIndex;
++	private pendingCreateIntent: { key: string; bodySignature: string } | null = null;
+ 
+ 	constructor(
+ 		config: RequestConfig = {},
+@@ -1190,10 +1201,29 @@ export class ApiClient {
+ 	}
+ 
+ 	async createTask(task: Omit<Task, "id" | "createdDate">): Promise<Task> {
+-		return this.fetchJson<Task>(`${API_BASE}/tasks`, {
+-			method: "POST",
+-			body: JSON.stringify(task),
+-		});
++		// HDB-346: one intent key per sending attempt. It is kept only
++		// while the outcome is unknown (no response arrived), so a
++		// manual retry of the same attempt with the same body replays
++		// on the server instead of duplicating the task. Any answered
++		// request (success or ApiError) settles the attempt, and the
++		// next creation mints a fresh key; a changed body under a
++		// settled-elsewhere attempt also mints a new key.
++		const bodySignature = JSON.stringify(task);
++		if (!this.pendingCreateIntent || this.pendingCreateIntent.bodySignature !== bodySignature) {
++			this.pendingCreateIntent = { key: mintCreateIntentKey(), bodySignature };
++		}
++		const intentKey = this.pendingCreateIntent.key;
++		try {
++			const created = await this.fetchJson<Task>(`${API_BASE}/tasks`, {
++				method: "POST",
++				body: JSON.stringify({ ...task, createIntentKey: intentKey }),
++			});
++			this.pendingCreateIntent = null;
++			return created;
++		} catch (error) {
++			if (error instanceof ApiError) this.pendingCreateIntent = null;
++			throw error;
++		}
+ 	}
+ 
+ 	async updateTask(id: string, updates: TaskUpdateRequest): Promise<Task> {
+-- 
+2.56.1
+

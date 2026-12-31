@@ -5,6 +5,47 @@
 //! entries are preserved as raw source text, body sections that are not the
 //! edit target keep their original bytes and line endings, and YAML anchors or
 //! aliases that would break preserved fields are rejected before writing.
+//!
+//! # Create intent (idempotent task creation, HDB-346)
+//!
+//! A caller that may lose a creation response (the web transport after
+//! HDB-345 never resends a write) can attach a [`CreateTaskIntent`] to
+//! the creation: a client-generated key plus the resolved actor and
+//! operation. The scoped digest of `(operation, actor, key)` and a
+//! fingerprint of the normalized creation body are written as
+//! unknown-frontmatter lines (`hodei_intent_digest`,
+//! `hodei_intent_fingerprint`, `hodei_intent_operation`) inside the very
+//! document whose exclusive creation confirms the task, so key and
+//! result share one confirmation boundary: the `create_new` file write
+//! under the project create lock. Their durability is therefore exactly
+//! the task file's own (visible across a server restart; no stronger
+//! sync promise than `write_new_file` makes). No second store exists.
+//!
+//! Scope is this project's corpus (title never identifies an intent):
+//! the same key under another project, actor or operation is a
+//! different intent, and the same scoped key with the same body
+//! replays the original task, while the same key with a different
+//! body fails with [`MutationError::IntentConflict`] and creates
+//! nothing. Retention is the created record's lifetime in the project
+//! corpus (tasks, archive/tasks, archive/drafts, completed and
+//! drafts, across promotion and archiving);
+//! there is no time-based expiry, and permanently deleting the
+//! record forgets the key. Under a visibility gate
+//! (`visible_ids = Some(..)`) a record the caller cannot see behaves
+//! as nonexistent, matching the hosted no-oracle doctrine.
+//!
+//! A record whose digest line reached disk but that is incomplete
+//! (missing fingerprint or operation, or unparseable because the
+//! write tore) is never a different-body conflict and never
+//! replays: creation fails with [`MutationError::IntentIncomplete`],
+//! creates nothing and leaves the damaged file untouched, so the
+//! key stays blocked until the record is deliberately repaired or
+//! removed or a fresh key is used. The scan runs under the same
+//! create lock as creation, so an in-flight writer is never
+//! mistaken for a torn record (new files are written under that
+//! lock; replacements publish by rename). A tear that never flushed
+//! the digest line leaves no intent record to classify: that
+//! attempt was never confirmed.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
@@ -92,6 +133,18 @@ pub enum MutationError {
         /// Task identifier.
         id: String,
     },
+    /// A create intent key was reused with a different body.
+    IntentConflict {
+        /// Operation the intent was scoped to.
+        operation: String,
+    },
+    /// A create intent record exists for the scoped key but is
+    /// incomplete or unreadable (a torn write); nothing was created
+    /// and the damaged record was left unchanged.
+    IntentIncomplete {
+        /// Operation the intent was scoped to.
+        operation: String,
+    },
     /// A lock operation failed.
     Lock(LockError),
     /// A filesystem operation failed.
@@ -131,6 +184,14 @@ impl fmt::Display for MutationError {
             Self::TaskChanged { id } => write!(
                 f,
                 "Task {id} has changed. Refresh and discard your edits before saving."
+            ),
+            Self::IntentConflict { operation } => write!(
+                f,
+                "Create intent for operation {operation} was already used with a different body; nothing was created. Use a new intent identifier for a different creation."
+            ),
+            Self::IntentIncomplete { operation } => write!(
+                f,
+                "Create intent for operation {operation} was recorded incompletely; nothing was created and the incomplete record was left unchanged. Repair or remove the damaged record deliberately, or use a new intent identifier for a different creation."
             ),
             Self::Lock(error) => error.fmt(f),
             Self::Io { path, message } => write!(f, "Cannot access {path}: {message}"),
@@ -476,6 +537,9 @@ pub struct MutatedTask {
     pub file_path: PathBuf,
     /// Record lock retained until the caller finishes committing and reporting.
     pub(crate) lock_guard: Option<RecordLockGuard>,
+    /// True when a create intent replay returned the task an earlier
+    /// confirmed creation produced instead of creating a new one.
+    pub intent_replayed: bool,
 }
 
 /// Deterministic result of validating and computing one task edit
@@ -1494,6 +1558,329 @@ fn default_definition_of_done(config: &BacklogConfig) -> Vec<String> {
         .collect()
 }
 
+/// Operation scope for task creation intents (HDB-346).
+pub const TASK_CREATE_INTENT_OPERATION: &str = "task.create";
+
+pub(crate) const INTENT_DIGEST_KEY: &str = "hodei_intent_digest";
+pub(crate) const INTENT_FINGERPRINT_KEY: &str = "hodei_intent_fingerprint";
+pub(crate) const INTENT_OPERATION_KEY: &str = "hodei_intent_operation";
+
+/// Client-generated identity of one creation attempt (HDB-346).
+///
+/// The key is minted by the sending surface when the attempt starts
+/// and reused only when that same attempt is retried (for example
+/// after its response was lost); a deliberate new creation mints a
+/// fresh key. `actor` is the acting principal resolved by the
+/// surface (the verified subject where authentication exists, the
+/// local sentinel otherwise) and `operation` names the creation
+/// being attempted. Together with the project corpus they scope the
+/// intent: the same key under another actor or operation is a
+/// different intent, and the title never identifies an intent. See
+/// the module documentation for retention and confirmation rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateTaskIntent {
+    /// Opaque attempt key generated by the sending surface.
+    pub key: String,
+    /// Acting principal resolved by the surface.
+    pub actor: String,
+    /// Operation being attempted (for example `task.create`).
+    pub operation: String,
+}
+
+impl CreateTaskIntent {
+    /// Builds an intent from its already-resolved parts.
+    pub fn new(
+        key: impl Into<String>,
+        actor: impl Into<String>,
+        operation: impl Into<String>,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            actor: actor.into(),
+            operation: operation.into(),
+        }
+    }
+}
+
+struct ValidatedIntent {
+    operation: String,
+    digest: String,
+}
+
+fn validate_create_intent(intent: &CreateTaskIntent) -> Result<ValidatedIntent, MutationError> {
+    let key = intent.key.trim();
+    if key.chars().count() < 8
+        || key.chars().count() > 128
+        || key.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(MutationError::Validation(
+            "Invalid create intent key: expected 8 to 128 characters without whitespace."
+                .to_string(),
+        ));
+    }
+    let actor = intent.actor.trim();
+    if actor.is_empty() || actor.chars().count() > 200 || actor.chars().any(|c| c.is_control()) {
+        return Err(MutationError::Validation(
+            "Invalid create intent actor: expected a non-empty principal without control characters."
+                .to_string(),
+        ));
+    }
+    let operation = intent.operation.trim();
+    if operation.is_empty()
+        || operation.len() > 64
+        || !operation
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err(MutationError::Validation(
+            "Invalid create intent operation: expected 1 to 64 letters, digits, '.', '_' or '-'."
+                .to_string(),
+        ));
+    }
+    let digest = sha256_hex(
+        format!("hodei-create-intent-v1\0{operation}\0{actor}\0{key}").as_bytes(),
+    );
+    Ok(ValidatedIntent {
+        operation: operation.to_string(),
+        digest,
+    })
+}
+
+fn render_create_intent_frontmatter(
+    digest: &str,
+    fingerprint: &str,
+    operation: &str,
+    eol: &str,
+) -> String {
+    format!(
+        "{INTENT_DIGEST_KEY}: {}{eol}{INTENT_FINGERPRINT_KEY}: {}{eol}{INTENT_OPERATION_KEY}: {}{eol}",
+        yaml_scalar(digest),
+        yaml_scalar(fingerprint),
+        yaml_scalar(operation),
+    )
+}
+
+fn fingerprint_push(buf: &mut Vec<u8>, value: &str) {
+    buf.extend_from_slice(&(value.len() as u64).to_be_bytes());
+    buf.extend_from_slice(value.as_bytes());
+}
+
+fn fingerprint_push_opt(buf: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        Some(value) => {
+            fingerprint_push(buf, "1");
+            fingerprint_push(buf, value);
+        }
+        None => fingerprint_push(buf, "0"),
+    }
+}
+
+fn fingerprint_push_list(buf: &mut Vec<u8>, values: &[String]) {
+    fingerprint_push(buf, &values.len().to_string());
+    for value in values {
+        fingerprint_push(buf, value);
+    }
+}
+
+fn draft_intent_records_in(directory: &Path, archived: bool) -> Result<Vec<Task>, MutationError> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(io_error(directory, error)),
+    };
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| io_error(directory, error))?;
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    let mut tasks = Vec::new();
+    for path in paths {
+        let content = fs::read_to_string(&path).map_err(|error| io_error(&path, error))?;
+        let Ok(mut task) = parse_task(&content, Some(&path)) else {
+            continue;
+        };
+        task.archived = archived;
+        tasks.push(task);
+    }
+    Ok(tasks)
+}
+
+fn find_create_intent_matches(
+    project: &ProjectContext,
+    digest: &str,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<Vec<Task>, MutationError> {
+    let mut records = occupied_task_records(project)?;
+    records.extend(draft_intent_records_in(&project.drafts_dir(), false)?);
+    records.extend(draft_intent_records_in(
+        &project.archived_drafts_dir(),
+        true,
+    )?);
+    Ok(records
+        .into_iter()
+        .filter(|task| {
+            task.unknown_fields
+                .get(INTENT_DIGEST_KEY)
+                .is_some_and(|value| value == digest)
+        })
+        .filter(|task| visible_ids.is_none_or(|ids| ids.contains(&task.id)))
+        .collect())
+}
+
+fn intent_corpus_dirs(project: &ProjectContext) -> Vec<PathBuf> {
+    vec![
+        project.tasks_dir(),
+        project.archived_tasks_dir(),
+        project.backlog_path.join("completed"),
+        project.drafts_dir(),
+        project.archived_drafts_dir(),
+    ]
+}
+
+fn intent_record_is_complete(task: &Task, operation: &str) -> bool {
+    task.unknown_fields
+        .get(INTENT_FINGERPRINT_KEY)
+        .is_some_and(|value| !value.is_empty())
+        && task
+            .unknown_fields
+            .get(INTENT_OPERATION_KEY)
+            .is_some_and(|value| value == operation)
+}
+
+/// Reads the leading frontmatter's top-level scalar lines without
+/// requiring the document to parse, so a torn record (missing
+/// closing delimiter, truncated value, unparseable earlier field)
+/// still yields its intent lines. Returns the values and whether
+/// the closing delimiter was seen.
+fn raw_intent_head(content: &str) -> Option<(BTreeMap<String, String>, bool)> {
+    let mut lines = content.lines();
+    let first = lines.next()?;
+    let first = first.strip_prefix('\u{feff}').unwrap_or(first).trim_end();
+    if !first.starts_with("---") || first.as_bytes().get(3) == Some(&b'-') {
+        return None;
+    }
+    let mut values: BTreeMap<String, String> = BTreeMap::new();
+    let mut closed = false;
+    for line in lines {
+        if line.trim() == "---" {
+            closed = true;
+            break;
+        }
+        if line.starts_with(|c: char| c.is_whitespace()) || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let Some(colon) = line.find(':') else {
+            continue;
+        };
+        let key = line[..colon].trim().to_string();
+        let value = line[colon + 1..]
+            .trim()
+            .trim_matches(|c| c == '\'' || c == '"')
+            .trim()
+            .to_string();
+        values.insert(key, value);
+    }
+    Some((values, closed))
+}
+
+/// True when a visible intent-corpus record carries this digest but
+/// is not a complete parseable intent record: a torn write (digest
+/// line flushed, fingerprint/operation or the closing delimiter
+/// never landed, possibly the digest value itself cut mid-line) or
+/// an unparseable file whose head still names the digest. Runs
+/// under the create lock held by the caller. Under a visibility
+/// gate an unparseable record only counts when its raw id is
+/// visible; an unknown id stays invisible, so existence is never
+/// oracle-disclosed.
+fn has_incomplete_intent_record(
+    project: &ProjectContext,
+    digest: &str,
+    operation: &str,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<bool, MutationError> {
+    for directory in intent_corpus_dirs(project) {
+        let entries = match fs::read_dir(&directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(io_error(&directory, error)),
+        };
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| io_error(&directory, error))?;
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext == "md") {
+                paths.push(path);
+            }
+        }
+        paths.sort();
+        for path in paths {
+            let bytes = fs::read(&path).map_err(|error| io_error(&path, error))?;
+            let content = String::from_utf8_lossy(&bytes).into_owned();
+            let Some((values, closed)) = raw_intent_head(&content) else {
+                continue;
+            };
+            let Some(raw_digest) = values.get(INTENT_DIGEST_KEY) else {
+                continue;
+            };
+            let torn_digest = !closed
+                && raw_digest.len() >= 8
+                && raw_digest.len() < digest.len()
+                && digest.starts_with(raw_digest.as_str());
+            if raw_digest != digest && !torn_digest {
+                continue;
+            }
+            if !torn_digest {
+                if let Ok(task) = parse_task(&content, Some(&path)) {
+                    if intent_record_is_complete(&task, operation) {
+                        continue;
+                    }
+                    if visible_ids.is_none_or(|ids| ids.contains(&task.id)) {
+                        return Ok(true);
+                    }
+                    continue;
+                }
+            }
+            let raw_visible = match visible_ids {
+                None => true,
+                Some(ids) => values
+                    .get("id")
+                    .is_some_and(|id| ids.contains(id) || ids.contains(&id.to_lowercase())),
+            };
+            if raw_visible {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+struct CreateIntentLookup {
+    matches: Vec<Task>,
+    incomplete: bool,
+}
+
+fn lookup_create_intent(
+    project: &ProjectContext,
+    digest: &str,
+    operation: &str,
+    visible_ids: Option<&BTreeSet<String>>,
+) -> Result<CreateIntentLookup, MutationError> {
+    let matches = find_create_intent_matches(project, digest, visible_ids)?;
+    let parsed_incomplete = matches
+        .iter()
+        .any(|task| !intent_record_is_complete(task, operation));
+    let incomplete =
+        parsed_incomplete || has_incomplete_intent_record(project, digest, operation, visible_ids)?;
+    Ok(CreateIntentLookup {
+        matches,
+        incomplete,
+    })
+}
+
 /// Creates a task atomically under the project create lock.
 ///
 /// The ID is allocated inside the lock from the occupied task namespace, the
@@ -1528,12 +1915,41 @@ pub fn create_task_with_extra_corpus(
     visible_ids: Option<&BTreeSet<String>>,
     extra_tasks: &[Task],
 ) -> Result<MutatedTask, MutationError> {
+    create_task_with_extra_corpus_and_intent(project, input, visible_ids, extra_tasks, None)
+}
+
+/// Creates a task with an optional client-generated create intent
+/// (HDB-346). With `Some(intent)`, a replay of the same scoped key
+/// and body returns the originally created task instead of
+/// duplicating it, and the same key with a different body fails
+/// with [`MutationError::IntentConflict`]; a damaged, incompletely
+/// recorded intent fails with [`MutationError::IntentIncomplete`]
+/// instead. With `None` the creation
+/// behaves exactly as before: every call creates a new task.
+pub fn create_task_with_intent(
+    project: &ProjectContext,
+    input: CreateTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+    extra_tasks: &[Task],
+    intent: Option<&CreateTaskIntent>,
+) -> Result<MutatedTask, MutationError> {
+    create_task_with_extra_corpus_and_intent(project, input, visible_ids, extra_tasks, intent)
+}
+
+fn create_task_with_extra_corpus_and_intent(
+    project: &ProjectContext,
+    input: CreateTaskInput,
+    visible_ids: Option<&BTreeSet<String>>,
+    extra_tasks: &[Task],
+    intent: Option<&CreateTaskIntent>,
+) -> Result<MutatedTask, MutationError> {
     let title = input.title.trim().to_string();
     if title.is_empty() {
         return Err(MutationError::Validation(
             "Title is required to create a task.".to_string(),
         ));
     }
+    let intent_state = intent.map(validate_create_intent).transpose()?;
     let config = &project.config;
     let prefix = task_prefix(config);
     let is_draft = input
@@ -1649,7 +2065,75 @@ pub fn create_task_with_extra_corpus(
         .clone()
         .filter(|value| !value.trim().is_empty());
 
+    let intent_fingerprint: Option<String> = intent_state.as_ref().map(|_| {
+        let mut buf: Vec<u8> = Vec::new();
+        fingerprint_push(&mut buf, &title);
+        fingerprint_push(&mut buf, &status);
+        fingerprint_push_opt(&mut buf, priority.as_deref());
+        fingerprint_push_opt(&mut buf, task_type.as_deref());
+        fingerprint_push_opt(&mut buf, project_value.as_deref());
+        fingerprint_push_opt(&mut buf, due_date.as_deref());
+        fingerprint_push_opt(&mut buf, milestone.as_deref());
+        fingerprint_push_opt(&mut buf, input.parent.as_deref().map(str::trim));
+        fingerprint_push_list(&mut buf, &split_csv_or_repeat(&input.dependencies));
+        fingerprint_push_list(&mut buf, &references);
+        fingerprint_push_list(&mut buf, &documentation);
+        fingerprint_push_list(&mut buf, &modified_files);
+        fingerprint_push_list(&mut buf, &labels);
+        fingerprint_push_list(&mut buf, &assignee);
+        fingerprint_push(&mut buf, &criteria.len().to_string());
+        for (text, checked) in &criteria {
+            fingerprint_push(&mut buf, text);
+            fingerprint_push(&mut buf, if *checked { "1" } else { "0" });
+        }
+        fingerprint_push_list(&mut buf, &dod_items);
+        fingerprint_push(
+            &mut buf,
+            if input.disable_definition_of_done_defaults {
+                "1"
+            } else {
+                "0"
+            },
+        );
+        fingerprint_push_opt(&mut buf, description.as_deref());
+        fingerprint_push_opt(&mut buf, plan.as_deref());
+        fingerprint_push_opt(&mut buf, notes.as_deref());
+        fingerprint_push_opt(&mut buf, final_summary.as_deref());
+        fingerprint_push_opt(
+            &mut buf,
+            input.ordinal.map(|value| value.to_string()).as_deref(),
+        );
+        sha256_hex(&buf)
+    });
+
     let guard = acquire_create_lock(project)?;
+    if let (Some(state), Some(fingerprint)) = (&intent_state, &intent_fingerprint) {
+        let lookup = lookup_create_intent(project, &state.digest, &state.operation, visible_ids)?;
+        if lookup.incomplete {
+            return Err(MutationError::IntentIncomplete {
+                operation: state.operation.clone(),
+            });
+        }
+        let mut matches = lookup.matches;
+        if !matches.is_empty() {
+            if matches
+                .iter()
+                .any(|task| task.unknown_fields.get(INTENT_FINGERPRINT_KEY) != Some(fingerprint))
+            {
+                return Err(MutationError::IntentConflict {
+                    operation: state.operation.clone(),
+                });
+            }
+            let task = matches.remove(0);
+            let file_path = task.file_path.clone().unwrap_or_default();
+            return Ok(MutatedTask {
+                task,
+                file_path,
+                lock_guard: None,
+                intent_replayed: true,
+            });
+        }
+    }
     let occupied = if is_draft {
         occupied_draft_ids(project)?
     } else {
@@ -1781,7 +2265,13 @@ pub fn create_task_with_extra_corpus(
         final_summary.as_deref(),
     );
     let eol = "\n";
-    let document = build_document(&task, &body, "", eol, "");
+    let intent_frontmatter = match (&intent_state, &intent_fingerprint) {
+        (Some(state), Some(fingerprint)) => {
+            render_create_intent_frontmatter(&state.digest, fingerprint, &state.operation, eol)
+        }
+        _ => String::new(),
+    };
+    let document = build_document(&task, &body, &intent_frontmatter, eol, "");
     let file_name = format!("{} - {}.md", id.to_lowercase(), sanitize_filename(&title));
     let target_dir = if is_draft {
         project.drafts_dir()
@@ -1806,6 +2296,7 @@ pub fn create_task_with_extra_corpus(
         task: saved,
         file_path: path,
         lock_guard: None,
+        intent_replayed: false,
     })
 }
 
@@ -3369,6 +3860,7 @@ pub(crate) fn edit_record_mode(
             task: original_task,
             file_path: loaded_path,
             lock_guard,
+            intent_replayed: false,
         }));
     }
     task.updated_date = Some(
@@ -3428,6 +3920,7 @@ pub(crate) fn edit_record_mode(
         task: saved,
         file_path: target_path,
         lock_guard,
+        intent_replayed: false,
     }))
 }
 

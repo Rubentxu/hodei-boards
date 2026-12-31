@@ -1461,12 +1461,28 @@ fn task_create(project: &ProjectContext, args: &Map<String, Value>) -> Value {
         implementation_notes: None,
         final_summary: str_arg(args, "finalSummary"),
     };
-    match mutate::create_task(project, input) {
+    let intent = str_arg(args, "intentKey").map(|key| {
+        mutate::CreateTaskIntent::new(
+            key,
+            "local-single-user",
+            mutate::TASK_CREATE_INTENT_OPERATION,
+        )
+    });
+    match mutate::create_task_with_intent(project, input, None, &[], intent.as_ref()) {
         Ok(created) => {
             let all = task::load_all_tasks(project).unwrap_or_default();
             text_result(render_task(project, &created.task, &all))
         }
-        Err(error) => error_result("VALIDATION_ERROR", &error.to_string(), None),
+        Err(error) => {
+            let code = if matches!(error, mutate::MutationError::IntentConflict { .. }) {
+                "CONFLICT"
+            } else if matches!(error, mutate::MutationError::IntentIncomplete { .. }) {
+                "CREATE_INTENT_INCOMPLETE"
+            } else {
+                "VALIDATION_ERROR"
+            };
+            error_result(code, &error.to_string(), None)
+        }
     }
 }
 
