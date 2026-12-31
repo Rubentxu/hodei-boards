@@ -91,6 +91,10 @@ from hdb335_receipt import (
 PIXEL_THRESHOLD_RGB = 32
 MAX_PCT_OVER = 1.0
 FLAT_TOLERANCE = 5
+# Declared rounding tolerance for --verify pixel re-derivation: recorded
+# pcts are rounded to 3 decimals at capture, so re-derived values may
+# differ by at most one unit in the last place (0.001 pp).
+PIXEL_PCT_TOLERANCE_PP = 0.001
 EXPECTED_CASES = 138
 MALFORMED_LABEL = "MALFORMED-REPAINTED EVIDENCE"
 # States whose owning tasks measure the sheet crop x=[W-980,W).
@@ -846,11 +850,150 @@ def self_test() -> int:
     mutant["visual"]["failing_cases"] = ["detalle-1440"]
     mutant["receipt_sha256"] = receipt_digest(mutant)
     expect("tampered-failing-list-detected", bool(structural_errors(mutant)))
+    # Manipulated pct in a temp copy must be caught by pixel re-derivation
+    # against synthetic persisted PNGs (faithful pct must pass).
+    try:
+        from PIL import Image as _PILImage
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            ref_png, cand_png = td_path / "ref.png", td_path / "cand.png"
+            _PILImage.new("RGB", (20, 10), (255, 255, 255)).save(ref_png)
+            _img = _PILImage.new("RGB", (20, 10), (255, 255, 255))
+            _img.putpixel((0, 0), (0, 0, 0))
+            _img.save(cand_png)
+            true_case = {"state": "detalle", "width": 1440, "verdict": "DIFERENCIA",
+                         "reference": str(ref_png), "candidate": "cand.png",
+                         "region_box": [0, 0, 20, 10], "pct_over_threshold": 0.5,
+                         "pixels_over": 1, "region_pixels": 200}
+            faithful = {"visual": {"cases": [dict(true_case)]}}
+            errs_f, _checked_f = pixel_rederivation_errors(faithful, td_path, td_path)
+            expect("pixel-rederive-faithful-pass", not errs_f, str(errs_f[:1]))
+            tampered_case = dict(true_case)
+            tampered_case["pct_over_threshold"] = 1.5
+            tampered = {"visual": {"cases": [tampered_case]}}
+            errs_t, _checked_t = pixel_rederivation_errors(tampered, td_path, td_path)
+            expect("pixel-rederive-tampered-pct-detected", bool(errs_t))
+    except Exception as exc:  # noqa: BLE001
+        expect("pixel-rederive-tampered-pct-detected", False, f"{type(exc).__name__}: {exc}")
     print(f"HDB341 SELFTEST overall: {'PASS' if not failures else 'FAIL ' + ','.join(failures)}")
     return 0 if not failures else 1
 
 
-def verify_receipt_file(path: Path) -> int:
+def _reference_for(case: dict[str, Any], ev_dir: Path, kit_root: Path) -> Path | None:
+    ref = str(case.get("reference") or "")
+    candidates: list[Path] = []
+    if ref:
+        raw = Path(ref)
+        if raw.is_absolute():
+            candidates.append(raw)
+        else:
+            candidates += [kit_root / raw, ev_dir / raw]
+    state, width = case.get("state"), case.get("width")
+    if isinstance(state, str) and isinstance(width, int):
+        candidates.append(reference_path(kit_root, state, width))
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return candidates[0] if candidates else None
+
+
+def pixel_rederivation_errors(
+        receipt: dict[str, Any], ev_dir: Path,
+        kit_root: Path) -> tuple[list[str], int]:
+    """Re-derive each recorded pixel pct from persisted PNGs vs the kit.
+
+    Fails (per case) when a persisted capture or its kit reference is
+    missing, when the re-derived pct (>32 RGB) differs from the recorded
+    ``pct_over_threshold`` by more than the declared rounding tolerance
+    (``PIXEL_PCT_TOLERANCE_PP``), when exact ``pixels_over``/
+    ``region_pixels`` disagree, or when a ``REQUIERE_REVISION`` verdict
+    is paired with a re-derived pct over budget (necessary condition of
+    the capture rule, checked without trusting the recorded verdict).
+    Inherited edges/flats are NOT re-derived here (declared future
+    hardening; see README); the detalle fresh-probe deltas are checked
+    arithmetically by ``_probe_rederivation_errors``.
+    """
+    errors: list[str] = []
+    checked = 0
+    cases = (receipt.get("visual") or {}).get("cases") or []
+    for case in cases:
+        recorded = case.get("pct_over_threshold")
+        if recorded is None:
+            continue
+        key = f"{case.get('state')}-{case.get('width')}"
+        if not isinstance(recorded, (int, float)):
+            errors.append(f"pixel re-derivation {key}: recorded pct not numeric: {recorded!r}")
+            continue
+        cand = ev_dir / str(case.get("candidate") or "")
+        ref = _reference_for(case, ev_dir, kit_root)
+        box = case.get("region_box")
+        if (not cand.is_file() or ref is None or not ref.is_file()
+                or not (isinstance(box, (list, tuple)) and len(box) == 4)):
+            errors.append(f"pixel re-derivation unavailable {key}: persisted candidate, kit reference or region_box missing")
+            continue
+        res = pixel_compare334(ref, cand, tuple(int(v) for v in box))
+        recomputed = res.get("pct_over_threshold")
+        if recomputed is None:
+            errors.append(f"pixel re-derivation failed {key}: {res.get('error', 'pct missing')}")
+            continue
+        checked += 1
+        if abs(float(recomputed) - float(recorded)) > PIXEL_PCT_TOLERANCE_PP + 1e-9:
+            errors.append(f"pixel pct mismatch {key}: recorded {recorded} vs re-derived {recomputed} (tol +/-{PIXEL_PCT_TOLERANCE_PP} pp)")
+        if case.get("pixels_over") is not None and res.get("pixels_over") != case["pixels_over"]:
+            errors.append(f"pixels_over mismatch {key}: recorded {case['pixels_over']} vs re-derived {res.get('pixels_over')}")
+        if case.get("region_pixels") is not None and res.get("region_pixels") != case["region_pixels"]:
+            errors.append(f"region_pixels mismatch {key}: recorded {case['region_pixels']} vs re-derived {res.get('region_pixels')}")
+        if case.get("verdict") == "REQUIERE_REVISION" and float(recomputed) > MAX_PCT_OVER:
+            errors.append(f"verdict/pixel mismatch {key}: REQUIERE_REVISION with re-derived pct {recomputed} > {MAX_PCT_OVER}%")
+    return errors, checked
+
+
+def _probe_rederivation_errors(receipt: dict[str, Any]) -> list[str]:
+    """Re-derive detalle fresh-probe edge/flat deltas from persisted probes.
+
+    Arithmetic only over probe values already persisted in the receipt
+    (candidate banner vs locally rendered prototype banner); a recorded
+    delta that disagrees with its own probes is tampered evidence. Full
+    DOM re-execution in --verify remains future hardening.
+    """
+    errors: list[str] = []
+    probes = receipt.get("scrim_probes_1440") or {}
+    proto = receipt.get("kit_floor_local_proto") or {}
+    cases = (receipt.get("visual") or {}).get("cases") or []
+
+    def _rgb3(s: str) -> list[int]:
+        return [int(x) for x in s.replace("rgba(", "").replace("rgb(", "").rstrip(")").split(",")[:3]]
+
+    for case in cases:
+        if case.get("edge_flat_source") != "fresh-probe-vs-local-proto":
+            continue
+        key = f"{case.get('state')}-{case.get('width')}"
+        width = case.get("width")
+        cand = (probes.get(f"detalle-{width}") or {}).get("banner") or {}
+        prot = (proto.get(f"proto-probe-detalle-{width}") or {}).get("banner") or {}
+        if not cand.get("rect") or not prot.get("rect"):
+            errors.append(f"fresh-probe re-derivation unavailable {key}: persisted banner probe missing")
+            continue
+        try:
+            edge = max(abs(a - b) for a, b in zip(cand["rect"], prot["rect"]))
+            flat = max(abs(a - b) for a, b in zip(_rgb3(cand["bg"]), _rgb3(prot["bg"]))) if cand.get("bg") and prot.get("bg") else None
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"fresh-probe re-derivation failed {key}: {type(exc).__name__}: {exc}")
+            continue
+        recorded_edge = case.get("edge_max_delta_fresh_probe")
+        if recorded_edge is None or abs(float(edge) - float(recorded_edge)) > 0.011:
+            errors.append(f"fresh edge mismatch {key}: recorded {recorded_edge} vs re-derived {round(float(edge), 2)}")
+        recorded_flat = case.get("flat_max_delta_fresh_probe")
+        if flat is not None and recorded_flat is not None and flat != recorded_flat:
+            errors.append(f"fresh flat mismatch {key}: recorded {recorded_flat} vs re-derived {flat}")
+    return errors
+
+
+def verify_receipt_file(path: Path, kit_root: Path | None = None) -> int:
+    kit_root = Path(kit_root) if kit_root else Path("/tmp/muse-r9-85Tbsb")
+    if not (kit_root / "SHA256SUMS").is_file():
+        print(f"HDB341 BLOCKED: kit not found at {kit_root} (pass --kit)")
+        return 2
     receipt = json.loads(path.read_text(encoding="utf-8"))
     ok, _ = verify_receipt_object(receipt)
     errors = structural_errors(receipt)
@@ -865,6 +1008,11 @@ def verify_receipt_file(path: Path) -> int:
             hash_bad.append(f"{case.get('state')}-{case.get('width')}")
     if hash_bad:
         errors = errors + [f"candidate hash mismatch: {hash_bad[:6]}"]
+    # Re-derive pixels from persisted captures vs the kit; do not trust
+    # the recorded pct/verdict fields alone. Fresh-probe deltas are
+    # re-derived arithmetically from the persisted probes.
+    pix_errors, rederived = pixel_rederivation_errors(receipt, ev_dir, kit_root)
+    errors = errors + pix_errors + _probe_rederivation_errors(receipt)
     # Classification file hash must match the embedded one (when present).
     triage = receipt.get("triage") or {}
     embedded = triage.get("classification_sha256")
@@ -879,7 +1027,7 @@ def verify_receipt_file(path: Path) -> int:
     if errors:
         print(f"{MALFORMED_LABEL}: {errors[:4]}")
         return 1
-    print(f"HDB341 VERIFY PASS cases=138 failing={len(ev['failing'])} verdict={ev['verdict']}")
+    print(f"HDB341 VERIFY PASS cases=138 rederived-pixels={rederived} failing={len(ev['failing'])} verdict={ev['verdict']}")
     return 0
 
 
@@ -899,7 +1047,7 @@ def main() -> int:
     if args.self_test:
         return self_test()
     if args.verify:
-        return verify_receipt_file(args.verify)
+        return verify_receipt_file(args.verify, args.kit)
     return full_run(args)
 
 
