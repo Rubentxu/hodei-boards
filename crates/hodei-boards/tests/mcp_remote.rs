@@ -11,12 +11,15 @@
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use hodei_boards::audit::InMemoryAuditSink;
+use hodei_boards::mcp_remote::McpClock;
 use hodei_boards::team_server::{compose, TeamComposition, TeamConfig};
 use hodei_boards_backlog::locks::sha256_hex;
 use serde_json::{json, Value};
@@ -794,4 +797,393 @@ async fn revoked_token_is_rejected_hot_without_restart() {
         .await
         .expect("response");
     assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// Hand-advanced clock for TTL tests: no real waits.
+struct FakeMcpClock {
+    now: Arc<AtomicU64>,
+}
+
+impl McpClock for FakeMcpClock {
+    fn now_millis(&self) -> u64 {
+        self.now.load(Ordering::SeqCst)
+    }
+}
+
+fn fake_clock(start: u64) -> (Arc<dyn McpClock>, Arc<AtomicU64>) {
+    let now = Arc::new(AtomicU64::new(start));
+    (
+        Arc::new(FakeMcpClock {
+            now: Arc::clone(&now),
+        }),
+        now,
+    )
+}
+
+fn advance(now: &Arc<AtomicU64>, millis: u64) {
+    now.fetch_add(millis, Ordering::SeqCst);
+}
+
+async fn ping(app: Router, token: &str, session: &str, id: u64) -> StatusCode {
+    post(
+        app,
+        Some(token),
+        Some(session),
+        None,
+        MCP_PATH,
+        rpc(json!(id), "ping", json!({})),
+    )
+    .await
+    .status
+}
+
+async fn cancel_request(app: Router, token: &str, session: &str, request_id: u64) {
+    let reply = post(
+        app,
+        Some(token),
+        Some(session),
+        None,
+        MCP_PATH,
+        notification("notifications/cancelled", json!({"requestId": request_id})),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "cancel: {}", reply.body);
+}
+
+async fn call_get_task(app: Router, token: &str, session: &str, id: u64) {
+    let reply = post(
+        app,
+        Some(token),
+        Some(session),
+        None,
+        MCP_PATH,
+        rpc(
+            json!(id),
+            "tools/call",
+            json!({"name": "get_task", "arguments": {"taskId": "TASK-1"}}),
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "get_task: {}", reply.body);
+    assert_eq!(
+        reply.body["result"]["isError"], false,
+        "get_task: {}",
+        reply.body
+    );
+}
+
+/// Outcomes of `tools/call` receipts for one (session, request
+/// id) pair, in emission order.
+fn call_outcomes(receipts: &[Value], session: &str, request_id: u64) -> Vec<String> {
+    receipts
+        .iter()
+        .filter(|entry| {
+            entry["method"] == "tools/call"
+                && entry["sessionId"] == json!(session)
+                && entry["requestId"] == json!(request_id)
+        })
+        .filter_map(|entry| entry["outcome"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Idle TTL expiry and refresh on a fake clock: a session
+/// resumed inside the window (disconnect without DELETE) keeps
+/// working and each successful request restarts its idle
+/// window; one idle past the TTL is unknown afterwards.
+#[tokio::test]
+async fn session_expires_after_idle_ttl_and_refresh_extends_it() {
+    let setup = setup("ttl-fake-clock").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let (clock, now) = fake_clock(100_000);
+    state.set_clock(clock);
+    let mut limits = state.limits();
+    limits.session_ttl = Duration::from_millis(1_000);
+    state.set_limits(limits);
+
+    let (alice_session, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    let (eve_session, _) = initialize(app.clone(), EVE_TOKEN, "2025-06-18").await;
+
+    // Resume just inside the window: still live, and the
+    // successful request refreshes alice's idle deadline.
+    advance(&now, 999);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &alice_session, 21).await,
+        StatusCode::OK
+    );
+    // Another 999 ms: alice is 999 ms past her refresh (live),
+    // eve has been idle 1,998 ms in total (expired).
+    advance(&now, 999);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &alice_session, 22).await,
+        StatusCode::OK,
+        "refresh must restart the idle window"
+    );
+    assert_eq!(
+        ping(app.clone(), EVE_TOKEN, &eve_session, 23).await,
+        StatusCode::NOT_FOUND,
+        "eve idle past the TTL must expire"
+    );
+    // A full idle TTL after alice's last successful request:
+    // expired, purged, and reported unknown.
+    advance(&now, 1_000);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &alice_session, 24).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(state.active_sessions(), 0, "expired sessions are purged");
+}
+
+/// Session caps evict the oldest-idle session: per credential
+/// first, then globally. Eviction follows last-successful-use,
+/// so a refreshed session survives a newer idle one.
+#[tokio::test]
+async fn session_caps_evict_oldest_idle_per_credential_then_globally() {
+    let setup = setup("session-caps").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let (clock, now) = fake_clock(0);
+    state.set_clock(clock);
+    let mut limits = state.limits();
+    limits.session_ttl = Duration::from_secs(3_600);
+    limits.max_sessions_per_credential = 2;
+    limits.max_sessions = 100;
+    state.set_limits(limits);
+
+    // a1@0, a2@10, a3@20: the third alice session evicts a1.
+    let (a1, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    advance(&now, 10);
+    let (a2, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    advance(&now, 10);
+    let (a3, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a1, 31).await,
+        StatusCode::NOT_FOUND
+    );
+
+    // Refresh a2@30, then a4@40 evicts a3@20 (now oldest idle).
+    advance(&now, 10);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a2, 32).await,
+        StatusCode::OK
+    );
+    advance(&now, 10);
+    let (a4, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a3, 33).await,
+        StatusCode::NOT_FOUND
+    );
+
+    advance(&now, 10);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a2, 34).await,
+        StatusCode::OK
+    );
+    advance(&now, 10);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a4, 35).await,
+        StatusCode::OK
+    );
+
+    // Global cap of 3 with a full house {a2@50, a4@60, e1@70};
+    // refreshing e1@80 makes a2 the globally oldest idle, and
+    // alice's next initialize evicts it.
+    let mut limits = state.limits();
+    limits.max_sessions_per_credential = 10;
+    limits.max_sessions = 3;
+    state.set_limits(limits);
+    advance(&now, 10);
+    let (e1, _) = initialize(app.clone(), EVE_TOKEN, "2025-06-18").await;
+    advance(&now, 10);
+    assert_eq!(ping(app.clone(), EVE_TOKEN, &e1, 36).await, StatusCode::OK);
+    advance(&now, 10);
+    let (a5, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a2, 37).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a4, 38).await,
+        StatusCode::OK
+    );
+    assert_eq!(ping(app.clone(), EVE_TOKEN, &e1, 39).await, StatusCode::OK);
+    assert_eq!(
+        ping(app.clone(), ALICE_TOKEN, &a5, 40).await,
+        StatusCode::OK
+    );
+    assert_eq!(state.active_sessions(), 3);
+}
+
+/// Repeated cancellation and disconnect must not produce
+/// cross-session receipts: markers are per-session, consumed
+/// by their own tool call, bounded FIFO, and die with their
+/// session.
+#[tokio::test]
+async fn cancellations_never_cross_sessions_and_are_consumed() {
+    let setup = setup("cancel-scoping").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let mut limits = state.limits();
+    limits.max_cancelled_per_session = 4;
+    state.set_limits(limits);
+
+    let (alice_a, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    let (eve_b, _) = initialize(app.clone(), EVE_TOKEN, "2025-06-18").await;
+
+    // Same request id cancelled twice in alice's session: the
+    // repeat is idempotent, the first call consumes the
+    // marker, and the identical second call is plain allowed.
+    cancel_request(app.clone(), ALICE_TOKEN, &alice_a, 42).await;
+    cancel_request(app.clone(), ALICE_TOKEN, &alice_a, 42).await;
+    cancel_request(app.clone(), EVE_TOKEN, &eve_b, 99).await;
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_a, 42).await;
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_a, 42).await;
+    // Eve's own marker for 42 does not exist; alice's consumed
+    // marker must not leak into eve's receipt.
+    call_get_task(app.clone(), EVE_TOKEN, &eve_b, 42).await;
+    call_get_task(app.clone(), EVE_TOKEN, &eve_b, 99).await;
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_a, 99).await;
+
+    // Disconnect: alice cancels 77 in session A, terminates A
+    // with DELETE, and a fresh alice session reusing id 77 is
+    // not cancelled by the dead session's marker.
+    let (alice_c, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    cancel_request(app.clone(), ALICE_TOKEN, &alice_a, 77).await;
+    let delete_response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(MCP_PATH)
+                .header("host", "127.0.0.1:6420")
+                .header("authorization", format!("Bearer {ALICE_TOKEN}"))
+                .header("mcp-session-id", &alice_a)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("delete response");
+    assert_eq!(delete_response.status(), StatusCode::OK);
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_c, 77).await;
+
+    // Bounded FIFO per session: ten markers into a cap of four
+    // retain only the last four; the evicted id is allowed,
+    // the retained newest id is cancelled.
+    for request_id in 1_000..1_010u64 {
+        cancel_request(app.clone(), ALICE_TOKEN, &alice_c, request_id).await;
+    }
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_c, 1_000).await;
+    call_get_task(app.clone(), ALICE_TOKEN, &alice_c, 1_009).await;
+
+    let receipts = state.receipts();
+    assert_eq!(
+        call_outcomes(&receipts, &alice_a, 42),
+        vec!["cancelled", "allowed"]
+    );
+    assert_eq!(call_outcomes(&receipts, &eve_b, 42), vec!["allowed"]);
+    assert_eq!(call_outcomes(&receipts, &eve_b, 99), vec!["cancelled"]);
+    assert_eq!(call_outcomes(&receipts, &alice_a, 99), vec!["allowed"]);
+    assert_eq!(call_outcomes(&receipts, &alice_c, 77), vec!["allowed"]);
+    assert_eq!(call_outcomes(&receipts, &alice_c, 1_000), vec!["allowed"]);
+    assert_eq!(call_outcomes(&receipts, &alice_c, 1_009), vec!["cancelled"]);
+    // The dead session's own cancel receipt stays attributed
+    // to the dead session only.
+    assert!(receipts.iter().any(|entry| {
+        entry["outcome"] == "cancelled"
+            && entry["method"] == "notifications/cancelled"
+            && entry["sessionId"] == json!(alice_a.as_str())
+            && entry["requestId"] == json!(77)
+    }));
+}
+
+/// The receipt window is bounded and paginated outside the
+/// lock with verified entry/byte caps; an evicted receipt's
+/// audit record was already delivered to the sink.
+#[tokio::test]
+async fn receipts_window_is_bounded_paginated_and_audited_before_eviction() {
+    let setup = setup("receipts-window").await;
+    let app = setup.composition.public_router.clone();
+    let state = setup.composition.mcp_state.clone();
+    let mut limits = state.limits();
+    limits.max_receipts = 5;
+    limits.receipts_page_max_entries = 2;
+    limits.receipts_page_max_bytes = 512;
+    state.set_limits(limits);
+
+    let (session, _) = initialize(app.clone(), ALICE_TOKEN, "2025-06-18").await;
+    for i in 0..12u64 {
+        assert_eq!(
+            ping(app.clone(), ALICE_TOKEN, &session, 5_000 + i).await,
+            StatusCode::OK
+        );
+    }
+    // 13 receipts appended (1 initialize + 12 pings), 5 retained.
+    let page = state.receipts_page(0, 100);
+    assert_eq!(page.appended, 13);
+    assert_eq!(page.retained, 5);
+    assert_eq!(page.dropped, 8);
+    assert!(page.truncated, "cursor 0 points at evicted receipts");
+    assert_eq!(page.entries.len(), 2, "limit clamped to the page entry cap");
+    assert!(page.serialized_bytes <= 512, "page byte cap verified");
+    assert_eq!(page.first_seq, Some(8));
+
+    // Walking the cursor yields exactly the retained window,
+    // contiguous and without duplicates.
+    let mut seen: Vec<Value> = Vec::new();
+    let mut cursor = 0u64;
+    loop {
+        let page = state.receipts_page(cursor, 100);
+        if page.entries.is_empty() {
+            assert_eq!(page.next_seq, 13);
+            break;
+        }
+        seen.extend(page.entries);
+        cursor = page.next_seq;
+    }
+    let seen_ids: Vec<Value> = seen.iter().map(|e| e["requestId"].clone()).collect();
+    assert_eq!(
+        seen_ids,
+        vec![
+            json!(5007),
+            json!(5008),
+            json!(5009),
+            json!(5010),
+            json!(5011)
+        ]
+    );
+
+    // The evicted ping 5000 is gone from the window but its
+    // audit record reached the sink before eviction.
+    let records = setup.audit.records();
+    assert!(
+        records.iter().any(|record| record
+            .operation_key
+            .as_deref()
+            .is_some_and(|key| key.ends_with(":5000"))),
+        "evicted receipt must already be audited: {records:?}"
+    );
+    assert!(state
+        .receipts()
+        .iter()
+        .all(|e| e["requestId"] != json!(5000)));
+
+    // Byte cap binds independently of the entry cap.
+    let mut limits = state.limits();
+    limits.receipts_page_max_bytes = 200;
+    state.set_limits(limits);
+    let page = state.receipts_page(0, 100);
+    assert_eq!(
+        page.entries.len(),
+        1,
+        "a second ~175-byte entry exceeds 200 bytes"
+    );
+    assert!(page.serialized_bytes <= 200);
+    assert!(!page.oversized_entry);
+
+    // Zero limit: empty page, cursor advances only to the
+    // oldest retained sequence.
+    let page = state.receipts_page(0, 0);
+    assert!(page.entries.is_empty());
+    assert_eq!(page.next_seq, 8);
 }
