@@ -158,6 +158,28 @@ pipeline {
             sh("python3 compat/runner/hdb309_receipt.py --self-test")
             sh("python3 compat/runner/hdb309_receipt.py --verify compat/evidence/hdb-309/receipt.json")
         }
+        // HDB-335 (R9-28): global acceptance gate over the complete
+        // lot. Offline integrity first (self-test negatives: forged
+        // receipt, each AC3 negative uncaught, pixel budget break,
+        // missing inherited edge/flat, NOT_RUN counted as parity, all
+        // must flip the computed verdict to FAIL), then the committed
+        // receipt self-hash plus verdict recomputation, and finally
+        // --assert-pass: the lane BLOCKS global acceptance (exit 1)
+        // while the computed verdict is FAIL. The committed receipt
+        // verdict is FAIL by measurement (documented lot deviations
+        // recomputed fresh over the single build-once artifact), so
+        // this stage is expected RED until those deviations are
+        // closed by their owners and the 138-case run is refreshed;
+        // that block is the R9-28 contract ("bloquear la aceptacion
+        // global si falla el recorrido real"), never a repainted PASS.
+        // The full 138-capture run is executed by the harness with
+        // HDB335_BUILD_ONCE pointing at the build-once receipt; this
+        // stage re-verifies its evidence by hash and recomputation.
+        stage("r9-28") {
+            sh("python3 compat/runner/hdb335_receipt.py --self-test")
+            sh("python3 compat/runner/hdb335_receipt.py --verify compat/evidence/hdb-335/receipt.json")
+            sh("python3 compat/runner/hdb335_receipt.py --assert-pass compat/evidence/hdb-335/receipt.json")
+        }
         stage("contracts") {
             sh("decision=\"\$(python3 scripts/impact_select.py gate --suite contracts)\" || decision=\"HDB141-GATE suite=contracts decision=run-full reason=gate-command-failed\"; echo \"HDB141 contracts: \$decision\"; case \"\$decision\" in \"HDB141-GATE suite=contracts decision=omit-justified reason=\"*) echo \"OMITTED contracts: accredited pilot evidence already covers this suite\";; *) cargo test --locked --offline --quiet -p hodei-boards-core compat;; esac")
         }
