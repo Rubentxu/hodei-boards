@@ -1,6 +1,7 @@
 //! HDB-172 (S29) characterization of the lifecycle surface: the demote
 //! journey (task vacates its ID, links are cleaned everywhere) and the
-//! archive/restore journey (bytes and links preserved), through the
+//! archive/restore journey (bytes preserved apart from the lifecycle
+//! stamp lines recording each move, links preserved), through the
 //! public API only. This file pins, before `lifecycle.rs` is split into
 //! private submodules (archive, restore, draft, reference_patch with the
 //! coordination kept in the facade), the visible outcomes, the cleaned
@@ -171,6 +172,20 @@ fn demote_as_draft_marks_draft_status_and_cleans_links() {
     let _ = fs::remove_dir_all(&root);
 }
 
+fn without_lifecycle_stamp_lines(content: &str) -> String {
+    content
+        .lines()
+        .filter(|line| {
+            !line.starts_with("archived_at:")
+                && !line.starts_with("archived_at_origin:")
+                && !line.starts_with("restored_at:")
+                && !line.starts_with("restored_at_origin:")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
 #[test]
 fn archive_then_restore_preserves_bytes_and_links() {
     let (root, project) = temp_project("archive-restore");
@@ -183,11 +198,13 @@ fn archive_then_restore_preserves_bytes_and_links() {
     assert!(archived.archived);
     assert_eq!(archived.file_path.as_deref(), Some(archived_path.as_path()));
     assert!(!active_path.exists());
+    let archived_bytes = fs::read_to_string(&archived_path).expect("read archived");
     assert_eq!(
-        fs::read_to_string(&archived_path).expect("read archived"),
+        without_lifecycle_stamp_lines(&archived_bytes),
         TARGET,
-        "archive moves the file without rewriting its bytes"
+        "archive adds only its lifecycle stamp lines to the moved bytes"
     );
+    assert!(archived.archived_at.is_some(), "{archived:?}");
 
     // Archiving archives nothing else: links to the ID stay untouched.
     let dependent = find_task(&project, "2").expect("find TASK-2");
@@ -203,11 +220,13 @@ fn archive_then_restore_preserves_bytes_and_links() {
     assert!(!restored.archived);
     assert_eq!(restored.file_path.as_deref(), Some(active_path.as_path()));
     assert!(!archived_path.exists());
+    let restored_bytes = fs::read_to_string(&active_path).expect("read restored");
     assert_eq!(
-        fs::read_to_string(&active_path).expect("read restored"),
+        without_lifecycle_stamp_lines(&restored_bytes),
         TARGET,
-        "restore moves the file back without rewriting its bytes"
+        "restore adds only its lifecycle stamp lines to the moved bytes"
     );
+    assert!(restored.restored_at.is_some(), "{restored:?}");
     let dependent = find_task(&project, "2").expect("find TASK-2 after restore");
     assert_eq!(dependent.dependencies, ["TASK-1"]);
 

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use super::identity::compare_task_ids;
-use super::{ChecklistItem, Task, TaskReadOutcome};
+use super::{ChecklistItem, LifecycleDateOrigin, LifecycleStamp, Task, TaskReadOutcome};
 
 // ---------------------------------------------------------------------------
 // Rebuildable on-disk task cache (HDB-21 continuation).
@@ -43,7 +43,7 @@ use super::{ChecklistItem, Task, TaskReadOutcome};
 // ---------------------------------------------------------------------------
 
 const CACHE_MAGIC: &[u8; 8] = b"HBCACH01";
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 pub(super) const CACHE_MIN_ENTRIES: usize = 64;
 const CACHE_ENV_DIR: &str = "HODEI_BOARDS_CACHE_DIR";
 const CACHE_ENV_DISABLE: &str = "HODEI_BOARDS_NO_CACHE";
@@ -211,6 +211,17 @@ fn push_opt_str(buf: &mut Vec<u8>, value: &Option<String>) {
     }
 }
 
+fn push_opt_stamp(buf: &mut Vec<u8>, value: &Option<LifecycleStamp>) {
+    match value {
+        None => buf.push(0),
+        Some(stamp) => {
+            buf.push(1);
+            push_str(buf, &stamp.at);
+            push_str(buf, stamp.origin.as_str());
+        }
+    }
+}
+
 fn push_str_vec(buf: &mut Vec<u8>, values: &[String]) {
     push_u32(buf, values.len() as u32);
     for value in values {
@@ -238,6 +249,9 @@ fn encode_cached_task(buf: &mut Vec<u8>, task: &Task) {
     push_str(buf, &task.created_date);
     push_opt_str(buf, &task.updated_date);
     push_opt_str(buf, &task.due_date);
+    push_opt_stamp(buf, &task.completed_at);
+    push_opt_stamp(buf, &task.archived_at);
+    push_opt_stamp(buf, &task.restored_at);
     push_str_vec(buf, &task.labels);
     push_opt_str(buf, &task.milestone);
     push_str_vec(buf, &task.dependencies);
@@ -456,6 +470,28 @@ impl<'a> CacheReader<'a> {
         }
     }
 
+    fn opt_stamp(&mut self) -> Option<Option<LifecycleStamp>> {
+        match self.u8()? {
+            0 => Some(None),
+            1 => Some(Some(LifecycleStamp {
+                at: self.string()?,
+                origin: LifecycleDateOrigin::parse(&self.string()?),
+            })),
+            _ => None,
+        }
+    }
+
+    fn skip_opt_stamp(&mut self) -> Option<()> {
+        match self.u8()? {
+            0 => Some(()),
+            1 => {
+                self.skip_string()?;
+                self.skip_string()
+            }
+            _ => None,
+        }
+    }
+
     fn skip_string_vec(&mut self) -> Option<()> {
         let count = self.u32()?;
         for _ in 0..count {
@@ -513,6 +549,9 @@ fn decode_cached_task(reader: &mut CacheReader<'_>) -> Option<Task> {
     let created_date = reader.string()?;
     let updated_date = reader.opt_string()?;
     let due_date = reader.opt_string()?;
+    let completed_at = reader.opt_stamp()?;
+    let archived_at = reader.opt_stamp()?;
+    let restored_at = reader.opt_stamp()?;
     let labels = reader.string_vec()?;
     let milestone = reader.opt_string()?;
     let dependencies = reader.string_vec()?;
@@ -597,6 +636,9 @@ fn decode_cached_task(reader: &mut CacheReader<'_>) -> Option<Task> {
         created_date,
         updated_date,
         due_date,
+        completed_at,
+        archived_at,
+        restored_at,
         labels,
         milestone,
         dependencies,
@@ -636,6 +678,9 @@ pub(super) fn strip_to_view_light(task: &mut Task) {
     task.created_date.clear();
     task.updated_date = None;
     task.due_date = None;
+    task.completed_at = None;
+    task.archived_at = None;
+    task.restored_at = None;
     task.labels.clear();
     task.milestone = None;
     task.references.clear();
@@ -671,6 +716,9 @@ fn decode_cached_task_light(reader: &mut CacheReader<'_>) -> Option<Task> {
     reader.skip_string()?;
     reader.skip_opt_string()?;
     reader.skip_opt_string()?;
+    reader.skip_opt_stamp()?;
+    reader.skip_opt_stamp()?;
+    reader.skip_opt_stamp()?;
     reader.skip_string_vec()?;
     reader.skip_opt_string()?;
     let dependencies = reader.string_vec()?;

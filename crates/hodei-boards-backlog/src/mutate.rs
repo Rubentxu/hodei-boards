@@ -2213,6 +2213,13 @@ fn create_task_with_extra_corpus_and_intent(
         }
     };
     let created_date = utc_now_timestamp();
+    // A task created directly in the terminal status is born completed:
+    // the creation itself is the reliable evidence of that transition.
+    let completed_at = if !is_draft && crate::task::is_terminal_status(&status, config) {
+        Some(crate::task::LifecycleStamp::shared_write(&created_date))
+    } else {
+        None
+    };
     let task = Task {
         id: id.clone(),
         title: title.clone(),
@@ -2222,6 +2229,9 @@ fn create_task_with_extra_corpus_and_intent(
         created_date: created_date.clone(),
         updated_date: None,
         due_date,
+        completed_at,
+        archived_at: None,
+        restored_at: None,
         labels,
         milestone,
         dependencies,
@@ -3445,6 +3455,7 @@ pub(crate) fn edit_record_mode(
         message: format!("file is not valid UTF-8: {error}"),
     })?;
     let original_task = parse_task(&original_content, Some(&loaded_path))?;
+    let previous_status = original_task.status.clone();
     let mut task = original_task.clone();
     let mut body_changed = false;
     let mut changed_keys: Vec<String> = Vec::new();
@@ -3863,12 +3874,15 @@ pub(crate) fn edit_record_mode(
             intent_replayed: false,
         }));
     }
-    task.updated_date = Some(
-        input
-            .frozen_updated_date
-            .clone()
-            .unwrap_or_else(utc_now_timestamp),
-    );
+    let stamp_time = input
+        .frozen_updated_date
+        .clone()
+        .unwrap_or_else(utc_now_timestamp);
+    // The completion stamp moves only on an observed terminal-status
+    // transition, at the same instant this edit stamps updated_date;
+    // every other edit preserves it exactly as recorded.
+    crate::task::apply_completion_transition(&mut task, &previous_status, config, &stamp_time);
+    task.updated_date = Some(stamp_time);
     validate_preserved_yaml(&task.id, &unknown, &changed_keys)?;
     validate_owned_yaml_fields(&task.id, split.header)?;
     validate_merged_owned_fields(&task.id, split.header, &unknown)?;

@@ -63,6 +63,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::capabilities::{DescribeStatus, DiscoveryRequest, Permission, Surface};
 use hodei_boards_backlog::claims::FileClaimStore;
+use hodei_boards_backlog::config::BacklogConfig;
 use hodei_boards_backlog::locks::{format_utc_seconds, sha256_hex};
 use hodei_boards_backlog::mutate::{
     self, create_task_with_intent, create_task_with_visible_ids, publish_task_document,
@@ -2711,7 +2712,13 @@ fn merge_from_task(task: &Task) -> MergeTask {
     }
 }
 
-fn task_from_merge(remote: &Task, merged: &MergeTask, updated_date: String) -> Task {
+fn task_from_merge(
+    remote: &Task,
+    merged: &MergeTask,
+    updated_date: String,
+    config: &BacklogConfig,
+) -> Task {
+    let previous_status = remote.status.clone();
     let mut task = remote.clone();
     task.title = merged.title.clone();
     task.status = merged.status.clone();
@@ -2762,6 +2769,10 @@ fn task_from_merge(remote: &Task, merged: &MergeTask, updated_date: String) -> T
             author: comment.author.clone(),
         })
         .collect();
+    // A merged status transition is observed by this publication, so
+    // it carries the same completion rule as the shared edit path,
+    // stamped at the frozen publication instant.
+    task::apply_completion_transition(&mut task, &previous_status, config, &updated_date);
     task.updated_date = Some(updated_date);
     task
 }
@@ -2864,8 +2875,14 @@ fn merged_preview_item(
     merged: &MergeTask,
     claim: ClaimSnapshot,
     frozen_updated_date: &str,
+    config: &BacklogConfig,
 ) -> Result<StoredPreviewItem, ChangeError> {
-    let merged_task = task_from_merge(current_task, merged, frozen_updated_date.to_string());
+    let merged_task = task_from_merge(
+        current_task,
+        merged,
+        frozen_updated_date.to_string(),
+        config,
+    );
     let document =
         render_task_document(current_content, &merged_task).map_err(ChangeError::Invalid)?;
     let proposed_revision = sha256_hex(document.as_bytes());
@@ -2971,6 +2988,7 @@ fn finish_merge_batch(
                     merged,
                     claim,
                     &frozen_updated_date,
+                    &project.config,
                 )?);
             }
         }
@@ -4014,6 +4032,7 @@ pub fn sync_changes(
                     merged,
                     claim,
                     &frozen_updated_date,
+                    &project.config,
                 )?;
                 item.proposed_revision
             }

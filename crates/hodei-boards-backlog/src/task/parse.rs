@@ -11,7 +11,7 @@ use super::frontmatter::{
     list_of, list_scalars, parse_frontmatter, scalar_of, FrontValue, ListEntry,
 };
 use super::identity::normalize_task_id;
-use super::{Task, TaskError};
+use super::{LifecycleDateOrigin, LifecycleStamp, Task, TaskError};
 
 fn is_date_only(value: &str, pattern: &[usize]) -> Option<Vec<String>> {
     let parts: Vec<&str> = value.split(['-', '/', '.']).collect();
@@ -270,6 +270,12 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         "created_date",
         "updated_date",
         "due_date",
+        "completed_at",
+        "completed_at_origin",
+        "archived_at",
+        "archived_at_origin",
+        "restored_at",
+        "restored_at_origin",
         "labels",
         "milestone",
         "dependencies",
@@ -320,6 +326,22 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
             Some(fallback)
         }
     });
+    // Lifecycle stamps exist only when the document itself records a
+    // valid instant; a missing or malformed pair stays unknown instead
+    // of borrowing updated_date or any other date already on the task.
+    let lifecycle_stamp = |at_key: &str, origin_key: &str| -> Option<LifecycleStamp> {
+        let at = scalar_of(&values, at_key)?.trim().to_string();
+        if at.is_empty() || normalize_due_date_value(&at).is_none() {
+            return None;
+        }
+        let origin = scalar_of(&values, origin_key)
+            .map(|value| LifecycleDateOrigin::parse(&value))
+            .unwrap_or_default();
+        Some(LifecycleStamp { at, origin })
+    };
+    let completed_at = lifecycle_stamp("completed_at", "completed_at_origin");
+    let archived_at = lifecycle_stamp("archived_at", "archived_at_origin");
+    let restored_at = lifecycle_stamp("restored_at", "restored_at_origin");
     let subtasks = match values.get("subtasks") {
         Some(FrontValue::List(items)) => list_scalars(items),
         _ => Vec::new(),
@@ -334,6 +356,9 @@ pub fn parse_task(content: &str, path: Option<&Path>) -> Result<Task, TaskError>
         created_date,
         updated_date,
         due_date,
+        completed_at,
+        archived_at,
+        restored_at,
         labels: list_of(&values, "labels"),
         milestone,
         dependencies,
