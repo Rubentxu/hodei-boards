@@ -1,0 +1,42 @@
+diff --git a/src/web/components/StudioAgents.tsx b/src/web/components/StudioAgents.tsx
+index 42b3157..7c926cc 100644
+--- a/src/web/components/StudioAgents.tsx
++++ b/src/web/components/StudioAgents.tsx
+@@ -1748,11 +1748,9 @@ GET /api/capabilities/describe?id=task.view`}</pre>
+ 										digest: <code>{codeModeEnv.pinnedDigest ?? "—"}</code>
+ 									</p>
+ 									<p className="studio-agents-muted studio-agents-console-codemode-text">
+-										Las recetas se ejecutan únicamente en el ejecutor aislado
+-										(trabajador de equipo o servicio hospedado). Esta consola no
+-										evalúa código en el navegador ni en el proceso local: los
+-										ejemplos de arriba son operaciones declarativas servidas por la
+-										API local.
++										Las recetas solo corren en el ejecutor aislado (trabajador de
++										equipo o servicio hospedado). Esta consola no evalúa código:
++										ejecuta operaciones declarativas por la API local.
+ 									</p>
+ 								</section>
+ 							) : codeModeLoaded ? (
+diff --git a/src/web/styles/studio-agents.css b/src/web/styles/studio-agents.css
+index 400927e..d7c4276 100644
+--- a/src/web/styles/studio-agents.css
++++ b/src/web/styles/studio-agents.css
+@@ -298,6 +298,18 @@
+ 	overflow: hidden;
+ }
+ 
++/* Measured on the locally rendered prototype: its select
++   computes at weight 400 inside the 550 field label, and the
++   contract heading is 14px/1.48. */
++.studio-agents-root .studio-agents-console-field select {
++	font-weight: 400;
++}
++
++.studio-agents-root [data-testid="studio-console-contract"] strong {
++	font-size: 14px;
++	line-height: 1.48;
++}
++
+ .studio-agents-console-codemode-text {
+ 	margin: 0;
+ 	font-size: 13px;
