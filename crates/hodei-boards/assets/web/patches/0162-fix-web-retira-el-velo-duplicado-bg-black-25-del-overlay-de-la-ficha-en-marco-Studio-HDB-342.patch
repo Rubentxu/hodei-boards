@@ -1,0 +1,32 @@
+From 76cd1028bf3d27c8928f394e9bb9e7b2b324df2c Mon Sep 17 00:00:00 2001
+From: Hodei <hodei@local>
+Date: Thu, 31 Dec 2026 07:00:00 +0100
+Subject: [PATCH] fix(web): retira el velo duplicado bg-black/25 del overlay de
+ la ficha en marco Studio (HDB-342)
+
+La ficha Studio componia doble velo sobre el tablero: el fill correcto .studio-task-backdrop-fill rgba(17,27,55,.34) (parche 0031) mas la capa bg-black/25 dark:bg-black/60 del envoltorio TaskPageLayer (parche 0038), que no se suprimia al pasar a fixed para el marco Studio. Medido en HDB-341: la franja de tablero visible tras la ficha difiere en ~95,4 % (1440) / ~96,5 % (1280) de sus pixeles frente a la referencia, mientras la hoja ya mide <=1 % salvo relaciones-1440 (1,048 %, dato, clase C residual). Suprimir la capa solo cuando coverFrame (studioFrame && panel): la presentacion panel clasica usa esa capa como unico velo y la conserva intacta.
+---
+ src/web/components/Layout.tsx | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/web/components/Layout.tsx b/src/web/components/Layout.tsx
+index 15f57af..5accceb 100644
+--- a/src/web/components/Layout.tsx
++++ b/src/web/components/Layout.tsx
+@@ -59,7 +59,12 @@ export function TaskPageLayer({ presentation, children }: { presentation: TaskPr
+ 		[returnFocus],
+ 	);
+ 	const coverFrame = studioFrame && presentation === 'panel';
+-	return <div className={`${coverFrame ? 'fixed' : 'absolute'} inset-0 isolate ${presentation === 'panel' ? 'bg-black/25 dark:bg-black/60' : 'bg-surface'}`}>{children}</div>;
++	// With coverFrame the Studio sheet already paints its own backdrop fill
++	// (.studio-task-backdrop-fill, rgba(17,27,55,.34) like the prototype's
++	// #panel::backdrop); keeping bg-black/25 on this layer composed a double
++	// veil over the board strip visible beside the sheet. The classic panel
++	// presentation has no such fill, so it keeps bg-black/25 as its only veil.
++	return <div className={`${coverFrame ? 'fixed' : 'absolute'} inset-0 isolate ${coverFrame ? '' : presentation === 'panel' ? 'bg-black/25 dark:bg-black/60' : 'bg-surface'}`}>{children}</div>;
+ }
+ 
+ export default function Layout({
+-- 
+2.56.1
+
