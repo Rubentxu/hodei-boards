@@ -499,6 +499,7 @@ fn denied(reason: &'static str) -> ClaimError {
 /// [`authorize_operation`] so a mid-session revocation refuses
 /// from that moment on; this legacy entry point remains for the
 /// acquisition-time shape [`ClaimRequest::validate`] consumes.
+/// It is also used, without revocation, by the execution plane (`execution/request.rs:275`, `execution/receipt.rs:335`).
 ///
 /// Fail-closed on every mismatch: the executor must be the verified
 /// principal presenting the claim, both parties must belong to the
