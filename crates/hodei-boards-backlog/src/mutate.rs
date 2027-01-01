@@ -3268,6 +3268,50 @@ pub fn publish_task_document(
     Ok(target_path)
 }
 
+/// Recreates a task document that was removed remotely while a local
+/// candidate was preserved (DOC-5 delete-versus-edit resolution).
+/// Writes a brand-new file at the canonical board path under the
+/// create lock; an existing file at that path fails closed as
+/// `TaskChanged` so a stale resolution never overwrites newer state.
+pub fn restore_task_document(
+    project: &ProjectContext,
+    task_id: &str,
+    document: &str,
+) -> Result<PathBuf, MutationError> {
+    let parsed = parse_task(document, None)?;
+    let prefix = task_prefix(&project.config);
+    if !task_ids_equal(&parsed.id, task_id, &prefix) {
+        return Err(MutationError::Validation(format!(
+            "document id {} does not match task {task_id}",
+            parsed.id
+        )));
+    }
+    let target_dir = project.tasks_dir();
+    fs::create_dir_all(&target_dir).map_err(|error| io_error(&target_dir, error))?;
+    let file_name = format!(
+        "{} - {}.md",
+        parsed.id.to_lowercase(),
+        sanitize_filename(&parsed.title)
+    );
+    let path = target_dir.join(file_name);
+    let guard = acquire_create_lock(project)?;
+    if path.exists() {
+        return Err(MutationError::TaskChanged {
+            id: task_id.to_string(),
+        });
+    }
+    let verify_owner = || guard.ensure_owned().map_err(MutationError::Lock);
+    if let Err(error) = write_new_file_owned(&path, document, &verify_owner) {
+        if is_existing_path_collision(&error) {
+            return Err(MutationError::TaskChanged {
+                id: task_id.to_string(),
+            });
+        }
+        return Err(error);
+    }
+    Ok(path)
+}
+
 /// Applies an edit to one already resolved record (task or draft) under its lock.
 pub(crate) fn edit_record(
     project: &ProjectContext,

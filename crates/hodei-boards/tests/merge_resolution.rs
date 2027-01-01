@@ -605,3 +605,270 @@ fn ac2_resolution_after_restart_is_attributed_idempotent_and_events_not_repeated
     assert!(decision.resulting_revision.is_some());
     let _ = fs::remove_dir_all(&root);
 }
+
+fn assert_tombstone_resolution(side: MergeSide, file_absent: bool) {
+    let tag = format!(
+        "tombstone-{}-{}",
+        side.as_str(),
+        if file_absent { "absent" } else { "present" }
+    );
+    let root = unique_project(&tag);
+    write_task(&root, "TASK-1", "Alpha");
+    let (token, _) = preview(
+        &root,
+        vec![(
+            "TASK-1".to_string(),
+            ChangeEdit {
+                title: Some("Beta".to_string()),
+                comments_append: vec!["local note".to_string()],
+                comment_author: Some("alice".to_string()),
+                ..ChangeEdit::default()
+            },
+        )],
+    );
+    let staged = vec![RemoteEvent::tombstone(1, "TASK-1").expect("tombstone")];
+    let pulled = pull_changes(
+        &project(&root),
+        &token,
+        &binding(&root),
+        &staged,
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("pull");
+    let pulled_item = item(&pulled, "TASK-1");
+    assert_eq!(pulled_item["outcome"], json!("delete-vs-edit"), "{pulled}");
+    let expected_remote_revision = pulled_item["currentRevision"]
+        .as_str()
+        .expect("current revision")
+        .to_string();
+    let conflict_id = pulled_item["conflictId"]
+        .as_str()
+        .expect("conflict id")
+        .to_string();
+    let store = FileProposalStore::for_project(&project(&root));
+    let conflict = store
+        .load_conflict(&conflict_id)
+        .expect("load conflict")
+        .expect("conflict stored");
+    assert!(conflict.remote_deleted);
+    assert!(conflict.remote_content.is_none());
+    let (task_before, _) = load(&root, "TASK-1");
+    let original_path = task_before.file_path.clone().expect("task path");
+    if file_absent {
+        fs::remove_file(&original_path).expect("materialize tombstone");
+        assert!(!original_path.exists());
+    }
+
+    let mut resolutions = BTreeMap::new();
+    resolutions.insert("task".to_string(), side);
+    let reopened = ProjectContext::open(&root).expect("reopen");
+    let reopened_binding = local_binding(&reopened, "alice");
+    let resolved = resolve_change(
+        &reopened,
+        &token,
+        &reopened_binding,
+        &resolutions,
+        &expected_remote_revision,
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("resolve tombstone");
+    assert_eq!(resolved["outcome"], json!("converged"), "{resolved}");
+    let resolved_item = item(&resolved, "TASK-1");
+    let expected_outcome = if side == MergeSide::Remote {
+        "deleted"
+    } else {
+        "converged"
+    };
+    assert_eq!(
+        resolved_item["outcome"],
+        json!(expected_outcome),
+        "{resolved}"
+    );
+    assert_eq!(
+        resolved_item["conflictId"],
+        json!(conflict_id.clone()),
+        "{resolved}"
+    );
+    let preview_token = resolved["previewToken"]
+        .as_str()
+        .expect("preview token")
+        .to_string();
+    let decision_json = &resolved["decisions"][0];
+    assert_eq!(decision_json["actor"], json!("alice"));
+    assert_eq!(decision_json["fields"]["task"], json!(side.as_str()));
+    assert_eq!(decision_json["remoteDeleted"], json!(true));
+    assert_eq!(decision_json["remoteContent"], json!(null));
+    assert_eq!(decision_json["remoteRevision"], json!(null));
+    assert_eq!(decision_json["conflictId"], json!(conflict_id.clone()));
+    assert_eq!(
+        decision_json["mergedPreviewToken"],
+        json!(preview_token.clone())
+    );
+    let decision_id = decision_json["decisionId"]
+        .as_str()
+        .expect("decision id")
+        .to_string();
+    let stored = store
+        .load_resolution(&decision_id)
+        .expect("load decision")
+        .expect("decision stored");
+    assert_eq!(stored.actor, "alice");
+    assert_eq!(stored.state, "decided");
+    assert_eq!(stored.outcome, expected_outcome);
+    assert!(stored.remote_deleted);
+    assert!(stored.remote_content.is_none());
+    assert!(stored.remote_revision.is_none());
+    assert_eq!(stored.conflict_id.as_deref(), Some(conflict_id.as_str()));
+    assert!(stored.base_content.contains("title: Alpha"));
+    assert!(stored.local_content.contains("title: Beta"));
+    assert!(stored.local_content.contains("local note"));
+    assert_eq!(
+        stored.merged_preview_token.as_deref(),
+        Some(preview_token.as_str())
+    );
+    let merged_preview = store
+        .load_preview(&preview_token)
+        .expect("load merged preview")
+        .expect("merged preview stored");
+    assert_eq!(merged_preview.items.len(), 1);
+    let action = merged_preview.items[0]
+        .edit
+        .get("mergeAction")
+        .and_then(Value::as_str);
+    if side == MergeSide::Remote {
+        assert_eq!(action, Some("delete"));
+    } else if file_absent {
+        assert_eq!(action, Some("restore"));
+    } else {
+        assert_eq!(action, None);
+    }
+
+    // Repeating the same decision after a restart reuses the stored
+    // decision and preview without minting another event, including
+    // when the task file is absent (tombstone materialized).
+    let previews_dir = store.proposals_dir_path().join("previews");
+    let resolutions_dir = store.proposals_dir_path().join("resolutions");
+    let preview_count = json_files(&previews_dir);
+    let decision_count = json_files(&resolutions_dir);
+    assert_eq!(decision_count, 1);
+    let reopened2 = ProjectContext::open(&root).expect("reopen repeat");
+    let binding2 = local_binding(&reopened2, "alice");
+    let repeated = resolve_change(
+        &reopened2,
+        &token,
+        &binding2,
+        &resolutions,
+        &expected_remote_revision,
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("repeat resolve");
+    assert_eq!(repeated["reusedDecision"], json!(true), "{repeated}");
+    assert_eq!(repeated["previewToken"], json!(preview_token.clone()));
+    assert_eq!(
+        repeated["decisions"][0]["decisionId"],
+        json!(decision_id.clone())
+    );
+    assert_eq!(json_files(&previews_dir), preview_count);
+    assert_eq!(json_files(&resolutions_dir), decision_count);
+
+    let batch = format!("hdb390-{tag}");
+    let publisher = ProjectContext::open(&root).expect("reopen publish");
+    let publisher_binding = local_binding(&publisher, "alice");
+    let published = publish_merged_change(
+        &publisher,
+        &preview_token,
+        &publisher_binding,
+        Some(&batch),
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("publish tombstone resolution");
+    assert_eq!(published["receipt"]["confirmed"], json!(1), "{published}");
+    let receipt_resulting = published["receipt"]["items"][0]["resultingRevision"]
+        .as_str()
+        .expect("receipt resulting revision")
+        .to_string();
+    if side == MergeSide::Remote {
+        assert!(
+            !original_path.exists(),
+            "remote resolution must remove the local file"
+        );
+        assert!(
+            task::load_tasks(&project(&root))
+                .expect("load tasks")
+                .is_empty(),
+            "remote resolution must not impose the local edit"
+        );
+    } else {
+        let (task, content) = load(&root, "TASK-1");
+        assert_eq!(task.title, "Beta");
+        assert!(content.contains("title: Beta"), "{content}");
+        assert!(content.contains("local note"), "{content}");
+    }
+    let confirmed = store
+        .load_resolution(&decision_id)
+        .expect("reload decision")
+        .expect("confirmed decision");
+    assert_eq!(confirmed.state, "confirmed");
+    assert!(confirmed.confirmed_at_unix.is_some());
+    assert_eq!(
+        confirmed.resulting_revision.as_deref(),
+        Some(receipt_resulting.as_str())
+    );
+
+    // Replaying publication after another restart reconciles the
+    // stored receipt without repeating writes, operations or events.
+    let operations_dir = store.proposals_dir_path().join("operations");
+    let operation_count = json_files(&operations_dir);
+    let replay = ProjectContext::open(&root).expect("reopen replay");
+    let replay_binding = local_binding(&replay, "alice");
+    let repeated_publish = publish_merged_change(
+        &replay,
+        &preview_token,
+        &replay_binding,
+        Some(&batch),
+        &PreloadedClaims::new(),
+        NOW,
+        None,
+    )
+    .expect("repeat publish");
+    assert_eq!(
+        repeated_publish["receipt"]["confirmed"],
+        json!(1),
+        "{repeated_publish}"
+    );
+    assert_eq!(json_files(&operations_dir), operation_count);
+    let confirmed_again = store
+        .load_resolution(&decision_id)
+        .expect("reload decision again")
+        .expect("decision still present");
+    assert_eq!(confirmed_again.state, "confirmed");
+    if side == MergeSide::Remote {
+        assert!(!original_path.exists());
+    } else {
+        let (task, _) = load(&root, "TASK-1");
+        assert_eq!(task.title, "Beta");
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ac2_tombstone_resolution_while_file_present_covers_both_sides() {
+    for side in [MergeSide::Remote, MergeSide::Local] {
+        assert_tombstone_resolution(side, false);
+    }
+}
+
+#[test]
+fn ac2_tombstone_resolution_when_file_absent_covers_both_sides() {
+    for side in [MergeSide::Remote, MergeSide::Local] {
+        assert_tombstone_resolution(side, true);
+    }
+}
