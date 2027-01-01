@@ -113,6 +113,10 @@ pub mod mcp;
 pub mod mcp_remote;
 /// Multi-project portfolio use cases (HDB-41 / UX-03).
 pub mod portfolio;
+/// Operational PostgreSQL migration cycle (HDB-426 / R14): plan,
+/// migrate, observe and application readiness over the existing
+/// versioned migrator, with separated identities.
+pub mod postgres_cycle;
 pub(crate) mod query_core;
 pub mod registry;
 /// Bounded semantic explanation composed from eligibility and
