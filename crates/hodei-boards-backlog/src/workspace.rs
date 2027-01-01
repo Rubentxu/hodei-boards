@@ -8,6 +8,7 @@
 
 mod active;
 mod backlogmd_v2;
+mod bindings;
 mod catalog;
 mod dirs;
 mod discovery;
@@ -30,6 +31,12 @@ pub use active::{
 pub use backlogmd_v2::{
     is_path_like_mount, read_backlogmd_v2_workspace, BacklogMd2xProject, BacklogMd2xWorkspace,
 };
+pub use bindings::{
+    bind_checkout, export_portable_bindings, load_checkout_bindings, render_portable_bindings_json,
+    resolve_project_checkouts, unbind_checkout, BindingsError, CheckoutBindingFile,
+    PortableBindingsExport, PortableProjectBindings, PortableRepositoryBinding,
+    PORTABLE_BINDINGS_SCHEMA_VERSION,
+};
 pub use catalog::{
     derive_project_slug, next_free_project_slug, personal_workspace_for, CatalogError, GroupEntry,
     LocalCatalog, LocalProjectEntry, PathStatus, ProjectEntry, ReassignmentPolicy, RebuildReport,
@@ -51,7 +58,8 @@ pub(crate) use dirs::{
 pub use discovery::{
     count_tasks_by_status, current_git_branch, find_backlog_context, find_workspace_file_upwards,
     open_project_readonly, read_project_counts, read_workspace_project_summary,
-    resolve_workspace_file, workspace_file_at, workspace_record_location,
+    resolve_project_root_in_checkout, resolve_workspace_file, workspace_file_at,
+    workspace_record_location,
 };
 #[cfg(test)]
 pub(crate) use import_preview::relative_forward;

@@ -56,6 +56,7 @@ pub fn detach_repository(
                 .get(attached.hrn().canonical().as_str())
                 .cloned()
                 .unwrap_or_default(),
+            subdirectory: attached.subdirectory().cloned(),
         });
     }
     save_repositories(&path, &file)?;

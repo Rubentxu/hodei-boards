@@ -5,7 +5,9 @@ use std::fs;
 use std::path::Path;
 
 use hodei_boards_core::extension::is_operational_authority_key;
-use hodei_boards_core::{CanonicalLocation, RepositoryBinding, HRN_REPOSITORY_TYPE, HRN_SERVICE};
+use hodei_boards_core::{
+    CanonicalLocation, RepositoryBinding, RepositorySubdirectory, HRN_REPOSITORY_TYPE, HRN_SERVICE,
+};
 use hodei_hrn::Hrn;
 
 use crate::workspace::{write_atomic, BoardsDirs};
@@ -16,8 +18,10 @@ use super::{io_error, RepoRegistryError};
 ///
 /// `project_hrn` and `binding_hrn` are canonical HRNs; together with
 /// the instance/tenant folder of the registry file they compose the
-/// stable identity. `local_path` is the discovered or cloned checkout
-/// location when the adapter knows one; identity never depends on it.
+/// stable identity. `subdirectory` is the portable monorepo project
+/// root within the repository. `local_path` is the legacy checkout
+/// path hint when the adapter knows one; identity never depends on it,
+/// and the portable export omits both the local path and credentials.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryRecord {
     /// Canonical HRN of the project the binding belongs to.
@@ -28,6 +32,8 @@ pub struct RepositoryRecord {
     pub canonical_url: String,
     /// Local checkout path hint, when known.
     pub local_path: Option<String>,
+    /// Portable project root within the repository, when not the root.
+    pub subdirectory: Option<RepositorySubdirectory>,
 }
 
 /// Parsed local repository registry file for one account.
@@ -85,9 +91,17 @@ fn render_repositories(file: &RepositoriesFile) -> Result<String, RepoRegistryEr
             Some(path) => file_field(path, "local path")?,
             None => String::new(),
         };
-        content.push_str(&format!(
-            "repository = \"{project}|{binding}|{url}|{path}\"\n"
-        ));
+        match &record.subdirectory {
+            Some(subdirectory) => {
+                let subdirectory = file_field(subdirectory.as_str(), "subdirectory")?;
+                content.push_str(&format!(
+                    "repository = \"{project}|{binding}|{url}|{path}|{subdirectory}\"\n"
+                ));
+            }
+            None => content.push_str(&format!(
+                "repository = \"{project}|{binding}|{url}|{path}\"\n"
+            )),
+        }
     }
     Ok(content)
 }
@@ -135,24 +149,33 @@ fn parse_repositories(content: &str, path: &Path) -> Result<RepositoriesFile, Re
                 // A persisted password must be rejected at load, with
                 // no echo of the record (and therefore of the secret)
                 // in the message.
-                if parts.len() == 4 && has_credential_userinfo(parts[2]) {
+                if (parts.len() == 4 || parts.len() == 5) && has_credential_userinfo(parts[2]) {
                     return Err(invalid_record(
                         path,
                         "repository record carries credential userinfo in its URL; credentials must not be stored in the repositories file"
                             .to_string(),
                     ));
                 }
-                if parts.len() != 4 {
+                if parts.len() != 4 && parts.len() != 5 {
                     return Err(invalid_record(
                         path,
                         "repository record must have project|binding|url|path fields".to_string(),
                     ));
                 }
+                let subdirectory = match parts.get(4) {
+                    Some(raw) if !raw.is_empty() => {
+                        Some(RepositorySubdirectory::new(*raw).map_err(|error| {
+                            invalid_record(path, format!("invalid subdirectory: {error}"))
+                        })?)
+                    }
+                    _ => None,
+                };
                 records.push(RepositoryRecord {
                     project_hrn: parts[0].to_string(),
                     binding_hrn: parts[1].to_string(),
                     canonical_url: parts[2].to_string(),
                     local_path: (!parts[3].is_empty()).then(|| parts[3].to_string()),
+                    subdirectory,
                 });
             }
             // Unknown keys are ignored so newer files stay readable;
@@ -237,7 +260,8 @@ fn binding_from_record(record: &RepositoryRecord) -> Result<RepositoryBinding, R
         &_account,
         &resource_path,
         CanonicalLocation::new(record.canonical_url.clone()).map_err(RepoRegistryError::from)?,
-    )?;
+    )?
+    .with_subdirectory(record.subdirectory.clone());
     Ok(binding)
 }
 

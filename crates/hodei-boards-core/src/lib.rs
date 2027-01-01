@@ -193,12 +193,14 @@ pub use proposal::{
 pub use registry::{
     attach_to_bindings, binding_matches_remotes, canonical_repository_identity, clone_url,
     detach_from_bindings, plan_clone, preview_discoveries, projects_in_groups,
-    repository_identity_matches, same_repository_identity, AttachOutcome, AuthorityMode,
-    AuthorityState, BacklogSource, BoardView, CanonicalLocation, CloneAction, DiscoveryPreview,
-    ObservedCheckout, PreviewClassification, PreviewEntry, Project, ProjectGroup, RegistryError,
-    RemoteAlias, Replica, RepositoryBinding, SourceCapabilities, SourceId, TargetState, Workspace,
-    HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE,
-    HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
+    repository_identity_matches, resolve_project_code_roots, same_repository_identity,
+    AttachOutcome, AuthorityMode, AuthorityState, BacklogSource, BoardView, CanonicalLocation,
+    CheckoutBinding, CloneAction, DiscoveryPreview, ObservedCheckout, PreviewClassification,
+    PreviewEntry, Project, ProjectCodeResolution, ProjectGroup, RegistryError, RemoteAlias,
+    Replica, RepositoryBinding, RepositorySubdirectory, ResolvedRepositoryRoot,
+    SourceCapabilities, SourceId, TargetState, Workspace, HRN_BACKLOG_SOURCE_TYPE,
+    HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
+    HRN_WORKSPACE_TYPE, REDACTED_USERINFO,
 };
 pub use review::{
     assess_freshness, build_package, build_show, check_open_allowed, check_verdict_allowed,

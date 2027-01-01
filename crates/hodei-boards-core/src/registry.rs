@@ -37,10 +37,12 @@ mod remote_authority;
 mod remote_match;
 
 pub use binding::{
-    attach_to_bindings, detach_from_bindings, projects_in_groups, AttachOutcome, AuthorityMode,
-    BacklogSource, BoardView, CanonicalLocation, Project, ProjectGroup, RepositoryBinding,
-    SourceCapabilities, SourceId, Workspace, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE,
-    HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
+    attach_to_bindings, detach_from_bindings, projects_in_groups, resolve_project_code_roots,
+    AttachOutcome, AuthorityMode, BacklogSource, BoardView, CanonicalLocation, CheckoutBinding,
+    Project, ProjectCodeResolution, ProjectGroup, RepositoryBinding, RepositorySubdirectory,
+    ResolvedRepositoryRoot, SourceCapabilities, SourceId, Workspace, HRN_BACKLOG_SOURCE_TYPE,
+    HRN_BOARD_VIEW_TYPE, HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
+    HRN_WORKSPACE_TYPE, REDACTED_USERINFO,
 };
 pub use clone_plan::{clone_url, plan_clone, CloneAction, TargetState};
 pub use remote_authority::{AuthorityState, RemoteAlias, Replica};
@@ -57,6 +59,15 @@ pub enum RegistryError {
     InvalidIdentifier(&'static str),
     /// A canonical location is empty or contains whitespace/control characters.
     InvalidLocation,
+    /// A root or subdirectory is empty, absolute, malformed or escapes
+    /// the root it is resolved under.
+    InvalidPath,
+    /// A checkout binding names a different repository binding than the
+    /// one being resolved.
+    BindingMismatch,
+    /// The same repository binding is claimed by more than one local
+    /// checkout on one machine.
+    DuplicateCheckoutBinding,
     /// The resulting HRN is not valid under the `hodei-hrn` contract.
     InvalidHrn,
     /// A project lists the same repository binding more than once.
@@ -91,6 +102,13 @@ impl fmt::Display for RegistryError {
         match self {
             Self::InvalidIdentifier(field) => write!(f, "invalid {field}"),
             Self::InvalidLocation => f.write_str("invalid canonical location"),
+            Self::InvalidPath => f.write_str("invalid path or path escapes its root"),
+            Self::BindingMismatch => {
+                f.write_str("checkout binding targets another repository binding")
+            }
+            Self::DuplicateCheckoutBinding => {
+                f.write_str("duplicate checkout binding for one repository")
+            }
             Self::InvalidHrn => f.write_str("invalid HRN"),
             Self::DuplicateRepository => f.write_str("duplicate repository binding"),
             Self::AccountMismatch => f.write_str("resource belongs to another account"),

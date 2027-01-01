@@ -5,6 +5,7 @@
 //! URLs through [`super::remote_match::same_repository_identity`].
 
 use std::fmt;
+use std::path::{Component, Path, PathBuf};
 
 use hodei_hrn::Hrn;
 use serde::{de, Deserialize, Deserializer, Serialize};
@@ -95,8 +96,11 @@ impl<'de> Deserialize<'de> for SourceId {
 /// The value is stored verbatim; callers supply an already canonical
 /// location (for example `git+https://host/org/repo.git#backlog`). It cannot
 /// be empty, contain whitespace or control characters, or exceed 1024 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CanonicalLocation(String);
+
+/// Marker substituted for URL userinfo in every portable export.
+pub const REDACTED_USERINFO: &str = "<redacted>@";
 
 impl CanonicalLocation {
     /// Creates a canonical location.
@@ -116,17 +120,59 @@ impl CanonicalLocation {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Returns the location with URL userinfo replaced by
+    /// [`REDACTED_USERINFO`], so an export never publishes credentials.
+    ///
+    /// Only the authority before the first `/` after `://` is
+    /// inspected; locations without a scheme or without userinfo are
+    /// returned unchanged.
+    #[must_use]
+    pub fn redacted(&self) -> String {
+        redact_url_userinfo(&self.0)
+    }
+}
+
+fn redact_url_userinfo(raw: &str) -> String {
+    let Some(scheme_end) = raw.find("://") else {
+        return raw.to_string();
+    };
+    let authority_start = scheme_end + 3;
+    let authority_end = raw[authority_start..]
+        .find('/')
+        .map(|index| authority_start + index)
+        .unwrap_or(raw.len());
+    let authority = &raw[authority_start..authority_end];
+    match authority.rfind('@') {
+        Some(at) => format!(
+            "{}{}{}{}",
+            &raw[..authority_start],
+            REDACTED_USERINFO,
+            &authority[at + 1..],
+            &raw[authority_end..]
+        ),
+        None => raw.to_string(),
+    }
 }
 
 impl fmt::Display for CanonicalLocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.redacted())
     }
 }
 
 impl AsRef<str> for CanonicalLocation {
     fn as_ref(&self) -> &str {
         &self.0
+    }
+}
+
+impl Serialize for CanonicalLocation {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(&self.redacted())
     }
 }
 
@@ -297,17 +343,88 @@ impl BacklogSource {
     }
 }
 
+/// Relative root or subdirectory of a repository.
+///
+/// A binding at the repository root has no subdirectory; a project
+/// inside a monorepo carries the relative path from the repository
+/// root to the project root. The value is always relative: an empty
+/// value, an absolute path, a drive prefix, a backslash, a `.` or
+/// `..` segment, an empty segment or more than 1024 bytes is refused
+/// with [`RegistryError::InvalidPath`], so a subdirectory can never
+/// escape the checkout root it is resolved under.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+pub struct RepositorySubdirectory(String);
+
+impl RepositorySubdirectory {
+    /// Creates a validated relative subdirectory.
+    pub fn new(value: impl Into<String>) -> Result<Self, RegistryError> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > 1024
+            || value
+                .chars()
+                .any(|ch| ch.is_control() || ch == '\\' || ch == ':')
+            || value.starts_with('/')
+        {
+            return Err(RegistryError::InvalidPath);
+        }
+        if value
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+        {
+            return Err(RegistryError::InvalidPath);
+        }
+        Ok(Self(value))
+    }
+
+    /// Returns the normalized relative path with `/` separators.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for RepositorySubdirectory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for RepositorySubdirectory {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for RepositorySubdirectory {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Self::new(value).map_err(de::Error::custom)
+    }
+}
+
 /// Binding from a project to a code repository.
+///
+/// This is the portable half of the link: identity and canonical
+/// repository URL travel between machines, and an optional
+/// [`RepositorySubdirectory`] places the project inside a monorepo.
+/// Local machine paths live in [`CheckoutBinding`] and are never part
+/// of this type or of its serialized form.
 ///
 /// The binding is not a task authority: it never owns or duplicates tasks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepositoryBinding {
     hrn: Hrn,
     canonical_url: CanonicalLocation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    subdirectory: Option<RepositorySubdirectory>,
 }
 
 impl RepositoryBinding {
-    /// Creates a repository binding inside `account`.
+    /// Creates a repository binding inside `account` at the repository root.
     pub fn new(
         partition: &str,
         region: &str,
@@ -324,7 +441,23 @@ impl RepositoryBinding {
             repository_path,
         )
         .map_err(|_| RegistryError::InvalidHrn)?;
-        Ok(Self { hrn, canonical_url })
+        Ok(Self {
+            hrn,
+            canonical_url,
+            subdirectory: None,
+        })
+    }
+
+    /// Returns a copy rooted at `subdirectory` inside the repository.
+    ///
+    /// The identity and URL are preserved: two monorepo projects use
+    /// two bindings (distinct HRNs) over the same repository URL with
+    /// different subdirectories. Passing `None` roots the binding at
+    /// the repository root.
+    #[must_use]
+    pub fn with_subdirectory(mut self, subdirectory: Option<RepositorySubdirectory>) -> Self {
+        self.subdirectory = subdirectory;
+        self
     }
 
     /// Returns the binding HRN.
@@ -344,6 +477,13 @@ impl RepositoryBinding {
     pub fn canonical_url(&self) -> &CanonicalLocation {
         &self.canonical_url
     }
+
+    /// Returns the project root within the repository, when it is not
+    /// the repository root.
+    #[must_use]
+    pub fn subdirectory(&self) -> Option<&RepositorySubdirectory> {
+        self.subdirectory.as_ref()
+    }
 }
 
 impl<'de> Deserialize<'de> for RepositoryBinding {
@@ -355,6 +495,8 @@ impl<'de> Deserialize<'de> for RepositoryBinding {
         struct RepositoryBindingRecord {
             hrn: Hrn,
             canonical_url: CanonicalLocation,
+            #[serde(default)]
+            subdirectory: Option<RepositorySubdirectory>,
         }
 
         let record = RepositoryBindingRecord::deserialize(deserializer)?;
@@ -371,8 +513,209 @@ impl<'de> Deserialize<'de> for RepositoryBinding {
             hrn.resource_path(),
             record.canonical_url,
         )
+        .map(|binding| binding.with_subdirectory(record.subdirectory))
         .map_err(de::Error::custom)
     }
+}
+
+/// Local, machine-specific binding of a portable [`RepositoryBinding`]
+/// to the checkout root on this machine.
+///
+/// The checkout root differs between machines (two clones of the same
+/// repository at different paths resolve to different local paths from
+/// the same portable binding and subdirectory). The local root is not
+/// serializable on purpose: portable exports carry
+/// [`RepositoryBinding`] only, so a local path from one machine never
+/// travels to another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckoutBinding {
+    binding_hrn: Hrn,
+    checkout_root: PathBuf,
+}
+
+impl CheckoutBinding {
+    /// Links a portable repository binding to a local checkout root.
+    ///
+    /// The binding HRN must be a `Repository` HRN of this service. The
+    /// checkout root must be absolute, must not contain `..` segments
+    /// and must not carry control characters; otherwise the call fails
+    /// with [`RegistryError::InvalidPath`]. No filesystem entry is
+    /// created, moved or checked here.
+    pub fn new(binding_hrn: Hrn, checkout_root: impl Into<PathBuf>) -> Result<Self, RegistryError> {
+        if binding_hrn.service() != HRN_SERVICE
+            || binding_hrn.resource_type() != HRN_REPOSITORY_TYPE
+        {
+            return Err(RegistryError::InvalidIdentifier("repository binding"));
+        }
+        let checkout_root = checkout_root.into();
+        let text = checkout_root.to_str().ok_or(RegistryError::InvalidPath)?;
+        if text.is_empty()
+            || text.len() > 4096
+            || text.chars().any(char::is_control)
+            || !checkout_root.is_absolute()
+            || checkout_root
+                .components()
+                .any(|component| matches!(component, Component::ParentDir))
+        {
+            return Err(RegistryError::InvalidPath);
+        }
+        Ok(Self {
+            binding_hrn,
+            checkout_root,
+        })
+    }
+
+    /// Returns the portable binding HRN this checkout resolves.
+    #[must_use]
+    pub fn binding_hrn(&self) -> &Hrn {
+        &self.binding_hrn
+    }
+
+    /// Returns the local checkout root.
+    #[must_use]
+    pub fn checkout_root(&self) -> &Path {
+        &self.checkout_root
+    }
+
+    /// Resolves the repository root or subdirectory beneath this
+    /// checkout root.
+    ///
+    /// The result always stays under [`Self::checkout_root`]: a
+    /// subdirectory that would escape it is refused with
+    /// [`RegistryError::InvalidPath`].
+    pub fn resolve_root(
+        &self,
+        subdirectory: Option<&RepositorySubdirectory>,
+    ) -> Result<PathBuf, RegistryError> {
+        let mut path = self.checkout_root.clone();
+        if let Some(subdirectory) = subdirectory {
+            for segment in subdirectory.as_str().split('/') {
+                if segment.is_empty() || segment == "." || segment == ".." {
+                    return Err(RegistryError::InvalidPath);
+                }
+                path.push(segment);
+            }
+        }
+        if !path.starts_with(&self.checkout_root)
+            || path
+                .components()
+                .any(|component| matches!(component, Component::ParentDir))
+        {
+            return Err(RegistryError::InvalidPath);
+        }
+        Ok(path)
+    }
+
+    /// Resolves `binding` beneath this checkout root.
+    ///
+    /// The binding must belong to the same account and be the exact
+    /// portable binding this checkout is bound to; a different
+    /// binding is refused instead of silently resolving another
+    /// repository.
+    pub fn resolve_binding(&self, binding: &RepositoryBinding) -> Result<PathBuf, RegistryError> {
+        if binding.account() != self.binding_hrn.account() {
+            return Err(RegistryError::AccountMismatch);
+        }
+        if binding.hrn() != &self.binding_hrn {
+            return Err(RegistryError::BindingMismatch);
+        }
+        self.resolve_root(binding.subdirectory())
+    }
+}
+
+/// Resolved local root of one repository binding of a project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedRepositoryRoot {
+    binding_hrn: Hrn,
+    path: PathBuf,
+}
+
+impl ResolvedRepositoryRoot {
+    /// Returns the portable repository binding HRN.
+    #[must_use]
+    pub fn binding_hrn(&self) -> &Hrn {
+        &self.binding_hrn
+    }
+
+    /// Returns the local project root resolved for this binding.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// Local resolution of every repository binding of one project on one
+/// machine.
+///
+/// Roots appear in project binding order. Bindings with no local
+/// checkout are listed in [`Self::unbound`] instead of being guessed.
+/// A project without repository bindings resolves to an empty,
+/// complete result: a project needs no code.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProjectCodeResolution {
+    roots: Vec<ResolvedRepositoryRoot>,
+    unbound: Vec<Hrn>,
+}
+
+impl ProjectCodeResolution {
+    /// Resolved roots of bound repositories, in project binding order.
+    #[must_use]
+    pub fn roots(&self) -> &[ResolvedRepositoryRoot] {
+        &self.roots
+    }
+
+    /// Repository bindings with no local checkout on this machine.
+    #[must_use]
+    pub fn unbound(&self) -> &[Hrn] {
+        &self.unbound
+    }
+
+    /// Whether every repository binding of the project resolved locally.
+    /// A project without code is complete with no roots.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.unbound.is_empty()
+    }
+}
+
+/// Resolves the portable repository bindings of `project` against the
+/// local `checkouts` of one machine.
+///
+/// Each project binding with a matching checkout resolves to the
+/// checkout root joined with the binding subdirectory; the same
+/// portable project and bindings therefore resolve under different
+/// local paths on two machines. A binding without a matching checkout
+/// is reported as unbound (never guessed from directory names), and a
+/// project with no repository bindings resolves complete with no
+/// roots.
+pub fn resolve_project_code_roots(
+    project: &Project,
+    checkouts: &[CheckoutBinding],
+) -> Result<ProjectCodeResolution, RegistryError> {
+    let mut seen = std::collections::BTreeSet::new();
+    for checkout in checkouts {
+        if !seen.insert(checkout.binding_hrn().canonical()) {
+            return Err(RegistryError::DuplicateCheckoutBinding);
+        }
+    }
+    let mut roots = Vec::new();
+    let mut unbound = Vec::new();
+    for binding in project.repositories() {
+        match checkouts
+            .iter()
+            .find(|checkout| checkout.binding_hrn() == binding.hrn())
+        {
+            Some(checkout) => {
+                let path = checkout.resolve_binding(binding)?;
+                roots.push(ResolvedRepositoryRoot {
+                    binding_hrn: binding.hrn().clone(),
+                    path,
+                });
+            }
+            None => unbound.push(binding.hrn().clone()),
+        }
+    }
+    Ok(ProjectCodeResolution { roots, unbound })
 }
 
 /// Project linking one owning task source and zero or more code repositories.

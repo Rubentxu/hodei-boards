@@ -309,6 +309,30 @@ impl BoardsDirs {
             .join(tenant)
             .join("repositories.toml"))
     }
+
+    /// Local checkout bindings path for one account:
+    /// `instances/<instance>/tenants/<tenant>/checkouts.toml`.
+    ///
+    /// This machine-local file maps portable repository binding HRNs to
+    /// checkout roots. It is separate from the portable repository
+    /// bindings so the same workspace resolves to different local paths
+    /// on different machines, and it is never exported.
+    pub fn checkouts_path(&self, instance: &str, tenant: &str) -> Result<PathBuf, DirsError> {
+        for (kind, value) in [("instance", instance), ("tenant", tenant)] {
+            if !valid_account_segment(value) {
+                return Err(DirsError::InvalidSegment {
+                    kind: kind.to_string(),
+                    value: value.to_string(),
+                });
+            }
+        }
+        Ok(self
+            .require_instances_dir()?
+            .join(instance)
+            .join("tenants")
+            .join(tenant)
+            .join("checkouts.toml"))
+    }
 }
 
 fn absolute_env_path(

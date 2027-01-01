@@ -720,3 +720,294 @@ fn with_workspace_twice_keeps_the_last_assignment() {
     let reassigned = first_assigned.with_workspace(&second).expect("reassign");
     assert_eq!(reassigned.workspace_hrn(), Some(second.hrn()));
 }
+
+#[test]
+fn repository_subdirectory_rejects_root_escapes() {
+    assert!(RepositorySubdirectory::new("apps/alpha").is_ok());
+    assert!(RepositorySubdirectory::new("packages/core").is_ok());
+    for bad in [
+        "",
+        "/etc/passwd",
+        "../escape",
+        "apps/../../escape",
+        "apps/./alpha",
+        "apps//alpha",
+        "apps/alpha/",
+        "C:/windows",
+        "apps\\alpha",
+        "apps/alpha\u{0}",
+    ] {
+        assert!(
+            matches!(
+                RepositorySubdirectory::new(bad),
+                Err(RegistryError::InvalidPath)
+            ),
+            "{bad:?} must be refused as a root escape"
+        );
+    }
+}
+
+#[test]
+fn portable_binding_keeps_subdirectory_and_legacy_record_reads() {
+    let subdirectory = RepositorySubdirectory::new("apps/alpha").expect("subdirectory");
+    let binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "mono-alpha",
+        CanonicalLocation::new("https://host.invalid/mono.git").expect("url"),
+    )
+    .expect("binding")
+    .with_subdirectory(Some(subdirectory.clone()));
+    assert_eq!(binding.subdirectory(), Some(&subdirectory));
+    let serialized = serde_json::to_string(&binding).expect("serialize");
+    assert!(
+        serialized.contains("\"subdirectory\":\"apps/alpha\""),
+        "{serialized}"
+    );
+    let reopened: RepositoryBinding = serde_json::from_str(&serialized).expect("reopen");
+    assert_eq!(reopened, binding);
+
+    // Legacy record shape without subdirectory reads at the repository root.
+    let legacy = serde_json::to_string(
+        &RepositoryBinding::new(
+            "hodei",
+            "global",
+            "acme",
+            "plain",
+            CanonicalLocation::new("https://host.invalid/plain.git").expect("url"),
+        )
+        .expect("binding"),
+    )
+    .expect("serialize");
+    assert!(!legacy.contains("subdirectory"), "{legacy}");
+    let reopened: RepositoryBinding = serde_json::from_str(&legacy).expect("reopen legacy");
+    assert_eq!(reopened.subdirectory(), None);
+}
+
+#[test]
+fn monorepo_two_projects_and_two_repository_project_resolve_per_machine() {
+    let mono = CanonicalLocation::new("https://host.invalid/mono.git").expect("url");
+    let alpha = RepositoryBinding::new("hodei", "global", "acme", "mono-alpha", mono.clone())
+        .expect("alpha binding")
+        .with_subdirectory(Some(
+            RepositorySubdirectory::new("apps/alpha").expect("alpha subdir"),
+        ));
+    let beta = RepositoryBinding::new("hodei", "global", "acme", "mono-beta", mono.clone())
+        .expect("beta binding")
+        .with_subdirectory(Some(
+            RepositorySubdirectory::new("apps/beta").expect("beta subdir"),
+        ));
+    let alpha_project = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "alpha",
+        "Alpha",
+        SourceId::new("src-alpha").expect("source"),
+        vec![alpha.clone()],
+    )
+    .expect("alpha project");
+    let beta_project = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "beta",
+        "Beta",
+        SourceId::new("src-beta").expect("source"),
+        vec![beta.clone()],
+    )
+    .expect("beta project");
+    let backend = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "backend",
+        CanonicalLocation::new("https://host.invalid/backend.git").expect("url"),
+    )
+    .expect("backend binding");
+    let frontend = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "frontend",
+        CanonicalLocation::new("https://host.invalid/frontend.git").expect("url"),
+    )
+    .expect("frontend binding")
+    .with_subdirectory(Some(
+        RepositorySubdirectory::new("web").expect("frontend subdir"),
+    ));
+    let fullstack = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "fullstack",
+        "Fullstack",
+        SourceId::new("src-fullstack").expect("source"),
+        vec![backend.clone(), frontend.clone()],
+    )
+    .expect("fullstack project");
+    let code_free = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "notes",
+        "Notes",
+        SourceId::new("src-notes").expect("source"),
+        vec![],
+    )
+    .expect("code-free project");
+
+    // Machine A: one monorepo clone, two independent project clones.
+    let machine_a = vec![
+        CheckoutBinding::new(alpha.hrn().clone(), "/machines/a/work/mono").expect("checkout"),
+        CheckoutBinding::new(beta.hrn().clone(), "/machines/a/work/mono").expect("checkout"),
+        CheckoutBinding::new(backend.hrn().clone(), "/machines/a/repos/backend").expect("checkout"),
+        CheckoutBinding::new(frontend.hrn().clone(), "/machines/a/repos/frontend")
+            .expect("checkout"),
+    ];
+    // Machine B: the same portable bindings at completely different roots.
+    let machine_b = vec![
+        CheckoutBinding::new(alpha.hrn().clone(), "/srv/b/monorepo").expect("checkout"),
+        CheckoutBinding::new(beta.hrn().clone(), "/srv/b/monorepo").expect("checkout"),
+        CheckoutBinding::new(backend.hrn().clone(), "/home/b/src/be").expect("checkout"),
+        CheckoutBinding::new(frontend.hrn().clone(), "/home/b/src/fe").expect("checkout"),
+    ];
+
+    let alpha_a = resolve_project_code_roots(&alpha_project, &machine_a).expect("resolve a");
+    let alpha_b = resolve_project_code_roots(&alpha_project, &machine_b).expect("resolve b");
+    assert_eq!(
+        alpha_a.roots()[0].path(),
+        std::path::Path::new("/machines/a/work/mono/apps/alpha")
+    );
+    assert_eq!(
+        alpha_b.roots()[0].path(),
+        std::path::Path::new("/srv/b/monorepo/apps/alpha")
+    );
+    assert_ne!(alpha_a.roots()[0].path(), alpha_b.roots()[0].path());
+    let beta_a = resolve_project_code_roots(&beta_project, &machine_a).expect("resolve a");
+    let beta_b = resolve_project_code_roots(&beta_project, &machine_b).expect("resolve b");
+    assert_eq!(
+        beta_a.roots()[0].path(),
+        std::path::Path::new("/machines/a/work/mono/apps/beta")
+    );
+    assert_eq!(
+        beta_b.roots()[0].path(),
+        std::path::Path::new("/srv/b/monorepo/apps/beta")
+    );
+
+    let full_a = resolve_project_code_roots(&fullstack, &machine_a).expect("resolve full a");
+    let full_b = resolve_project_code_roots(&fullstack, &machine_b).expect("resolve full b");
+    assert_eq!(
+        full_a.roots()[0].path(),
+        std::path::Path::new("/machines/a/repos/backend")
+    );
+    assert_eq!(
+        full_a.roots()[1].path(),
+        std::path::Path::new("/machines/a/repos/frontend/web")
+    );
+    assert_eq!(
+        full_b.roots()[0].path(),
+        std::path::Path::new("/home/b/src/be")
+    );
+    assert_eq!(
+        full_b.roots()[1].path(),
+        std::path::Path::new("/home/b/src/fe/web")
+    );
+    assert!(full_a.is_complete() && full_b.is_complete());
+
+    // A project without code resolves complete with no roots.
+    let free = resolve_project_code_roots(&code_free, &machine_a).expect("resolve free");
+    assert!(free.roots().is_empty());
+    assert!(free.unbound().is_empty());
+    assert!(free.is_complete());
+
+    // A binding with no local checkout is reported unbound, never guessed.
+    let partial =
+        resolve_project_code_roots(&fullstack, &machine_a[2..3]).expect("resolve partial");
+    assert_eq!(partial.roots().len(), 1);
+    assert_eq!(partial.unbound(), &[frontend.hrn().clone()]);
+    assert!(!partial.is_complete());
+}
+
+#[test]
+fn checkout_binding_rejects_bad_roots_and_resolves_only_its_binding() {
+    let binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "repo",
+        CanonicalLocation::new("https://host.invalid/repo.git").expect("url"),
+    )
+    .expect("binding");
+    for bad in ["relative/path", "/with/../escape", ""] {
+        assert!(
+            matches!(
+                CheckoutBinding::new(binding.hrn().clone(), bad),
+                Err(RegistryError::InvalidPath)
+            ),
+            "{bad:?} must be rejected"
+        );
+    }
+    let checkout = CheckoutBinding::new(binding.hrn().clone(), "/work/repo").expect("checkout");
+    assert_eq!(
+        checkout.resolve_binding(&binding).expect("resolve"),
+        std::path::Path::new("/work/repo")
+    );
+    let other = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "other",
+        CanonicalLocation::new("https://host.invalid/other.git").expect("url"),
+    )
+    .expect("other");
+    assert!(matches!(
+        checkout.resolve_binding(&other),
+        Err(RegistryError::BindingMismatch)
+    ));
+}
+
+#[test]
+fn export_redacts_url_credentials_and_never_serializes_local_paths() {
+    let binding = RepositoryBinding::new(
+        "hodei",
+        "global",
+        "acme",
+        "secret",
+        CanonicalLocation::new("https://user:s3cret@host.invalid/repo.git").expect("url"),
+    )
+    .expect("binding");
+    assert_eq!(
+        binding.canonical_url().redacted(),
+        "https://<redacted>@host.invalid/repo.git"
+    );
+    let project = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "P",
+        "Project",
+        SourceId::new("src").expect("source"),
+        vec![binding.clone()],
+    )
+    .expect("project");
+    let serialized = serde_json::to_string(&project).expect("serialize");
+    assert!(
+        !serialized.contains("s3cret"),
+        "secret leaked: {serialized}"
+    );
+    assert!(
+        !serialized.contains("user:"),
+        "userinfo leaked: {serialized}"
+    );
+    assert!(
+        serialized.contains("<redacted>@host.invalid"),
+        "{serialized}"
+    );
+
+    let checkout =
+        CheckoutBinding::new(binding.hrn().clone(), "/machines/a/private").expect("checkout");
+    let checkout_debug = format!("{checkout:?}");
+    assert!(checkout_debug.contains("/machines/a/private"));
+}

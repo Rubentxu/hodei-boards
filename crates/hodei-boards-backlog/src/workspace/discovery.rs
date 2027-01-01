@@ -91,6 +91,68 @@ fn backlog_context_at(directory: &Path) -> Result<Option<BacklogContext>, String
     Ok(workspace_file_at(directory)?.map(BacklogContext::Workspace))
 }
 
+/// Resolves a project root beneath `checkout_root`, rejecting any
+/// lexical or symbolic-link escape outside that root.
+///
+/// The subdirectory is already validated as relative by
+/// [`hodei_boards_core::RepositorySubdirectory`]; this function adds the
+/// filesystem boundary: the canonical form of the nearest existing
+/// ancestor of the resolved path must stay inside the canonical
+/// checkout root, so a symlinked subdirectory cannot point outside the
+/// clone. Reading never creates the root or the project directory.
+pub fn resolve_project_root_in_checkout(
+    checkout_root: &Path,
+    subdirectory: Option<&hodei_boards_core::RepositorySubdirectory>,
+) -> Result<PathBuf, String> {
+    if !checkout_root.is_absolute() {
+        return Err(format!(
+            "Checkout root {} must be an absolute path.",
+            checkout_root.display()
+        ));
+    }
+    if checkout_root
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(format!(
+            "Checkout root {} escapes its root.",
+            checkout_root.display()
+        ));
+    }
+    let mut candidate = checkout_root.to_path_buf();
+    if let Some(subdirectory) = subdirectory {
+        for segment in subdirectory.as_str().split('/') {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err(format!(
+                    "Subdirectory {subdirectory} escapes the checkout root."
+                ));
+            }
+            candidate.push(segment);
+        }
+    }
+    if !candidate.starts_with(checkout_root)
+        || candidate
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(format!(
+            "Path {} escapes checkout root {}.",
+            candidate.display(),
+            checkout_root.display()
+        ));
+    }
+    let root_canonical = canonical_folder(checkout_root)?;
+    let candidate_canonical = canonical_folder(&candidate)?;
+    if !candidate_canonical.starts_with(&root_canonical) {
+        return Err(format!(
+            "Path {} escapes checkout root {} through a symbolic link.",
+            candidate.display(),
+            checkout_root.display()
+        ));
+    }
+    Ok(candidate)
+}
+
 /// Finds the enclosing project or workspace starting at a directory.
 ///
 /// A project owns its descendants even when an ancestor folder holds a
