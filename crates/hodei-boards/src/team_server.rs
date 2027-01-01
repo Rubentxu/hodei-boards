@@ -97,7 +97,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PROTOCOL_HEADER: &str = "x-hodei-boards-protocol";
 
 /// Help text for `serve-team`.
-pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281).\n\nRequired options:\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nOptions:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  HODEI_BOARDS_PG_APP_URL  PostgreSQL application-identity URL from the environment only (never an argument; hosted-postgres builds): when set, reservations (MCP task_claim and the gated browser claim routes) are fenced by the PostgreSQL journal lease with a single live writer generation per scope; when unset, no SQL claim provider is composed and reservation writes refuse. A set URL that cannot open (unreachable, schema behind, wrong role, or TLS below verify-full outside loopback) refuses startup; there is no fallback to a local provider\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Publishes the policy file as the effective bundle, registers the configured\n  source and project for the configured account, and serves. Missing keys,\n  identities, policy or project refuse to start (exit 1); the local\n  single-user browser is never used as a fallback.\n";
+pub const TEAM_HELP: &str = "Usage: hodei-boards serve-team [options]\n       hodei-boards serve-team --plan [--json] [init options]\n       hodei-boards serve-team --init [--json] [init options]\n\nServe the authenticated team process: the hosted API and the gated browser API on one TLS listener, with administration on a separate loopback listener (HDB-281). The --plan and --init forms are the single initializer shared by every installer (HDB-423): --plan validates prerequisites and prints the step plan without writing a byte; --init provisions the managed store, minimal default-deny Cedar bundle and initial identity with an external one-use secret, resuming after interruption without re-emitting credentials and refusing unknown or foreign partial state with an explicit recovery requirement.\n\nServe mode (explicit):\n  --project <path>       Project checkout to serve (filesystem corpus)\n  --account <account>    Account owning the served source\n  --source <sourceId>    Backlog source identifier to register\n  --project-id <id>      Project path segment to register\n  --policy <file>        Cedar policy bundle file (published at startup)\n  --identities <file>    Identity file: subject<TAB>account<TAB>user|admin<TAB>sha256(token) per line\n\nServe mode (managed volume):\n  --data-dir <path>      Serve an initialized managed volume (derives project, account, source, project-id, policy, identities and one-use initial identity metadata). Refuses an uninitialized or partial volume; run --init first. Explicit identity flags must match managed state.\n\nTLS (required in every serve form; --plan/--init validate it before writing):\n  --tls-cert <file>      TLS certificate chain (PEM); required, no plain fallback\n  --tls-key <file>       TLS private key (PEM); required, no plain fallback\n\nInitialization (--plan/--init):\n  --data-dir <path>      Managed data directory (empty for a first install)\n  --account <account>    Account owning workspace and first project\n  --workspace <slug>     Workspace (space) path segment and default name\n  --workspace-name <n>   Workspace display name (default: --workspace)\n  --project-id <id>      First project path segment\n  --project-name <n>     First project display name (default: --project-id)\n  --source <sourceId>    Backlog source identifier to register\n  --initial-secret-file <file>  External one-use initial owner secret (file reference)\n  --admin-secret-file <file>    External admin listener secret (file reference)\n  --initial-secret-ttl-seconds <n>  Initial one-use secret lifetime (default 86400)\n  --json                 Machine-readable plan or result\n\nServe options:\n  --host <ip>            Public bind address (default 127.0.0.1; 'localhost' means 127.0.0.1)\n  --port <number>        Public TLS port (default 6420)\n  --public-host <name>   Host name the browser Host guard allowlists (default: --host value)\n  --admin-host <ip>      Admin bind address; loopback only (default 127.0.0.1)\n  --admin-port <number>  Admin port, distinct from --port (default 6421)\n  --policy-revision <s>  Effective bundle revision label (default team-1; managed state value when derived)\n  --audit-file <path>    Append JSON-lines audit records to this file (default: stderr)\n  HODEI_BOARDS_PG_APP_URL  PostgreSQL application-identity URL from the environment only (never an argument; hosted-postgres builds): when set, reservations (MCP task_claim and the gated browser claim routes) are fenced by the PostgreSQL journal lease with a single live writer generation per scope; when unset, no SQL claim provider is composed and reservation writes refuse. A set URL that cannot open (unreachable, schema behind, wrong role, or TLS below verify-full outside loopback) refuses startup; there is no fallback to a local provider\n  --code-mode            Enable the optional isolated Code Mode team profile (HDB-289): recipes run in a separate worker process over the pinned Podman backend, under quotas; stays disabled (and says so) unless the execution environment verifies ready\n  --mcp-audience <id>    Expected delegated audience for the remote MCP endpoint at /mcp/{account}/{project} (HDB-295; default: the served project HRN)\n  --mcp-allowed-origin <o>  Additional Origin value admitted by the remote MCP endpoint (repeatable, HDB-295; loopback and --public-host are always admitted)\n  -h, --help             Display this help\n\nEffects:\n  Serve mode publishes the policy, registers the configured source and project for the configured account, and serves. Missing keys, identities, policy or project refuse to start (exit 1); the local single-user browser is never used as a fallback. The initial owner secret is external and one-use: once consumed or expired it refuses re-entry, and repeating --init never reopens it.\n";
 
 /// Configuration of the explicit team server process.
 #[derive(Debug, Clone)]
@@ -146,6 +146,11 @@ pub struct TeamConfig {
     /// (HDB-295), in addition to loopback origins and the public
     /// host. Repeat `--mcp-allowed-origin` to extend it.
     pub mcp_allowed_origins: Vec<String>,
+    /// Optional one-use initial identity metadata (HDB-423). When
+    /// present, that identity's digest authenticates once while
+    /// unconsumed and unexpired; consumption is persisted before
+    /// access is granted.
+    pub initial_identity: Option<PathBuf>,
 }
 
 /// Identity kind in the digest file. Admin credentials authenticate
@@ -418,6 +423,7 @@ pub fn load_identities_str(text: &str, account: &str) -> Result<Identities, Stri
 pub struct DigestAuthenticator {
     identities: Arc<Identities>,
     revoked: RevokedDigests,
+    initial_identity: Option<Arc<crate::team_init::InitialIdentityGate>>,
 }
 
 impl DigestAuthenticator {
@@ -427,6 +433,7 @@ impl DigestAuthenticator {
         Self {
             identities,
             revoked: new_revoked_digests(),
+            initial_identity: None,
         }
     }
 
@@ -434,7 +441,28 @@ impl DigestAuthenticator {
     /// so an admin revocation lands here without a restart.
     #[must_use]
     pub fn with_revocation(identities: Arc<Identities>, revoked: RevokedDigests) -> Self {
-        Self { identities, revoked }
+        Self {
+            identities,
+            revoked,
+            initial_identity: None,
+        }
+    }
+
+    /// Builds the authenticator over the shared one-use initial
+    /// identity gate (HDB-423): the initial owner digest verifies at
+    /// most once while unconsumed and unexpired, with consumption
+    /// persisted before access is granted.
+    #[must_use]
+    pub fn with_initial_identity(
+        identities: Arc<Identities>,
+        revoked: RevokedDigests,
+        initial_identity: Arc<crate::team_init::InitialIdentityGate>,
+    ) -> Self {
+        Self {
+            identities,
+            revoked,
+            initial_identity: Some(initial_identity),
+        }
     }
 
     /// The revocation set consulted on every authentication.
@@ -467,6 +495,21 @@ impl PrincipalAuthenticator for DigestAuthenticator {
         let Some(entry) = matched else {
             return Err(AuthenticationError::InvalidCredentials);
         };
+        if let Some(gate) = &self.initial_identity {
+            match gate.check_and_consume(&digest, crate::team_init::unix_now_seconds()) {
+                crate::team_init::InitialGateOutcome::NotInitial
+                | crate::team_init::InitialGateOutcome::Consumed => {}
+                crate::team_init::InitialGateOutcome::Used => {
+                    return Err(AuthenticationError::InvalidCredentials);
+                }
+                crate::team_init::InitialGateOutcome::Expired => {
+                    return Err(AuthenticationError::Expired);
+                }
+                crate::team_init::InitialGateOutcome::Unavailable(_) => {
+                    return Err(AuthenticationError::InvalidCredentials);
+                }
+            }
+        }
         let subject = PrincipalId::new(entry.subject.clone())
             .map_err(|_| AuthenticationError::InvalidCredentials)?;
         let account = AccountId::new(entry.account.clone())
@@ -552,12 +595,13 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
     let mut public_host: Option<String> = None;
     let mut admin_host: IpAddr = IpAddr::from([127, 0, 0, 1]);
     let mut admin_port: u16 = 6421;
+    let mut data_dir: Option<PathBuf> = None;
     let mut project: Option<PathBuf> = None;
-    let mut account = String::new();
-    let mut source = String::new();
-    let mut project_id = String::new();
+    let mut account: Option<String> = None;
+    let mut source: Option<String> = None;
+    let mut project_id: Option<String> = None;
     let mut policy: Option<PathBuf> = None;
-    let mut policy_revision = "team-1".to_string();
+    let mut policy_revision: Option<String> = None;
     let mut identities: Option<PathBuf> = None;
     let mut tls_cert: Option<PathBuf> = None;
     let mut tls_key: Option<PathBuf> = None;
@@ -583,12 +627,13 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
                 admin_host = parse_host(&value(&mut index)?)?;
             }
             "--admin-port" => admin_port = parse_port(&value(&mut index)?, "--admin-port")?,
+            "--data-dir" => data_dir = Some(PathBuf::from(value(&mut index)?)),
             "--project" => project = Some(PathBuf::from(value(&mut index)?)),
-            "--account" => account = value(&mut index)?,
-            "--source" => source = value(&mut index)?,
-            "--project-id" => project_id = value(&mut index)?,
+            "--account" => account = Some(value(&mut index)?),
+            "--source" => source = Some(value(&mut index)?),
+            "--project-id" => project_id = Some(value(&mut index)?),
             "--policy" => policy = Some(PathBuf::from(value(&mut index)?)),
-            "--policy-revision" => policy_revision = value(&mut index)?,
+            "--policy-revision" => policy_revision = Some(value(&mut index)?),
             "--identities" => identities = Some(PathBuf::from(value(&mut index)?)),
             "--tls-cert" => tls_cert = Some(PathBuf::from(value(&mut index)?)),
             "--tls-key" => tls_key = Some(PathBuf::from(value(&mut index)?)),
@@ -601,23 +646,109 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
         index += 1;
     }
 
-    let required = |name: &str, present: bool, empty: bool| -> Result<(), String> {
-        if !present {
-            return Err(format!("--{name} is required"));
+    let managed = match &data_dir {
+        Some(dir) => Some(
+            crate::team_init::load_managed_state(dir).map_err(|error| error.to_string())?,
+        ),
+        None => None,
+    };
+    let merge_path = |flag: &str,
+                      explicit: Option<PathBuf>,
+                      derived: Option<PathBuf>|
+     -> Result<Option<PathBuf>, String> {
+        match (explicit, derived) {
+            (Some(a), Some(b)) if !same_argument_path(&a, &b) => Err(format!(
+                "--{flag} {} conflicts with managed state {}",
+                a.display(),
+                b.display()
+            )),
+            (Some(a), _) => Ok(Some(a)),
+            (None, Some(b)) => Ok(Some(b)),
+            (None, None) => Ok(None),
         }
-        if empty {
+    };
+    let merge_string = |flag: &str,
+                        explicit: Option<String>,
+                        derived: Option<String>|
+     -> Result<Option<String>, String> {
+        match (explicit, derived) {
+            (Some(a), Some(b)) if a != b => Err(format!(
+                "--{flag} '{a}' conflicts with managed state '{b}'"
+            )),
+            (Some(a), _) => Ok(Some(a)),
+            (None, Some(b)) => Ok(Some(b)),
+            (None, None) => Ok(None),
+        }
+    };
+    let project = merge_path(
+        "project",
+        project,
+        managed.as_ref().map(|state| state.project.clone()),
+    )?;
+    let account = merge_string(
+        "account",
+        account,
+        managed.as_ref().map(|state| state.account.clone()),
+    )?;
+    let source = merge_string(
+        "source",
+        source,
+        managed.as_ref().map(|state| state.source.clone()),
+    )?;
+    let project_id = merge_string(
+        "project-id",
+        project_id,
+        managed.as_ref().map(|state| state.project_id.clone()),
+    )?;
+    let policy = merge_path(
+        "policy",
+        policy,
+        managed.as_ref().map(|state| state.policy.clone()),
+    )?;
+    let identities = merge_path(
+        "identities",
+        identities,
+        managed.as_ref().map(|state| state.identities.clone()),
+    )?;
+    let policy_revision = policy_revision.unwrap_or_else(|| {
+        managed
+            .as_ref()
+            .map(|state| state.policy_revision.clone())
+            .unwrap_or_else(|| "team-1".to_string())
+    });
+    let initial_identity = managed
+        .as_ref()
+        .map(|state| state.initial_identity.clone());
+
+    let required_path = |name: &str, value: Option<PathBuf>| -> Result<PathBuf, String> {
+        value.ok_or_else(|| {
+            format!(
+                "--{name} is required (or provide --data-dir with an initialized managed volume)"
+            )
+        })
+    };
+    let required_text = |name: &str, value: Option<String>| -> Result<String, String> {
+        let value = value.ok_or_else(|| {
+            format!(
+                "--{name} is required (or provide --data-dir with an initialized managed volume)"
+            )
+        })?;
+        if value.trim().is_empty() {
             return Err(format!("--{name} must not be empty"));
         }
-        Ok(())
+        Ok(value)
     };
-    required("project", project.is_some(), false)?;
-    required("account", !account.is_empty(), account.is_empty())?;
-    required("source", !source.is_empty(), source.is_empty())?;
-    required("project-id", !project_id.is_empty(), project_id.is_empty())?;
-    required("policy", policy.is_some(), false)?;
-    required("identities", identities.is_some(), false)?;
-    required("tls-cert", tls_cert.is_some(), false)?;
-    required("tls-key", tls_key.is_some(), false)?;
+    let project = required_path("project", project)?;
+    let account = required_text("account", account)?;
+    let source = required_text("source", source)?;
+    let project_id = required_text("project-id", project_id)?;
+    let policy = required_path("policy", policy)?;
+    let identities = required_path("identities", identities)?;
+    let tls_cert = required_path("tls-cert", tls_cert)?;
+    let tls_key = required_path("tls-key", tls_key)?;
+    if policy_revision.trim().is_empty() {
+        return Err("--policy-revision must not be empty".to_string());
+    }
 
     Ok(TeamConfig {
         host,
@@ -625,22 +756,33 @@ pub fn parse_args(args: &[String]) -> Result<TeamConfig, String> {
         public_host: public_host.unwrap_or_else(|| host.to_string()),
         admin_host,
         admin_port,
-        project: project.expect("checked above"),
+        project,
         account,
         source,
         project_id,
-        policy: policy.expect("checked above"),
+        policy,
         policy_revision,
-        identities: identities.expect("checked above"),
-        tls_cert: tls_cert.expect("checked above"),
-        tls_key: tls_key.expect("checked above"),
+        identities,
+        tls_cert,
+        tls_key,
         audit_file,
         code_mode,
         mcp_audience,
         mcp_allowed_origins,
+        initial_identity,
     })
 }
 
+/// Compares two argument paths by canonical form when both exist.
+fn same_argument_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
 fn parse_host(raw: &str) -> Result<IpAddr, String> {
     if raw.eq_ignore_ascii_case("localhost") {
         return Ok(IpAddr::from([127, 0, 0, 1]));
@@ -944,9 +1086,39 @@ async fn compose_with_code_mode_worker_and_sql(
     validate(config)?;
     let identities = Arc::new(load_identities(&config.identities, &config.account)?);
     let revoked = new_revoked_digests();
-    let authenticator: Arc<dyn PrincipalAuthenticator> = Arc::new(
+    let base_authenticator: Arc<dyn PrincipalAuthenticator> = Arc::new(
         DigestAuthenticator::with_revocation(Arc::clone(&identities), Arc::clone(&revoked)),
     );
+    // One-use initial identity (HDB-423): the metadata must describe
+    // a configured user digest; an unknown or mismatched state is a
+    // startup refusal (fail closed). The gated authenticator enforces
+    // consumption; the base authenticator is kept for the remote MCP
+    // tool core so one request consumes the secret exactly once while
+    // its in-request re-authentication stays authorized.
+    let initial_gate = match &config.initial_identity {
+        Some(path) => {
+            let gate = Arc::new(crate::team_init::InitialIdentityGate::load(path)?);
+            let digest = gate.token_digest();
+            let entry = identities.user_by_digest(&digest).ok_or_else(|| {
+                "initial identity secret is not present in the identities file".to_string()
+            })?;
+            if entry.subject != gate.subject() {
+                return Err(
+                    "initial identity metadata does not match the identities file".to_string(),
+                );
+            }
+            Some(gate)
+        }
+        None => None,
+    };
+    let authenticator: Arc<dyn PrincipalAuthenticator> = match &initial_gate {
+        Some(gate) => Arc::new(DigestAuthenticator::with_initial_identity(
+            Arc::clone(&identities),
+            Arc::clone(&revoked),
+            Arc::clone(gate),
+        )),
+        None => Arc::clone(&base_authenticator),
+    };
 
     let policy_text = std::fs::read_to_string(&config.policy)
         .map_err(|e| format!("cannot read policy file {}: {e}", config.policy.display()))?;
@@ -1082,7 +1254,8 @@ async fn compose_with_code_mode_worker_and_sql(
         config.mcp_audience.clone()
     };
     let mcp_state = crate::mcp_remote::McpRemoteState::new(crate::mcp_remote::McpRemoteConfig {
-        authenticator: Arc::clone(&authenticator),
+        authenticator: Arc::clone(&base_authenticator),
+        initial_identity: initial_gate.clone(),
         identities: Arc::clone(&identities),
         revoked: Arc::clone(&revoked),
         hosted: Arc::clone(&hosted_service),
@@ -1339,6 +1512,9 @@ pub fn run(args: &[String]) -> ExitCode {
     if args.iter().any(|arg| arg == "-h" || arg == "--help") {
         print!("{TEAM_HELP}");
         return ExitCode::SUCCESS;
+    }
+    if args.iter().any(|arg| arg == "--plan" || arg == "--init") {
+        return crate::team_init::run_cli(args);
     }
     let config = match parse_args(args) {
         Ok(config) => config,

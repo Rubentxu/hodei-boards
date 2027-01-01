@@ -193,6 +193,7 @@ fn setup_with_project(label: &str, project_id: &str, policy: &str) -> Setup {
         code_mode: false,
         mcp_audience: String::new(),
         mcp_allowed_origins: Vec::new(),
+        initial_identity: None,
     };
     Setup {
         config,

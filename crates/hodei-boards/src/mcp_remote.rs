@@ -85,6 +85,7 @@ use serde_json::{json, Value};
 use crate::audit::{AuditRecord, AuditSink};
 use crate::hosted::HostedQueryService;
 use crate::interfaces::mcp::{call_hosted_tool, HostedToolCall, HostedToolError};
+use crate::team_init::{InitialGateOutcome, InitialIdentityGate};
 use crate::team_server::{is_revoked, Identities, RevokedDigests};
 
 /// MCP protocol versions negotiated by this endpoint, newest first.
@@ -274,6 +275,9 @@ pub struct McpRemoteConfig {
     pub identities: Arc<Identities>,
     /// Shared hot-revocation set.
     pub revoked: RevokedDigests,
+    /// Optional one-use initial identity gate (HDB-423); when set,
+    /// the initial digest is consumed exactly once per request.
+    pub initial_identity: Option<Arc<InitialIdentityGate>>,
     /// Hosted query service behind `tools/call`.
     pub hosted: Arc<HostedQueryService>,
     /// Shared audit sink; one record per endpoint decision.
@@ -1102,6 +1106,38 @@ fn authorize(
             None,
         );
     };
+    if let Some(gate) = &state.config.initial_identity {
+        match gate.check_and_consume(&digest, crate::team_init::unix_now_seconds()) {
+            InitialGateOutcome::NotInitial | InitialGateOutcome::Consumed => {}
+            InitialGateOutcome::Used => {
+                return reject(
+                    StatusCode::UNAUTHORIZED,
+                    "credential_used",
+                    -32001,
+                    "initial credential already used",
+                    None,
+                );
+            }
+            InitialGateOutcome::Expired => {
+                return reject(
+                    StatusCode::UNAUTHORIZED,
+                    "credential_expired",
+                    -32001,
+                    "initial credential expired",
+                    None,
+                );
+            }
+            InitialGateOutcome::Unavailable(_) => {
+                return reject(
+                    StatusCode::UNAUTHORIZED,
+                    "credential_unavailable",
+                    -32001,
+                    "initial credential state unavailable",
+                    None,
+                );
+            }
+        }
+    }
     let subject = identity.subject.clone();
     if identity.account != account {
         return reject(

@@ -177,6 +177,9 @@ pub mod tls_config;
 /// composes the hosted router and the gated browser API over TLS
 /// with a separate loopback administration listener.
 pub mod team_server;
+/// Resumable initialization plan and execution for an empty team
+/// server (HDB-423 / R14), shared by every installer.
+pub mod team_init;
 /// Persistent driver for JSON watch streams.
 pub mod watch;
 /// Work-experience use cases shared by CLI, local API and TUI (HDB-39).

@@ -186,6 +186,7 @@ async fn setup(label: &str) -> Setup {
         code_mode: false,
         mcp_audience: String::new(),
         mcp_allowed_origins: Vec::new(),
+        initial_identity: None,
     };
     let audit = Arc::new(InMemoryAuditSink::new());
     let composition = compose(&config, audit.clone()).await.expect("compose");

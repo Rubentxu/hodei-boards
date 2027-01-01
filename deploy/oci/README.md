@@ -166,10 +166,55 @@ PID 1): no hay `command` que lo sustituya, solo `args` con
 `serve-team`, y el entrypoint se niega a arrancar sin proyecto en el
 volumen (no hay bootstrap en este perfil: el operador restaura el
 checkout en el volumen antes de instalar). El despliegue fija
-`HODEI_BOARDS_HOSTED_MODE=1`, con lo que el propio binario rechaza
-el comando `browser` local y `serve-team` sigue exento (despacho
-HDB-27/HDB-281): la incompatibilidad con el navegador local la hace
-cumplir el proceso, no solo el chart.
+`HODEI_BOARDS_HOSTED_MODE=1`, con lo que
+el propio binario rechaza el comando `browser` local y `serve-team`
+sigue exento (despacho HDB-27/HDB-281): la incompatibilidad con el
+navegador local la hace cumplir el proceso, no solo el chart.
+
+### Inicializador compartido (HDB-423)
+
+`serve-team` incorpora el plan y la ejecución que comparten todos los
+instaladores (servicio de usuario, Compose, Helm y OCI) sobre un
+volumen gestionado vacío y sin Git:
+
+```sh
+# Plan: valida configuración, referencias de secretos y TLS sin escribir nada.
+hodei-boards serve-team --plan --data-dir /var/lib/hodei-boards \
+  --account <cuenta> --workspace <espacio> --project-id <proyecto> \
+  --source <fuente> --initial-secret-file <fichero> \
+  --admin-secret-file <fichero> --tls-cert <pem> --tls-key <pem> --json
+# Ejecución: aprovisiona almacén gestionado, política mínima e identidad inicial.
+hodei-boards serve-team --init --data-dir /var/lib/hodei-boards \
+  --account <cuenta> --workspace <espacio> --project-id <proyecto> \
+  --source <fuente> --initial-secret-file <fichero> \
+  --admin-secret-file <fichero> --tls-cert <pem> --tls-key <pem>
+```
+
+El almacén gestionado queda bajo `<data-dir>`: `backlog/` es el primer
+proyecto sin Git y `.hodei-boards/` guarda `init-state.json` (máquina de
+estados reanudable), `registry.json` (un espacio, una fuente y un
+proyecto), `policy.cedar` (denegación por defecto; solo la identidad
+inicial recibe las acciones declaradas de Boards), `identities.tsv`
+(solo digests) e `initial-identity.json` (caducidad y consumo del
+secreto inicial). Los secretos inicial y de administración se leen como
+referencias externas a ficheros y nunca se imprimen ni se guardan en
+claro. Interrumpir la ejecución entre pasos y reanudarla no reemite
+credenciales ni reinicia el consumo; repetir `--init` tampoco reabre el
+acceso. Un estado desconocido o un volumen parcial ajeno (contenido
+previo sin estado gestionado, ficheros extraños o un secreto externo
+distinto) se rechaza con recuperación explícita y sin escribir. El
+secreto inicial es de un uso y caduca: consumido o vencido no permite
+volver a entrar por ninguna superficie.
+
+Límites declarados de este corte: el inicializador valida el material
+TLS como prerrequisito pero no lo copia al estado gestionado; el
+servidor se arranca con `serve-team --data-dir <data-dir>` más las
+referencias `--tls-cert`/`--tls-key`, y deriva el resto del estado
+gestionado. El perfil Helm todavía no invoca el inicializador (lo hará
+HDB-428) y este corte sirve el perfil de un solo proyecto (varios
+espacios y proyectos en el mismo proceso es HDB-424). El secreto inicial
+de un uso no se canjea aquí por una credencial durable: las invitaciones
+de colaboradores son HDB-430.
 
 Topología declarada, sin fingir de más: **una sola réplica**
 (`replicaCount: 1` y estrategia `Recreate`, como en el perfil

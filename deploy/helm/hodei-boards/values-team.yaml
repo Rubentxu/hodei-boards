@@ -49,6 +49,10 @@ capabilities:
 # missing project, so the operator restores the project checkout
 # into the data volume first. Local init plus the single-user
 # browser command are the private profile, never this one.
+# HDB-423 adds the shared resumable initializer (serve-team --plan /
+# --init) for an empty managed volume; this chart does not invoke it
+# yet (HDB-428), so bootstrap stays false and the volume must carry
+# the project checkout.
 bootstrap: false
 
 team:
