@@ -44,7 +44,16 @@
 //! - Static browser export: surface-specific local pagination
 //!   (`local:<offset>` cursor, no filter binding) implemented in
 //!   the web bundle to mirror this core; see HDB-362 web patch
-//!   0171 for the aligned rules and any residual divergence.
+//!   0171 for the aligned rules. The parity proven for this
+//!   surface is ALGORITHM parity over fixtures carrying the
+//!   stamps, source and file paths the algorithm reads. The
+//!   real static export as currently emitted degrades against
+//!   that proof, as a declared limitation: its serializer
+//!   carries no completion/archive stamps, no source and no
+//!   file paths, and the exporter publishes active tasks only
+//!   (no archived), so over a real export terminal recency and
+//!   history dating fall back to Unknown/identity order and
+//!   the archived scope is empty.
 //! - SDK (TypeScript over the CLI): pages through the CLI commands
 //!   above; iteration is explicit per page and never materializes
 //!   the corpus (see `sdk/client.ts`).
