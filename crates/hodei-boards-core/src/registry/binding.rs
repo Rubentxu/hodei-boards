@@ -1,12 +1,13 @@
-//! Registry identity and bindings (HDB-195): sources, projects,
-//! repository bindings and views, plus the attach/detach list
-//! transitions. No remote matching or clone plan lives here;
-//! the attach rule contrasts URLs through
-//! [`super::remote_match::same_repository_identity`].
+//! Registry identity and bindings (HDB-195, HDB-381): sources,
+//! projects, repository bindings, views, workspaces and project
+//! groups, plus the attach/detach list transitions. No remote
+//! matching or clone plan lives here; the attach rule contrasts
+//! URLs through [`super::remote_match::same_repository_identity`].
 
 use std::fmt;
 
 use hodei_hrn::Hrn;
+use serde::{de, Deserialize, Deserializer, Serialize};
 
 use super::remote_match::same_repository_identity;
 use super::RegistryError;
@@ -24,11 +25,17 @@ pub const HRN_REPOSITORY_TYPE: &str = "Repository";
 /// HRN resource type for board views.
 pub const HRN_BOARD_VIEW_TYPE: &str = "BoardView";
 
+/// HRN resource type for workspaces (HDB-381).
+pub const HRN_WORKSPACE_TYPE: &str = "Workspace";
+
+/// HRN resource type for project groups (HDB-381).
+pub const HRN_PROJECT_GROUP_TYPE: &str = "ProjectGroup";
+
 /// Stable identifier of a task source inside its account.
 ///
 /// The identifier is opaque to clients and independent from display names and
 /// filesystem paths; it is the path segment of the source HRN.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub struct SourceId(String);
 
 impl SourceId {
@@ -73,12 +80,22 @@ impl AsRef<str> for SourceId {
     }
 }
 
+impl<'de> Deserialize<'de> for SourceId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Self::new(value).map_err(de::Error::custom)
+    }
+}
+
 /// Canonical location of a source or repository binding.
 ///
 /// The value is stored verbatim; callers supply an already canonical
 /// location (for example `git+https://host/org/repo.git#backlog`). It cannot
 /// be empty, contain whitespace or control characters, or exceed 1024 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct CanonicalLocation(String);
 
 impl CanonicalLocation {
@@ -110,6 +127,16 @@ impl fmt::Display for CanonicalLocation {
 impl AsRef<str> for CanonicalLocation {
     fn as_ref(&self) -> &str {
         &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for CanonicalLocation {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = String::deserialize(deserializer)?;
+        Self::new(value).map_err(de::Error::custom)
     }
 }
 
@@ -273,7 +300,7 @@ impl BacklogSource {
 /// Binding from a project to a code repository.
 ///
 /// The binding is not a task authority: it never owns or duplicates tasks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RepositoryBinding {
     hrn: Hrn,
     canonical_url: CanonicalLocation,
@@ -319,17 +346,50 @@ impl RepositoryBinding {
     }
 }
 
+impl<'de> Deserialize<'de> for RepositoryBinding {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct RepositoryBindingRecord {
+            hrn: Hrn,
+            canonical_url: CanonicalLocation,
+        }
+
+        let record = RepositoryBindingRecord::deserialize(deserializer)?;
+        let hrn = &record.hrn;
+        if hrn.service() != HRN_SERVICE || hrn.resource_type() != HRN_REPOSITORY_TYPE {
+            return Err(de::Error::custom(
+                RegistryError::InvalidIdentifier("repository binding").to_string(),
+            ));
+        }
+        Self::new(
+            hrn.partition(),
+            hrn.region(),
+            hrn.account(),
+            hrn.resource_path(),
+            record.canonical_url,
+        )
+        .map_err(de::Error::custom)
+    }
+}
+
 /// Project linking one owning task source and zero or more code repositories.
 ///
 /// A project never requires a repository and never owns a second task source:
 /// registering repositories only adds bindings, so files and tasks are not
-/// duplicated.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// duplicated. Since HDB-381 a project may also belong to one logical
+/// [`Workspace`] of the same account; the assignment is optional at
+/// registration time, so projects created before workspaces existed read
+/// back unchanged with no workspace assigned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Project {
     hrn: Hrn,
     name: String,
     owner_source: SourceId,
     repositories: Vec<RepositoryBinding>,
+    workspace_hrn: Option<Hrn>,
 }
 
 impl Project {
@@ -377,6 +437,7 @@ impl Project {
             name,
             owner_source,
             repositories,
+            workspace_hrn: None,
         })
     }
 
@@ -410,6 +471,44 @@ impl Project {
         &self.repositories
     }
 
+    /// Returns the assigned workspace HRN, when one is assigned.
+    ///
+    /// Projects registered before workspaces existed have none; the
+    /// personal local catalog assigns the implicit personal workspace
+    /// (HDB-382) without changing the project identity.
+    #[must_use]
+    pub fn workspace_hrn(&self) -> Option<&Hrn> {
+        self.workspace_hrn.as_ref()
+    }
+
+    /// Returns a copy assigned to `workspace`.
+    ///
+    /// The workspace must belong to the project account; a workspace
+    /// from another account is an account mismatch and the copy is
+    /// never produced.
+    ///
+    /// Reassigning replaces the previous assignment: calling this
+    /// twice with different workspaces of the same account keeps
+    /// the last one, silently. Downstream, a store's
+    /// `insert_project` detects the reassignment as a conflict by
+    /// value equality with the stored record, while
+    /// `replace_project` accepts it as a plain replacement.
+    pub fn with_workspace(&self, workspace: &Workspace) -> Result<Project, RegistryError> {
+        if workspace.account() != self.account()
+            || workspace.hrn().service() != HRN_SERVICE
+            || workspace.hrn().resource_type() != HRN_WORKSPACE_TYPE
+        {
+            return Err(RegistryError::AccountMismatch);
+        }
+        Ok(Self {
+            hrn: self.hrn.clone(),
+            name: self.name.clone(),
+            owner_source: self.owner_source.clone(),
+            repositories: self.repositories.clone(),
+            workspace_hrn: Some(workspace.hrn().clone()),
+        })
+    }
+
     /// Returns a copy with `binding` attached, or the copy unchanged
     /// when the same identity and URL are already attached.
     ///
@@ -436,6 +535,7 @@ impl Project {
                 name: self.name.clone(),
                 owner_source: self.owner_source.clone(),
                 repositories,
+                workspace_hrn: self.workspace_hrn.clone(),
             },
             outcome,
         ))
@@ -456,7 +556,62 @@ impl Project {
             name: self.name.clone(),
             owner_source: self.owner_source.clone(),
             repositories,
+            workspace_hrn: self.workspace_hrn.clone(),
         })
+    }
+}
+
+impl<'de> Deserialize<'de> for Project {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        // `workspace_hrn` is additive with a default, so a record
+        // written before workspaces existed (HDB-381) still reads
+        // back with the same identity and no workspace assigned.
+        #[derive(Deserialize)]
+        struct ProjectRecord {
+            hrn: Hrn,
+            name: String,
+            owner_source: SourceId,
+            repositories: Vec<RepositoryBinding>,
+            #[serde(default)]
+            workspace_hrn: Option<Hrn>,
+        }
+
+        let record = ProjectRecord::deserialize(deserializer)?;
+        let hrn = &record.hrn;
+        if hrn.service() != HRN_SERVICE || hrn.resource_type() != HRN_PROJECT_TYPE {
+            return Err(de::Error::custom(
+                RegistryError::InvalidIdentifier("project").to_string(),
+            ));
+        }
+        let mut project = Project::new(
+            hrn.partition(),
+            hrn.region(),
+            hrn.account(),
+            hrn.resource_path(),
+            record.name,
+            record.owner_source,
+            record.repositories,
+        )
+        .map_err(de::Error::custom)?;
+        if let Some(workspace_hrn) = record.workspace_hrn {
+            if workspace_hrn.account() != project.account() {
+                return Err(de::Error::custom(
+                    RegistryError::AccountMismatch.to_string(),
+                ));
+            }
+            if workspace_hrn.service() != HRN_SERVICE
+                || workspace_hrn.resource_type() != HRN_WORKSPACE_TYPE
+            {
+                return Err(de::Error::custom(
+                    RegistryError::InvalidIdentifier("project workspace").to_string(),
+                ));
+            }
+            project.workspace_hrn = Some(workspace_hrn);
+        }
+        Ok(project)
     }
 }
 
@@ -551,6 +706,331 @@ impl BoardView {
     pub const fn is_editable(&self) -> bool {
         false
     }
+}
+
+/// Logical collaboration space inside one account (HDB-381).
+///
+/// A workspace coordinates the projects of its account; it is not a
+/// repository, an organization or a local manifest. The local
+/// workspace file and its directories keep their own identity: this
+/// type carries no path and no filesystem state, and reopening a
+/// replica of the same workspace yields the same HRN.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Workspace {
+    hrn: Hrn,
+    name: String,
+}
+
+impl Workspace {
+    /// Creates a workspace inside `account`.
+    pub fn new(
+        partition: &str,
+        region: &str,
+        account: &str,
+        workspace_path: &str,
+        name: impl Into<String>,
+    ) -> Result<Self, RegistryError> {
+        let name = name.into();
+        if name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+            return Err(RegistryError::InvalidIdentifier("workspace name"));
+        }
+        let hrn = Hrn::new(
+            partition,
+            HRN_SERVICE,
+            region,
+            account,
+            HRN_WORKSPACE_TYPE,
+            workspace_path,
+        )
+        .map_err(|_| RegistryError::InvalidHrn)?;
+        Ok(Self { hrn, name })
+    }
+
+    /// Returns the canonical workspace HRN.
+    #[must_use]
+    pub fn hrn(&self) -> &Hrn {
+        &self.hrn
+    }
+
+    /// Returns the verified account owning the workspace.
+    #[must_use]
+    pub fn account(&self) -> &str {
+        self.hrn.account()
+    }
+
+    /// Returns the display name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl<'de> Deserialize<'de> for Workspace {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct WorkspaceRecord {
+            hrn: Hrn,
+            name: String,
+        }
+
+        let record = WorkspaceRecord::deserialize(deserializer)?;
+        let hrn = &record.hrn;
+        if hrn.service() != HRN_SERVICE || hrn.resource_type() != HRN_WORKSPACE_TYPE {
+            return Err(de::Error::custom(
+                RegistryError::InvalidIdentifier("workspace").to_string(),
+            ));
+        }
+        Self::new(
+            hrn.partition(),
+            hrn.region(),
+            hrn.account(),
+            hrn.resource_path(),
+            record.name,
+        )
+        .map_err(de::Error::custom)
+    }
+}
+
+/// Optional, overlapping grouping of projects of one workspace (HDB-381).
+///
+/// A group only relates projects: it owns no tasks, grants no
+/// permission and creates no write authority. Membership is many to
+/// many, so one project may appear in several groups while remaining
+/// a single project. Groups never nest in this cut: members are
+/// project HRNs only. Removing a group removes only its membership
+/// links; the projects, their sources and everything recorded
+/// against them are untouched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProjectGroup {
+    hrn: Hrn,
+    name: String,
+    workspace_hrn: Hrn,
+    members: Vec<Hrn>,
+}
+
+impl ProjectGroup {
+    /// Creates a group inside `account` and `workspace_hrn`.
+    ///
+    /// The workspace and every member must belong to `account`;
+    /// members must be project HRNs of this service and appear once.
+    ///
+    /// The members arrive as bare HRNs, so this constructor cannot
+    /// verify that a member project actually belongs to
+    /// `workspace_hrn`: it only checks the account, the project
+    /// type and that members appear once, and a member of another
+    /// workspace of the same account is admitted. The "only
+    /// projects of the workspace" invariant is enforced by
+    /// [`Self::with_project`] over loaded projects, whose assigned
+    /// workspace is known. Callers building a group from catalogs
+    /// (HDB-382) must therefore validate membership themselves —
+    /// resolve each HRN to its `Project` and check its assigned
+    /// workspace before grouping — or construct the group empty
+    /// and attach each project with `with_project`.
+    pub fn new(
+        partition: &str,
+        region: &str,
+        account: &str,
+        group_path: &str,
+        name: impl Into<String>,
+        workspace_hrn: Hrn,
+        members: Vec<Hrn>,
+    ) -> Result<Self, RegistryError> {
+        let name = name.into();
+        if name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control) {
+            return Err(RegistryError::InvalidIdentifier("group name"));
+        }
+        if workspace_hrn.account() != account
+            || workspace_hrn.service() != HRN_SERVICE
+            || workspace_hrn.resource_type() != HRN_WORKSPACE_TYPE
+        {
+            return Err(RegistryError::AccountMismatch);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for member in &members {
+            if member.account() != account {
+                return Err(RegistryError::AccountMismatch);
+            }
+            if member.service() != HRN_SERVICE || member.resource_type() != HRN_PROJECT_TYPE {
+                return Err(RegistryError::InvalidIdentifier("group member"));
+            }
+            if !seen.insert(member.canonical()) {
+                return Err(RegistryError::DuplicateGroupMember);
+            }
+        }
+        let hrn = Hrn::new(
+            partition,
+            HRN_SERVICE,
+            region,
+            account,
+            HRN_PROJECT_GROUP_TYPE,
+            group_path,
+        )
+        .map_err(|_| RegistryError::InvalidHrn)?;
+        Ok(Self {
+            hrn,
+            name,
+            workspace_hrn,
+            members,
+        })
+    }
+
+    /// Returns the canonical group HRN.
+    #[must_use]
+    pub fn hrn(&self) -> &Hrn {
+        &self.hrn
+    }
+
+    /// Returns the verified account owning the group.
+    #[must_use]
+    pub fn account(&self) -> &str {
+        self.hrn.account()
+    }
+
+    /// Returns the display name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the workspace whose projects this group relates.
+    #[must_use]
+    pub fn workspace_hrn(&self) -> &Hrn {
+        &self.workspace_hrn
+    }
+
+    /// Returns the member project HRNs, each once, in attach order.
+    #[must_use]
+    pub fn members(&self) -> &[Hrn] {
+        &self.members
+    }
+
+    /// Whether `project_hrn` is a member of this group.
+    #[must_use]
+    pub fn contains_project(&self, project_hrn: &Hrn) -> bool {
+        self.members.iter().any(|member| member == project_hrn)
+    }
+
+    /// Returns a copy with `project` as a member, or the copy
+    /// unchanged when the project is already a member.
+    ///
+    /// Attaching is idempotent and never duplicates the project.
+    /// The project must belong to the group account and to the
+    /// group workspace; a project of another workspace, assigned
+    /// or not, is refused instead of silently grouped.
+    pub fn with_project(
+        &self,
+        project: &Project,
+    ) -> Result<(ProjectGroup, AttachOutcome), RegistryError> {
+        if project.account() != self.account() {
+            return Err(RegistryError::AccountMismatch);
+        }
+        if project.workspace_hrn() != Some(&self.workspace_hrn) {
+            return Err(RegistryError::WorkspaceMismatch);
+        }
+        if self.contains_project(project.hrn()) {
+            return Ok((self.clone(), AttachOutcome::AlreadyAttached));
+        }
+        let mut members = self.members.clone();
+        members.push(project.hrn().clone());
+        Ok((
+            Self {
+                hrn: self.hrn.clone(),
+                name: self.name.clone(),
+                workspace_hrn: self.workspace_hrn.clone(),
+                members,
+            },
+            AttachOutcome::Attached,
+        ))
+    }
+
+    /// Returns a copy without the membership of `project_hrn`.
+    ///
+    /// Removing a membership never touches the project, its owning
+    /// source or anything recorded against them. A project from
+    /// another account is an account mismatch; an absent membership
+    /// is not found.
+    pub fn without_project(&self, project_hrn: &Hrn) -> Result<ProjectGroup, RegistryError> {
+        if project_hrn.account() != self.account() {
+            return Err(RegistryError::AccountMismatch);
+        }
+        let position = self
+            .members
+            .iter()
+            .position(|member| member == project_hrn)
+            .ok_or(RegistryError::GroupMemberNotFound)?;
+        let mut members = self.members.clone();
+        members.remove(position);
+        Ok(Self {
+            hrn: self.hrn.clone(),
+            name: self.name.clone(),
+            workspace_hrn: self.workspace_hrn.clone(),
+            members,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for ProjectGroup {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct ProjectGroupRecord {
+            hrn: Hrn,
+            name: String,
+            workspace_hrn: Hrn,
+            members: Vec<Hrn>,
+        }
+
+        let record = ProjectGroupRecord::deserialize(deserializer)?;
+        let hrn = &record.hrn;
+        if hrn.service() != HRN_SERVICE || hrn.resource_type() != HRN_PROJECT_GROUP_TYPE {
+            return Err(de::Error::custom(
+                RegistryError::InvalidIdentifier("project group").to_string(),
+            ));
+        }
+        Self::new(
+            hrn.partition(),
+            hrn.region(),
+            hrn.account(),
+            hrn.resource_path(),
+            record.name,
+            record.workspace_hrn,
+            record.members,
+        )
+        .map_err(de::Error::custom)
+    }
+}
+
+/// Project HRNs across `groups`, each listed once, in
+/// first-appearance order.
+///
+/// A project belonging to several groups appears a single time, so
+/// querying overlapping groups never duplicates it. Every group
+/// must belong to the same account; a mix of accounts is an account
+/// mismatch instead of a silent cross-account union.
+pub fn projects_in_groups(groups: &[ProjectGroup]) -> Result<Vec<Hrn>, RegistryError> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut projects = Vec::new();
+    let mut account: Option<&str> = None;
+    for group in groups {
+        match account {
+            None => account = Some(group.account()),
+            Some(expected) if expected != group.account() => {
+                return Err(RegistryError::AccountMismatch);
+            }
+            Some(_) => {}
+        }
+        for member in group.members() {
+            if seen.insert(member.canonical()) {
+                projects.push(member.clone());
+            }
+        }
+    }
+    Ok(projects)
 }
 
 /// Outcome of attaching a repository binding.
