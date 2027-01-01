@@ -10,8 +10,9 @@
 //! # Layering (HDB-195)
 //!
 //! - `binding` — registry identity: sources, projects,
-//!   repository bindings and views, plus the attach/detach
-//!   list transitions coordinating with identity matching.
+//!   repository bindings, views, workspaces and project groups,
+//!   plus the attach/detach list transitions coordinating with
+//!   identity matching.
 //! - `remote_match` — canonical repository identity,
 //!   matching against observed remotes and the discovery
 //!   preview over observed checkouts.
@@ -31,9 +32,10 @@ mod clone_plan;
 mod remote_match;
 
 pub use binding::{
-    attach_to_bindings, detach_from_bindings, AttachOutcome, AuthorityMode, BacklogSource,
-    BoardView, CanonicalLocation, Project, RepositoryBinding, SourceCapabilities, SourceId,
-    HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE,
+    attach_to_bindings, detach_from_bindings, projects_in_groups, AttachOutcome, AuthorityMode,
+    BacklogSource, BoardView, CanonicalLocation, Project, ProjectGroup, RepositoryBinding,
+    SourceCapabilities, SourceId, Workspace, HRN_BACKLOG_SOURCE_TYPE, HRN_BOARD_VIEW_TYPE,
+    HRN_PROJECT_GROUP_TYPE, HRN_PROJECT_TYPE, HRN_REPOSITORY_TYPE, HRN_WORKSPACE_TYPE,
 };
 pub use clone_plan::{clone_url, plan_clone, CloneAction, TargetState};
 pub use remote_match::{
@@ -62,6 +64,12 @@ pub enum RegistryError {
     RepositoryUrlConflict,
     /// No binding with the requested identity is registered.
     RepositoryNotFound,
+    /// A project group lists the same project more than once.
+    DuplicateGroupMember,
+    /// A project does not belong to the workspace of the group.
+    WorkspaceMismatch,
+    /// No membership with the requested identity is registered in the group.
+    GroupMemberNotFound,
 }
 
 impl fmt::Display for RegistryError {
@@ -79,6 +87,9 @@ impl fmt::Display for RegistryError {
                 f.write_str("repository URL already bound under another identity")
             }
             Self::RepositoryNotFound => f.write_str("repository binding not found"),
+            Self::DuplicateGroupMember => f.write_str("duplicate project group member"),
+            Self::WorkspaceMismatch => f.write_str("project belongs to another workspace"),
+            Self::GroupMemberNotFound => f.write_str("project not found in group"),
         }
     }
 }

@@ -383,3 +383,302 @@ fn two_matching_remotes_never_pick_an_implicit_destination() {
         CloneAction::RefuseNonEmpty
     );
 }
+
+fn workspace_in(account: &str, path: &str) -> Workspace {
+    Workspace::new("hodei", "global", account, path, "Workspace").expect("workspace")
+}
+
+fn project_in_workspace(account: &str, path: &str, workspace: &Workspace) -> Project {
+    let project = Project::new(
+        "hodei",
+        "global",
+        account,
+        path,
+        "Project",
+        SourceId::new("home-repo-hdb").expect("source id"),
+        vec![],
+    )
+    .expect("project");
+    project.with_workspace(workspace).expect("assign workspace")
+}
+
+#[test]
+fn workspace_identity_lives_in_its_hrn() {
+    let workspace = workspace_in("acme", "main");
+    assert_eq!(workspace.account(), "acme");
+    assert_eq!(workspace.hrn().resource_type(), HRN_WORKSPACE_TYPE);
+    assert_eq!(workspace.hrn().service(), "boards");
+
+    // The same path under another account is another workspace.
+    let foreign = workspace_in("other", "main");
+    assert_ne!(workspace.hrn().canonical(), foreign.hrn().canonical());
+
+    assert_eq!(
+        Workspace::new("hodei", "global", "acme", "main", "  "),
+        Err(RegistryError::InvalidIdentifier("workspace name"))
+    );
+}
+
+#[test]
+fn project_without_group_or_repository_reopens_with_same_identity() {
+    // AC1: no group, no repository; reopening keeps the identity.
+    let project = project_with(vec![]);
+    let reopened: Project =
+        serde_json::from_str(&serde_json::to_string(&project).expect("serialize")).expect("reopen");
+    assert_eq!(reopened, project);
+    assert_eq!(reopened.hrn().canonical(), project.hrn().canonical());
+    assert_eq!(reopened.workspace_hrn(), None);
+
+    // Assigned to a workspace, the identity still survives the trip.
+    let workspace = workspace_in("acme", "main");
+    let assigned = project_with(vec![])
+        .with_workspace(&workspace)
+        .expect("assign");
+    let reopened: Project =
+        serde_json::from_str(&serde_json::to_string(&assigned).expect("serialize"))
+            .expect("reopen");
+    assert_eq!(reopened, assigned);
+    assert_eq!(reopened.workspace_hrn(), Some(workspace.hrn()));
+}
+
+#[test]
+fn project_in_two_groups_appears_once_and_group_removal_keeps_the_project() {
+    // AC2: overlapping membership never duplicates the project, and
+    // dropping one group leaves the project (and with it its owning
+    // source and recorded bindings) untouched.
+    let workspace = workspace_in("acme", "main");
+    let project = project_in_workspace("acme", "HDB", &workspace);
+    let group_a = ProjectGroup::new(
+        "hodei",
+        "global",
+        "acme",
+        "pipelinek",
+        "PipelineK",
+        workspace.hrn().clone(),
+        vec![],
+    )
+    .expect("group a");
+    let group_b = ProjectGroup::new(
+        "hodei",
+        "global",
+        "acme",
+        "core-and-fabric",
+        "Core and Fabric",
+        workspace.hrn().clone(),
+        vec![],
+    )
+    .expect("group b");
+
+    let (group_a, outcome) = group_a.with_project(&project).expect("attach a");
+    assert_eq!(outcome, AttachOutcome::Attached);
+    let (group_a_again, outcome) = group_a.with_project(&project).expect("attach again");
+    assert_eq!(outcome, AttachOutcome::AlreadyAttached);
+    assert_eq!(group_a_again, group_a);
+    let (group_b, _) = group_b.with_project(&project).expect("attach b");
+    assert!(group_a.contains_project(project.hrn()));
+    assert!(group_b.contains_project(project.hrn()));
+
+    let queried = projects_in_groups(&[group_a.clone(), group_b.clone()]).expect("query both");
+    assert_eq!(queried, vec![project.hrn().clone()]);
+
+    // Deleting one group removes only its links: the stored project
+    // value is unchanged and still lists its owning source.
+    let remaining = vec![group_a];
+    let queried = projects_in_groups(&remaining).expect("query remaining");
+    assert_eq!(queried, vec![project.hrn().clone()]);
+    assert_eq!(
+        *project.owner_source(),
+        SourceId::new("home-repo-hdb").expect("source id")
+    );
+    let without = group_b.without_project(project.hrn()).expect("unlink");
+    assert!(without.members().is_empty());
+    assert_eq!(project.repositories().len(), 0);
+}
+
+#[test]
+fn cross_account_and_cross_workspace_references_are_rejected() {
+    // AC3 (rejection half): no reference may cross accounts, and a
+    // group only accepts projects of its own workspace.
+    let workspace = workspace_in("acme", "main");
+    let other_workspace = workspace_in("acme", "other");
+    let foreign_workspace = workspace_in("other", "main");
+    let project = project_in_workspace("acme", "HDB", &workspace);
+    let foreign_project = project_in_workspace("other", "HDB", &foreign_workspace);
+    let unassigned = Project::new(
+        "hodei",
+        "global",
+        "acme",
+        "HDB",
+        "Project",
+        SourceId::new("home-repo-hdb").expect("source id"),
+        vec![],
+    )
+    .expect("project");
+
+    assert_eq!(
+        ProjectGroup::new(
+            "hodei",
+            "global",
+            "acme",
+            "g",
+            "G",
+            foreign_workspace.hrn().clone(),
+            vec![],
+        ),
+        Err(RegistryError::AccountMismatch)
+    );
+    assert_eq!(
+        ProjectGroup::new(
+            "hodei",
+            "global",
+            "acme",
+            "g",
+            "G",
+            workspace.hrn().clone(),
+            vec![foreign_project.hrn().clone()],
+        ),
+        Err(RegistryError::AccountMismatch)
+    );
+    // A repository HRN is not a project: groups never nest either.
+    let repository_hrn = binding("boards", "https://github.com/acme/boards.git")
+        .hrn()
+        .clone();
+    assert_eq!(
+        ProjectGroup::new(
+            "hodei",
+            "global",
+            "acme",
+            "g",
+            "G",
+            workspace.hrn().clone(),
+            vec![repository_hrn],
+        ),
+        Err(RegistryError::InvalidIdentifier("group member"))
+    );
+    assert_eq!(
+        ProjectGroup::new(
+            "hodei",
+            "global",
+            "acme",
+            "g",
+            "G",
+            workspace.hrn().clone(),
+            vec![project.hrn().clone(), project.hrn().clone()],
+        ),
+        Err(RegistryError::DuplicateGroupMember)
+    );
+
+    let group = ProjectGroup::new(
+        "hodei",
+        "global",
+        "acme",
+        "g",
+        "G",
+        workspace.hrn().clone(),
+        vec![],
+    )
+    .expect("group");
+    assert_eq!(
+        group.with_project(&foreign_project),
+        Err(RegistryError::AccountMismatch)
+    );
+    let misplaced = unassigned
+        .with_workspace(&other_workspace)
+        .expect("assign other workspace");
+    assert_eq!(
+        group.with_project(&misplaced),
+        Err(RegistryError::WorkspaceMismatch)
+    );
+    assert_eq!(
+        group.with_project(&unassigned),
+        Err(RegistryError::WorkspaceMismatch)
+    );
+    assert_eq!(
+        unassigned.with_workspace(&foreign_workspace),
+        Err(RegistryError::AccountMismatch)
+    );
+    assert_eq!(
+        group.without_project(foreign_project.hrn()),
+        Err(RegistryError::AccountMismatch)
+    );
+    assert_eq!(
+        group.without_project(project.hrn()),
+        Err(RegistryError::GroupMemberNotFound)
+    );
+
+    let foreign_group = ProjectGroup::new(
+        "hodei",
+        "global",
+        "other",
+        "g",
+        "G",
+        foreign_workspace.hrn().clone(),
+        vec![],
+    )
+    .expect("foreign group");
+    assert_eq!(
+        projects_in_groups(&[group, foreign_group]),
+        Err(RegistryError::AccountMismatch)
+    );
+}
+
+#[test]
+fn legacy_project_record_still_reads_without_workspace() {
+    // AC3 (compatibility half): the pre-workspace record shape (no
+    // `workspace_hrn` key) reads back with the same identity.
+    let boards = binding("hodei-boards", "https://github.com/acme/boards.git");
+    let expected = project_with(vec![boards.clone()]);
+    let legacy = format!(
+        "{{\"hrn\":\"{}\",\"name\":\"Hodei Boards\",\"owner_source\":\"home-repo-hdb\",\
+         \"repositories\":[{{\"hrn\":\"{}\",\"canonical_url\":\"https://github.com/acme/boards.git\"}}]}}",
+        expected.hrn().canonical(),
+        boards.hrn().canonical()
+    );
+    let read_back: Project = serde_json::from_str(&legacy).expect("legacy project reads");
+    assert_eq!(read_back, expected);
+    assert_eq!(read_back.workspace_hrn(), None);
+    assert_eq!(read_back.repositories().len(), 1);
+
+    // Re-serializing and reading again is stable (additive key only).
+    let again: Project =
+        serde_json::from_str(&serde_json::to_string(&read_back).expect("serialize"))
+            .expect("reopen");
+    assert_eq!(again, expected);
+}
+
+#[test]
+fn workspace_and_group_records_round_trip_and_reject_tampering() {
+    let workspace = workspace_in("acme", "main");
+    let read_back: Workspace =
+        serde_json::from_str(&serde_json::to_string(&workspace).expect("serialize"))
+            .expect("reopen");
+    assert_eq!(read_back, workspace);
+
+    let project = project_in_workspace("acme", "HDB", &workspace);
+    let (group, _) = ProjectGroup::new(
+        "hodei",
+        "global",
+        "acme",
+        "g",
+        "G",
+        workspace.hrn().clone(),
+        vec![],
+    )
+    .expect("group")
+    .with_project(&project)
+    .expect("attach");
+    let read_back: ProjectGroup =
+        serde_json::from_str(&serde_json::to_string(&group).expect("serialize")).expect("reopen");
+    assert_eq!(read_back, group);
+
+    // A record whose HRN type was rewritten must not silently
+    // change identity on the way back in.
+    let tampered = serde_json::to_string(&project)
+        .expect("serialize")
+        .replace("Project/HDB", "Workspace/HDB");
+    assert!(serde_json::from_str::<Project>(&tampered).is_err());
+    let tampered_group = serde_json::to_string(&group)
+        .expect("serialize")
+        .replace("ProjectGroup/g", "Workspace/g");
+    assert!(serde_json::from_str::<ProjectGroup>(&tampered_group).is_err());
+}
