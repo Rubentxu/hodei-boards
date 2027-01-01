@@ -53,6 +53,9 @@ use super::discovery::absolute_lexical;
 use super::promotion::write_atomic;
 
 /// Schema version of the active-project explanation document.
+/// Additive fields may appear within a version: `truncated` was
+/// added to version 1 without breaking consumers that ignore
+/// unknown fields or parse version 1 documents lacking it.
 pub const ACTIVE_PROJECT_SCHEMA_VERSION: u32 = 1;
 
 /// Environment variable naming the session whose project binding
@@ -222,6 +225,12 @@ pub struct ActiveProjectExplanation {
     pub conflict: Option<SessionConflictExplanation>,
     /// Every candidate considered, highest-precedence rung first.
     pub candidates: Vec<ActiveProjectCandidate>,
+    /// Whether any discovery walk below a search root stopped at
+    /// the visited-directory bound before covering the whole
+    /// tree, so `candidates` may be incomplete. Additive in
+    /// schema version 1: a truncated discovery is never presented
+    /// as a complete one.
+    pub truncated: bool,
 }
 
 /// An explicit user selection: a catalog name (HRN, alias or slug,
@@ -1044,8 +1053,12 @@ pub fn explain_active_project(
     let start = absolute_lexical(&request.start);
     let ancestor_roots = crate::project::find_project_candidates(&start);
     let mut discovered: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut discovery_truncated = false;
     for indicated in &request.search_roots {
         let discovery = discover_projects_under(indicated)?;
+        if discovery.truncated {
+            discovery_truncated = true;
+        }
         for project in discovery.projects {
             discovered.push((PathBuf::from(project.root), indicated.clone()));
         }
@@ -1314,6 +1327,7 @@ pub fn explain_active_project(
         ambiguous,
         conflict,
         candidates,
+        truncated: discovery_truncated,
     })
 }
 
@@ -1866,6 +1880,55 @@ mod tests {
             .iter()
             .all(|project| project.display_name == "Boards"));
         let _ = fs::remove_dir_all(&scratch);
+    }
+
+    #[test]
+    fn explanation_exposes_truncated_discovery() {
+        let dirs = temp_dirs("truncated-explanation");
+        let scratch = scratch_dir("truncated-explanation");
+        let catalog = LocalCatalog::new();
+
+        // A complete small discovery reports truncated=false.
+        let small_root = scratch.join("small");
+        seed_clone(&small_root.join("boards"), "Boards");
+        let small_request = ActiveProjectRequest::new(&scratch).with_search_root(&small_root);
+        let small =
+            explain_active_project(&dirs, &catalog, &small_request).expect("explain small");
+        assert!(
+            !small.truncated,
+            "complete discovery must not be truncated: {small:?}"
+        );
+        let small_json = serde_json::to_string(&small).expect("serialize small");
+        assert!(small_json.contains("\"truncated\":false"), "{small_json}");
+        assert!(small_json.contains("\"schemaVersion\":1"), "{small_json}");
+
+        // Past MAX_DISCOVERY_DIRS visited directories the walk
+        // stops early; the explanation must say so instead of
+        // presenting the partial candidate list as complete.
+        let big_root = scratch.join("big");
+        seed_clone(&big_root.join("a-project"), "Boards");
+        for index in 0..=MAX_DISCOVERY_DIRS {
+            fs::create_dir(big_root.join(format!("d{index:05}"))).expect("empty dir");
+        }
+        let request = ActiveProjectRequest::new(&scratch).with_search_root(&big_root);
+        let explanation =
+            explain_active_project(&dirs, &catalog, &request).expect("explain big");
+        assert!(
+            explanation.truncated,
+            "truncated discovery must be exposed: {explanation:?}"
+        );
+        assert!(
+            explanation
+                .candidates
+                .iter()
+                .any(|candidate| candidate.source == ActiveProjectSource::Discovery),
+            "the project found before the bound stays a candidate: {explanation:?}"
+        );
+        let json = serde_json::to_string(&explanation).expect("serialize");
+        assert!(json.contains("\"truncated\":true"), "{json}");
+        assert!(json.contains("\"schemaVersion\":1"), "{json}");
+        let _ = fs::remove_dir_all(&scratch);
+        cleanup_base(&dirs);
     }
 
     #[test]

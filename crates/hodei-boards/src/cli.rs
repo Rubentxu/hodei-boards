@@ -9027,7 +9027,7 @@ fn run_resume(args: &[String]) -> ExitCode {
 
 const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n       hodei-boards context bind-session --session <id> --project <name|path> [options]\n       hodei-boards context detach-session --session <id> [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --since <file>             Alias of --checkpoint (HDB-88): capsule with the delta since that confirmed point\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --active                   Active-project resolution (explain --active only; HDB-384)\n  --project <name|path>      Explicit selection (explain --active, bind-session)\n  --session <id>             Session binding (explain --active, bind-session, detach-session)\n  --discover-under <path>    Discover projects below a root, read-only (explain --active, repeatable)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
 
-const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n\nActive project (--active, HDB-384): resolution by precedence — explicit\nselection, session binding, linked Git worktree, nearest enclosing\nroot, saved preference — reporting the winning identity (catalog HRN\nwhen catalogued) and the reason (motivo) of every candidate in text\nand JSON. Two homonym clones tying for one explicit name are reported\nas ambiguous with both identities; nothing is selected by list order.\nAn explicit selection contrary to the session bound with\n`context bind-session` selects nothing until `context detach-session`\nnames the detach explicitly. A catalogued project whose directory is\nmissing still resolves here (status missing) but is refused by writes.\n\nOptions with --active:\n  --active                 Active-project resolution instead of the\n                           ancestor/association explanation above\n  --project <name|path>    Explicit selection: catalog HRN, alias or\n                           slug, visible name of a discovered clone,\n                           or an exact root path (contains a separator\n                           or is an existing directory)\n  --session <id>           Session whose binding participates\n                           (default: $HODEI_BOARDS_SESSION)\n  --discover-under <path>  Also discover projects below this root,\n                           read-only and without following symbolic\n                           links out of it (repeatable)\n\nWith --active, exit 0 whenever an explanation is produced — including\nambiguous and session-conflict documents, which carry the verdict;\nexit 1 on an unknown explicit selection or an unreadable personal\ncatalog.\n";
+const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n\nActive project (--active, HDB-384): resolution by precedence — explicit\nselection, session binding, linked Git worktree, nearest enclosing\nroot, saved preference — reporting the winning identity (catalog HRN\nwhen catalogued) and the reason (motivo) of every candidate in text\nand JSON. Two homonym clones tying for one explicit name are reported\nas ambiguous with both identities; nothing is selected by list order.\nAn explicit selection contrary to the session bound with\n`context bind-session` selects nothing until `context detach-session`\nnames the detach explicitly. A catalogued project whose directory is\nmissing still resolves here (status missing) but is refused by writes. If a discovery walk reaches its directory bound, the explanation\ncarries `truncated: true` in JSON (`discoveryTruncated: true` in plain\ntext) and warns that the candidate list may be incomplete.\n\nOptions with --active:\n  --active                 Active-project resolution instead of the\n                           ancestor/association explanation above\n  --project <name|path>    Explicit selection: catalog HRN, alias or\n                           slug, visible name of a discovered clone,\n                           or an exact root path (contains a separator\n                           or is an existing directory)\n  --session <id>           Session whose binding participates\n                           (default: $HODEI_BOARDS_SESSION)\n  --discover-under <path>  Also discover projects below this root,\n                           read-only and without following symbolic\n                           links out of it (repeatable)\n\nWith --active, exit 0 whenever an explanation is produced — including\nambiguous and session-conflict documents, which carry the verdict;\nexit 1 on an unknown explicit selection or an unreadable personal\ncatalog.\n";
 
 /// Renders one resolution explanation in plain text.
 fn render_resolution_explain_plain(
@@ -9233,6 +9233,9 @@ fn render_active_project_plain(
     let mut out = String::new();
     out.push_str("Active project resolution\n");
     out.push_str(&format!("start: {}\n", explanation.start));
+    if explanation.truncated {
+        out.push_str("discoveryTruncated: true\n");
+    }
     if let Some(conflict) = &explanation.conflict {
         out.push_str("conflict: true\n");
         out.push_str("origin: none (session detach required)\n");
@@ -9299,6 +9302,11 @@ fn render_active_project_plain(
                 out.push_str(&format!("    slug: {slug}\n"));
             }
         }
+    }
+    if explanation.truncated {
+        out.push_str(
+            "warning: project discovery was truncated; the candidate list may be incomplete\n",
+        );
     }
     out
 }
@@ -9397,7 +9405,7 @@ fn run_context_explain_active(
             Ok(json) => println!("{json}"),
             Err(error) => return fail(&format!("error: cannot serialize explanation: {error}")),
         }
-    } else if !empty {
+    } else if !empty || explanation.truncated {
         print!("{}", render_active_project_plain(&explanation));
     }
     if empty {
@@ -15341,5 +15349,51 @@ fn task_fabric_cmd(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => fail(&format!("error: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_active_project_plain;
+    use hodei_boards_backlog::workspace::{
+        ActiveProjectExplanation, ACTIVE_PROJECT_SCHEMA_VERSION,
+    };
+
+    fn explanation(truncated: bool) -> ActiveProjectExplanation {
+        ActiveProjectExplanation {
+            schema_version: ACTIVE_PROJECT_SCHEMA_VERSION,
+            start: "/tmp/somewhere".to_string(),
+            source: None,
+            selected: None,
+            ambiguous: false,
+            conflict: None,
+            candidates: Vec::new(),
+            truncated,
+        }
+    }
+
+    #[test]
+    fn active_project_plain_warns_when_discovery_is_truncated() {
+        let text = render_active_project_plain(&explanation(true));
+        assert!(
+            text.contains("discoveryTruncated: true\n"),
+            "truncated discovery must be marked, never shown as complete:\n{text}"
+        );
+        assert!(
+            text.contains(
+                "warning: project discovery was truncated; the candidate list may be incomplete\n"
+            ),
+            "truncated discovery must warn that the list may be incomplete:\n{text}"
+        );
+
+        let complete = render_active_project_plain(&explanation(false));
+        assert!(
+            !complete.contains("discoveryTruncated"),
+            "complete discovery stays quiet:\n{complete}"
+        );
+        assert!(
+            !complete.contains("warning: project discovery was truncated"),
+            "complete discovery stays quiet:\n{complete}"
+        );
     }
 }
