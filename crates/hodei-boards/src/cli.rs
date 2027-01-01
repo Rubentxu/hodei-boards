@@ -133,7 +133,7 @@ fn perf_phase(label: &str, start: Instant, load_before: (f64, f64, f64)) {
 
 fn top_usage() -> String {
     format!(
-        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap [options] Build a context capsule (HDB-30), explain resolution (HDB-67), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
+        "{}\n\nhodei-boards — Hodei Boards local CLI\n\nUsage: hodei-boards [OPTIONS] [COMMAND]\n\nOptions:\n  -h, --help     Print this help and exit\n  -V, --version  Print version and build identity and exit\n\nCommands:\n  init [projectName] [options]   Initialize a local Backlog.md-compatible project\n  config get|set|list            Read or update project configuration\n  task list|view|create|edit     Read, create or edit tasks as plain text or versioned JSON\n  task archive|restore|delete    Archive, restore or delete tasks keeping IDs and links\n  task demote                    Move a task back to drafts and release its task ID\n  task explain|claim|renew|release Explain eligibility and reserve tasks with claims\n  task next|why            Choose or explain the next eligible work (reserve with next --claim)\n  task evidence <op> <id>     Link criterion evidence without changing status\n  task execution <op> <id>  Emit execution requests and read delivery receipts (HDB-35)\n    task fabric <op> <id>     Associate Fabric runs/publications as Boards evidence (HDB-38)\ndraft list|view|create|edit    Manage drafts by ID as plain text or versioned JSON\n  draft promote|archive          Promote a draft to a task or archive it\n  doc create|update|view|list    Manage Markdown documents by ID or docs-relative path\n  doc search <query>             Search documents with the shared fuzzy index\n  doc archive|restore|delete     Archive, restore or delete managed documents\n  decision create|edit|view|list Manage project decisions by ID\n  decision archive|restore|delete Archive, restore or delete project decisions\n  search [query]              Search tasks, documents and decisions with shared filters\n  sync [options]            Synchronize a previewed change by mode with preview and no involuntary decisions (HDB-77)\n  daemon start|stop|status|ping|notify|recover|resume|install-service|run  Optional background sync daemon over a private user socket (HDB-84)\n  doctor [--fix] [--yes] [--support] Diagnose and repair the corpus without losing records; --support prints a redacted bundle\n  hooks status|doctor|install|uninstall|reconcile Manage local Git hook chains (HDB-79) and the Git event registry (HDB-80)\n  worktree start|inspect|cleanup Prepare, verify and preview-clean task worktrees across repos (HDB-86)\n  cleanup [--age days] [--yes] Archive terminal tasks by age, only when confirmed\n  extension export|import        Export or import the portable Hodei extension document\n  context <id>|explain|bootstrap|bind-session|detach-session [options] Build a context capsule (HDB-30), explain resolution (HDB-67), active project (HDB-384), or compose an agent bootstrap (HDB-87)\n  capabilities discover|describe Discover available capabilities for an actor and version (HDB-89)\n  work my-work|saved-queries|open|panels|sources|shell|projects Work experience: own work, saved queries, deep links, panels (HDB-39)\n  plan iteration|backlog|hierarchy|assign|move-iteration Plan by team and iteration without imposing a process (HDB-40)\n  portfolio list|open|edit|rebuild Multi-project portfolio: blockers and unlockable results without duplicating work (HDB-41)\n  dossier <id> [options]        Work dossier: native, observed and evidence planes without duplicating state (HDB-42)\n  handoff <id> [options]        Transfer briefing for a second agent: objective, decisions, pending, failed tests, checkpoint (HDB-88)\n  resume <id> [options]         Recover a task since a confirmed point (--since checkpoint): delta or full capsule, adoption assessed (HDB-88)\n  browser [--port N] [--host H] Serve the local API and its events for the original client\n  serve-team [options]        Serve the authenticated team API and gated browser over TLS with separate loopback admin (HDB-281)\n  postgres plan|migrate|observe|ready  Operational PostgreSQL migration cycle: emit plan, apply once, observe readiness, gate the application identity (HDB-426)\n  remote login|use|current|profiles|logout|task Authenticated remote CLI: user profiles over the team server, fail-closed (HDB-287)\n  code-mode-worker [options]  Separate Code Mode team worker process over stdio JSON-lines (HDB-289)\n  board [options]             Kanban board TUI (Markdown on a pipe)\n  overview                    Project statistics TUI (plain text on a pipe)\n  workspace browse            Workspace records browser TUI\n  instructions [guide] [--list]  Show Backlog.md workflow instructions\n  agents --update-instructions   Manage the short Backlog.md CLI nudge in agent instruction files\n  mcp start|config [options]     MCP stdio server and per-client configuration (HDB-290)\n  completion install [--shell <shell>] Install the shell completion script\n\nEnvironment:\n  BACKLOG_CWD   Directory used to resolve the project root (invalid paths fail with exit 1)\n  HODEI_BOARDS_SESSION  Session bound to an active project (context explain --active, bind-session/detach-session)\n  HODEI_BOARDS_CACHE_DIR   Directory for the rebuildable task-read cache (default: $XDG_CACHE_HOME/hodei-boards or ~/.cache/hodei-boards)\n  HODEI_BOARDS_NO_CACHE=1   Disable the rebuildable task-read cache and always read task files directly\n  XDG_CONFIG_HOME/DATA_HOME/STATE_HOME/CACHE_HOME/RUNTIME_DIR  Per-user base dirs for personal descriptors, preferences and cache (native fallbacks; see context explain)\n\nThe local browser API is served with `hodei-boards browser`; it is a single-user local\nsurface without authentication. Task writes are local, filesystem-only and preserving;\nGit commits and batch edits are out of this surface.\n",
         version_line()
     )
 }
@@ -1593,9 +1593,12 @@ fn apply_workspace_selection(args: &[String]) -> Result<Vec<String>, ExitCode> {
         "workspace" | "init" | "browser" | "mcp" | "instructions" | "agents"
     ) || (command == "sync" && rest.iter().any(|arg| arg == "--all"))
         || (command == "context"
-            && rest
-                .get(1)
-                .is_some_and(|subcommand| subcommand == "explain"));
+            && rest.get(1).is_some_and(|subcommand| {
+                matches!(
+                    subcommand.as_str(),
+                    "explain" | "bind-session" | "detach-session"
+                )
+            }));
     if !exempt && !command.starts_with('-') {
         if workspace_file.is_some() {
             return Err(fail(PROJECT_SELECTION_REQUIRED));
@@ -9022,9 +9025,9 @@ fn run_resume(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --since <file>             Alias of --checkpoint (HDB-88): capsule with the delta since that confirmed point\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
+const CONTEXT_HELP: &str = "Usage: hodei-boards context <id> [options]\n       hodei-boards context explain [options]\n       hodei-boards context bootstrap [options]\n       hodei-boards context bind-session --session <id> --project <name|path> [options]\n       hodei-boards context detach-session --session <id> [options]\n\nBuild a deterministic, versioned context capsule (HDB-30) for one task.\nThe capsule carries authorized context only: never a credential, grant or claim.\nThe explain form reports how the working directory resolves to a project\n(HDB-67): origin and scope (instance, tenant, project, source) and\nrepository facts for every candidate, without opening anything for writing. The bootstrap form (HDB-87) composes effective scope, configuration references, skill verdicts and an optional task reference for an agent starting here; run 'context bootstrap --help' for its options.\n\nOptions:\n  --budget <bytes>           Explicit budget in the declared unit (default 16384)\n  --checkpoint <file>        Incremental checkpoint from a previous capsule\n  --since <file>             Alias of --checkpoint (HDB-88): capsule with the delta since that confirmed point\n  --save-checkpoint <file>   Write the next checkpoint as JSON\n  --max-age <seconds>        Maximum accepted checkpoint age (default 3600)\n  --cwd <path>               Directory to resolve the project from (explain only; overrides BACKLOG_CWD)\n  --active                   Active-project resolution (explain --active only; HDB-384)\n  --project <name|path>      Explicit selection (explain --active, bind-session)\n  --session <id>             Session binding (explain --active, bind-session, detach-session)\n  --discover-under <path>    Discover projects below a root, read-only (explain --active, repeatable)\n  --json                     Print the versioned document as JSON\n  --plain                    Print the plain-text rendering (default)\n  -h, --help                 Display this help\n\nExit 1 with a structured error document on BUDGET_INSUFFICIENT or CHECKPOINT_REJECTED.\nWhen the resolution is ambiguous, explain still exits 0 and lists every\ncandidate; ordinary commands refuse to open the project until one root is\nselected explicitly (BACKLOG_CWD=<root>, running from that root, or\n--workspace-project <key>).\n";
 
-const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n";
+const CONTEXT_EXPLAIN_HELP: &str = "Usage: hodei-boards context explain [options]\n\nExplain project resolution (HDB-67) from a directory: the origin of the\nscope (.board file, personal association, or local Git/Markdown checkout)\nand its instance, tenant, project and source, plus repository facts\n(top level and remotes) for every candidate project enclosing the\ndirectory. A .board association whose declared repository matches no\nconfigured remote is rejected, so a fork inherits no authorization from\nit. Nothing is opened for writing and no configuration is migrated.\n\nEach candidate also reports its effective destination (HDB-69): the Git-resolved\ncheckout (per-worktree git directory, clone common directory, branch or\ndetached HEAD) and the backlog directory a write would land in. Two worktrees\nof one clone share the common directory but keep their own git directory and\nbacklog folder; two clones on the same branch name differ in all of them. A\nsession opened on a project pins that checkout: if the branch changes, HEAD\nbecomes detached, or the worktree moves, the next write is refused instead of\nbeing redirected to another destination.\n\n.board syntax (also accepted via HODEI_BOARDS_ASSOCIATION_FILE, a\npersonal per-user association file with the same syntax that takes\nprecedence over .board):\n  version = 1\n  [board]\n  instance = \"hodei.example\"\n  tenant = \"acme\"\n  project = \"boards\"\n  [repository]\n  name = \"org/mono\"        (path identity, or url = \"<full remote URL>\")\nFlat `key: value` lines are also accepted. The declared repository\nidentity must match a configured remote (org/mono matches a remote\nending in /org/mono); with no matching remote the association is\nrejected whole and the checkout resolves as a local project.\n\nPersonal descriptor (HDB-68): without HODEI_BOARDS_ASSOCIATION_FILE,\neach user\'s own descriptor is loaded from\n$XDG_CONFIG_HOME/hodei/boards/instances/<instance>/tenants/<tenant>/<project>.board\n(derived from the committed scope; a local alias of the instance from\n$XDG_CONFIG_HOME/hodei/boards/instances.toml, e.g. prod = \"hodei.example\",\nis tried after the canonical directory). It uses the same syntax,\nmay set this user\'s tenant/source, and never overrides the\nrepository binding. Per-account preferences live beside it as\npreferences.toml. Base directories follow XDG_CONFIG_HOME,\nXDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME and XDG_RUNTIME_DIR\nwith native fallbacks (~/.config, ~/.local/share, ~/.local/state,\n~/.cache; runtime only when XDG_RUNTIME_DIR is set). Descriptors\ndeclare scope only: credential keys (token, password, api_key, ...)\nare rejected, and credentials are read from the system secret store\n(service hodei-boards, account <instance>/<tenant>/<project>).\n\nAn invalid committed .board, personal descriptor or alias registry\n(or one of unknown version) is reported per candidate with its\norigin and does not alter the previous link: resolution falls back\nto the next source and still exits 0. Only an env-named personal\nassociation that is missing or invalid exits 1.\n\nOptions:\n  --cwd <path>   Directory to resolve from (overrides BACKLOG_CWD)\n  --json         Versioned JSON explanation\n  --plain        Plain text explanation (default)\n  -h, --help     Display this help\n\nExit 0 when a project resolves or candidates are ambiguous (both are\nreported); exit 1 when no project encloses the directory or the\nenv-named personal association is invalid.\n\nActive project (--active, HDB-384): resolution by precedence — explicit\nselection, session binding, linked Git worktree, nearest enclosing\nroot, saved preference — reporting the winning identity (catalog HRN\nwhen catalogued) and the reason (motivo) of every candidate in text\nand JSON. Two homonym clones tying for one explicit name are reported\nas ambiguous with both identities; nothing is selected by list order.\nAn explicit selection contrary to the session bound with\n`context bind-session` selects nothing until `context detach-session`\nnames the detach explicitly. A catalogued project whose directory is\nmissing still resolves here (status missing) but is refused by writes.\n\nOptions with --active:\n  --active                 Active-project resolution instead of the\n                           ancestor/association explanation above\n  --project <name|path>    Explicit selection: catalog HRN, alias or\n                           slug, visible name of a discovered clone,\n                           or an exact root path (contains a separator\n                           or is an existing directory)\n  --session <id>           Session whose binding participates\n                           (default: $HODEI_BOARDS_SESSION)\n  --discover-under <path>  Also discover projects below this root,\n                           read-only and without following symbolic\n                           links out of it (repeatable)\n\nWith --active, exit 0 whenever an explanation is produced — including\nambiguous and session-conflict documents, which carry the verdict;\nexit 1 on an unknown explicit selection or an unreadable personal\ncatalog.\n";
 
 /// Renders one resolution explanation in plain text.
 fn render_resolution_explain_plain(
@@ -9132,6 +9135,10 @@ fn render_resolution_explain_plain(
 fn run_context_explain(args: &[String]) -> ExitCode {
     let mut json_output = false;
     let mut cwd_option: Option<String> = None;
+    let mut active = false;
+    let mut project_option: Option<String> = None;
+    let mut session_option: Option<String> = None;
+    let mut discover_under: Vec<String> = Vec::new();
     let mut index = 0usize;
     while index < args.len() {
         let arg = &args[index];
@@ -9153,6 +9160,21 @@ fn run_context_explain(args: &[String]) -> ExitCode {
                 };
                 cwd_option = Some(value);
             }
+            "--active" => active = true,
+            "--project" | "--session" | "--discover-under" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => match next_value(args, &mut index, name) {
+                        Ok(value) => value,
+                        Err(code) => return code,
+                    },
+                };
+                match name {
+                    "--project" => project_option = Some(value),
+                    "--session" => session_option = Some(value),
+                    _ => discover_under.push(value),
+                }
+            }
             other if other.starts_with('-') => {
                 return fail(&format!("error: unknown option '{other}'"));
             }
@@ -9162,10 +9184,24 @@ fn run_context_explain(args: &[String]) -> ExitCode {
         }
         index += 1;
     }
+    if !active
+        && (project_option.is_some() || session_option.is_some() || !discover_under.is_empty())
+    {
+        return fail("error: --project, --session and --discover-under require --active");
+    }
     let start = match resolve_runtime_cwd(cwd_option.as_deref()) {
         Ok(start) => start,
         Err(error) => return fail(&error.to_string()),
     };
+    if active {
+        return run_context_explain_active(
+            &start,
+            project_option.as_deref(),
+            session_option.as_deref(),
+            &discover_under,
+            json_output,
+        );
+    }
     let explanation = match hodei_boards_backlog::project::explain_project_resolution(&start) {
         Ok(explanation) => explanation,
         Err(error) => return fail(&error.to_string()),
@@ -9188,6 +9224,365 @@ fn run_context_explain(args: &[String]) -> ExitCode {
         print!("{}", render_resolution_explain_plain(&explanation));
     }
     ExitCode::SUCCESS
+}
+
+fn render_active_project_plain(
+    explanation: &hodei_boards_backlog::workspace::ActiveProjectExplanation,
+) -> String {
+    use hodei_boards_backlog::workspace::PathStatus;
+    let mut out = String::new();
+    out.push_str("Active project resolution\n");
+    out.push_str(&format!("start: {}\n", explanation.start));
+    if let Some(conflict) = &explanation.conflict {
+        out.push_str("conflict: true\n");
+        out.push_str("origin: none (session detach required)\n");
+        out.push_str(&format!(
+            "session: {} bound to {}\n",
+            conflict.session,
+            conflict.session_identity.label()
+        ));
+        out.push_str(&format!(
+            "explicit: {}\n",
+            conflict.explicit_identity.label()
+        ));
+        out.push_str(&format!("message: {}\n", conflict.message));
+    } else if explanation.ambiguous {
+        out.push_str("ambiguous: true\n");
+        out.push_str("origin: none (explicit selection required)\n");
+    } else if let Some(selected) = &explanation.selected {
+        out.push_str(&format!(
+            "origin: {}\n",
+            explanation.source.map(|s| s.to_string()).unwrap_or_else(|| "-".to_string())
+        ));
+        out.push_str(&format!("selected: {}\n", selected.label()));
+        out.push_str(&format!("project: {}\n", selected.display_name));
+        out.push_str(&format!(
+            "root: {}\n",
+            selected.root.as_deref().unwrap_or("-")
+        ));
+        out.push_str(&format!(
+            "catalogHrn: {}\n",
+            selected.catalog_hrn.as_deref().unwrap_or("-")
+        ));
+        out.push_str(&format!(
+            "pathStatus: {}\n",
+            match selected.path_status {
+                Some(PathStatus::Present) => "present",
+                Some(PathStatus::Missing) => "missing",
+                None => "-",
+            }
+        ));
+    } else {
+        out.push_str("origin: none\n");
+    }
+    if !explanation.candidates.is_empty() {
+        out.push_str("candidates:\n");
+        for candidate in &explanation.candidates {
+            let identity = &candidate.identity;
+            out.push_str(&format!(
+                "  - root: {} name: {} source: {} selected: {} status: {}\n",
+                identity.root.as_deref().unwrap_or("-"),
+                identity.display_name,
+                candidate.source,
+                candidate.selected,
+                match identity.path_status {
+                    Some(PathStatus::Present) => "present",
+                    Some(PathStatus::Missing) => "missing",
+                    None => "-",
+                }
+            ));
+            out.push_str(&format!("    reason: {}\n", candidate.reason));
+            if let Some(hrn) = &identity.catalog_hrn {
+                out.push_str(&format!("    catalogHrn: {hrn}\n"));
+            }
+            if let Some(slug) = &identity.catalog_slug {
+                out.push_str(&format!("    slug: {slug}\n"));
+            }
+        }
+    }
+    out
+}
+
+fn active_explicit_ref(
+    start: &std::path::Path,
+    value: &str,
+) -> hodei_boards_backlog::workspace::ExplicitProjectRef {
+    use hodei_boards_backlog::workspace::ExplicitProjectRef;
+    let path = std::path::Path::new(value);
+    if value.contains('/') || value.contains('\\') || path.is_dir() {
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            start.join(path)
+        };
+        ExplicitProjectRef::Root(absolute)
+    } else {
+        ExplicitProjectRef::Name(value.to_string())
+    }
+}
+
+fn active_request(
+    start: &std::path::Path,
+    project: Option<&str>,
+    session: Option<&str>,
+    discover_under: &[String],
+) -> hodei_boards_backlog::workspace::ActiveProjectRequest {
+    use hodei_boards_backlog::workspace::ActiveProjectRequest;
+    let mut request = ActiveProjectRequest::new(start);
+    if let Some(value) = project {
+        request.explicit = Some(active_explicit_ref(start, value));
+    }
+    let session_id = session
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var(hodei_boards_backlog::workspace::ACTIVE_SESSION_ENV)
+                .ok()
+                .filter(|value| !value.trim().is_empty())
+        });
+    if let Some(session_id) = session_id {
+        request = request.with_session(session_id);
+    }
+    for root in discover_under {
+        let path = std::path::Path::new(root);
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            start.join(path)
+        };
+        request = request.with_search_root(absolute);
+    }
+    request
+}
+
+fn load_active_catalog_and_dirs(
+) -> Result<
+    (
+        hodei_boards_backlog::workspace::BoardsDirs,
+        hodei_boards_backlog::workspace::LocalCatalog,
+    ),
+    ExitCode,
+> {
+    let dirs = hodei_boards_backlog::workspace::app_dirs()
+        .map_err(|error| fail(&error.to_string()))?;
+    let catalog = hodei_boards_backlog::workspace::LocalCatalog::load(&dirs)
+        .map_err(|error| fail(&error.to_string()))?;
+    Ok((dirs, catalog))
+}
+
+/// Runs `context explain --active`: active-project resolution
+/// (HDB-384) without opening anything for writing.
+fn run_context_explain_active(
+    start: &std::path::Path,
+    project: Option<&str>,
+    session: Option<&str>,
+    discover_under: &[String],
+    json_output: bool,
+) -> ExitCode {
+    let (dirs, catalog) = match load_active_catalog_and_dirs() {
+        Ok(pair) => pair,
+        Err(code) => return code,
+    };
+    let request = active_request(start, project, session, discover_under);
+    let explanation =
+        match hodei_boards_backlog::workspace::explain_active_project(&dirs, &catalog, &request) {
+            Ok(explanation) => explanation,
+            Err(error) => return fail(&error.to_string()),
+        };
+    let empty = explanation.selected.is_none()
+        && explanation.candidates.is_empty()
+        && !explanation.ambiguous
+        && explanation.conflict.is_none();
+    if json_output {
+        match serde_json::to_string_pretty(&explanation) {
+            Ok(json) => println!("{json}"),
+            Err(error) => return fail(&format!("error: cannot serialize explanation: {error}")),
+        }
+    } else if !empty {
+        print!("{}", render_active_project_plain(&explanation));
+    }
+    if empty {
+        return fail("No Backlog.md project found. Run `backlog init` to initialize.");
+    }
+    ExitCode::SUCCESS
+}
+
+const CONTEXT_BIND_SESSION_HELP: &str = "Usage: hodei-boards context bind-session --session <id> --project <name|path> [options]\n\nBind a session explicitly to one project (HDB-384), resolved by the\nactive-project precedence: catalog HRN, alias or slug, visible name of\ndiscovered clones, or an exact root path. Binding records the project\nidentity for `$HODEI_BOARDS_SESSION` resolutions; it never binds\nimplicitly, and a later contrary explicit selection stays blocked\nuntil `context detach-session` detaches this session explicitly.\n\nOptions:\n  --session <id>     Session identifier to bind (required)\n  --project <value>  Project to bind: catalog name or exact root (required)\n  --cwd <path>       Directory to resolve from (overrides BACKLOG_CWD)\n  --json             Versioned JSON result\n  --plain            Plain text result (default)\n  -h, --help         Display this help\n\nExit 0 when the session is bound; exit 1 on an unknown project, an\ninvalid session id, or an unreadable personal catalog.\n";
+
+fn run_context_bind_session(args: &[String]) -> ExitCode {
+    let mut json_output = false;
+    let mut cwd_option: Option<String> = None;
+    let mut session_option: Option<String> = None;
+    let mut project_option: Option<String> = None;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return print_help(CONTEXT_BIND_SESSION_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--cwd" | "--session" | "--project" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => match next_value(args, &mut index, name) {
+                        Ok(value) => value,
+                        Err(code) => return code,
+                    },
+                };
+                match name {
+                    "--cwd" => cwd_option = Some(value),
+                    "--session" => session_option = Some(value),
+                    _ => project_option = Some(value),
+                }
+            }
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                return fail(&format!("error: unexpected argument '{positional}'"));
+            }
+        }
+        index += 1;
+    }
+    let (Some(session_id), Some(project)) = (session_option, project_option) else {
+        return fail("error: --session and --project are required");
+    };
+    let start = match resolve_runtime_cwd(cwd_option.as_deref()) {
+        Ok(start) => start,
+        Err(error) => return fail(&error.to_string()),
+    };
+    let (dirs, catalog) = match load_active_catalog_and_dirs() {
+        Ok(pair) => pair,
+        Err(code) => return code,
+    };
+    let request = active_request(&start, Some(&project), None, &[]);
+    let identity =
+        match hodei_boards_backlog::workspace::resolve_active_project(&dirs, &catalog, &request) {
+            Ok(identity) => identity,
+            Err(error) => return fail(&error.to_string()),
+        };
+    match hodei_boards_backlog::workspace::bind_session_project(&dirs, &session_id, &identity) {
+        Ok(path) => {
+            if json_output {
+                let document = serde_json::json!({
+                    "schemaVersion": 1,
+                    "session": session_id,
+                    "bound": true,
+                    "project": serde_json::to_value(&identity).unwrap_or(serde_json::Value::Null),
+                    "bindingFile": path.display().to_string(),
+                });
+                match serde_json::to_string_pretty(&document) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize result: {error}"))
+                    }
+                }
+            } else {
+                println!(
+                    "Session '{session_id}' bound to project {}.",
+                    identity.label()
+                );
+                println!("binding: {}", path.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+const CONTEXT_DETACH_SESSION_HELP: &str = "Usage: hodei-boards context detach-session --session <id> [options]\n\nDetach a session from its bound project explicitly (HDB-384).\nDetachment is never implicit: changing directory or selecting another\nproject never detaches, and a selection contrary to the bound session\nstays blocked until this command runs. Detaching an unbound session\nreports detached=false and still exits 0.\n\nOptions:\n  --session <id>   Session identifier to detach (required)\n  --json           Versioned JSON result\n  --plain          Plain text result (default)\n  -h, --help       Display this help\n\nExit 0 when the session was detached or was not bound; exit 1 on an\ninvalid session id.\n";
+
+fn stored_project_label(project: &hodei_boards_backlog::workspace::StoredProjectRef) -> String {
+    match (&project.hrn, &project.root) {
+        (Some(hrn), _) => format!("{} ({hrn})", project.display_name),
+        (None, Some(root)) => format!("{} ({})", project.display_name, root.display()),
+        (None, None) => project.display_name.clone(),
+    }
+}
+
+fn run_context_detach_session(args: &[String]) -> ExitCode {
+    let mut json_output = false;
+    let mut session_option: Option<String> = None;
+    let mut index = 0usize;
+    while index < args.len() {
+        let arg = &args[index];
+        let (name, inline_value) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with('-') => (name, Some(value.to_string())),
+            _ => (arg.as_str(), None),
+        };
+        match name {
+            "-h" | "--help" => return print_help(CONTEXT_DETACH_SESSION_HELP),
+            "--json" => json_output = true,
+            "--plain" => json_output = false,
+            "--session" => {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => match next_value(args, &mut index, name) {
+                        Ok(value) => value,
+                        Err(code) => return code,
+                    },
+                };
+                session_option = Some(value);
+            }
+            other if other.starts_with('-') => {
+                return fail(&format!("error: unknown option '{other}'"));
+            }
+            positional => {
+                return fail(&format!("error: unexpected argument '{positional}'"));
+            }
+        }
+        index += 1;
+    }
+    let Some(session_id) = session_option else {
+        return fail("error: --session is required");
+    };
+    let dirs = match hodei_boards_backlog::workspace::app_dirs() {
+        Ok(dirs) => dirs,
+        Err(error) => return fail(&error.to_string()),
+    };
+    match hodei_boards_backlog::workspace::detach_session_project(&dirs, &session_id) {
+        Ok(previous) => {
+            if json_output {
+                let document = match &previous {
+                    Some(binding) => serde_json::json!({
+                        "schemaVersion": 1,
+                        "session": session_id,
+                        "detached": true,
+                        "project": {
+                            "displayName": binding.project.display_name,
+                            "catalogHrn": binding.project.hrn,
+                            "root": binding.project.root.as_ref().map(|p| p.display().to_string()),
+                        },
+                    }),
+                    None => serde_json::json!({
+                        "schemaVersion": 1,
+                        "session": session_id,
+                        "detached": false,
+                        "project": null,
+                    }),
+                };
+                match serde_json::to_string_pretty(&document) {
+                    Ok(json) => println!("{json}"),
+                    Err(error) => {
+                        return fail(&format!("error: cannot serialize result: {error}"))
+                    }
+                }
+            } else {
+                match &previous {
+                    Some(binding) => println!(
+                        "Session '{session_id}' detached from project {}.",
+                        stored_project_label(&binding.project)
+                    ),
+                    None => println!("Session '{session_id}' was not bound to any project."),
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(&error.to_string()),
+    }
 }
 
 const CAPABILITIES_HELP: &str = "Usage: hodei-boards capabilities discover [options]\n       hodei-boards capabilities describe <id> [options]\n       hodei-boards discover [options]          (alias of capabilities discover)\n       hodei-boards describe <id> [options]     (alias of capabilities describe)\n\nDiscover and describe the versioned capability catalog (HDB-89 / DIST-API1):\nwhat the CLI, MCP and WebMCP surfaces can do, with each capability's input,\noutput, permission, effects, offline availability and idempotency.\nDiscovery is progressive: `discover` lists only the capabilities available\nto the requesting actor, surface and catalog version. `describe` answers\nwith a three-way verdict that never conflates the two failures:\nabsent (status absent: unknown id, no handler on that surface, or an\nunsupported version) is not denied (status denied: the capability exists\nbut the actor's profile or presented permission does not allow it).\nIn hosted mode the local surfaces refuse records, so discovery there\nreports every known capability as denied by the hosted profile.\n\nOptions:\n  --actor <name>        Declared actor the discovery is for (echoed back)\n  --permission <perm>   Permission the actor presents: read or write\n                        (default: the full local set, read and write)\n  --surface <surface>   Only capabilities handled on this surface:\n                        cli, mcp or webmcp (default: any)\n  --version <n>         Requested catalog version (default: current, 1)\n  --json                Print the versioned document as JSON\n  --plain               Print the plain-text rendering (default)\n  -h, --help            Display this help\n\nExit 0 when discovery answers (an unsupported version answers with an\nempty list and versionStatus unsupported) or when describe finds the\ncapability available. Describe exits 1 on absent and on denied; the\nJSON/plain document still carries the verdict and its reason.\n";
@@ -9465,6 +9860,12 @@ fn run_context_bootstrap(args: &[String]) -> ExitCode {
 fn run_context(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|first| first == "explain") {
         return run_context_explain(&args[1..]);
+    }
+    if args.first().is_some_and(|first| first == "bind-session") {
+        return run_context_bind_session(&args[1..]);
+    }
+    if args.first().is_some_and(|first| first == "detach-session") {
+        return run_context_detach_session(&args[1..]);
     }
     if args.first().is_some_and(|first| first == "bootstrap") {
         return run_context_bootstrap(&args[1..]);
