@@ -266,6 +266,25 @@ class ReleasePackageTest(unittest.TestCase):
         self.assertFalse((prefix / "versions").exists())
         self.assertFalse((prefix / "current").exists() or (prefix / "current").is_symlink())
 
+    def test_installer_enforces_manifest_anchor_before_touching_prefix(self):
+        wrong_prefix = self.work / "prefix-anchor-wrong"
+        proc = run(
+            ["sh", str(INSTALL), str(self.pkg1), str(wrong_prefix)],
+            env_extra={"HDB421_EXPECTED_MANIFEST_SHA256": "f" * 64},
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("HDB421-FAIL reason=trusted-anchor-mismatch", proc.stderr)
+        self.assertFalse(wrong_prefix.exists())
+
+        manifest_sha = sha256_file(self.pkg1 / "package-manifest.json")
+        ok_prefix = self.work / "prefix-anchor-ok"
+        proc = run(
+            ["sh", str(INSTALL), str(self.pkg1), str(ok_prefix)],
+            env_extra={"HDB421_EXPECTED_MANIFEST_SHA256": manifest_sha},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(os.readlink(ok_prefix / "current"), f"versions/{self.label1}")
+
     def test_make_package_rejects_binary_receipt_mismatch(self):
         receipt = fake_receipt(self.bin1, REV1)
         receipt["artifact"]["sha256"] = "0" * 64

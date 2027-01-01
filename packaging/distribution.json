@@ -9,7 +9,7 @@
     "authorized": false,
     "announcesAvailability": false,
     "urls": [],
-    "reason": "publication-not-authorized",
+    "reason": "public-channel-pending",
     "note": "No public Release, npm or download endpoint exists for Hodei Boards yet. A successful staging exercise does not authorize or announce public availability."
   },
   "staging": {
